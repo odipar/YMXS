@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="250" viewBox="0 0 760 250">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">7. The first tick after a frame ends a stretch at the row before's period</text>
+<text x="10.0" y="34.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">so it syncs at the row before's length; the ticks after it sync at the row's</text>
+<line x1="86.0" y1="102.5" x2="86.0" y2="50.0" stroke="#0b0b0b" stroke-width="1.5"/>
+<text x="90.0" y="60.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">frame: row r - 1 becomes current</text>
+<line x1="394.0" y1="102.5" x2="394.0" y2="50.0" stroke="#0b0b0b" stroke-width="1.5"/>
+<text x="398.0" y="60.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">frame: row r becomes current, at level 7</text>
+<line x1="170.0" y1="125.0" x2="170.0" y2="83.8" stroke="#eb6834" stroke-width="2.0"/>
+<line x1="268.0" y1="125.0" x2="268.0" y2="83.8" stroke="#eb6834" stroke-width="2.0"/>
+<line x1="366.0" y1="125.0" x2="366.0" y2="83.8" stroke="#eb6834" stroke-width="2.0"/>
+<line x1="464.0" y1="125.0" x2="464.0" y2="83.8" stroke="#eb6834" stroke-width="2.0"/>
+<line x1="562.0" y1="125.0" x2="562.0" y2="83.8" stroke="#eb6834" stroke-width="2.0"/>
+<line x1="660.0" y1="125.0" x2="660.0" y2="83.8" stroke="#eb6834" stroke-width="2.0"/>
+<line x1="173.0" y1="136.2" x2="265.0" y2="136.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="265.0" y1="136.2" x2="258.7" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="265.0" y1="136.2" x2="258.7" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="173.0" y1="136.2" x2="179.3" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="173.0" y1="136.2" x2="179.3" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="219.0" y="152.2" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">period r - 1</text>
+<text x="219.0" y="164.1" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">length r - 1</text>
+<line x1="271.0" y1="136.2" x2="363.0" y2="136.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="363.0" y1="136.2" x2="356.7" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="363.0" y1="136.2" x2="356.7" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="271.0" y1="136.2" x2="277.3" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="271.0" y1="136.2" x2="277.3" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="317.0" y="152.2" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">period r - 1</text>
+<text x="317.0" y="164.1" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">length r - 1</text>
+<line x1="369.0" y1="136.2" x2="461.0" y2="136.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="461.0" y1="136.2" x2="454.7" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="461.0" y1="136.2" x2="454.7" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="369.0" y1="136.2" x2="375.3" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="369.0" y1="136.2" x2="375.3" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="415.0" y="152.2" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">period r - 1</text>
+<text x="415.0" y="164.1" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">length r - 1</text>
+<line x1="467.0" y1="136.2" x2="559.0" y2="136.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="559.0" y1="136.2" x2="552.7" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="559.0" y1="136.2" x2="552.7" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="467.0" y1="136.2" x2="473.3" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="467.0" y1="136.2" x2="473.3" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="513.0" y="152.2" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">period r</text>
+<text x="513.0" y="164.1" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">length r</text>
+<line x1="565.0" y1="136.2" x2="657.0" y2="136.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="657.0" y1="136.2" x2="650.7" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="657.0" y1="136.2" x2="650.7" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="565.0" y1="136.2" x2="571.3" y2="139.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="565.0" y1="136.2" x2="571.3" y2="133.2" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="611.0" y="152.2" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">period r</text>
+<text x="611.0" y="164.1" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="middle" font-weight="normal">length r</text>
+<line x1="436.0" y1="181.2" x2="463.0" y2="127.0" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="463.0" y1="127.0" x2="457.5" y2="131.3" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="463.0" y1="127.0" x2="462.9" y2="134.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="429.0" y="179.2" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">the first tick after the frame: copy from frame writes row r's period at this tick,</text>
+<text x="429.0" y="191.2" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">so the stretch it ends ran at row r - 1's period, and it syncs at row r - 1's length</text>
+<line x1="30.0" y1="200.0" x2="730.0" y2="200.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="380.0" y="231.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="middle" font-weight="normal">time; the orange lines are ticks of the timer, and a stretch runs from one tick's sync to the next</text>
+</svg>

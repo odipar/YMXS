@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="270" viewBox="0 0 760 270">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">5. A turnover near the sync: one step of timing changes the level the square restarts from</text>
+<polyline points="200.0,80.9 215.0,80.9 215.0,80.9 230.0,80.9 230.0,80.9 245.0,80.9 245.0,80.9 260.0,80.9 260.0,80.9 275.0,80.9 275.0,80.9 290.0,80.9 290.0,80.9 305.0,80.9 305.0,55.1 320.0,55.1 320.0,55.1 335.0,55.1 335.0,55.1 350.0,55.1 350.0,55.1 365.0,55.1 365.0,55.1 380.0,55.1 380.0,55.1 395.0,55.1 395.0,55.1 410.0,55.1 410.0,55.1 425.0,55.1 425.0,80.9 440.0,80.9 440.0,80.9 455.0,80.9 455.0,80.9 470.0,80.9 470.0,80.9 485.0,80.9 485.0,80.9 500.0,80.9 500.0,80.9 515.0,80.9 515.0,80.9 530.0,80.9 530.0,80.9 545.0,80.9 545.0,55.1 560.0,55.1 560.0,55.1 575.0,55.1 575.0,55.1 590.0,55.1 590.0,55.1 605.0,55.1 605.0,55.1 620.0,55.1 620.0,55.1 635.0,55.1 635.0,55.1 650.0,55.1 650.0,55.1 665.0,55.1 665.0,80.9 680.0,80.9 680.0,80.9 695.0,80.9 695.0,80.9 710.0,80.9" fill="none" stroke="#2a78d6" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="200.0" y1="50.0" x2="200.0" y2="86.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="194.0" y="84.4" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">low</text>
+<text x="194.0" y="58.6" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">high</text>
+<text x="150.0" y="64.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="end" font-weight="normal">the square since</text>
+<text x="150.0" y="76.5" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="end" font-weight="normal">the last restart</text>
+<line x1="545.0" y1="86.0" x2="545.0" y2="50.0" stroke="#6b6a64" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="549.0" y="46.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="start" font-weight="normal">a turnover at step 23, where the tick is due</text>
+<polyline points="200.0,142.9 215.0,142.9 215.0,142.9 230.0,142.9 230.0,142.9 245.0,142.9 245.0,142.9 260.0,142.9 260.0,142.9 275.0,142.9 275.0,142.9 290.0,142.9 290.0,142.9 305.0,142.9 305.0,117.1 320.0,117.1 320.0,117.1 335.0,117.1 335.0,117.1 350.0,117.1 350.0,117.1 365.0,117.1 365.0,117.1 380.0,117.1 380.0,117.1 395.0,117.1 395.0,117.1 410.0,117.1 410.0,117.1 425.0,117.1 425.0,142.9 440.0,142.9 440.0,142.9 455.0,142.9 455.0,142.9 470.0,142.9 470.0,142.9 485.0,142.9 485.0,142.9 500.0,142.9 500.0,142.9 515.0,142.9 515.0,142.9 530.0,142.9 530.0,142.9 545.0,142.9 545.0,117.1 560.0,117.1 560.0,117.1 575.0,117.1 575.0,117.1 590.0,117.1 590.0,117.1 605.0,117.1 605.0,117.1 620.0,117.1 620.0,117.1 635.0,117.1 635.0,117.1 650.0,117.1 650.0,117.1 665.0,117.1 665.0,142.9 680.0,142.9 680.0,142.9 695.0,142.9 695.0,142.9 710.0,142.9" fill="none" stroke="#6b6a64" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="200.0" y1="112.0" x2="200.0" y2="148.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="194.0" y="146.4" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">low</text>
+<text x="194.0" y="120.6" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">high</text>
+<text x="150.0" y="126.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="end" font-weight="normal">tick 1 step early</text>
+<line x1="530.0" y1="148.0" x2="530.0" y2="112.0" stroke="#eb6834" stroke-width="2.5"/>
+<text x="536.0" y="134.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">sync here: the square is low</text>
+<polyline points="200.0,204.9 215.0,204.9 215.0,204.9 230.0,204.9 230.0,204.9 245.0,204.9 245.0,204.9 260.0,204.9 260.0,204.9 275.0,204.9 275.0,204.9 290.0,204.9 290.0,204.9 305.0,204.9 305.0,179.1 320.0,179.1 320.0,179.1 335.0,179.1 335.0,179.1 350.0,179.1 350.0,179.1 365.0,179.1 365.0,179.1 380.0,179.1 380.0,179.1 395.0,179.1 395.0,179.1 410.0,179.1 410.0,179.1 425.0,179.1 425.0,204.9 440.0,204.9 440.0,204.9 455.0,204.9 455.0,204.9 470.0,204.9 470.0,204.9 485.0,204.9 485.0,204.9 500.0,204.9 500.0,204.9 515.0,204.9 515.0,204.9 530.0,204.9 530.0,204.9 545.0,204.9 545.0,179.1 560.0,179.1 560.0,179.1 575.0,179.1 575.0,179.1 590.0,179.1 590.0,179.1 605.0,179.1 605.0,179.1 620.0,179.1 620.0,179.1 635.0,179.1 635.0,179.1 650.0,179.1 650.0,179.1 665.0,179.1 665.0,204.9 680.0,204.9 680.0,204.9 695.0,204.9 695.0,204.9 710.0,204.9" fill="none" stroke="#6b6a64" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="200.0" y1="174.0" x2="200.0" y2="210.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="194.0" y="208.4" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">low</text>
+<text x="194.0" y="182.6" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">high</text>
+<text x="150.0" y="188.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="end" font-weight="normal">tick 2 steps late</text>
+<line x1="575.0" y1="210.0" x2="575.0" y2="174.0" stroke="#eb6834" stroke-width="2.5"/>
+<text x="581.0" y="196.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">sync here: the square is high</text>
+<line x1="200.0" y1="210.0" x2="710.0" y2="210.0" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="200.0" y1="210.0" x2="200.0" y2="214.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="200.0" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">0</text>
+<line x1="260.0" y1="210.0" x2="260.0" y2="214.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="260.0" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">4</text>
+<line x1="320.0" y1="210.0" x2="320.0" y2="214.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="320.0" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">8</text>
+<line x1="380.0" y1="210.0" x2="380.0" y2="214.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="380.0" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">12</text>
+<line x1="440.0" y1="210.0" x2="440.0" y2="214.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="440.0" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">16</text>
+<line x1="500.0" y1="210.0" x2="500.0" y2="214.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="500.0" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">20</text>
+<line x1="560.0" y1="210.0" x2="560.0" y2="214.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="560.0" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">24</text>
+<line x1="620.0" y1="210.0" x2="620.0" y2="214.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="620.0" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">28</text>
+<line x1="680.0" y1="210.0" x2="680.0" y2="214.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="680.0" y="225.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">32</text>
+<text x="455.0" y="241.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="middle" font-weight="normal">chip step since the last restart, period 8</text>
+</svg>

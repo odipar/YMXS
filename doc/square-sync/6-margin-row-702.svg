@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="250" viewBox="0 0 760 250">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">6. Row 702 of square-sync, period 40, 479.38 steps between ticks: the margin of each sync length</text>
+<line x1="70.0" y1="142.8" x2="690.0" y2="142.8" stroke="#0b0b0b" stroke-width="1.0" stroke-dasharray="4,3"/>
+<text x="694.0" y="146.8" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">5 steps</text>
+<rect x="80.7" y="179.9" width="24.5" height="5.1" fill="#eb6834" rx="3.0"/>
+<text x="93.0" y="175.9" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#6b6a64" text-anchor="middle" font-weight="normal">0.6</text>
+<text x="131.2" y="179.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">wrong</text>
+<rect x="157.3" y="163.1" width="24.5" height="21.9" fill="#eb6834" rx="3.0"/>
+<text x="169.5" y="159.1" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#6b6a64" text-anchor="middle" font-weight="normal">2.6</text>
+<text x="207.8" y="179.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">wrong</text>
+<rect x="233.8" y="146.2" width="24.5" height="38.8" fill="#eb6834" rx="3.0"/>
+<text x="246.0" y="134.2" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#6b6a64" text-anchor="middle" font-weight="normal">4.6</text>
+<text x="284.3" y="179.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">wrong</text>
+<rect x="310.3" y="129.3" width="24.5" height="55.7" fill="#2a78d6" rx="3.0"/>
+<text x="322.6" y="125.3" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#6b6a64" text-anchor="middle" font-weight="normal">6.6</text>
+<text x="360.9" y="179.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">wrong</text>
+<rect x="386.9" y="112.5" width="24.5" height="72.5" fill="#2a78d6" rx="3.0"/>
+<text x="399.1" y="108.5" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#6b6a64" text-anchor="middle" font-weight="normal">8.6</text>
+<text x="437.4" y="179.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">wrong</text>
+<rect x="463.4" y="95.6" width="24.5" height="89.4" fill="#2a78d6" rx="3.0"/>
+<text x="475.7" y="91.6" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#6b6a64" text-anchor="middle" font-weight="normal">10.6</text>
+<text x="514.0" y="179.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">wrong</text>
+<rect x="540.0" y="78.7" width="24.5" height="106.3" fill="#2a78d6" rx="3.0"/>
+<text x="552.2" y="74.7" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#6b6a64" text-anchor="middle" font-weight="normal">12.6</text>
+<text x="590.5" y="179.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">wrong</text>
+<rect x="616.5" y="61.9" width="24.5" height="123.1" fill="#2a78d6" rx="3.0"/>
+<text x="628.8" y="57.9" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#6b6a64" text-anchor="middle" font-weight="normal">14.6</text>
+<text x="667.0" y="179.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">wrong</text>
+<line x1="70.0" y1="45.0" x2="70.0" y2="185.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="64.0" y="188.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">0</text>
+<text x="64.0" y="146.3" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">5</text>
+<text x="64.0" y="104.2" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">10</text>
+<text x="64.0" y="62.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">15</text>
+<text x="62.0" y="39.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="end" font-weight="normal">margin, steps</text>
+<line x1="70.0" y1="185.0" x2="690.0" y2="185.0" stroke="#6b6a64" stroke-width="1.0"/>
+<line x1="93.0" y1="185.0" x2="93.0" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="93.0" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">1</text>
+<line x1="131.2" y1="185.0" x2="131.2" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="131.2" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">2</text>
+<line x1="169.5" y1="185.0" x2="169.5" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="169.5" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">3</text>
+<line x1="207.8" y1="185.0" x2="207.8" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="207.8" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">4</text>
+<line x1="246.0" y1="185.0" x2="246.0" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="246.0" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">5</text>
+<line x1="284.3" y1="185.0" x2="284.3" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="284.3" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">6</text>
+<line x1="322.6" y1="185.0" x2="322.6" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="322.6" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">7</text>
+<line x1="360.9" y1="185.0" x2="360.9" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="360.9" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">8</text>
+<line x1="399.1" y1="185.0" x2="399.1" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="399.1" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">9</text>
+<line x1="437.4" y1="185.0" x2="437.4" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="437.4" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">10</text>
+<line x1="475.7" y1="185.0" x2="475.7" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="475.7" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">11</text>
+<line x1="514.0" y1="185.0" x2="514.0" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="514.0" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">12</text>
+<line x1="552.2" y1="185.0" x2="552.2" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="552.2" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">13</text>
+<line x1="590.5" y1="185.0" x2="590.5" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="590.5" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">14</text>
+<line x1="628.8" y1="185.0" x2="628.8" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="628.8" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">15</text>
+<line x1="667.0" y1="185.0" x2="667.0" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
+<text x="667.0" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">16</text>
+<text x="380.0" y="216.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="middle" font-weight="normal">sync length n: how far a tick may run early or late before the square restarts at the other level</text>
+</svg>

@@ -18,13 +18,82 @@ The version names every file. It is read out of `pom.xml`, or is
 the script's one argument.
 
 The Go tree is a separate module, `github.com/odipar/ymxs/go`, and a
-version of it is a tag of that directory: `go/v0.11.0` beside `v0.11.0`.
+version of it is a tag of that directory: `go/v0.12.0` beside `v0.12.0`.
 
-A player pins a version of this format: the structure's version is 11, a
-writer writes 11 and a reader reads 11, 10, 9, 8, 7, 6, 5, 4 and 3, and a
-release's number names the tools rather than the format.
+A player pins a version of this format: the structure's version is 12, a
+writer writes 12 and a reader reads 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3,
+and a release's number names the tools rather than the format.
 
 ## Published
+
+### 0.12.0, 2026-11-28
+
+<https://github.com/odipar/YMXS/releases/tag/v0.12.0>, built from the
+commit tagged `v0.12.0`.
+
+The structure's version is 12: a row sets the sync length of each voice, 1
+to 16 steps of the tone generator, in place of `evenSyncs`, and a sync is
+four writes at fixed times (SPEC.md 3.9), so a writer sets the level of
+the square after each restart of a hard sync (odipar/YMXR#412). A writer
+writes 12, and a reader reads 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3.
+
+- **The sync.** A sync of a voice writes 0 to the coarse register of its
+  period, exactly one step later 0 to the fine register, exactly n steps
+  later the fine value, and exactly one step later the coarse value, a
+  step being 8 cycles of the chip's clock and n the voice's sync length
+  (3.9.1). The writes and their times are the same where a value before or
+  after the sync is 0. In Tattersall's model the period across them is the
+  fine value before the sync for one step, 0 for n steps, and the new fine
+  value for one step (3.9.2). In 0.11.0 the zeros came in either order,
+  the n steps began at the write after which both registers were 0, and a
+  row set only whether n was odd or even.
+- **The structure.** `Row`'s fourth field is `syncSteps` in place of
+  `evenSyncs`, a map from a voice to its sync length, 1 to 16; a voice
+  left out has a length of 1 (SPEC.md 1.6). A frame syncs at the length of
+  its row (3.9.3). A sync target's first tick after step 4 of a frame
+  syncs at the length of the row the frame before it read, and the later
+  ticks until the next frame at the length of the row the latest frame
+  read; where the frame's row starts the effect, or a `Start` is pending
+  on the timer at step 4, the first tick syncs at the length of the
+  frame's row (3.9.4). A row's length is then part of the next row's
+  condition, and in the note of 3.9.4 a writer sets the lengths of all
+  rows together, with a margin of up to 5 steps either way of the steps
+  between two ticks for the latency of the timer's interrupt. A length
+  outside 1 to 16 is an error of the structure, `a sync length of D for
+  voice V: a sync is 1 to 16 steps`, reported after the lines of the row's
+  timers (1.11, 1.12).
+- **The forms.** JSON has `syncSteps`, a column of lengths for each voice
+  of a length other than 1 at some row (json.md 5.5), CSV has the cells
+  `syncStepsA` to `syncStepsC` after the sync cells of the `registers`
+  block (csv.md 3.7), and the record has `lengths` after `s`, each voice
+  of a length other than 1 (SPEC.md 7.4). In a file of version 11 or
+  before `syncSteps` and a sync length cell are errors of the form. A
+  reader reads a file of version 11 with each voice of `evenSyncs`, or of
+  an `evenSyncA` to `evenSyncC` cell of 1, at a sync length of 2 and the
+  others at 1 (json.md 2.4, csv.md 3.10), and in a file of another version
+  `evenSyncs` and an even sync cell are errors of the form. A reader
+  reports a version other than 3 to 12 as `version N, and this reads 3, 4,
+  5, 6, 7, 8, 9, 10, 11 or 12`.
+- **The Go module.** `ymxs.Row.SyncSteps` is a `map[Voice]int` in place of
+  `EvenSyncs`, each voice's sync length, and `ymxs.Steps(row, voice)` is
+  the length at the row, 1 for a voice absent from the map;
+  `ymxs.MostSteps` is 16. `text.Version` is 12, `text.Steps` is 12, the
+  first version with sync lengths, and `text.Even` is 11, the one version
+  with even syncs. `csv.StepsName` is the cell of a voice's sync length.
+- **The examples.** The kit has a sixteenth tune, `sync-steps`, at lengths
+  of 1, 2, 3, 8 and 16, at a frame and at a tick, and every tune file
+  under `doc/tunes` is version 12. `even-syncs` remains a file of version
+  11, and its record lists each even sync as a sync length of 2.
+
+Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release
+writes in 12 dumps of 12 the tune that `ym-to-ymxs` of 0.11.0 writes, read
+and written again by this release, and reports the same. `ymxs-check`
+exits, writes and reports the same on the fifteen tunes of the kit and the
+ten example tunes of 0.11.0, `even-syncs` and the examples read as version
+11 and the others as version 10, and `ymxs-csv-to-json` reads the two CSV
+examples of 0.11.0 into the tunes of version 12 under `doc/tunes`.
+
+Checks: `bin/suite` green, 250 tests and 0 skipped.
 
 ### 0.11.0, 2026-11-26
 

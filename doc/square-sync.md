@@ -114,6 +114,28 @@ writer sets the lengths of all rows together.
 
 ![Figure 7: the ticks around a frame, and the length each one syncs at](square-sync/7-first-tick.svg)
 
+## A start
+
+A sync target syncs its voice at a tick, and an MFP timer interrupts first
+one full period after its start. Until that tick the voice keeps the
+period it had before the start, 0 after a reset of the chip (figure 10,
+upper). So a start or a restart of a timer whose effect runs on a sync
+target syncs the voice at once, as a tick would at the start of the
+period, to the values the next tick writes (SPEC.md 3.9.5). The voice then
+plays the row's period from the start, and the first tick restarts the
+square one period after that sync, as each tick does after the one before
+(figure 10, lower).
+
+The sync is step 5 of a `Start` or a `Retune` whose step 3 starts a whole
+period. At step 4 of the frame the operations of later timers and the
+syncs of earlier voices would come between the start of the timer and the
+sync, a stretch that varies with the row, and the first tick would not be
+a whole number of periods from the sync. The stretch to the first tick
+follows a sync at the row's length, the condition a writer sets on the
+row's later ticks.
+
+![Figure 10: a start of a sync target, without and with the sync at a start](square-sync/10-start.svg)
+
 ## Where each part is kept
 
 | repository | part | where |
@@ -260,10 +282,14 @@ for the time since its last sync and sets a length of 1 or 2 from it.
 - **RhYMe (sandord/rhyme#4270, open).** The square synchronization timer
   mode at song format 1.84, the editor's engine playing the sync of the
   chip, and the export of structure 12 with the lengths of the 3.9.4 note.
+- **odipar/YMXR#418.** A `Start` or a `Retune` that starts a whole period
+  of a timer running a sync target syncs the voice at once (SPEC.md
+  3.9.5); in YMXS 0.12.0 the voice kept the period it had before the start
+  until the first tick.
 
 ## The figures
 
-Figures 1 to 5 and 7 are drawn from the tone counter of this document's
-first section, figure 6 from the margin rule of the 3.9.4 note, figure 8
-from RhYMe's render and a recording of Hatari 2.6.1, and figure 9 from
-Hatari traces of the two tunes on YMXR 0.21.0.
+Figures 1 to 5, 7 and 10 are drawn from the tone counter of this
+document's first section, figure 6 from the margin rule of the 3.9.4 note,
+figure 8 from RhYMe's render and a recording of Hatari 2.6.1, and figure 9
+from Hatari traces of the two tunes on YMXR 0.21.0.

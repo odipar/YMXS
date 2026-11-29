@@ -184,11 +184,12 @@ and where absent the table has ended.
 **1.6 A row.** `registers` maps each register to the value the row sets;
 `effects` maps each timer to its operation; `syncs` is the voices whose
 square the row syncs at step 4 of its frame (3.9); `syncSteps` maps a
-voice to its sync length, 1 to 16 steps (3.9.1), for the sync of its frame
-and the syncs of a sync target at the ticks 3.9.4 defines. An absent
-register keeps its value; an absent timer continues unchanged; an absent
-voice has a sync length of 1. A row sets each register at most once and
-performs at most one operation on each timer.
+voice to its sync length, 1 to 16 steps (3.9.1), for the sync of its
+frame, the syncs of a sync target at the ticks 3.9.4 defines, and the sync
+at a start (3.9.5). An absent register keeps its value; an absent timer
+continues unchanged; an absent voice has a sync length of 1. A row sets
+each register at most once and performs at most one operation on each
+timer.
 
 **1.7 An effect and the five operations.** The effect of a timer is the
 source connected to a target on it through a mapping, under a cut, at the
@@ -745,8 +746,9 @@ register (3.8.1), the register on the chip keeps its value, and the next
 tick writes the frame value through the mapping (3.6.4). The register then
 has the values the ticks write, through a transformation its entries. An
 effect started on the row runs at step 4, so the first tick writes the
-register; an effect stopped on the row has ended by step 4, so the frame
-writes it (6.2 d). Rule 1(e) excludes such a register.
+register, or before it a sync at a start (3.9.5); an effect stopped on the
+row has ended by step 4, so the frame writes it (6.2 d). Rule 1(e)
+excludes such a register.
 
 **3.8.4 The checks.** For the conditions of 1.11 and the order of 1.12,
 copy from frame is a source of one row, R = 1, and its values are the
@@ -770,11 +772,11 @@ through a mapping.
 ### 3.9 A sync
 
 **3.9.1 The writes.** A *sync* of a voice restarts the square of its tone
-generator at a period: the frame's at a frame (3.9.3) and the row's of a
-source at a tick (3.9.4). A *step* of the tone generator is 8 cycles of
-the chip's clock, 32 cycles of an 8 MHz 68000 on an ST, and n is the
-voice's *sync length*, 1 to 16 (1.6). A sync is four writes, in this order
-and at these times:
+generator at a period: the frame's at a frame (3.9.3), and the row's of a
+source at a tick (3.9.4) and at a start (3.9.5). A *step* of the tone
+generator is 8 cycles of the chip's clock, 32 cycles of an 8 MHz 68000 on
+an ST, and n is the voice's *sync length*, 1 to 16 (1.6). A sync is four
+writes, in this order and at these times:
 
 1. 0 to the coarse register of the voice's period: R1 for voice A, R3 for
    voice B, R5 for voice C.
@@ -810,11 +812,11 @@ step misses a step now and then: about one in 95 by Tattersall's count.
 `syncs` on whose period no effect runs at step 4 (6.2 d): a sync at the
 row's sync length of the voice (1.6) to its frame values (3.8.1), the
 row's value where the row sets the register, which step 1 then leaves
-written, and the value it last had where the row leaves it. The syncs of
-a frame begin in the order A, B, C, and a tick due during them occurs
-after them. Where an effect runs on a register of the voice's period at
-step 4, copy from frame included, the frame leaves the sync out: the sync
-of that voice is the effect's, through a sync target (3.9.4), and the row
+written, and the value it last had where the row leaves it. The syncs of a
+frame begin in the order A, B, C, and a tick due during them occurs after
+them. Where an effect runs on a register of the voice's period at step 4,
+copy from frame included, the frame leaves the sync out: the sync of that
+voice is the effect's, through a sync target (3.9.4, 3.9.5), and the row
 breaks rule 1(f).
 
 **3.9.4 At a tick.** A sync target syncs its voice at each tick to the
@@ -822,15 +824,18 @@ source row's two values through the mapping (3.1.1), at the sync length of
 the voice in a row of the tune (1.6): at the first tick after step 4 of a
 frame, the row the frame before it read; at each later tick until the next
 frame, the row the latest frame read. Where the frame's row starts the
-effect (6.2 e), or a `Start` is pending on the timer at step 4 of the frame
-(3.5), the first tick after it syncs at the sync length of the frame's row.
-The writes of a sync at a tick are step 2 of the tick (5.2): a tick of
-another timer due during them occurs after them. Every source of two
+effect (6.2 e), an operation of the frame syncs the voice at a start
+(3.9.5), or a `Start` is pending on the timer at step 4 of the frame
+(3.5), the first tick after it syncs at the sync length of the frame's
+row. The writes of a sync at a tick are step 2 of the tick (5.2): a tick
+of another timer due during them occurs after them. Every source of two
 values a row runs on a sync target, copy from frame among them (3.8.2).
 
 Note: under copy from frame the voice has the period of the row before
 until the first tick after a frame, which writes the new one (3.8.3), so
-that tick ends a stretch at the period of the row before.
+that tick ends a stretch at the period of the row before. Where an
+operation of the frame syncs the voice at a start (3.9.5), that sync
+writes the new period, and the first tick ends a stretch at it.
 
 Note: copy from frame on `syncToneA` at the rate of a timer restarts voice
 A's square at each tick at the period the rows set: a hard sync, whose
@@ -845,17 +850,32 @@ after the next frame, each the end of a stretch at the row's period. The
 flips of a stretch are counted from the sync before it, whose length is
 the row before's at the second tick after a frame. A writer sets on each
 row the sync length that restarts the square at that level at those ticks,
-after a sync at the row's length and after one at the row before's, but
-where the timer starts on the row. A row's length is then part of the next
-row's condition, and a writer chooses the lengths of all rows together.
-The steps between two ticks are a fraction, and the whole steps between
-two syncs are its floor or its ceiling; a writer allows up to 5 steps
-either way of that fraction, the widest margin a length meets on the row,
-for the latency of the timer's interrupt: a 68000 serves an interrupt
-after the instruction it is running, and its longest instructions run
-about 5 steps.
+after a sync at the row's length, and after one at the row before's except
+where the timer starts a whole period on the row: the first tick then
+follows the sync at a start (3.9.5), at the row's length. A row's length
+is then part of the next row's condition, and a writer chooses the lengths
+of all rows together. The steps between two ticks are a fraction, and the
+whole steps between two syncs are its floor or its ceiling; a writer
+allows up to 5 steps either way of that fraction, the widest margin a
+length meets on the row, for the latency of the timer's interrupt: a 68000
+serves an interrupt after the instruction it is running, and its longest
+instructions run about 5 steps.
 
-**3.9.5 Uses (informative).** In `doc/conformance/tunes/sync.json` a row
+**3.9.5 At a start.** Step 5 of a `Start` or a `Retune` (4.3) syncs the
+voice of the sync target: a sync at the voice's sync length in the row the
+latest frame read (1.6) to the values the next tick writes, the row of the
+source at the place through the mapping (3.1.1, 3.6.4). At a frame, under
+copy from frame, the value of each register is the row's where the row
+sets it and its frame value where the row leaves it (3.8.1), as at the
+syncs of 3.9.3. The sync is timed as a tick's sync at the start of the
+period, so the first tick syncs one period after it, as each tick syncs
+one period after the one before. The place is left as it is, and a tick
+due during its writes occurs after them.
+
+Note: without it the voice keeps the period it had before the start
+until the first tick, one period later.
+
+**3.9.6 Uses (informative).** In `doc/conformance/tunes/sync.json` a row
 syncs the three voices; copy from frame runs on `syncToneA`, and on
 `syncToneC` through a mapping; a source of two rows runs on `syncToneB`;
 and a row syncs voice A while Timer A runs on it, which rule 1(f) reports.
@@ -920,8 +940,10 @@ Every other `Start`, and a pending `Start` a tick performs: discard the
    otherwise set it to its number modulo the row count of the source
    connected, and to the first row of the cut where that row is outside the
    cut (3.4.3).
+5. Where step 3 started a whole period and the effect runs on a sync
+   target (3.1.1), sync the voice of that target (3.9.5).
 
-A `Retune`: steps 1, 3 and 4 of a `Start`, and a `Start` pending on the
+A `Retune`: steps 1, 3, 4 and 5 of a `Start`, and a `Start` pending on the
 timer stays pending (3.5.5). On an idle timer step 3 starts the timer with
 its source disconnected (rule 5), and what the player performs at its
 ticks is left to a later version (5.4).
@@ -1255,8 +1277,9 @@ lines are reported.
 **7.1** A recorder performs the frames of section 4 of one tune with every
 register a row sets and every timer operation recorded in place of the
 chip, and produces the record: the figures of the tune once, then one
-entry a frame in order. The ticks and their writes are outside the record.
-Of a multi, it performs the tune the host selects (1.2).
+entry a frame in order. The ticks and their writes are outside the record,
+and so are the writes of a sync at a start (3.9.5). Of a multi, it
+performs the tune the host selects (1.2).
 
 **7.2 The record.** Lines of JSON, one entry a line: spaces inside strings
 alone, integers in decimal, the keys of each object in the order this

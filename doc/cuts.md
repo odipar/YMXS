@@ -15,25 +15,29 @@ the last row.
 
 A cut is two rows of the source of an effect, the first and the last of
 the rows that effect reads: each 0 to R - 1 of a source of R rows, the
-first at or below the last. Each `Start` has a cut, and a fifth
-operation, `Recut`, sets the cut of the effect a timer runs, as a `Remap`
-sets its mapping.
+first at or below the last. Each `Start` has a cut, the whole table of
+its source where it has none, and a `Change` with a cut sets the cut of
+the effect a timer runs, as a `Change` with a mapping sets its parts
+(SPEC.md 1.7, 3.7.1).
 
 ```java
-record Start(Connection connection, Timing timing, boolean deferred,
-             Mapping mapping, Cut cut) implements Effect { }
+record Start(int source, Optional<Target> target, boolean deferred,
+             Change change) implements Operation { }
 
-record Recut(Cut cut) implements Effect { }
+record Change(Optional<Prescaler> prescaler, OptionalInt count,
+              Map<Register, Integer> mapping, Optional<Cut> cut,
+              boolean timerReset, boolean placeReset)
+        implements Operation { }
 
 record Cut(int first, int last) { }
 ```
 
-`Effect` permits `Recut` beside `Start`, `Retune`, `Stop` and `Remap`
-(SPEC.md 1.1).
+The cut of a `Start` is the cut of its `change` (SPEC.md 1.1). Versions
+8 to 12 set the cut of a running effect with a separate operation;
+version 13 makes the cut a field of a `Change`.
 
 A cut is a value of an effect, as a mapping is: two effects run one
-source (SPEC.md 3.2.3) under two cuts, and the equality of two sources
-(SPEC.md 1.9) compares the rows and the repeat row as it does today.
+source (SPEC.md 3.2.3) under two cuts.
 
 ### What a tick reads
 
@@ -61,27 +65,29 @@ last row: a sample cut short. A cut that includes the repeat row of its
 source repeats to that row, so a source of an attack and a loop keeps
 both under a cut of its tail.
 
-### A `Recut`
+### A change of the cut
 
-A `Recut` sets the cut of the effect the timer runs. The source, the
-target, the rate and the mapping are as they were; where the place is
-outside the new cut, the place is the cut's first row, so that each tick
-reads a row of the cut. On an idle timer a `Recut` leaves the timer as it
-is and breaks rule 5, as a `Remap` does.
+A `Change` with a cut sets the cut of the effect the timer runs. The
+source, the target, and the rate and the parts the `Change` leaves are as
+they were; where the place is outside the new cut, the place is the cut's
+first row, so that each tick reads a row of the cut (SPEC.md 3.7.3). On
+an idle timer a `Change` sets the values the timer keeps and leaves the
+timer idle (SPEC.md 4.3): the timer keeps a target, a prescaler, a count
+and the parts, so the next `Start` runs under the cut it has, the whole
+table where it has none.
 
-A `Start` a frame is the alternative to the fifth operation: on the
-source, the target and the rate the timer runs, with both resets clear, a
-`Start` of another cut changes the cut alone, since the place is its
-number modulo R placed into the cut. Such a row sets the source, the
-target, the rate and the mapping again, where a `Recut` sets two rows.
+Under a `Start` of the same source and another cut, both resets clear, a
+place inside the new cut keeps its number (SPEC.md 3.4.3), as it does
+under a `Change` of the cut. A `Change` sets the cut alone, and a `Start`
+pending on the timer stays pending (SPEC.md 3.5.5).
 
 ### The reckoning
 
 A check reckons from the rate how long a source that plays once runs
 (SPEC.md 6.4), over the R rows of the source. Under a cut it reckons over
 the rows of the cut, `last` - `first` + 1, which is R for the cut of rows
-0 to R - 1. The reckoning reads the cut of the `Start`; a `Recut` leaves
-it as it is, as a `Retune` does.
+0 to R - 1. The reckoning reads the cut of the `Start`; a `Change`
+leaves it as it is (SPEC.md 6.4).
 
 ### What a check reports
 
@@ -95,45 +101,41 @@ L its last row, R the rows of the source:
 | the last row of the cut is outside 0 to R - 1 | `the source has R rows and the cut ends at row L` |
 | the last row of the cut is below its first row | `a cut of rows F to L: a cut ends at or after the row it begins at` |
 
-The cut of a `Recut` is read against each `Start` on its timer, at any row
-of the tune, as the mapping of a `Remap` is (SPEC.md 3.6.5): the first two
-lines, each prefixed `start of row S: `, S the row of the first `Start`
-that connects the source; and the third line once, since the two rows of
-the cut are read against each other. Report order (SPEC.md 1.12) gains
-an item for a `Recut` after the `Remap`'s, and the lines of a `Start`'s
-cut follow those of its mapping.
+The cut of a `Change` is read against each `Start` on its timer, at any
+row of the tune, as its mapping is (SPEC.md 1.11): the third line once,
+since the two rows of the cut are read against each other, then the
+first two lines for each source of a `Start` on the timer, each prefixed
+`start of row Z: `, Z the row of the first `Start` that runs the source.
+In the report order (SPEC.md 1.12) the cut of a `Change` is item 7,
+after its mapping, and the lines of a `Start`'s cut follow those of the
+values of its source.
 
-Two warnings read a `Recut`, each the line of a `Remap` with `recuts` in
-place of `remaps`:
+A warning reads a `Change` of the cut at the repeat row: on a timer
+running when the last row has been read, a `Change` with no prescaler, no
+count and `timerReset` clear leaves the effect running from the pass
+before, and the check reports the line of rule 1(d) (SPEC.md 6.5).
 
-| rule | condition | reported as |
-|---|---|---|
-| 5 | a `Recut` at row N on an idle timer | `row N: Timer X recuts an effect that is idle: a cut is set on a running effect, and this row leaves the timer as it is` |
-| 1(d) | the tune repeats to row T, and row T performs a `Recut` on a timer running when the last row has been read | the 1(d) line of a `Remap` at the repeat row |
-
-The check of SPEC.md 6.3 reads a `Recut` at step 2(d), where it reads a
-`Remap`: the effect in the model, its run and the pending `Start` are as
-they were.
+The check of SPEC.md 6.3 reads a `Change` at step 2(c): the effect in
+the model, its run and the pending `Start` are as they were.
 
 ### The forms
 
 | form | what it gains |
 |---|---|
-| JSON (json.md 6.1) | `first` and `last` columns in a timer object, 0 upward where the shape selects them and -1 elsewhere |
-| JSON (json.md 6.2) | `shape` 4, a recut, which selects `first` and `last` |
-| CSV (csv.md 3.9) | `first` and `last` cells in a timer's row lines, and `shape` 4 |
-| the record (SPEC.md 7.4) | `"first":F,"last":L` in a start's object, after `mapping` |
-| the record (SPEC.md 7.4) | `{"recut":{"first":F,"last":L}}`, the operation of a recut |
+| JSON (json.md 6.1) | `first` and `last` columns in a timer object, 0 upward where the row sets a cut and -1 elsewhere |
+| CSV (csv.md 3.9) | `first` and `last` cells in a timer's row lines |
+| the record (SPEC.md 7.4) | `"first":F,"last":L` in the object of a start, after `mapping` |
+| the record (SPEC.md 7.4) | `"first":F,"last":L` in the object of a change with a cut, after `mapping` |
 
-A start and a recut select the two columns; a retune and a stop leave
+A start or a change with a cut sets the two columns; another row leaves
 both at -1.
 
 ### The version
 
-The structure's version is 8: a writer writes 8, and a reader reads 8, 7,
-6, 5, 4 and 3. In a file of version 7 or before a reader reads every
-start with the cut of rows 0 to R - 1, and `shape` 4 there is an error of
-the form, as `shape` 3 is in a file of version 6 (json.md 2.4).
+Version 8 defined the cut. A reader of version 13 reads every start of a
+file of version 7 or before with the whole table of its source, and the
+operation that sets the cut in a file of versions 8 to 12, `shape` 4, as
+a `Change` with a cut (json.md 6.8).
 
 ## What it changes in YMXR
 
@@ -157,10 +159,10 @@ counted in YMXR's implementation.
 
 ### A: the writer copies the table
 
-The converter writes each cut a start or a recut uses as a source of the
+The converter writes each cut a start or a change uses as a source of the
 file: the rows `first` to `last` of the table, the marker on the last of
-them, and the repeat row of the copy the row the cut repeats to. A
-`Recut` is a row that sets the source column alone, which connects the
+them, and the repeat row of the copy the row the cut repeats to. A change
+of the cut is a row that sets the source column alone, which connects the
 second cut at the rate the timer counts (YMXR's SPEC.md, 1.8.4).
 
 - Columns: 34, as today.
@@ -170,9 +172,9 @@ second cut at the rate the timer counts (YMXR's SPEC.md, 1.8.4).
   under 64 cuts is 16,384 bytes where the table is 256.
 - Limit: 127 sources, cuts counted, so a tune that moves a window a
   frame runs out of sources.
-- The place: a row of the copy is a row of the source less the cut's
-  first row, so a row that sets the source column alone leaves the place
-  at its row of the copy, where a `Recut` leaves it at its row of the
+- The place: a row of the copy is a row of the source less the cut's first
+  row, so a row that sets the source column alone leaves the place at its
+  row of the copy, where a change of the cut leaves it at its row of the
   source. A moved window needs the converter to number the place in the
   copy, which a start places modulo the copy's row count.
 - Tune file: version 10, as today.
@@ -191,8 +193,8 @@ row, and leaves the marker of the row unread.
 - File: 8 bytes a cut, and the index.
 - Limit: 127 cuts a tune, so a window that moves through more positions
   needs cuts the index cannot number.
-- The place: a row of the index is a row of the source, as a `Recut`
-  reads it.
+- The place: a row of the index is a row of the source, as a change of
+  the cut reads it.
 - Tune file: version 11, the index and the column; the binder, the
   readers and the model read both.
 
@@ -216,19 +218,21 @@ of its byte, so a cut covers rows 0 to 127 of its source.
 | columns | 34 | 38 | 42 |
 | a tick of a source under a cut | as today | a compare | a compare |
 | a wave table of 256 rows under 64 cuts | 16,384 bytes | 768 bytes | 256 bytes |
-| cuts a tune | 127 sources, cuts counted | 127 | one a start or a recut |
+| cuts a tune | 127 sources, cuts counted | 127 | one a start or a change |
 | rows a cut reaches | every row | every row | rows 0 to 127 |
-| the place of a `Recut` | the copy's numbering | the source's | the source's |
+| the place of a change of the cut | the copy's numbering | the source's | the source's |
 | tune file | version 10 | version 11 | version 11 |
 
 ## The plan
 
 The recommendation: YMXS defines the structure of version 8, the cut on a
-`Start` and the `Recut`; YMXR encodes it as B, which reaches every row of
-every source, numbers the place as a `Recut` reads it, and leaves the
-sources of a tune for the sources. A is the first step where the cuts of
-real tunes are few and fixed, since it leaves the player as it is. C is B
-without the index, for tunes whose sources are 128 rows at most.
+`Start` and the operation that sets it on a running effect, a `Change`
+with a cut since version 13; YMXR encodes it as B, which reaches every row
+of every source, numbers the place as a change of the cut reads it, and
+leaves the sources of a tune for the sources. A is the first step where
+the cuts of real tunes are few and fixed, since it leaves the player as it
+is. C is B without the index, for tunes whose sources are 128 rows at
+most.
 
 - [x] The plan, this document
 - [x] YMXS: the structure, the operation and the errors, sections 1, 3,
@@ -245,12 +249,11 @@ without the index, for tunes whose sources are 128 rows at most.
 
 ## Settled
 
-- The name: a `Cut` of a first row and a last row, and a `Recut` beside the
-  `Remap`.
-- The fifth operation, which sets the cut alone; the cut stays off the
-  `Retune`.
+- The name: a `Cut` of a first row and a last row.
+- The cut is a field of a `Change` from version 13, which sets it alone or
+  with the rate and the mapping (SPEC.md 1.7).
 - The row after the last row of a cut that excludes the repeat row of its
   source: the cut's first row (SPEC.md 3.7.2).
-- The cut of a `Recut` is read against the source of every `Start` on its
-  timer, as the mapping of a `Remap` is, so a window moved over a wave table
-  fits every source a later row starts on that timer (SPEC.md 1.11).
+- The cut of a `Change` is read against the source of every `Start` on its
+  timer, as its mapping is, so a window moved over a wave table fits every
+  source a later row starts on that timer (SPEC.md 1.11).

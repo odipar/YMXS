@@ -17,7 +17,7 @@ import java.util.OptionalInt;
 import java.util.function.IntUnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.SetTone;
-import org.ymxs.YMXS.SyncTone;
+import org.ymxs.YMXS.SetVoice;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
@@ -496,7 +496,7 @@ final class CheckTest {
         Transformation up = transformation("up", key -> key + 16, 16);
         Source chord = new Source("chord", Tunes.repeating(List.of(
                 List.of(28, 1, 16), List.of(28, 1, 12)), 0));
-        Target voice = new YMXS.SetVoice(Voice.A);
+        Target voice = new YMXS.SetVoice(Voice.A, false);
         Row start = new Row(Map.of(), Map.of(Timer.A, Fade.voice(chord,
                 Lists.identity(voice))), Set.of(), Map.of());
         Row remap = new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.on(voice, null,
@@ -584,9 +584,9 @@ final class CheckTest {
         Target r10 = Tunes.setting(Register.R10);
         Map<Timer, Map<Integer, YMXS.Operation>> plan = Map.of(
                 Timer.A, Map.of(0, starting(r8, lo), 1, upA,
-                        2, starting(new YMXS.SetTone(YMXS.Voice.A), tone), 3, upA, 5, upA,
+                        2, starting(new YMXS.SetTone(YMXS.Voice.A, false), tone), 3, upA, 5, upA,
                         6, Tunes.remap(Lists.through(Register.R1, Fade.volumes(15))), 8, upA),
-                Timer.B, Map.of(0, starting(new YMXS.SetVoice(YMXS.Voice.B), note),
+                Timer.B, Map.of(0, starting(new YMXS.SetVoice(YMXS.Voice.B, false), note),
                         4, voiceB, 7, starting(r8, hi), 8, bigB, 9, voiceB, 11, bigB),
                 Timer.D, Map.of(0, starting(r10, lo), 1, starting(r8, lo),
                         2, Tunes.remap(Map.of(Register.R10, 0, Register.R8, 0)), 3, upD,
@@ -682,9 +682,9 @@ final class CheckTest {
         }
         for (int block = 0; block < rows.size() / 8; block++) {
             Map<Timer, YMXS.Operation> starts = rows.get(block * 8);
-            starts.put(Timer.A, starting(new YMXS.SetVoice(YMXS.Voice.A),
+            starts.put(Timer.A, starting(new YMXS.SetVoice(YMXS.Voice.A, false),
                     voices.get(0).get(block % 2)));
-            starts.put(Timer.B, starting(new YMXS.SetVoice(YMXS.Voice.B),
+            starts.put(Timer.B, starting(new YMXS.SetVoice(YMXS.Voice.B, false),
                     voices.get(1).get(block % 2)));
             starts.put(Timer.D, starting(Tunes.setting(Register.R10), drum));
             for (int k = 0; k < 3; k++) {
@@ -895,7 +895,7 @@ final class CheckTest {
         Tune tune = new Tune("", "", "", 0, List.of(chord, loud, under, high, keys),
                 List.of(same, broken, sixteen), Tunes.repeating(List.of(
                 new Row(Map.of(Register.R8, 99), Map.of(
-                        Timer.A, Tunes.starting(1, new YMXS.SetVoice(Voice.A),
+                        Timer.A, Tunes.starting(1, new YMXS.SetVoice(Voice.A, false),
                                 Prescaler.BY_200, 400, true, true, false, Map.of(Register.R0, 0,
                                         Register.R1, 1, Register.R8, 1), new Cut(0, 1)),
                         Timer.B, Tunes.starting(2, Tunes.setting(Register.R8), Prescaler.BY_200,
@@ -1060,9 +1060,9 @@ final class CheckTest {
         Tune tune = listed(List.of(pair, wide, mixed, hollow), List.of(),
                 on(Timer.A, numbered(1, Optional.of(Tunes.setting(Register.R8)), Map.of(),
                         new Cut(0, 1))),
-                on(Timer.B, numbered(2, Optional.of(new YMXS.SetVoice(Voice.A)), Map.of(),
+                on(Timer.B, numbered(2, Optional.of(new YMXS.SetVoice(Voice.A, false)), Map.of(),
                         new Cut(0, 0))),
-                on(Timer.C, numbered(3, Optional.of(new YMXS.SetTone(Voice.B)), Map.of(),
+                on(Timer.C, numbered(3, Optional.of(new YMXS.SetTone(Voice.B, false)), Map.of(),
                         new Cut(0, 2))),
                 on(Timer.D, numbered(4, Optional.of(Tunes.setting(Register.R9)), Map.of(),
                         new Cut(0, 0))),
@@ -1081,7 +1081,7 @@ final class CheckTest {
                 Check.of(wide));
         assertEquals(List.of(), Check.of(listed(List.of(), List.of(),
                 Tunes.row(Map.of(Register.R0, 1, Register.R1, 1, Register.R8, 1)),
-                on(Timer.A, numbered(0, Optional.of(new YMXS.SetVoice(Voice.A)), Map.of(),
+                on(Timer.A, numbered(0, Optional.of(new YMXS.SetVoice(Voice.A, false)), Map.of(),
                         new Cut(0, 0))))), "copy from frame on a target of three registers");
     }
 
@@ -1560,8 +1560,9 @@ final class CheckTest {
     /** Rule 1(f): a row that syncs a voice while an effect runs on a
      *  register of the voice's period at step 4 of its frame, copy from
      *  frame included, leaves the sync to the effect; the row that starts
-     *  the effect is such a row, and a sync of another voice is within the
-     *  rule (SPEC.md 3.9). */
+     *  the effect is such a row, a sync of another voice is within the rule,
+     *  and an effect on a tone target or a voice target with {@code sync}
+     *  set runs on the period (SPEC.md 3.9.3). */
     @Test
     void aSyncOfAVoiceAnEffectRunsOnIsLeftToTheEffect() {
         Row sets = Tunes.row(Map.of(Register.R0, 100, Register.R1, 1));
@@ -1578,12 +1579,28 @@ final class CheckTest {
         Row sync = copies(Tunes.target(25), Map.of(), new Cut(0, 0));
         assertEquals(List.of("row 2: Timer A runs on R0" + left),
                 Check.writing(of(sets, sync, syncA)), "copy from frame on syncToneA");
+        Row voice = copies(Tunes.target(28), Map.of(), new Cut(0, 0));
+        Row loud = Tunes.row(Map.of(Register.R0, 100, Register.R1, 1, Register.R8, 15));
+        assertEquals(List.of("row 2: Timer A runs on R0" + left),
+                Check.writing(of(loud, voice, syncA, syncB)), "copy from frame on syncVoiceA");
+        Source notes = new Source("notes", Tunes.repeating(List.of(List.of(100, 1, 15),
+                List.of(90, 1, 12)), 0));
+        Row plays = new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.target(28), notes,
+                Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(),
+                Map.of());
+        Row level = new Row(Map.of(Register.R8, 15), Map.of(), Set.of(Voice.A), Map.of());
+        assertEquals(List.of("row 2: Timer A runs on R0" + left,
+                        "row 2: Timer A runs on R0, and this row sets it"),
+                Check.writing(of(sets, plays, level, new Row(Map.of(), Map.of(Timer.A,
+                        Tunes.STOP), Set.of(), Map.of()))),
+                "a source on syncVoiceA, which writes R8 as setVoiceA does");
     }
 
-    /** A sync length is 1 to 16 steps, and one outside that is an error of
-     *  its row after the lines of its timers, in voice order; a voice left
-     *  out has a sync length of 1, and a sync length without a sync is
-     *  within every rule (SPEC.md 1.6, 1.11, 1.12). */
+    /** A sync length a row sets is 1 to 16 steps, and one outside that is
+     *  an error of the row that sets it, after the lines of its timers, in
+     *  voice order; a voice the row leaves keeps its length, so a row after
+     *  it has no line, and a sync length without a sync is within every rule
+     *  (SPEC.md 1.6, 1.11, 1.12). */
     @Test
     void aSyncLengthIsOneToSixteenSteps() {
         Row top = new Row(Map.of(), Map.of(), Set.of(Voice.A),
@@ -1591,7 +1608,8 @@ final class CheckTest {
         assertEquals(List.of(), Check.of(of(top)), "1, 2 and 16 steps");
         assertEquals(List.of(), Check.writing(of(top, Tunes.EMPTY)),
                 "a sync length of a voice the row leaves alone");
-        assertEquals(1, Tunes.steps(Tunes.EMPTY, Voice.B), "a voice left out");
+        assertEquals(5, Tunes.steps(Tunes.EMPTY, Voice.B, 5), "a voice left out keeps 5");
+        assertEquals(16, Tunes.steps(top, Voice.A, 5), "a voice the row sets");
         Row wrong = new Row(Map.of(Register.R8, 99), Map.of(Timer.A, Tunes.bend(
                 Prescaler.BY_4, 400)), Set.of(), Map.of(Voice.C, 0, Voice.A, 17));
         assertEquals(List.of(
@@ -1601,21 +1619,36 @@ final class CheckTest {
                 "row 0: a sync length of 17 for voice A: a sync is 1 to 16 steps",
                 "row 0: a sync length of 0 for voice C: a sync is 1 to 16 steps"),
                 Check.of(of(wrong)));
+        Row synced = new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of());
+        assertEquals(List.of("row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps"),
+                Check.of(of(Tunes.EMPTY, new Row(Map.of(), Map.of(), Set.of(),
+                        Map.of(Voice.A, 17)), synced, Tunes.EMPTY)),
+                "the row that sets the length, and none of the rows that keep it");
     }
 
-    /** A target of a sync writes the registers of a tone target, and is
-     *  numbered 25 to 27 (SPEC.md 3.1.2). */
+    /** A tone target and a voice target with {@code sync} set are the
+     *  targets of a sync, numbered 25 to 27 and 28 to 30, named {@code
+     *  syncToneA} to {@code syncVoiceC}, and each writes the registers of
+     *  the target with {@code sync} clear (SPEC.md 3.1.1, 3.1.2). */
     @Test
-    void theTargetsOfASyncAre25To27() {
+    void theTargetsOfASyncAre25To30() {
         for (Voice voice : Voice.values()) {
-            Target target = Tunes.target(25 + voice.ordinal());
-            assertEquals(new SyncTone(voice), target);
-            assertEquals("syncTone" + voice, Tunes.name(target));
-            assertEquals(25 + voice.ordinal(), Tunes.number(target));
-            assertEquals(Tunes.registers(new SetTone(voice)), Tunes.registers(target));
+            Target tone = Tunes.target(25 + voice.ordinal());
+            assertEquals(new SetTone(voice, true), tone);
+            assertEquals("syncTone" + voice, Tunes.name(tone));
+            assertEquals(25 + voice.ordinal(), Tunes.number(tone));
+            assertEquals(Tunes.registers(new SetTone(voice, false)), Tunes.registers(tone));
+            Target sync = Tunes.target(28 + voice.ordinal());
+            assertEquals(new SetVoice(voice, true), sync);
+            assertEquals("syncVoice" + voice, Tunes.name(sync));
+            assertEquals(28 + voice.ordinal(), Tunes.number(sync));
+            assertEquals(Tunes.registers(new SetVoice(voice, false)), Tunes.registers(sync));
+            assertEquals(3, Tunes.columns(sync), "a voice target reads three values a row");
         }
-        assertEquals("no target 28: a tune reaches 0 to 27", String.valueOf(assertThrows(
-                IllegalArgumentException.class, () -> Tunes.target(28)).getMessage()));
+        assertEquals("no target 31: a tune reaches 0 to 30", String.valueOf(assertThrows(
+                IllegalArgumentException.class, () -> Tunes.target(31)).getMessage()));
+        assertEquals("no target -1: a tune reaches 0 to 30", String.valueOf(assertThrows(
+                IllegalArgumentException.class, () -> Tunes.target(-1)).getMessage()));
     }
 
 }

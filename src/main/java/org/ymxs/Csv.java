@@ -126,14 +126,14 @@ public final class Csv {
 
         List<Row> rows = Tunes.rows(tune);
         // a voice's sync cell where some row syncs that voice, and its sync
-        // length cell where its sync length at some row is other than 1 (3.8)
+        // length cell where some row sets its sync length (3.8)
         List<Voice> synced = new ArrayList<>();
         List<Voice> stepped = new ArrayList<>();
         for (Voice voice : Voice.values()) {
             if (rows.stream().anyMatch(row -> row.syncs().contains(voice))) {
                 synced.add(voice);
             }
-            if (rows.stream().anyMatch(row -> Tunes.steps(row, voice) != 1)) {
+            if (rows.stream().anyMatch(row -> row.syncSteps().containsKey(voice))) {
                 stepped.add(voice);
             }
         }
@@ -151,8 +151,7 @@ public final class Csv {
         for (int line = 0; line < rows.size(); line++) {
             Row row = rows.get(line);
             Map<Register, Integer> sets = row.registers();
-            if (sets.isEmpty() && row.syncs().isEmpty()
-                    && stepped.stream().allMatch(voice -> Tunes.steps(row, voice) == 1)) {
+            if (sets.isEmpty() && row.syncs().isEmpty() && row.syncSteps().isEmpty()) {
                 continue;
             }
             List<Object> said = new ArrayList<>(List.of((Object) line));
@@ -163,8 +162,8 @@ public final class Csv {
                 said.add(row.syncs().contains(voice) ? 1 : "");
             }
             for (Voice voice : stepped) {
-                int steps = Tunes.steps(row, voice);
-                said.add(steps == 1 ? "" : steps);
+                Integer steps = row.syncSteps().get(voice);
+                said.add(steps == null ? "" : steps);
             }
             row(out, said.toArray());
         }
@@ -487,12 +486,14 @@ public final class Csv {
                                 throw new IllegalArgumentException(name(voice) + " at row "
                                         + at + " is " + cell + ", and a sync is 1 or empty");
                             }
-                            // 3.8: 1 is the voice left out, and every other
-                            // whole number its sync length
+                            // 3.8: a whole number is the sync length the row
+                            // sets; in a file of version 12, 1 is the voice
+                            // left out and every other whole number its
+                            // sync length at the row
                             String stepsCell = block.of(line, steps(voice));
                             if (!stepsCell.isEmpty()) {
                                 int length = number(stepsCell, steps(voice));
-                                if (length == 1) {
+                                if (length == 1 && version < Json.CHANGE) {
                                     lengths.get(at).remove(voice);
                                 } else {
                                     lengths.get(at).put(voice, length);

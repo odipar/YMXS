@@ -116,7 +116,9 @@ public final class Check {
     /** What is wrong with one row, or an empty list: its registers, its
      *  operation on each timer, {@code starts} the starts of the tune on
      *  each timer and {@code kept} the values each timer keeps after the
-     *  row, then its sync lengths. */
+     *  row, then the sync lengths it sets. A voice keeps the length a row
+     *  sets, so a length outside 1 to 16 is the line of the row that sets
+     *  it. */
     private static List<String> of(Changes starts, Row row, Map<Timer, Kept> kept,
                                    Work work) {
         List<String> said = new ArrayList<>();
@@ -134,8 +136,8 @@ public final class Check {
             }
         }
         for (Voice voice : Voice.values()) {
-            int steps = Tunes.steps(row, voice);
-            if (steps < 1 || steps > Tunes.MOST_STEPS) {
+            Integer steps = row.syncSteps().get(voice);
+            if (steps != null && (steps < 1 || steps > Tunes.MOST_STEPS)) {
                 said.add("a sync length of " + steps + " for voice " + voice + ": a sync is 1"
                         + " to " + Tunes.MOST_STEPS + " steps");
             }
@@ -1052,7 +1054,10 @@ public final class Check {
 
         /** Rule 1(f): a row that syncs a voice while an effect runs on a
          *  register of the voice's period at step 4, copy from frame
-         *  included, leaves that sync to the effect (SPEC.md 3.9). */
+         *  included, leaves that sync to the effect (SPEC.md 3.9.3). The
+         *  effect runs on a target of any kind that writes the period, a
+         *  tone target and a voice target with {@code sync} set among
+         *  them. */
         private void syncs(int at, Row row) {
             for (Voice voice : Voice.values()) {
                 if (!row.syncs().contains(voice)) {

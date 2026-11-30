@@ -36,6 +36,10 @@ import org.ymxs.YMXS.Voice;
  * register of its target, part i of its mapping for register i, the
  * identity where the mapping has no parts. A remap sets, for each target a
  * start on its timer runs on, part i for register i of that target.
+ *
+ * <p>A row of such a file has a sync length of each voice, 1 where the row
+ * leaves the voice out, and this builds the lengths the rows set, so that
+ * every frame has the length of its row (json.md 5.5).
  */
 final class Version12 {
 
@@ -62,8 +66,9 @@ final class Version12 {
 
     /**
      * The tune of a file of version 3 to 12: {@code shapes} the operations
-     * of each row as read, {@code sources} and {@code transformations} the
-     * lists of the file.
+     * of each row as read, {@code steps} the sync lengths of each row as
+     * read, a voice absent at a length of 1, {@code sources} and {@code
+     * transformations} the lists of the file.
      *
      * @throws IllegalArgumentException with the line of the first mapping
      *     of another number of parts than a target of its timer reads, or
@@ -112,6 +117,7 @@ final class Version12 {
             throw new IllegalArgumentException(String.join("\n", wrong));
         }
         Map<Timer, Set<Target>> targets = targets(shapes);
+        List<Map<Voice, Integer>> lengths = lengths(steps, repeat);
         List<Row> rows = new ArrayList<>();
         for (int at = 0; at < shapes.size(); at++) {
             Map<Timer, Operation> operations = new EnumMap<>(Timer.class);
@@ -141,10 +147,46 @@ final class Version12 {
                     operations.put(one.getKey(), operation);
                 }
             }
-            rows.add(new Row(registers.get(at), operations, syncs.get(at), steps.get(at)));
+            rows.add(new Row(registers.get(at), operations, syncs.get(at), lengths.get(at)));
         }
         return new Tune(title, composer, writer, rate, started, used,
                 new Table<>(rows, repeat));
+    }
+
+    /**
+     * The sync lengths the rows set, out of the sync length of each voice
+     * at each row of a file of version 12 or before, {@code steps}, a voice
+     * absent at a length of 1. A row sets the length of a voice where it
+     * differs from the voice's length at the row before, row 0 where it
+     * differs from 1, and the repeat row also where it differs from the
+     * length at the last row, so the length a voice keeps after each row in
+     * every pass is its length at the row (json.md 5.5).
+     */
+    private static List<Map<Voice, Integer>> lengths(List<Map<Voice, Integer>> steps,
+                                                     OptionalInt repeat) {
+        List<Map<Voice, Integer>> out = new ArrayList<>();
+        for (int at = 0; at < steps.size(); at++) {
+            Map<Voice, Integer> sets = new EnumMap<>(Voice.class);
+            for (Voice voice : Voice.values()) {
+                int length = length(steps, at, voice);
+                int before = at == 0 ? Tunes.FIRST_STEPS : length(steps, at - 1, voice);
+                boolean loops = repeat.isPresent() && repeat.getAsInt() == at
+                        && length != length(steps, steps.size() - 1, voice);
+                if (length != before || loops) {
+                    sets.put(voice, length);
+                }
+            }
+            out.add(sets);
+        }
+        return out;
+    }
+
+    /** The sync length of {@code voice} at row {@code at} of a file of
+     *  version 12 or before: its entry, and 1 where the row leaves the voice
+     *  out. */
+    private static int length(List<Map<Voice, Integer>> steps, int at, Voice voice) {
+        Integer length = steps.get(at).get(voice);
+        return length == null ? Tunes.FIRST_STEPS : length;
     }
 
     /** The part numbers of the file that a shape maps through: those of a

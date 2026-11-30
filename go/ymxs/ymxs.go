@@ -75,11 +75,11 @@ func (t Table[T]) Repeat() (int, bool) {
 
 // Row is one row: the registers it sets, its operation on the effect of
 // each timer, the voices whose square it syncs before it writes their
-// periods (SPEC.md 3.9), and the sync length of a voice's syncs during the
-// row, 1 to 16 steps (3.9.1). A register absent from the first map is one
-// the row does not write; a timer absent from the second is one the row
-// leaves running; a voice absent from the last has a sync length of 1.
-// Syncs is true at the index of each voice the row syncs.
+// periods (SPEC.md 3.9), and the sync lengths it sets, 1 to 16 steps
+// (3.9.1). A register absent from the first map is one the row does not
+// write; a timer absent from the second is one the row leaves running; a
+// voice absent from the last keeps its sync length, 1 before a row sets it
+// (1.6). Syncs is true at the index of each voice the row syncs.
 type Row struct {
 	Registers  map[Register]int
 	Operations map[Timer]Operation
@@ -161,16 +161,11 @@ type SetRegister struct {
 	Register Register
 }
 
-// SetTone is the tone period of one voice, fine then coarse.
+// SetTone is the tone period of one voice, fine then coarse; with Sync set,
+// as the writes of a sync of its square (SPEC.md 3.9).
 type SetTone struct {
 	Voice Voice
-}
-
-// SyncTone is the tone period of one voice, fine then coarse, after a sync
-// of its square: 0 to both registers, a wait of at least 9 cycles of the
-// chip's clock, then the period (SPEC.md 3.9).
-type SyncTone struct {
-	Voice Voice
+	Sync  bool
 }
 
 // SetNoise is the noise period and the volume of one voice. R6 is one
@@ -186,9 +181,11 @@ type SetEnvelope struct{}
 // SetVoice writes tone fine, tone coarse and volume for one voice.
 // Identity parts preserve pitch while an optional transformation on the
 // volume scales volume levels. Volume bit 4 selects the envelope
-// generator.
+// generator. With Sync set, the period is the writes of a sync of its
+// square, and the volume follows them (SPEC.md 3.9).
 type SetVoice struct {
 	Voice Voice
+	Sync  bool
 }
 
 // SetBuzzer is the envelope period and the shape, which every write
@@ -197,7 +194,6 @@ type SetBuzzer struct{}
 
 func (SetRegister) target() {}
 func (SetTone) target()     {}
-func (SyncTone) target()    {}
 func (SetNoise) target()    {}
 func (SetEnvelope) target() {}
 func (SetVoice) target()    {}

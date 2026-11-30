@@ -72,26 +72,29 @@ starts, changes and stops 6.8 defines. In a file of version 11 or before a
 11 a reader reads an `evenSyncs` key, an object of the shape of `syncs`
 (5.4): 1 at index i of the column of a voice is a sync length of 2 of the
 voice at row i, and 0 one of 1 (SPEC.md 1.6); in a file of another version
-an `evenSyncs` key is an error of the form (8.1). In a file of version 9
-or before a `syncs` key (3.1) and a `target` of 25 to 27 (6.6) are errors
-of the form (8.1). In a file of version 8 or before a `source` of 0 is an
-error of the form (6.6, 8.1). In a file of version 7 or before a reader
-skips the `first` and `last` columns (6.8) and reads every start under the
-whole table of its source, rows 0 to R - 1 of a source of R rows (SPEC.md
-3.7.1); `shape` 4 there is an error of the form (8.1). In a file of
-version 6 or before a reader skips a `mapping` column (6.8) and a
-`transformations` key (3.1), and reads every start with the mapping of no
-parts, the identity in every part (SPEC.md 3.6.3); `shape` 3 there is an
-error of the form (8.1). A file of version 5 reads as version 6: the two
-differ in the row a deferred start with `placeReset` clear begins its
-source at (SPEC.md 3.5.3), which version 5 put at R - 1, the last row's
-number, modulo the row count of that source. In a file of version 4 or 3 a
-reader skips a `deferred` column (6.8) and reads every start with
-`deferred` clear. A file of version 3 has one value a row in every source
-and a `target` of 0 to 13, the shapes that version defines, and reads as
-the structure those make. A row of several values or a `target` above 13
-in a file of version 3 is an error of the form (8.1), as is any other
-version (SPEC.md 8).
+an `evenSyncs` key is an error of the form (8.1). In a file of version 12
+a `syncSteps` column, and in a file of version 11 an `evenSyncs` column,
+is the length at each row, read into the lengths a row sets as 5.5
+defines. In a file of version 12 or before a `target` of 28 to 30 is an
+error of the form (6.6, 8.1). In a file of version 9 or before a `syncs`
+key (3.1) and a `target` of 25 to 27 (6.6) are errors of the form (8.1).
+In a file of version 8 or before a `source` of 0 is an error of the form
+(6.6, 8.1). In a file of version 7 or before a reader skips the `first`
+and `last` columns (6.8) and reads every start under the whole table of
+its source, rows 0 to R - 1 of a source of R rows (SPEC.md 3.7.1); `shape`
+4 there is an error of the form (8.1). In a file of version 6 or before a
+reader skips a `mapping` column (6.8) and a `transformations` key (3.1),
+and reads every start with the mapping of no parts, the identity in every
+part (SPEC.md 3.6.3); `shape` 3 there is an error of the form (8.1). A
+file of version 5 reads as version 6: the two differ in the row a deferred
+start with `placeReset` clear begins its source at (SPEC.md 3.5.3), which
+version 5 put at R - 1, the last row's number, modulo the row count of
+that source. In a file of version 4 or 3 a reader skips a `deferred`
+column (6.8) and reads every start with `deferred` clear. A file of
+version 3 has one value a row in every source and a `target` of 0 to 13,
+the shapes that version defines, and reads as the structure those make. A
+row of several values or a `target` above 13 in a file of version 3 is an
+error of the form (8.1), as is any other version (SPEC.md 8).
 
 ---
 
@@ -111,7 +114,7 @@ version (SPEC.md 8).
 | `transformations` | an array of transformation objects (3.7) | the transformations of the tune, in number order (SPEC.md 1.9) |
 | `registers` | an object (section 5) | the registers the rows set, a column a register |
 | `syncs` | an object (5.4) | the voices the rows sync, a column a voice (SPEC.md 3.9) |
-| `syncSteps` | an object (5.5) | the sync lengths of the rows, a column a voice (SPEC.md 1.6, 3.9.1) |
+| `syncSteps` | an object (5.5) | the sync lengths the rows set, a column a voice (SPEC.md 1.6, 3.9.1) |
 | `timerA`, `timerB`, `timerC`, `timerD` | an object each (section 6) | the operations the rows perform on the effect of that timer, a column a field |
 
 **3.2** Every tune requires `title`, `composer`, `writer`, `rate`, `rows`
@@ -121,8 +124,8 @@ absent `repeat` reads as `null`; absent `registers`, `syncs` and
 timer unchanged on every row. `null` for `registers`, `syncs`,
 `syncSteps`, `evenSyncs` or `timerT` is an error (8.1). An emitter emits
 `registers` and `transformations` in every tune, `syncs` in a tune some
-row of which syncs a voice, `syncSteps` in a tune with a sync length other
-than 1 at some row, and a timer object for each timer a row acts on.
+row of which syncs a voice, `syncSteps` in a tune some row of which sets a
+sync length, and a timer object for each timer a row acts on.
 
 **3.3** The empty text is a value of `title`, `composer` and `writer`.
 
@@ -215,14 +218,20 @@ the form (8.1).
 
 **5.5 The sync lengths.** `syncSteps` is an object whose keys are among
 `a`, `b` and `c`, each with a column for voice A, B and C: index i is the
-sync length of the voice at row i (SPEC.md 1.6, 3.9.1). A reader reads 1
-as the voice absent from the row's `syncSteps`, a sync length of 1, and
-every other whole number as its sync length, so one outside 1 to 16 is an
-error of the structure (8.3). An emitter emits the column of each voice
-of a sync length other than 1 at some row, those alone, with 1 at each
-row where the sync length is 1; a reader reads an absent column as 1 at
-every row. Note: a structure that lists a voice at a sync length of 1
-reads back with the voice absent.
+sync length row i sets for the voice (SPEC.md 1.6, 3.9.1), and -1 where
+row i leaves it. A reader reads every whole number other than -1 as a
+length, so one outside 1 to 16 is an error of the structure (8.3), and
+reads an absent column as -1 at every row. An emitter emits the column of
+each voice some row sets a length of, those alone.
+
+In a file of version 12 index i is the sync length of the voice at row i,
+1 for a voice the row leaves out; a reader reads an absent column as 1 at
+every row. A reader reads it into lengths a row sets: row i sets the
+length of a voice where it differs from the voice's length at the row
+before, row 0 where it differs from 1, and the repeat row also where it
+differs from the length at the last row, so every frame has the length of
+its row. A length outside 1 to 16 that several rows repeat is then
+reported at the row that sets it (8.3).
 
 ---
 
@@ -240,7 +249,7 @@ leaves it:
 | key | value at a row that sets it | meaning |
 |---|---|---|
 | `source` | 0 to S | the number of the source of a start (1.7), 0 for copy from frame (SPEC.md 3.8) |
-| `target` | 0 to 27 | the target of a start, of that number (SPEC.md 3.1.2): 0 to 13 is `setRn`, 14 to 24 the targets of two and three registers, and 25 to 27 the targets of a sync |
+| `target` | 0 to 30 | the target of a start, of that number (SPEC.md 3.1.2): 0 to 13 is `setRn`, 14 to 24 the targets of two and three registers, and 25 to 30 the targets of a sync |
 | `prescaler` | 4, 10, 16, 50, 64, 100 or 200 | the divisor of the prescaler of a start or a change |
 | `count` | 0 to 255 | the count of a start or a change, the value of the timer's data register |
 | `timerReset` | 1 | `timerReset` of a start or a change set; -1 is clear |
@@ -277,15 +286,16 @@ its value is read: a value of `timerReset`, `placeReset`, `deferred` or
 **6.5** `target` -1 at a start leaves the target the timer keeps
 (SPEC.md 1.7).
 
-**6.6** `target` other than -1 outside 0 to 27, or outside 0 to 24 in a
-file of version 9 or before, `source` outside 0 to S in a file of version
-12 or before, or outside 1 to S in a file of version 8 or before, and
-`prescaler` other than the seven divisors are errors (8.1). In a file of
-version 13 a `source` other than -1 outside 0 to S is an error of the
-structure (SPEC.md 1.11, 8.3). `count` outside 0 to 255, a prescaler and
-count whose rate (SPEC.md 3.3) exceeds 125,000 ticks a second, a `first`
-or a `last` outside 0 to R - 1, and a `last` below `first` are errors of
-the structure (SPEC.md 3.7.1, 8.3).
+**6.6** `target` other than -1 outside 0 to 30, or outside 0 to 27 in a
+file of version 10 to 12, or outside 0 to 24 in a file of version 9 or
+before, `source` outside 0 to S in a file of version 12 or before, or
+outside 1 to S in a file of version 8 or before, and `prescaler` other
+than the seven divisors are errors (8.1). In a file of version 13 a
+`source` other than -1 outside 0 to S is an error of the structure
+(SPEC.md 1.11, 8.3). `count` outside 0 to 255, a prescaler and count whose
+rate (SPEC.md 3.3) exceeds 125,000 ticks a second, a `first` or a `last`
+outside 0 to R - 1, and a `last` below `first` are errors of the structure
+(SPEC.md 3.7.1, 8.3).
 
 **6.7 Mappings.** In a file of version 13, `mapping` is an object whose
 keys are among `r0` to `r13`, each a column of R cells: index i is the
@@ -387,13 +397,14 @@ where every step passes.
    read `syncSteps` where present, an error of the form in a file of
    version 11 or before, an object; for each key `a` to `c` present, in
    that order, verify an array of length R and read index 0 to R - 1, each
-   a whole number, each other than 1 the sync length of the voice at that
-   row. Then read `evenSyncs` where present, an error of the form in a file
-   of a version other than 11, as `syncs`, each 1 a sync length of 2 of the
-   voice at that row.
+   a whole number, each other than -1 the sync length the row sets, and
+   in a file of version 12 each the sync length of the voice at that row
+   (5.5). Then read `evenSyncs` where present, an error of the form in a
+   file of a version other than 11, as `syncs`, each 1 a sync length of 2
+   of the voice at that row, read as 5.5 reads a file of version 12.
 8. Read `timerA` to `timerD` where present, in that order, an object each.
    In a file of version 13, for each row i from 0 to R - 1 read index i of
-   each column present, in the order of 6.1: `source`, `target` (0 to 27
+   each column present, in the order of 6.1: `source`, `target` (0 to 30
    or -1), `prescaler` (one of the seven divisors), `count`, `timerReset`,
    `placeReset` and `deferred` (1 or -1), the columns of `mapping` in
    register order (6.7), `first`, `last` and `stop` (1 or -1); then the
@@ -408,13 +419,12 @@ where every step passes.
    `last`; for a retune `prescaler`, `count`, `timerReset` and
    `placeReset`; for a remap `mapping`; and for a recut `first` and
    `last`; the `mapping` at index i verified in this order, each a line of
-   8.1: 0 or an array of whole numbers; of an array, an element other
-   than 0 among them; each element in order, 0 to M; and after the
-   columns of a start whose `source` is 1 to S, that the source has the
-   values a row its target reads (SPEC.md 3.1.1, 3.2.1), a line of 8.1. A
-   column is verified an array of length R and a whole number at index i
-   as it is read, before its value, and in a file of version 12 or before
-   present.
+   8.1: 0 or an array of whole numbers; of an array, an element other than
+   0 among them; each element in order, 0 to M; and after the columns of a
+   start whose `source` is 1 to S, that the source has the values a row
+   its target reads (SPEC.md 3.1.1, 3.2.1), a line of 8.1. A column is
+   verified an array of length R and a whole number at index i as it is
+   read, before its value, and in a file of version 12 or before present.
 9. Read `title`, `composer`, `writer` (a text each), `rate` (a whole
    number), `repeat` (a whole number, `null` or absent), in that order.
 10. In a file of version 7 to 12, verify that the mapping of each start,
@@ -509,7 +519,8 @@ with its quotation marks removed in the `a tree of X` line.
 | an element of `mapping` outside 0 to M, in a file of version 7 to 12 | `row I maps through transformation N, and the tune has M` |
 | `target` above 13 in a file of version 3 | `target N, and version 3 reaches 0 to 13` |
 | `target` above 24 in a file of version 4 to 9, L the version | `target N, and version L reaches 0 to 24` |
-| any other `target` outside 0 to 27 | `no target N: a tune reaches 0 to 27` |
+| `target` above 27 in a file of version 10 to 12, L the version | `target N, and version L reaches 0 to 27` |
+| any other `target` outside 0 to 30 | `no target N: a tune reaches 0 to 30` |
 | `prescaler` other than the seven divisors | `no prescaler divides by N: a timer's are 4, 10, 16, 50, 64, 100 and 200` |
 | `mapping` present and not an object, in a file of version 13 | `Timer T's mapping is X, and this form requires a column a register` |
 | a column `rN` of `mapping` not an array, in a file of version 13 | `Timer T's mapping rN is X, and this form requires a column` |

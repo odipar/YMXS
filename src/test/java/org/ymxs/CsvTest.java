@@ -1017,10 +1017,11 @@ final class CsvTest {
                 assertThrows(IllegalArgumentException.class, () -> Csv.read(two)).getMessage()));
     }
 
-    /** A row's sync lengths are the cells {@code syncStepsA} to {@code
-     *  syncStepsC} of the registers block, empty or a whole number, after
-     *  the sync cells; in a file of version 11 or before such a column is an
-     *  error of the form, and a length outside 1 to 16 an error of the
+    /** The sync lengths a row sets are the cells {@code syncStepsA} to
+     *  {@code syncStepsC} of the registers block, after the sync cells: a
+     *  whole number where the row sets the length, 1 among them, and empty
+     *  where it leaves it; in a file of version 11 or before such a column
+     *  is an error of the form, and a length outside 1 to 16 an error of the
      *  structure (csv.md 3.7, 5.1). */
     @Test
     void aSyncLengthCrossesTheForm() {
@@ -1033,11 +1034,10 @@ final class CsvTest {
                 "the two forms read one tune");
         String one = csv.replace("\n2,,,50,,,,,,,,,,,,,1,1,,3,8\n",
                 "\n2,,,50,,,,,,,,,,,,,1,1,1,1,8\n");
-        assertEquals(List.of(1, 1, 8), List.of(Tunes.steps(row(one, 2), Voice.A),
-                Tunes.steps(row(one, 2), Voice.B), Tunes.steps(row(one, 2), Voice.C)),
-                "a cell of 1 is a sync length of 1");
-        assertEquals(Map.of(Voice.C, 8), row(one, 2).syncSteps(),
-                "a cell of 1 leaves the voice out");
+        assertEquals(Map.of(Voice.A, 1, Voice.B, 1, Voice.C, 8), row(one, 2).syncSteps(),
+                "a cell of 1 sets a sync length of 1");
+        assertEquals(Map.of(), row(csv, 0).syncSteps(), "an empty cell leaves the length");
+        assertEquals(one, Csv.write(Csv.read(one)), "a length of 1 is written as 1");
         String eleven = csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,11,1");
         assertEquals("syncStepsA, and version 11 has no sync lengths", String.valueOf(
                 assertThrows(IllegalArgumentException.class, () -> Csv.read(eleven))
@@ -1052,15 +1052,74 @@ final class CsvTest {
                         () -> Csv.read(outside)).getMessage()));
     }
 
+    /** A target of 28 to 30 is a start's target cell in a file of this
+     *  version, and an error of the form in a file of version 12 or before,
+     *  which reaches 0 to 27 (csv.md 3.9, 5.1). */
+    @Test
+    void aSyncVoiceTargetCrossesTheForm() {
+        String csv = Csv.write(Tunes.multi(TextTest.syncVoice()));
+        assertTrue(csv.contains("\n0,1,28,4,100,1,1,,,0,1,\n"), csv);
+        assertTrue(csv.contains(",r13,syncStepsA\n0,,,,,,,,62,,,,,,,4\n2,,,,,,,,,,,,,,,1\n"),
+                csv);
+        assertEquals(Tunes.multi(TextTest.syncVoice()), Csv.read(csv), "the form reads back");
+        assertEquals(Tunes.multi(TextTest.syncVoice()), Text.read(Text.write(Csv.read(csv))),
+                "the two forms read one tune");
+        assertEquals("no target 31: a tune reaches 0 to 30",
+                wrong(csv.replace("\n0,1,28,", "\n0,1,31,")));
+        String twelve = Csv.write(Tunes.multi(TextTest.syncs()))
+                .replace("ymxs," + Json.VERSION + ",1", "ymxs,12,1")
+                .replace("""
+                        row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
+                        1,0,25,4,100,1,1,,r0:0 r1:0,0,0,
+                        """, """
+                        row,shape,target,source,prescaler,count,timerReset,placeReset,deferred,mapping,first,last
+                        1,0,25,0,4,100,1,1,0,0,0,0
+                        """);
+        assertEquals(Text.read(Text.write(Tunes.multi(TextTest.syncs()))), Csv.read(twelve),
+                "a target of 25 in a file of version 12");
+        assertEquals("target 28, and version 12 reaches 0 to 27",
+                wrong(twelve.replace("\n1,0,25,", "\n1,0,28,")));
+        assertEquals("target 30, and version 10 reaches 0 to 27",
+                wrong(twelve.replace("ymxs,12,1", "ymxs,10,1").replace("\n1,0,25,",
+                        "\n1,0,30,")));
+    }
+
     /** Row {@code at} of the first tune of a CSV file. */
     private static Row row(String csv, int at) {
         return Csv.read(csv).tunes().get(0).table().rows().get(at);
     }
 
+    /** A file of version 12 has the sync length of each voice at each row,
+     *  a cell of 1 or empty a length of 1, and reads as the lengths the rows
+     *  set: a row sets the length of a voice where it differs from its
+     *  length at the row before, row 0 from 1, and the repeat row also where
+     *  it differs from its length at the last row (csv.md 3.7). */
+    @Test
+    void aSyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet() {
+        String twelve = """
+                ### multi
+                format,version,tunes
+                ymxs,12,1
+
+                ### tune
+                title,composer,writer,rate,rows,repeat
+                t,,TextTest,50,4,1
+
+                ### registers
+                row,r7,syncStepsA,syncStepsC
+                0,56,2,
+                1,,2,1
+                2,,2,
+                3,,3,5
+                """;
+        assertEquals(Tunes.multi(TextTest.twelveSteps()), Csv.read(twelve));
+        assertEquals(Text.read(TextTest.TWELVE_STEPS), Csv.read(twelve), "the two forms");
+    }
+
     /** A file of version 11 has a row's even syncs as the cells {@code
      *  evenSyncA} to {@code evenSyncC}, 1 or empty, each 1 a sync length of
-     *  2; in a file of another version such a column is an error of the
-     *  form (csv.md 3.10, 5.1). */
+     *  2 at the row, read as a file of version 12 is; in a file of another
+     *  version such a column is an error of the form (csv.md 3.10, 5.1). */
     @Test
     void anEvenSyncOfVersionElevenReadsAsTwoSteps() {
         String csv = Csv.write(Tunes.multi(TextTest.syncSteps()))
@@ -1076,7 +1135,10 @@ final class CsvTest {
                 .replace("\n1,,,,,,,,,,,,,,,,,,2,,\n", "\n1,,,,,,,,,,,,,,,,,,1,,\n")
                 .replace("\n2,,,50,,,,,,,,,,,,,1,1,,3,8\n", "\n2,,,50,,,,,,,,,,,,,1,1,,1,\n");
         assertEquals(Map.of(Voice.A, 2), row(csv, 1).syncSteps(), "an even sync is 2 steps");
-        assertEquals(Map.of(Voice.B, 2), row(csv, 2).syncSteps(), "an even sync is 2 steps");
+        assertEquals(Map.of(Voice.A, 1, Voice.B, 2), row(csv, 2).syncSteps(),
+                "an even sync is 2 steps, and voice A is back at 1");
+        assertEquals(Map.of(Voice.B, 1), row(csv, 0).syncSteps(),
+                "the repeat row sets voice B back to 1");
         String twelve = csv.replace("ymxs,11,1", "ymxs," + Json.VERSION + ",1");
         assertEquals("evenSyncA, and version " + Json.VERSION + " has no even syncs",
                 String.valueOf(assertThrows(IllegalArgumentException.class,

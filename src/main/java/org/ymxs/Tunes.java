@@ -23,7 +23,6 @@ import org.ymxs.YMXS.SetEnvelope;
 import org.ymxs.YMXS.SetNoise;
 import org.ymxs.YMXS.SetRegister;
 import org.ymxs.YMXS.SetTone;
-import org.ymxs.YMXS.SyncTone;
 import org.ymxs.YMXS.SetVoice;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
@@ -129,12 +128,16 @@ public final class Tunes {
      *  1.11). */
     public static final int MOST_STEPS = 16;
 
-    /** The sync length of a voice at this row: its entry in {@code
-     *  syncSteps}, and 1 where the row leaves the voice out (SPEC.md
-     *  1.6). */
-    public static int steps(Row row, Voice voice) {
+    /** The sync length a voice keeps before the first row that sets it
+     *  (SPEC.md 1.6). */
+    public static final int FIRST_STEPS = 1;
+
+    /** The sync length {@code voice} keeps after {@code row}, {@code
+     *  before} the length it keeps before the row: the length the row sets,
+     *  and {@code before} where the row leaves it (SPEC.md 1.6). */
+    public static int steps(Row row, Voice voice, int before) {
         Integer steps = row.syncSteps().get(voice);
-        return steps == null ? 1 : steps;
+        return steps == null ? before : steps;
     }
 
     /** Whether the row sets no register and leaves every effect alone. */
@@ -233,7 +236,6 @@ public final class Tunes {
         return switch (target) {
             case SetRegister set -> List.of(set.register());
             case SetTone tone -> List.of(Chip.fine(tone.voice()), Chip.coarse(tone.voice()));
-            case SyncTone sync -> List.of(Chip.fine(sync.voice()), Chip.coarse(sync.voice()));
             case SetNoise noise -> List.of(Register.R6, Chip.volume(noise.voice()));
             case SetEnvelope ignored -> List.of(Register.R11, Register.R12);
             case SetVoice voice -> List.of(Chip.fine(voice.voice()),
@@ -241,6 +243,10 @@ public final class Tunes {
             case SetBuzzer ignored -> List.of(Register.R11, Register.R12, Register.R13);
         };
     }
+
+    /** The number of the last target this version defines; a later version
+     *  numbers further targets up to 127 (SPEC.md 3.1.2). */
+    public static final int LAST_TARGET = 30;
 
     /** The target numbered {@code number}.
      *
@@ -251,14 +257,15 @@ public final class Tunes {
             return new SetRegister(Chip.register(number));
         }
         return switch (number) {
-            case 14, 15, 16 -> new SetTone(voice(number - 14));
-            case 17, 18, 19 -> new SetVoice(voice(number - 17));
+            case 14, 15, 16 -> new SetTone(voice(number - 14), false);
+            case 17, 18, 19 -> new SetVoice(voice(number - 17), false);
             case 20 -> new SetEnvelope();
             case 21 -> new SetBuzzer();
             case 22, 23, 24 -> new SetNoise(voice(number - 22));
-            case 25, 26, 27 -> new SyncTone(voice(number - 25));
+            case 25, 26, 27 -> new SetTone(voice(number - 25), true);
+            case 28, 29, 30 -> new SetVoice(voice(number - 28), true);
             default -> throw new IllegalArgumentException("no target " + number
-                    + ": a tune reaches 0 to 27");
+                    + ": a tune reaches 0 to " + LAST_TARGET);
         };
     }
 
@@ -271,28 +278,26 @@ public final class Tunes {
     public static int number(Target target) {
         return switch (target) {
             case SetRegister set -> Chip.number(set.register());
-            case SetTone tone -> 14 + tone.voice().ordinal();
-            case SetVoice voice -> 17 + voice.voice().ordinal();
+            case SetTone tone -> (tone.sync() ? 25 : 14) + tone.voice().ordinal();
+            case SetVoice voice -> (voice.sync() ? 28 : 17) + voice.voice().ordinal();
             case SetEnvelope ignored -> 20;
             case SetBuzzer ignored -> 21;
             case SetNoise noise -> 22 + noise.voice().ordinal();
-            case SyncTone sync -> 25 + sync.voice().ordinal();
         };
     }
 
     /** The name of this target: {@code setR0} to {@code setR13},
      *  {@code setToneA} to {@code setNoiseC} for the targets of several
-     *  registers, and {@code syncToneA} to {@code syncToneC} for the
-     *  targets of a sync. */
+     *  registers, and {@code syncToneA} to {@code syncVoiceC} for a tone
+     *  target and a voice target with {@code sync} set. */
     public static String name(Target target) {
         return switch (target) {
             case SetRegister set -> "set" + set.register();
-            case SetTone tone -> "setTone" + tone.voice();
-            case SetVoice voice -> "setVoice" + voice.voice();
+            case SetTone tone -> (tone.sync() ? "syncTone" : "setTone") + tone.voice();
+            case SetVoice voice -> (voice.sync() ? "syncVoice" : "setVoice") + voice.voice();
             case SetEnvelope ignored -> "setEnvelope";
             case SetBuzzer ignored -> "setBuzzer";
             case SetNoise noise -> "setNoise" + noise.voice();
-            case SyncTone sync -> "syncTone" + sync.voice();
         };
     }
 

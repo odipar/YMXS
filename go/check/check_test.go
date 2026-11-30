@@ -1392,8 +1392,9 @@ func TestTheCutOfCopyFromFrameIsRow0(t *testing.T) {
 // Rule 1(f): a row that syncs a voice while an effect runs on a register of
 // the voice's period at step 4 of its frame, copy from frame included,
 // leaves the sync to the effect; the row that starts the effect is such a
-// row, and a sync of another voice is within the rule (SPEC.md 3.9). The
-// lines are those of the Java tree's CheckTest.
+// row, a sync of another voice is within the rule, and an effect on a tone
+// target or a voice target with Sync set runs on the period (SPEC.md
+// 3.9.3). The lines are those of the Java tree's CheckTest.
 func TestASyncOfAVoiceAnEffectRunsOnIsLeftToTheEffect(t *testing.T) {
 	sets := ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R0: 100, ymxs.R1: 1}}
 	tone := copies(ymxs.SetTone{Voice: ymxs.VoiceA}, nil, ymxs.Cut{})
@@ -1408,24 +1409,40 @@ func TestASyncOfAVoiceAnEffectRunsOnIsLeftToTheEffect(t *testing.T) {
 		[]string{"row 1: Timer A runs on R0" + left})
 	lines(t, "no effect on voice A", check.Writing(tune([]ymxs.Row{sets, syncA, syncB}, 50)),
 		nil)
-	sync := copies(ymxs.SyncTone{Voice: ymxs.VoiceA}, nil, ymxs.Cut{})
+	sync := copies(ymxs.SetTone{Voice: ymxs.VoiceA, Sync: true}, nil, ymxs.Cut{})
 	lines(t, "copy from frame on syncToneA", check.Writing(tune([]ymxs.Row{sets, sync, syncA},
 		50)), []string{"row 2: Timer A runs on R0" + left})
+	syncVoiceA := ymxs.SetVoice{Voice: ymxs.VoiceA, Sync: true}
+	loud := ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R0: 100, ymxs.R1: 1, ymxs.R8: 15}}
+	lines(t, "copy from frame on syncVoiceA", check.Writing(tune([]ymxs.Row{loud,
+		copies(syncVoiceA, nil, ymxs.Cut{}), syncA, syncB}, 50)),
+		[]string{"row 2: Timer A runs on R0" + left})
+	notes := ymxs.Source{Name: "notes", Table: ymxs.Repeating([][]int{{100, 1, 15},
+		{90, 1, 12}}, 0)}
+	level := ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R8: 15},
+		Syncs: [3]bool{true, false, false}}
+	lines(t, "a source on syncVoiceA, which writes R8 as setVoiceA does",
+		check.Writing(tune([]ymxs.Row{sets, on(struck(syncVoiceA, notes, ymxs.By4, 100)),
+			level, on(ymxs.Stop{})}, 50)), []string{"row 2: Timer A runs on R0" + left,
+			"row 2: Timer A runs on R0, and this row sets it"})
 }
 
-// A sync length is 1 to 16 steps, and one outside that is an error of its row
-// after the lines of its timers, in voice order; a voice left out has a sync
-// length of 1, and a sync length without a sync is within every rule
-// (SPEC.md 1.6, 1.11, 1.12). The lines are those of the Java tree's
-// CheckTest.
+// A sync length a row sets is 1 to 16 steps, and one outside that is an
+// error of the row that sets it, after the lines of its timers, in voice
+// order; a voice the row leaves keeps its length, so a row after it has no
+// line, and a sync length without a sync is within every rule (SPEC.md 1.6,
+// 1.11, 1.12). The lines are those of the Java tree's CheckTest.
 func TestASyncLengthIsOneToSixteenSteps(t *testing.T) {
 	top := ymxs.Row{Syncs: [3]bool{true, false, false}, SyncSteps: map[ymxs.Voice]int{
 		ymxs.VoiceA: 16, ymxs.VoiceB: 1, ymxs.VoiceC: 2}}
 	lines(t, "1, 2 and 16 steps", check.Tune(tune([]ymxs.Row{top}, 50)), nil)
 	lines(t, "a sync length of a voice the row leaves alone",
 		check.Writing(tune([]ymxs.Row{top, {}}, 50)), nil)
-	if steps := ymxs.Steps(ymxs.Row{}, ymxs.VoiceB); steps != 1 {
-		t.Errorf("a voice left out has a sync length of %d", steps)
+	if steps := ymxs.Steps(ymxs.Row{}, ymxs.VoiceB, 5); steps != 5 {
+		t.Errorf("a voice left out keeps a sync length of %d", steps)
+	}
+	if steps := ymxs.Steps(top, ymxs.VoiceA, 5); steps != 16 {
+		t.Errorf("a voice the row sets has a sync length of %d", steps)
 	}
 	wrong := ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R8: 99},
 		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Bend(ymxs.By4, 400)},
@@ -1437,23 +1454,41 @@ func TestASyncLengthIsOneToSixteenSteps(t *testing.T) {
 				" and 0 counts 256",
 			"row 0: a sync length of 17 for voice A: a sync is 1 to 16 steps",
 			"row 0: a sync length of 0 for voice C: a sync is 1 to 16 steps"})
+	sets := ymxs.Row{SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 17}}
+	synced := ymxs.Row{Syncs: [3]bool{true, false, false}}
+	lines(t, "the row that sets the length, and none of the rows that keep it",
+		check.Tune(tune([]ymxs.Row{{}, sets, synced, {}}, 50)),
+		[]string{"row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps"})
 }
 
-// A target of a sync writes the registers of a tone target, and is
-// numbered 25 to 27 (SPEC.md 3.1.2).
-func TestTheTargetsOfASyncAre25To27(t *testing.T) {
+// A tone target and a voice target with Sync set are the targets of a sync,
+// numbered 25 to 27 and 28 to 30, named syncToneA to syncVoiceC, and each
+// writes the registers of the target with Sync clear (SPEC.md 3.1.1,
+// 3.1.2).
+func TestTheTargetsOfASyncAre25To30(t *testing.T) {
 	for _, voice := range ymxs.Voices {
-		target, err := ymxs.TargetAt(25 + int(voice))
-		if err != nil || target != (ymxs.SyncTone{Voice: voice}) ||
-			ymxs.TargetName(target) != "syncTone"+voice.String() ||
-			ymxs.TargetNumber(target) != 25+int(voice) ||
-			fmt.Sprint(ymxs.TargetRegisters(target)) !=
+		tone, err := ymxs.TargetAt(25 + int(voice))
+		if err != nil || tone != (ymxs.SetTone{Voice: voice, Sync: true}) ||
+			ymxs.TargetName(tone) != "syncTone"+voice.String() ||
+			ymxs.TargetNumber(tone) != 25+int(voice) ||
+			fmt.Sprint(ymxs.TargetRegisters(tone)) !=
 				fmt.Sprint(ymxs.TargetRegisters(ymxs.SetTone{Voice: voice})) {
-			t.Errorf("target %d is %v, %v", 25+int(voice), target, err)
+			t.Errorf("target %d is %v, %v", 25+int(voice), tone, err)
+		}
+		sync, err := ymxs.TargetAt(28 + int(voice))
+		if err != nil || sync != (ymxs.SetVoice{Voice: voice, Sync: true}) ||
+			ymxs.TargetName(sync) != "syncVoice"+voice.String() ||
+			ymxs.TargetNumber(sync) != 28+int(voice) ||
+			fmt.Sprint(ymxs.TargetRegisters(sync)) !=
+				fmt.Sprint(ymxs.TargetRegisters(ymxs.SetVoice{Voice: voice})) ||
+			ymxs.TargetColumns(sync) != 3 {
+			t.Errorf("target %d is %v, %v", 28+int(voice), sync, err)
 		}
 	}
-	if _, err := ymxs.TargetAt(28); err == nil ||
-		err.Error() != "no target 28: a tune reaches 0 to 27" {
-		t.Errorf("target 28 reads %v", err)
+	for _, number := range []int{31, -1} {
+		if _, err := ymxs.TargetAt(number); err == nil || err.Error() !=
+			fmt.Sprintf("no target %d: a tune reaches 0 to 30", number) {
+			t.Errorf("target %d reads %v", number, err)
+		}
 	}
 }

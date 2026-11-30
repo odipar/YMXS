@@ -32,10 +32,12 @@ const Format = "ymxs"
 const Version = 13
 
 // Change is the first version with a start, a change and a stop, a timer
-// object with a column for each field (json.md 6.1), and sources and
-// transformations a start and a mapping select by number: a file of a
-// version before it has a shape column, and a start, a retune, a stop, a
-// remap or a recut at a row (json.md 2.4).
+// object with a column for each field (json.md 6.1), sources and
+// transformations a start and a mapping select by number, sync lengths a
+// voice keeps (json.md 5.5) and the targets syncVoiceA to syncVoiceC: a file
+// of a version before it has a shape column, and a start, a retune, a stop,
+// a remap or a recut at a row, a sync length of each voice at each row, and
+// a target of 28 to 30 is an error of the form there (json.md 2.4).
 const Change = 13
 
 // Steps is the first version with a row's sync lengths: in a file of a
@@ -47,9 +49,9 @@ const Steps = 12
 // 2.4).
 const Even = 11
 
-// Sync is the first version with a row's syncs and the targets of a sync,
-// syncToneA to syncToneC: in a file of a version before it syncs and a
-// target of 25 to 27 are errors of the form (json.md 2.4).
+// Sync is the first version with a row's syncs and the targets syncToneA to
+// syncToneC: in a file of a version before it syncs and a target of 25 to 27
+// are errors of the form (json.md 2.4).
 const Sync = 10
 
 // Frame is the first version with copy from frame, a start of source 0: in
@@ -198,14 +200,14 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 			})
 		})
 		for _, key := range []string{"syncs", "syncSteps"} {
-			of, otherwise := voicesOf(key)
-			if !listed(rows, of, otherwise) {
+			of := voicesOf(key)
+			if !listed(rows, of) {
 				continue
 			}
 			o.field(key, func() {
 				w.object(depth+1, func(sets *entries) {
 					for _, voice := range ymxs.Voices {
-						column, any := voiceColumn(rows, voice, of, otherwise)
+						column, any := voiceColumn(rows, voice, of)
 						if any {
 							sets.field(SyncName(voice), func() {
 								w.values(depth+2, column)
@@ -380,22 +382,28 @@ func SyncName(voice ymxs.Voice) string {
 	return strings.ToLower(voice.String())
 }
 
-// voicesOf is the value of a voice at a row the object key writes, and the
-// value a voice without a column has at every row: a sync, 1 or 0, for
-// syncs, and the sync length, 1 where absent, for syncSteps (json.md 5.4,
-// 5.5).
-func voicesOf(key string) (func(ymxs.Row, ymxs.Voice) int, int) {
+// voicesOf is the value of a voice at a row the object key writes, with
+// whether the row syncs the voice or sets its length: a sync, 1 or 0, for
+// syncs, and the sync length the row sets, None where the row leaves it, for
+// syncSteps (json.md 5.4, 5.5).
+func voicesOf(key string) func(ymxs.Row, ymxs.Voice) (int, bool) {
 	if key == "syncSteps" {
-		return ymxs.Steps, 1
+		return func(row ymxs.Row, voice ymxs.Voice) (int, bool) {
+			if steps, set := row.SyncSteps[voice]; set {
+				return steps, true
+			}
+			return None, false
+		}
 	}
-	return func(row ymxs.Row, voice ymxs.Voice) int { return flag(row.Syncs[voice]) }, 0
+	return func(row ymxs.Row, voice ymxs.Voice) (int, bool) {
+		return flag(row.Syncs[voice]), row.Syncs[voice]
+	}
 }
 
-// listed is whether some voice has a value of other than otherwise at some
-// row.
-func listed(rows []ymxs.Row, of func(ymxs.Row, ymxs.Voice) int, otherwise int) bool {
+// listed is whether some row syncs some voice or sets its length.
+func listed(rows []ymxs.Row, of func(ymxs.Row, ymxs.Voice) (int, bool)) bool {
 	for _, voice := range ymxs.Voices {
-		if _, any := voiceColumn(rows, voice, of, otherwise); any {
+		if _, any := voiceColumn(rows, voice, of); any {
 			return true
 		}
 	}
@@ -403,14 +411,16 @@ func listed(rows []ymxs.Row, of func(ymxs.Row, ymxs.Voice) int, otherwise int) b
 }
 
 // voiceColumn is one voice's column of syncs or of sync lengths: its value
-// of at each row, with whether some row has a value other than otherwise.
-func voiceColumn(rows []ymxs.Row, voice ymxs.Voice, of func(ymxs.Row, ymxs.Voice) int,
-	otherwise int) ([]int, bool) {
+// of at each row, with whether some row syncs the voice or sets its length.
+// A voice has a column where some row does (json.md 5.4, 5.5).
+func voiceColumn(rows []ymxs.Row, voice ymxs.Voice,
+	of func(ymxs.Row, ymxs.Voice) (int, bool)) ([]int, bool) {
 	column := make([]int, len(rows))
 	any := false
 	for at, row := range rows {
-		column[at] = of(row, voice)
-		any = any || column[at] != otherwise
+		value, set := of(row, voice)
+		column[at] = value
+		any = any || set
 	}
 	return column, any
 }

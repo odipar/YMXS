@@ -22,6 +22,10 @@ import (
 // target, part i of its mapping for register i, the identity where the
 // mapping has no parts. A remap sets, for each target a start on its timer
 // runs on, part i for register i of that target.
+//
+// A row of such a file has a sync length of each voice, 1 where the row
+// leaves the voice out, and Version12 builds the lengths the rows set, so
+// that every frame has the length of its row (json.md 5.5).
 
 // Shape is one row's operation on one timer as a file of version 3 to 12
 // has it, before the lists of the tune are built: an Other, a Begin or a
@@ -60,11 +64,12 @@ func (Other) shape()     {}
 func (Begin) shape()     {}
 func (Remapping) shape() {}
 
-// Version12 is the tune of a file of version 3 to 12: table the rows as
-// read, each without its operations, shapes the operations of each row as
-// read, sources and transformations the lists of the file. The error is the
-// line of the first mapping of another number of parts than a target of its
-// timer reads, or a line for each source of the file no row starts and each
+// Version12 is the tune of a file of version 3 to 12: table the rows as read,
+// each without its operations and with the sync lengths of the row as read, a
+// voice absent at a length of 1, shapes the operations of each row as read,
+// sources and transformations the lists of the file. The error is the line of
+// the first mapping of another number of parts than a target of its timer
+// reads, or a line for each source of the file no row starts and each
 // transformation no row maps through (json.md 8.1, csv.md 5.1).
 func Version12(title, composer, writer string, rate int, table ymxs.Table[ymxs.Row],
 	shapes []map[ymxs.Timer]Shape, sources []ymxs.Source,
@@ -113,6 +118,8 @@ func Version12(title, composer, writer string, rate int, table ymxs.Table[ymxs.R
 	if len(wrong) != 0 {
 		return ymxs.Tune{}, errors.New(strings.Join(wrong, "\n"))
 	}
+	repeat, repeats := table.Repeat()
+	lengths := lengthsOf(table.Rows, repeat, repeats)
 	rows := make([]ymxs.Row, len(table.Rows))
 	for at, row := range table.Rows {
 		operations := map[ymxs.Timer]ymxs.Operation{}
@@ -142,14 +149,43 @@ func Version12(title, composer, writer string, rate int, table ymxs.Table[ymxs.R
 			}
 		}
 		row.Operations = operations
+		row.SyncSteps = lengths[at]
 		rows[at] = row
 	}
 	out := ymxs.Once(rows)
-	if repeat, repeats := table.Repeat(); repeats {
+	if repeats {
 		out = ymxs.Repeating(rows, repeat)
 	}
 	return ymxs.Tune{Title: title, Composer: composer, Writer: writer, Rate: rate,
 		Sources: started, Transformations: used, Table: out}, nil
+}
+
+// lengthsOf is the sync lengths the rows set, out of the sync length of each
+// voice at each row of a file of version 12 or before, a voice absent at a
+// length of 1. A row sets the length of a voice where it differs from the
+// voice's length at the row before, row 0 where it differs from 1, and the
+// repeat row also where it differs from the length at the last row, so the
+// length a voice keeps after each row in every pass is its length at the row
+// (json.md 5.5).
+func lengthsOf(rows []ymxs.Row, repeat int, repeats bool) []map[ymxs.Voice]int {
+	out := make([]map[ymxs.Voice]int, len(rows))
+	for at, row := range rows {
+		sets := map[ymxs.Voice]int{}
+		for _, voice := range ymxs.Voices {
+			length := ymxs.Steps(row, voice, ymxs.FirstSteps)
+			before := ymxs.FirstSteps
+			if at > 0 {
+				before = ymxs.Steps(rows[at-1], voice, ymxs.FirstSteps)
+			}
+			loops := repeats && repeat == at &&
+				length != ymxs.Steps(rows[len(rows)-1], voice, ymxs.FirstSteps)
+			if length != before || loops {
+				sets[voice] = length
+			}
+		}
+		out[at] = sets
+	}
+	return out
 }
 
 // numberOf is the number of the value in the list, 1 upward, the value

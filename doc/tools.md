@@ -282,7 +282,8 @@ with the `this is not JSON: ` error of 8.1, exit 1, standard output empty.
 
 **9.1** The input is a YM3!, YM3b, YM5! or YM6! register dump, in an LHA
 archive or bare, and the output is JSON of a multi of one tune, of version
-7 (json.md 2.4), every start with the mapping of no parts (SPEC.md 3.6.3).
+13 (json.md 2.4), every start with the mapping of no parts (SPEC.md 3.6.3)
+and each operation without the fields its timer keeps already (ym.md 8.4).
 [ym.md](ym.md) defines the reading and the errors of a dump.
 
 **9.2 The flags.** `-r`, `-rROW` and `-silent`. `-r` writes a tune that

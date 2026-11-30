@@ -112,8 +112,10 @@ func AtRow(song Song, writer string, repeat int, repeats bool) Reading {
 	if repeats {
 		table = ymxs.Repeating(rows, repeat)
 	}
-	tune := ymxs.Tune{Title: song.Name, Composer: song.Author, Writer: writer,
-		Rate: song.PlayerHz, Sources: r.started, Table: table}
+	// Each operation sets only the fields its timer keeps otherwise
+	// (SPEC.md 1.7).
+	tune := ymxs.Lean(ymxs.Tune{Title: song.Name, Composer: song.Author, Writer: writer,
+		Rate: song.PlayerHz, Sources: r.started, Table: table})
 	return Reading{Tune: tune,
 		Said: Said{Dropped: r.dropped, Preempted: r.preempted, CutAtRepeat: r.cutAtRepeat}}
 }

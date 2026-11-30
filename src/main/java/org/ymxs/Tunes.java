@@ -468,6 +468,103 @@ public final class Tunes {
         return out;
     }
 
+    /**
+     * {@code tune} with each field of an operation that a timer keeps
+     * already left out (SPEC.md 1.7): a target, a prescaler, a count or a
+     * part of a start or a change equal to the value the timer keeps before
+     * the row, in the first pass and, at the row the tune repeats to and
+     * after it, in the loop, which enters the repeat row with the values the
+     * last row leaves; and the cut of a start that is the whole table of
+     * its source (3.7.1). A change left with no field and no reset is left
+     * out, and the row leaves that timer as it is. The prescaler and the
+     * count of a change at the repeat row stay, so a running effect meets
+     * the operation rule 1(d) reads. The values every timer keeps after
+     * each row are those of {@code tune}: a field left out equals the value
+     * kept.
+     */
+    public static Tune lean(Tune tune) {
+        List<Row> rows = tune.table().rows();
+        OptionalInt repeat = tune.table().repeat();
+        int loop = repeat.isPresent() && repeat.getAsInt() < rows.size()
+                ? repeat.getAsInt() : rows.size();
+        List<Map<Timer, Kept>> first = kept(rows);
+        Map<Timer, Kept> none = new EnumMap<>(Timer.class);
+        for (Timer timer : Timer.values()) {
+            none.put(timer, Kept.NONE);
+        }
+        Map<Timer, Kept> again = rows.isEmpty() ? none : new EnumMap<>(first.getLast());
+        List<Row> out = new ArrayList<>();
+        for (int n = 0; n < rows.size(); n++) {
+            Row row = rows.get(n);
+            Map<Timer, Kept> before = n == 0 ? none : first.get(n - 1);
+            Map<Timer, Operation> operations = new EnumMap<>(Timer.class);
+            for (Map.Entry<Timer, Operation> one : row.operations().entrySet()) {
+                Kept once = before.getOrDefault(one.getKey(), Kept.NONE);
+                Kept twice = n >= loop ? again.getOrDefault(one.getKey(), Kept.NONE) : once;
+                Operation lean = lean(tune, one.getValue(), once, twice, n == loop);
+                if (lean != null) {
+                    operations.put(one.getKey(), lean);
+                }
+                if (n >= loop) {
+                    again.put(one.getKey(), twice.after(one.getValue()));
+                }
+            }
+            out.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps()));
+        }
+        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
+                tune.sources(), tune.transformations(), new Table<>(out, repeat));
+    }
+
+    /** {@code operation} with the fields {@code once} and {@code twice},
+     *  the values of the timer before the row in each pass, both keep left
+     *  out, or null for a change left with no field and no reset. */
+    private static @Nullable Operation lean(Tune tune, Operation operation, Kept once,
+            Kept twice, boolean atRepeat) {
+        return switch (operation) {
+            case Start start -> {
+                Optional<Target> target = start.target().equals(once.target())
+                        && start.target().equals(twice.target())
+                        ? Optional.empty() : start.target();
+                Change change = lean(start.change(), once, twice, false);
+                Optional<Cut> cut = change.cut();
+                if (cut.isPresent() && selects(tune, start.source())
+                        && cut.get().equals(new Cut(0, size(tune, start.source()) - 1))) {
+                    cut = Optional.empty();
+                }
+                yield new Start(start.source(), target, start.deferred(),
+                        new Change(change.prescaler(), change.count(), change.mapping(), cut,
+                                change.timerReset(), change.placeReset()));
+            }
+            case Change change -> {
+                Change lean = lean(change, once, twice, atRepeat);
+                yield lean.prescaler().isEmpty() && lean.count().isEmpty()
+                        && lean.mapping().isEmpty() && lean.cut().isEmpty()
+                        && !lean.timerReset() && !lean.placeReset() ? null : lean;
+            }
+            case Stop stop -> stop;
+        };
+    }
+
+    /** {@code change} with its prescaler, its count and each part that both
+     *  {@code once} and {@code twice} keep left out; at the repeat row its
+     *  prescaler and its count stay. */
+    private static Change lean(Change change, Kept once, Kept twice, boolean atRepeat) {
+        Optional<Prescaler> prescaler = !atRepeat && change.prescaler().equals(once.prescaler())
+                && change.prescaler().equals(twice.prescaler())
+                ? Optional.empty() : change.prescaler();
+        OptionalInt count = !atRepeat && change.count().equals(once.count())
+                && change.count().equals(twice.count()) ? OptionalInt.empty() : change.count();
+        Map<Register, Integer> mapping = new EnumMap<>(Register.class);
+        for (Map.Entry<Register, Integer> part : change.mapping().entrySet()) {
+            if (once.part(part.getKey()) != part.getValue()
+                    || twice.part(part.getKey()) != part.getValue()) {
+                mapping.put(part.getKey(), part.getValue());
+            }
+        }
+        return new Change(prescaler, count, Collections.unmodifiableMap(mapping), change.cut(),
+                change.timerReset(), change.placeReset());
+    }
+
     // ---------------------------------------------------------- a mapping
 
     /** Whether every part of {@code parts} is the identity, a list of none

@@ -12,6 +12,7 @@ import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Json;
 import org.ymxs.Tunes;
+import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
@@ -123,6 +124,34 @@ final class ReadTest {
         String text = Text.write(multi);
         assertEquals(multi, Text.read(text));
         assertEquals(text, Text.write(Text.read(text)));
+    }
+
+    /** A start and a change set the fields their timer keeps otherwise,
+     *  in both passes of a tune that repeats (tools.md 9.1; SPEC.md 1.7). */
+    @Test
+    void anOperationSetsTheFieldsItsTimerKeepsOtherwise() {
+        Tune tune = Read.of(Dump.read(Dumps.lean().bytes()), "a test", OptionalInt.of(8))
+                .tune();
+        Start first = assertInstanceOf(Start.class,
+                Tunes.rows(tune).get(2).operations().get(Timer.A));
+        assertEquals(Tunes.setting(Register.R8), first.target().orElseThrow());
+        assertEquals(Prescaler.BY_4, first.change().prescaler().orElseThrow());
+        assertEquals(100, first.change().count().orElseThrow());
+        assertEquals(java.util.Optional.empty(), first.change().cut(), "the whole table");
+        Start again = assertInstanceOf(Start.class,
+                Tunes.rows(tune).get(5).operations().get(Timer.A));
+        assertTrue(again.target().isEmpty() && again.change().prescaler().isEmpty()
+                && again.change().count().isEmpty(), "the timer keeps all three: " + again);
+        Change bend = assertInstanceOf(Change.class,
+                Tunes.rows(tune).get(7).operations().get(Timer.A));
+        assertTrue(bend.prescaler().isEmpty(), bend.toString());
+        assertEquals(120, bend.count().orElseThrow());
+        Start repeat = assertInstanceOf(Start.class,
+                Tunes.rows(tune).get(8).operations().get(Timer.A));
+        assertTrue(repeat.target().isEmpty() && repeat.change().prescaler().isEmpty(),
+                repeat.toString());
+        assertEquals(120, repeat.change().count().orElseThrow(),
+                "the loop reaches row 8 at the count 130 of row 10");
     }
 
     /** The values of a source of one value a row. */

@@ -107,8 +107,10 @@ public final class Read {
         for (int f = 0; f < song.frames(); f++) {
             rows.add(new Row(registers.get(f), operations.get(f), Set.of(), Map.of()));
         }
-        Tune tune = new Tune(song.name(), song.author(), writer, song.playerHz(),
-                List.copyOf(read.started), List.of(), new Table<>(rows, repeat));
+        // Each operation sets only the fields its timer keeps otherwise
+        // (SPEC.md 1.7).
+        Tune tune = Tunes.lean(new Tune(song.name(), song.author(), writer, song.playerHz(),
+                List.copyOf(read.started), List.of(), new Table<>(rows, repeat)));
         return new Reading(tune, new Said(read.dropped, read.preempted, read.cutAtRepeat));
     }
 

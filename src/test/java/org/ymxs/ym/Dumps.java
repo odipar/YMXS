@@ -13,11 +13,31 @@ import java.util.List;
  * three and its count in R14; slot 1's in R3, R8 and R15. {@link #slot0}
  * and {@link #slot1} write those.
  */
-final class Dumps {
+public final class Dumps {
 
     private final byte[][] frames;
     private final List<byte[]> samples;
     private final int loop;
+
+    /**
+     * Twelve frames of a square on voice A, slot 0 at divisor 4: count 100
+     * at frames 2 and 3, none at 4, count 100 at 5 and 6, 120 at 7 to 9,
+     * 130 at 10 and 11. Read repeating to row 8, it starts the square at
+     * rows 2, 5 and 8, stops it at 4 and bends it at 7 and 10.
+     */
+    public static Dumps lean() {
+        Dumps dumped = new Dumps(12, 0, List.of());
+        for (int f : new int[] {2, 3, 5, 6}) {
+            dumped.set(f, 8, 12).slot0(f, 1, 0, 1, 100);
+        }
+        for (int f = 7; f <= 9; f++) {
+            dumped.set(f, 8, 12).slot0(f, 1, 0, 1, 120);
+        }
+        for (int f = 10; f <= 11; f++) {
+            dumped.set(f, 8, 12).slot0(f, 1, 0, 1, 130);
+        }
+        return dumped;
+    }
 
     Dumps(int frames, int loop, List<byte[]> samples) {
         this.frames = new byte[frames][16];
@@ -48,7 +68,7 @@ final class Dumps {
         return set(frame, 15, count);
     }
 
-    byte[] bytes() {
+    public byte[] bytes() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.writeBytes("YM6!LeOnArD!".getBytes(StandardCharsets.US_ASCII));
         long32(out, frames.length);

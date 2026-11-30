@@ -575,6 +575,117 @@ func Bend(prescaler Prescaler, count int) Change {
 	return Retune(prescaler, count, false, false)
 }
 
+// Lean is the tune with each field of an operation that a timer keeps
+// already left out (SPEC.md 1.7): a target, a prescaler, a count or a part
+// of a start or a change equal to the value the timer keeps before the row,
+// in the first pass and, at the row the tune repeats to and after it, in
+// the loop, which enters the repeat row with the values the last row
+// leaves; and the cut of a start that is the whole table of its source
+// (3.7.1). A change left with no field and no reset is left out, and the
+// row leaves that timer as it is. The prescaler and the count of a change
+// at the repeat row stay, so a running effect meets the operation rule 1(d)
+// reads. The values every timer keeps after each row are those of the
+// tune: a field left out equals the value kept.
+func Lean(tune Tune) Tune {
+	rows := tune.Table.Rows
+	repeat, repeats := tune.Table.Repeat()
+	loop := len(rows)
+	if repeats && repeat < len(rows) {
+		loop = repeat
+	}
+	first := KeptAfter(rows)
+	again := map[Timer]Kept{}
+	if len(rows) > 0 {
+		for timer, kept := range first[len(rows)-1] {
+			again[timer] = kept
+		}
+	}
+	out := make([]Row, len(rows))
+	for n, row := range rows {
+		before := map[Timer]Kept{}
+		if n > 0 {
+			before = first[n-1]
+		}
+		var operations map[Timer]Operation
+		if row.Operations != nil {
+			operations = make(map[Timer]Operation, len(row.Operations))
+		}
+		for _, one := range Operations(row) {
+			once := before[one.Timer]
+			twice := once
+			if n >= loop {
+				twice = again[one.Timer]
+			}
+			if lean, ok := leanOperation(tune, one.Operation, once, twice, n == loop); ok {
+				operations[one.Timer] = lean
+			}
+			if n >= loop {
+				again[one.Timer] = twice.After(one.Operation)
+			}
+		}
+		out[n] = Row{Registers: row.Registers, Operations: operations, Syncs: row.Syncs,
+			SyncSteps: row.SyncSteps}
+	}
+	if repeats {
+		tune.Table = Repeating(out, repeat)
+	} else {
+		tune.Table = Once(out)
+	}
+	return tune
+}
+
+// leanOperation is the operation with the fields once and twice, the
+// values of the timer before the row in each pass, both keep left out, and
+// false for a change left with no field and no reset.
+func leanOperation(tune Tune, operation Operation, once, twice Kept,
+	atRepeat bool) (Operation, bool) {
+	switch o := operation.(type) {
+	case Start:
+		if o.Target != nil && o.Target == once.Target && o.Target == twice.Target {
+			o.Target = nil
+		}
+		o.Change = leanChange(o.Change, once, twice, false)
+		if cut := o.Change.Cut; cut != nil && Selects(tune, o.Source) &&
+			*cut == (Cut{First: 0, Last: SizeOf(tune, o.Source) - 1}) {
+			o.Change.Cut = nil
+		}
+		return o, true
+	case Change:
+		change := leanChange(o, once, twice, atRepeat)
+		if change.Prescaler == nil && change.Count == nil && len(change.Mapping) == 0 &&
+			change.Cut == nil && !change.TimerReset && !change.PlaceReset {
+			return nil, false
+		}
+		return change, true
+	}
+	return operation, true
+}
+
+// leanChange is the change with its prescaler, its count and each part that
+// both once and twice keep left out; at the repeat row its prescaler and
+// its count stay.
+func leanChange(change Change, once, twice Kept, atRepeat bool) Change {
+	if !atRepeat && change.Prescaler != nil && once.Prescaler != nil &&
+		twice.Prescaler != nil && *change.Prescaler == *once.Prescaler &&
+		*change.Prescaler == *twice.Prescaler {
+		change.Prescaler = nil
+	}
+	if !atRepeat && change.Count != nil && once.Count != nil && twice.Count != nil &&
+		*change.Count == *once.Count && *change.Count == *twice.Count {
+		change.Count = nil
+	}
+	if len(change.Mapping) != 0 {
+		mapping := map[Register]int{}
+		for register, part := range change.Mapping {
+			if once.Part(register) != part || twice.Part(register) != part {
+				mapping[register] = part
+			}
+		}
+		change.Mapping = mapping
+	}
+	return change
+}
+
 // ---------------------------------------------------------- a mapping
 
 // TransformationEqual compares names and entries, including entry count

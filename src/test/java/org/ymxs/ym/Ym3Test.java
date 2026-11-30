@@ -92,7 +92,7 @@ final class Ym3Test {
     void aYm3DumpRunsNoEffect() {
         Tune tune = Read.of(Dump.read(ym3("YM3!", 8, 0)), "a test");
         assertEquals(50, tune.rate());
-        assertTrue(Tunes.sources(tune).isEmpty(), "R14 and R15 are zero, so every slot is off");
+        assertTrue(tune.sources().isEmpty(), "R14 and R15 are zero, so every slot is off");
         assertTrue(Tunes.timers(tune).isEmpty());
         assertEquals(8, Tunes.size(tune.table()));
         assertEquals(0, Tunes.rows(tune).get(0).registers().get(Register.R0),

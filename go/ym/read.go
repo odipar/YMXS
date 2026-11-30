@@ -55,9 +55,12 @@ type Reading struct {
 }
 
 type reader struct {
-	song        Song
-	repeat      int
-	known       map[int]ymxs.Source
+	song   Song
+	repeat int
+	// the sources of the tune in first-start order, a start selecting one
+	// by its place in this list plus 1 (SPEC.md 1.9)
+	started     []ymxs.Source
+	known       map[int]*ymxs.Source
 	samples     [][]byte
 	dropped     int
 	preempted   int
@@ -87,7 +90,7 @@ func AtRow(song Song, writer string, repeat int, repeats bool) Reading {
 	if !repeats {
 		at = song.Frames
 	}
-	r := &reader{song: song, repeat: at, known: map[int]ymxs.Source{}}
+	r := &reader{song: song, repeat: at, known: map[int]*ymxs.Source{}}
 	fourBit := song.Attribute&DrumsAre4Bit != 0
 	r.samples = make([][]byte, len(song.Drums))
 	for i, drum := range song.Drums {
@@ -110,7 +113,7 @@ func AtRow(song Song, writer string, repeat int, repeats bool) Reading {
 		table = ymxs.Repeating(rows, repeat)
 	}
 	tune := ymxs.Tune{Title: song.Name, Composer: song.Author, Writer: writer,
-		Rate: song.PlayerHz, Table: table}
+		Rate: song.PlayerHz, Sources: r.started, Table: table}
 	return Reading{Tune: tune,
 		Said: Said{Dropped: r.dropped, Preempted: r.preempted, CutAtRepeat: r.cutAtRepeat}}
 }
@@ -124,7 +127,7 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 		wrote[i] = -1
 	}
 	running := [2]Slot{Empty, Empty}
-	var runs [2]ymxs.Source
+	var runs [2]*ymxs.Source
 	prescalerNow := [2]ymxs.Prescaler{ymxs.By4, ymxs.By4}
 	countNow := [2]int{0, 0}
 	drumEnd := [2]int{-1, -1}
@@ -146,7 +149,7 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 		}
 		reg := r.registers(f)
 		slot := Slots(r.song, f)
-		var source [2]ymxs.Source
+		var source [2]*ymxs.Source
 		// The recordings first: one keeps a square wave off its voice.
 		for i := 0; i < 2; i++ {
 			if slot[i].On() && slot[i].Kind == Recording {
@@ -197,7 +200,7 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 				starting := keyframe || slot[i].Kind == Recording ||
 					running[i].Kind != slot[i].Kind ||
 					running[i].Target != slot[i].Target ||
-					runs[i] == nil || !ymxs.SourceEqual(runs[i], sounds)
+					runs[i] == nil || !ymxs.SourceEqual(*runs[i], *sounds)
 				if starting {
 					// A stopped timer begins a whole period either way,
 					// and a running one loads the new count at its next
@@ -211,21 +214,30 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 					unmoved := !keyframe && slot[i].Kind == Square &&
 						lastKind[i] == Square && lastRan[i] &&
 						lastTarget[i] == slot[i].Target
-					// Each start sets every field, and imported source values
-					// use identity (ym.md 7.4 step 4).
-					here[timerOf[i]] = ymxs.Start{
-						Connection: ymxs.OneConnection{
-							Target: ymxs.Setting(slot[i].Target),
-							Source: sounds.(ymxs.Single)},
-						Change: ymxs.Every(slot[i].Prescaler, slot[i].Count, stopped,
-							!unmoved, ymxs.Mapping{}, ymxs.Whole(sounds))}
+					// Each start sets every field and selects its source by
+					// number, and imported source values use the identity
+					// (ym.md 7.4 step 4).
+					number := 0
+					for at, one := range r.started {
+						if ymxs.SourceEqual(one, *sounds) {
+							number = at + 1
+							break
+						}
+					}
+					if number == 0 {
+						r.started = append(r.started, *sounds)
+						number = len(r.started)
+					}
+					here[timerOf[i]] = ymxs.Starting(number, ymxs.Setting(slot[i].Target),
+						slot[i].Prescaler, slot[i].Count, stopped, !unmoved, false, nil,
+						ymxs.Whole(*sounds))
 					running[i] = slot[i]
 					runs[i] = sounds
 					lastKind[i] = slot[i].Kind
 					lastTarget[i] = slot[i].Target
 					lastRan[i] = true
 					if slot[i].Kind == Recording {
-						drumEnd[i] = f + ymxs.Frames(len(ymxs.Values(sounds)),
+						drumEnd[i] = f + ymxs.Frames(ymxs.SourceSize(*sounds),
 							slot[i].Prescaler, slot[i].Count, r.song.PlayerHz)
 					}
 				} else if slot[i].Prescaler != prescalerNow[i] ||
@@ -287,7 +299,7 @@ func (r *reader) registers(frame int) [14]int {
 
 // source is the source a slot sounds, built on first use, or nil where the
 // dump marks a sound this does not read.
-func (r *reader) source(slot Slot) ymxs.Source {
+func (r *reader) source(slot Slot) *ymxs.Source {
 	data := slot.Data & 15
 	if slot.Kind == Recording {
 		data = slot.Data & 31
@@ -305,8 +317,8 @@ func (r *reader) source(slot Slot) ymxs.Source {
 		return found
 	}
 	built := r.build(slot.Kind, data)
-	r.known[key] = built
-	return built
+	r.known[key] = &built
+	return &built
 }
 
 func (r *reader) build(kind, data int) ymxs.Source {

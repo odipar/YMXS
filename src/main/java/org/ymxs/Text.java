@@ -12,10 +12,10 @@ import org.ymxs.YMXS.Multi;
  * between records and JSON trees; {@link Layout} sets line breaks;
  * {@link Written.Reader} preserves numeric tokens for error reports.
  *
- * <p>Transformation lookups are optional. An mapping with only identity
- * parts is written as 0 and reads back as a mapping with no parts.
- * Explicit identity parts are therefore normalized, while source values
- * and transformation data are preserved.
+ * <p>Transformation lookups are optional. A mapping is written as the
+ * part of each register a row sets, 0 for the identity, and reads back as
+ * the same parts; the sources and the transformations of a tune are
+ * written and read in list order.
  *
  * <p>Reading text emitted by this class and writing it again returns
  * identical text.

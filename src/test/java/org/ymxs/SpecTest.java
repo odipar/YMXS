@@ -451,9 +451,10 @@ final class SpecTest {
      * structure one of SPEC.md 1.11 after the prefixes of 1.12, each word
      * of capital letters, {@code Rn} and {@code setRn} in the table
      * matching any text. The line of a source of W values a row is an
-     * error of the form, so the table of SPEC.md 1.11 lacks it, and SPEC.md
-     * 1.12, json.md 8.1 and csv.md 5.1 write each line feed of a NAME as
-     * two characters.
+     * error of the form in a file of version 12 or before and an error of
+     * the structure in a file of this version, so json.md 8.1, csv.md 5.1
+     * and the table of SPEC.md 1.11 have it, and SPEC.md 1.12, json.md 8.1
+     * and csv.md 5.1 write each line feed of a NAME as two characters.
      */
     @Test
     void theDocumentsHaveTheLinesOfAWidthAndOfANameInAReportedLine() throws IOException {
@@ -514,10 +515,10 @@ final class SpecTest {
                 wrong.add("SPEC.md 1.11 and 1.12 lack the line " + one);
             }
         }
-        for (String one : lines(spec111)) {
-            if (one.contains("a source of W values a row")) {
-                wrong.add("SPEC.md 1.11 has the line " + one + ", an error of the form");
-            }
+        if (lines(spec111).stream().noneMatch(one -> one.contains(
+                "a source of W values a row on setRn, which reads U"))) {
+            wrong.add("SPEC.md 1.11 lacks the line of a source of another width than its"
+                    + " target, an error of the structure");
         }
         Pattern name = Pattern.compile("NAME [^.;]*each line feed in it written as the two"
                 + " characters");

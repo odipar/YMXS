@@ -8,8 +8,6 @@ import java.util.StringJoiner;
 import org.ymxs.Tunes.Kept;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Operation;
-import org.ymxs.YMXS.Mapping;
-import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.Source;
@@ -26,8 +24,9 @@ import org.ymxs.YMXS.Voice;
  * the registers of a frame's line are those the row sets (7.4).
  *
  * <p>The recorder performs the frames and keeps the values each timer
- * keeps through every pass, so a start records the prescaler, the count
- * and the mapping its timer keeps after its row (SPEC.md 1.7, 7.4).
+ * keeps through every pass, so a start records the target, the prescaler,
+ * the count and the parts its timer keeps after its row (SPEC.md 1.7,
+ * 7.4).
  *
  * <p>{@link RecordTest} reads the example of 7.6 against it and the
  * conformance kit is written by it, so the clause, the example and the kit
@@ -44,23 +43,23 @@ final class Record {
             timers.add('"' + timer.name() + '"');
         }
         StringJoiner sources = new StringJoiner(",", "[", "]");
-        for (Source source : Tunes.sources(tune)) {
+        for (Source source : tune.sources()) {
             // one list, the values of row 0 then those of row 1 and so on,
             // which a source of one value a row reads as a value a row (7.3)
             StringJoiner values = new StringJoiner(",", "[", "]");
-            for (List<Integer> row : Tunes.rows(source).rows()) {
+            for (List<Integer> row : source.table().rows()) {
                 for (int value : row) {
                     values.add(String.valueOf(value));
                 }
             }
-            var repeat = Tunes.rows(source).repeat();
+            var repeat = source.table().repeat();
             sources.add("{\"rows\":" + values + ",\"repeat\":"
                     + (repeat.isPresent() ? String.valueOf(repeat.getAsInt()) : "null")
                     + "}");
         }
         // each transformation the list of its entries in key order (7.3)
         StringJoiner transformations = new StringJoiner(",", "[", "]");
-        for (Transformation transformation : Tunes.transformations(tune)) {
+        for (Transformation transformation : tune.transformations()) {
             StringJoiner entries = new StringJoiner(",", "[", "]");
             for (int entry : transformation.entries()) {
                 entries.add(String.valueOf(entry));
@@ -107,21 +106,21 @@ final class Record {
 
     /** The object of an operation, as the table of 7.4 lists it, {@code
      *  after} the values its timer keeps after it: a start records every
-     *  field, the prescaler, the count and the mapping those its timer
-     *  keeps, and a change the fields it has and its two resets. */
+     *  field, the target, the prescaler, the count and the parts those its
+     *  timer keeps, and a change the fields it has and its two resets. */
     private static String operation(Tune tune, Operation effect, Kept after) {
         return switch (effect) {
             case Start start -> "{\"start\":{\"target\":\""
-                    + Tunes.name(Tunes.target(start.connection()))
-                    + "\",\"source\":" + Tunes.number(Tunes.sources(tune), start.connection())
+                    + Tunes.name(after.target().orElseThrow())
+                    + "\",\"source\":" + start.source()
                     + ",\"prescaler\":" + Chip.divides(after.prescaler().orElseThrow())
                     + ",\"count\":" + after.count().orElseThrow()
                     + ",\"timerReset\":" + start.change().timerReset()
                     + ",\"placeReset\":" + start.change().placeReset()
                     + ",\"deferred\":" + start.deferred()
-                    + ",\"mapping\":" + mapping(tune, after.mapping())
-                    + ",\"first\":" + Tunes.cut(start).first()
-                    + ",\"last\":" + Tunes.cut(start).last() + "}}";
+                    + ",\"mapping\":" + parts(after.parts(after.target().orElseThrow()))
+                    + ",\"first\":" + Tunes.cut(tune, start).first()
+                    + ",\"last\":" + Tunes.cut(tune, start).last() + "}}";
             case Change change -> {
                 StringJoiner fields = new StringJoiner(",", "{\"change\":{", "}}");
                 change.prescaler().ifPresent(prescaler ->
@@ -129,8 +128,9 @@ final class Record {
                 change.count().ifPresent(count -> fields.add("\"count\":" + count));
                 fields.add("\"timerReset\":" + change.timerReset());
                 fields.add("\"placeReset\":" + change.placeReset());
-                change.mapping().ifPresent(mapping ->
-                        fields.add("\"mapping\":" + mapping(tune, mapping)));
+                if (!change.mapping().isEmpty()) {
+                    fields.add("\"mapping\":" + mapping(change.mapping()));
+                }
                 change.cut().ifPresent(cut -> {
                     fields.add("\"first\":" + cut.first());
                     fields.add("\"last\":" + cut.last());
@@ -142,20 +142,31 @@ final class Record {
     }
 
     /**
-     * Encodes the recorder's mapping field: 0 for identity at every
-     * value, otherwise part numbers in order. Identity is 0;
-     * transformations use their numbers from SPEC.md 1.9 (7.4).
+     * The mapping of a start: 0 where the part of every register of its
+     * target is the identity, and otherwise an array of those parts in the
+     * register order of the target, 0 the identity and n transformation n
+     * (7.4).
      */
-    private static String mapping(Tune tune, Mapping mapping) {
-        if (Tunes.isIdentity(mapping)) {
+    private static String parts(List<Integer> parts) {
+        if (Tunes.isIdentity(parts)) {
             return "0";
         }
-        List<Transformation> transformations = Tunes.transformations(tune);
-        StringJoiner parts = new StringJoiner(",", "[", "]");
-        for (Part part : mapping.parts()) {
-            parts.add(String.valueOf(Tunes.number(transformations, part)));
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for (int part : parts) {
+            out.add(String.valueOf(part));
         }
-        return parts.toString();
+        return out.toString();
+    }
+
+    /** The mapping of a change: an object of the parts it lists, keyed by
+     *  register number as text in ascending order, each with its
+     *  transformation number (7.4). */
+    private static String mapping(Map<Register, Integer> mapping) {
+        StringJoiner out = new StringJoiner(",", "{", "}");
+        for (Map.Entry<Register, Integer> one : Tunes.ordered(mapping).entrySet()) {
+            out.add("\"" + Chip.number(one.getKey()) + "\":" + one.getValue());
+        }
+        return out.toString();
     }
 
     /** One pass of the tune: the first line, then a frame a row (4.2). */

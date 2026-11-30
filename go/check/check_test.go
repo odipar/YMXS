@@ -9,9 +9,120 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
+// registry is the sources and the transformations the tests here select by
+// number, one number for equal values. repeating lists those the rows of a
+// tune select and numbers them from 1 in first-use order (SPEC.md 1.9):
+// rows in order, timers A to D, the source of a start, then the parts of a
+// mapping in register order. Copy from frame and the identity are 0
+// throughout.
+var registry struct {
+	sources         []ymxs.Source
+	transformations []ymxs.Transformation
+}
+
+// number is the number of the value in the list, 1 upward, the value added
+// at its end where the list has none equal to it.
+func number[T any](list *[]T, value T, equal func(a, b T) bool) int {
+	for at, one := range *list {
+		if equal(one, value) {
+			return at + 1
+		}
+	}
+	*list = append(*list, value)
+	return len(*list)
+}
+
+// source is the number a start of a test selects the source by.
+func source(one ymxs.Source) int {
+	return number(&registry.sources, one, ymxs.SourceEqual)
+}
+
+// part is the number a mapping of a test selects the transformation by.
+func part(transformation ymxs.Transformation) int {
+	return number(&registry.transformations, transformation, ymxs.TransformationEqual)
+}
+
+// through is the part of the register through the transformation.
+func through(register ymxs.Register, transformation ymxs.Transformation) map[ymxs.Register]int {
+	return map[ymxs.Register]int{register: part(transformation)}
+}
+
+// identity is the identity for every register of the target.
+func identity(target ymxs.Target) map[ymxs.Register]int {
+	out := map[ymxs.Register]int{}
+	for _, register := range ymxs.TargetRegisters(target) {
+		out[register] = ymxs.Identity
+	}
+	return out
+}
+
+// tune is a tune of these rows at the rate, repeating to row 0, its sources
+// and its transformations those the rows select, numbered in first-use
+// order.
 func tune(rows []ymxs.Row, rate int) ymxs.Tune {
-	return ymxs.Tune{Title: "built", Writer: "check_test", Rate: rate,
-		Table: ymxs.Repeating(rows, 0)}
+	return repeating(rows, rate, 0)
+}
+
+// repeating is a tune of these rows at the rate, repeating to row at, its
+// sources and its transformations those the rows select, numbered in
+// first-use order.
+func repeating(rows []ymxs.Row, rate, at int) ymxs.Tune {
+	var sources []ymxs.Source
+	var transformations []ymxs.Transformation
+	numbered := func(change ymxs.Change) ymxs.Change {
+		if len(change.Mapping) == 0 {
+			return change
+		}
+		mapping := map[ymxs.Register]int{}
+		for _, one := range ymxs.Ordered(change.Mapping) {
+			mapping[one.Register] = ymxs.Identity
+			if one.Value != ymxs.Identity {
+				mapping[one.Register] = number(&transformations,
+					registry.transformations[one.Value-1], ymxs.TransformationEqual)
+			}
+		}
+		change.Mapping = mapping
+		return change
+	}
+	out := make([]ymxs.Row, len(rows))
+	for i, row := range rows {
+		operations := map[ymxs.Timer]ymxs.Operation{}
+		for _, one := range ymxs.Operations(row) {
+			switch o := one.Operation.(type) {
+			case ymxs.Start:
+				if o.Source != ymxs.Frame {
+					o.Source = number(&sources, registry.sources[o.Source-1],
+						ymxs.SourceEqual)
+				}
+				o.Change = numbered(o.Change)
+				operations[one.Timer] = o
+			case ymxs.Change:
+				operations[one.Timer] = numbered(o)
+			default:
+				operations[one.Timer] = o
+			}
+		}
+		row.Operations = operations
+		out[i] = row
+	}
+	return ymxs.Tune{Title: "built", Writer: "check_test", Rate: rate, Sources: sources,
+		Transformations: transformations, Table: ymxs.Repeating(out, at)}
+}
+
+// start is a start of the source on the target at the prescaler, the count
+// and the resets of rate, through the mapping, under the whole table of the
+// source.
+func start(target ymxs.Target, one ymxs.Source, rate ymxs.Change, deferred bool,
+	mapping map[ymxs.Register]int) ymxs.Start {
+	return ymxs.Starting(source(one), target, *rate.Prescaler, *rate.Count,
+		rate.TimerReset, rate.PlaceReset, deferred, mapping, ymxs.Whole(one))
+}
+
+// struck is a struck note: the source from its first row, the timer from a
+// whole period, at the row, under the whole table, the timer keeping its
+// parts.
+func struck(target ymxs.Target, one ymxs.Source, by ymxs.Prescaler, count int) ymxs.Start {
+	return start(target, one, ymxs.Retune(by, count, true, true), false, nil)
 }
 
 // What is outside the two chips is a fault, and every fault is reported
@@ -20,9 +131,8 @@ func TestAStructureOutsideTheTwoChipsIsAFault(t *testing.T) {
 	square := ymxs.RepeatingSource("square 12", []int{12, 0}, 0)
 	rows := []ymxs.Row{
 		{Registers: map[ymxs.Register]int{ymxs.R1: 99}, Operations: map[ymxs.Timer]ymxs.Operation{
-			ymxs.TimerA: ymxs.NewStart(
-				ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8), Source: square},
-				ymxs.Retune(ymxs.By4, 256, false, false), false, ymxs.Mapping{})}},
+			ymxs.TimerA: start(ymxs.Setting(ymxs.R8), square,
+				ymxs.Retune(ymxs.By4, 256, false, false), false, nil)}},
 	}
 	said := check.Tune(tune(rows, 50))
 	if len(said) != 2 {
@@ -40,7 +150,7 @@ func TestAStructureTheChipsAllowIsNoFault(t *testing.T) {
 	square := ymxs.RepeatingSource("square 12", []int{12, 0}, 0)
 	rows := []ymxs.Row{
 		{Registers: map[ymxs.Register]int{ymxs.R1: 15}, Operations: map[ymxs.Timer]ymxs.Operation{
-			ymxs.TimerA: ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
+			ymxs.TimerA: struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
 	}
 	if said := check.Tune(tune(rows, 50)); len(said) != 0 {
 		t.Errorf("a tune the chips allow is called wrong: %s", strings.Join(said, "; "))
@@ -53,7 +163,7 @@ func TestARowThatSetsARegisterAnEffectRunsOnIsAWarning(t *testing.T) {
 	square := ymxs.RepeatingSource("square 12", []int{12, 0}, 0)
 	rows := []ymxs.Row{
 		{Registers: map[ymxs.Register]int{}, Operations: map[ymxs.Timer]ymxs.Operation{
-			ymxs.TimerA: ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
+			ymxs.TimerA: struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
 		{Registers: map[ymxs.Register]int{ymxs.R8: 7}, Operations: map[ymxs.Timer]ymxs.Operation{}},
 	}
 	said := check.Writing(tune(rows, 50))
@@ -69,20 +179,18 @@ const reckoned = ", which rests on how long a source that plays once runs, recko
 // slow is a start of the source on the register on Timer A, at 2 ticks a
 // frame and both resets set: a source of two rows runs out in two frames
 // by the reckoning (SPEC.md 6.4).
-func slow(register ymxs.Register, source ymxs.Single) ymxs.Row {
+func slow(register ymxs.Register, one ymxs.Source) ymxs.Row {
 	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
-		ymxs.TimerA: ymxs.NewStart(
-			ymxs.OneConnection{Target: ymxs.Setting(register), Source: source},
-			ymxs.Retune(ymxs.By200, 200, true, true), false, ymxs.Mapping{})}}
+		ymxs.TimerA: start(ymxs.Setting(register), one,
+			ymxs.Retune(ymxs.By200, 200, true, true), false, nil)}}
 }
 
 // deferring is a deferred start of the source on the register on Timer A,
 // at one frame for every source of fifteen rows or fewer.
-func deferring(register ymxs.Register, source ymxs.Single) ymxs.Row {
+func deferring(register ymxs.Register, one ymxs.Source) ymxs.Row {
 	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
-		ymxs.TimerA: ymxs.NewStart(
-			ymxs.OneConnection{Target: ymxs.Setting(register), Source: source},
-			ymxs.Retune(ymxs.By4, 100, true, true), true, ymxs.Mapping{})}}
+		ymxs.TimerA: start(ymxs.Setting(register), one,
+			ymxs.Retune(ymxs.By4, 100, true, true), true, nil)}}
 }
 
 func sets(register ymxs.Register) ymxs.Row {
@@ -94,9 +202,6 @@ func sets(register ymxs.Register) ymxs.Row {
 // (SPEC.md 6.3, 6.4). Every pending start of the Java tree's CheckTest reads
 // the same here.
 func TestADeferredStartBeginsWhereTheEffectBeforeItRunsOut(t *testing.T) {
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
-	other := ymxs.RepeatingSource("other", []int{12, 0}, 0)
-	longer := ymxs.RepeatingSource("longer", []int{15, 8, 0}, 0)
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
 	stop := ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}}
 	retune := ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
@@ -129,7 +234,7 @@ func TestADeferredStartBeginsWhereTheEffectBeforeItRunsOut(t *testing.T) {
 		{"it meets another timer where it begins",
 			[]ymxs.Row{{Operations: map[ymxs.Timer]ymxs.Operation{
 				ymxs.TimerA: slow(ymxs.R9, other).Operations[ymxs.TimerA],
-				ymxs.TimerB: ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
+				ymxs.TimerB: struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
 				deferring(ymxs.R8, drum), {}, {}},
 			[]string{"row 3: Timer A starts on R8, where Timer B runs: rule 2 leaves the" +
 				" order of two timers writing one register to the writer" + reckoned}},
@@ -177,12 +282,13 @@ func on(effect ymxs.Operation) ymxs.Row {
 		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: effect}}
 }
 
+// voiceA is the target of the three registers of voice A.
+var voiceA = ymxs.SetVoice{Voice: ymxs.VoiceA}
+
 // voice is a start on setVoiceA of a note of these rows, through the
 // mapping.
-func voice(rows []ymxs.Three, mapping ymxs.Mapping) ymxs.Start {
-	return ymxs.NewStart(ymxs.ThreeConnection{
-		Target: ymxs.SetVoice{Voice: ymxs.VoiceA},
-		Source: ymxs.Triple{Name: "a note", Table: ymxs.Repeating(rows, 0)}},
+func voice(rows [][]int, mapping map[ymxs.Register]int) ymxs.Start {
+	return start(voiceA, ymxs.Source{Name: "a note", Table: ymxs.Repeating(rows, 0)},
 		ymxs.Retune(ymxs.By50, 60, true, true), false, mapping)
 }
 
@@ -192,6 +298,15 @@ func lines(t *testing.T, named string, said, want []string) {
 		t.Errorf("%s:\n%s\nand SPEC.md 1.12 reads\n%s", named, strings.Join(said, "\n"),
 			strings.Join(want, "\n"))
 	}
+}
+
+// prefixed is each line with the prefix before it.
+func prefixed(prefix string, said ...string) []string {
+	out := make([]string, len(said))
+	for at, line := range said {
+		out[at] = prefix + line
+	}
+	return out
 }
 
 // The errors of a transformation are reported under its number in the
@@ -204,13 +319,12 @@ func TestTheErrorsOfATransformationComeBeforeTheRows(t *testing.T) {
 	long.Entries = append(long.Entries, 300)
 	outside := wide("wide", 15)
 	outside.Entries[3], outside.Entries[1] = 256, -1
-	id := []ymxs.Part{ymxs.Identity{}, ymxs.Identity{}}
-	note := []ymxs.Three{{First: 1, Second: 1, Third: 15}}
+	note := [][]int{{1, 1, 15}}
 	rows := []ymxs.Row{
-		on(voice(note, ymxs.Mapped(append(id, outside)...))),
-		on(ymxs.Remap(ymxs.Mapped(append(id, none)...))),
-		on(ymxs.Remap(ymxs.Mapped(append(id, long)...))),
-		on(ymxs.Remap(ymxs.Mapped(append(id, outside)...))),
+		on(voice(note, through(ymxs.R8, outside))),
+		on(ymxs.Remap(through(ymxs.R8, none))),
+		on(ymxs.Remap(through(ymxs.R8, long))),
+		on(ymxs.Remap(through(ymxs.R8, outside))),
 	}
 	rows[0].Registers[ymxs.R1] = 16
 	lines(t, "three transformations", check.Tune(tune(rows, 50)), []string{
@@ -232,52 +346,48 @@ func TestTheErrorsOfATransformationComeBeforeTheRows(t *testing.T) {
 
 // A value through a transformation of E entries, E from 1 to 256, is a key,
 // 0 to its last key E - 1 (SPEC.md 3.6.1, 3.6.5): above it, a start reports
-// the line of 1.11 with that last key, and so does a remap against each
-// start on its timer (1.12 items 2.4.2.3 and 2.4.2.4). A transformation of
-// 0 or 257 entries has the line of its count, and a value through it has
-// no key line, since that line rests on the count.
+// the line of 1.11 with that last key, and so does a change of the mapping
+// against each start on its timer (1.12 item 2.4.2). A transformation of 0
+// or 257 entries has the line of its count, and a value through it has no
+// key line, since that line rests on the count.
 func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
-	id := []ymxs.Part{ymxs.Identity{}, ymxs.Identity{}}
 	volumes := volume(15)
 	one := ymxs.Transformation{Name: "one", Entries: []int{7}}
-	sixteen := []ymxs.Three{{First: 1, Second: 1, Third: 15}, {First: 1, Second: 1,
-		Third: 16}}
+	sixteen := [][]int{{1, 1, 15}, {1, 1, 16}}
 	for _, each := range []struct {
 		named   string
-		rows    []ymxs.Three
+		rows    [][]int
 		through ymxs.Transformation
 		want    []string
 	}{
 		{"16 entries", sixteen, volumes, []string{
-			"a source on setVoiceA whose row 1 is 16, and a key is 0 to 15"}},
-		{"one entry", []ymxs.Three{{First: 1, Second: 1, Third: 0}, {First: 1, Second: 1,
-			Third: 1}}, one, []string{
-			"a source on setVoiceA whose row 1 is 1, and a key is 0 to 0"}},
+			"row 0: Timer A: a source on setVoiceA whose row 1 is 16, and a key is 0 to 15"}},
+		{"one entry", [][]int{{1, 1, 0}, {1, 1, 1}}, one, []string{
+			"row 0: Timer A: a source on setVoiceA whose row 1 is 1, and a key is 0 to 0"}},
 	} {
-		lines(t, each.named, check.Operation(voice(each.rows, ymxs.Mapped(append(id,
-			each.through)...))), each.want)
+		lines(t, each.named, check.Tune(tune([]ymxs.Row{on(voice(each.rows,
+			through(ymxs.R8, each.through)))}, 50)), each.want)
 	}
 
 	remapped := []ymxs.Row{
-		on(voice(sixteen, ymxs.Mapping{})),
-		on(ymxs.Remap(ymxs.Mapped(append(id, volumes)...))),
-		on(ymxs.Remap(ymxs.Mapped(append(id, wide("V15", 15))...))),
+		on(voice(sixteen, nil)),
+		on(ymxs.Remap(through(ymxs.R8, volumes))),
+		on(ymxs.Remap(through(ymxs.R8, wide("V15", 15)))),
 	}
-	lines(t, "a remap through 16 entries", check.Tune(tune(remapped, 50)), []string{
+	lines(t, "a change through 16 entries", check.Tune(tune(remapped, 50)), []string{
 		"row 1: Timer A: start of row 0: a source on setVoiceA whose row 1 is 16, and a key" +
 			" is 0 to 15"})
 
 	none := ymxs.Transformation{Name: "none", Entries: []int{}}
 	long := wide("long", 15)
 	long.Entries = append(long.Entries, 0)
-	high := []ymxs.Three{{First: 1, Second: 1, Third: 16}, {First: 1, Second: 1,
-		Third: 300}}
+	high := [][]int{{1, 1, 16}, {1, 1, 300}}
 	counted := []ymxs.Row{
-		on(voice(high, ymxs.Mapped(append(id, long)...))),
-		on(ymxs.Remap(ymxs.Mapped(append(id, none)...))),
-		on(ymxs.Remap(ymxs.Mapped(append(id, long)...))),
+		on(voice(high, through(ymxs.R8, long))),
+		on(ymxs.Remap(through(ymxs.R8, none))),
+		on(ymxs.Remap(through(ymxs.R8, long))),
 		{Operations: map[ymxs.Timer]ymxs.Operation{
-			ymxs.TimerB: voice(high, ymxs.Mapped(append(id, none)...))}},
+			ymxs.TimerB: voice(high, through(ymxs.R8, none))}},
 	}
 	lines(t, "0 and 257 entries", check.Tune(tune(counted, 50)), []string{
 		"transformation 1, long: the transformation has 257 entries, and a transformation" +
@@ -285,6 +395,36 @@ func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
 		"transformation 2, none: the transformation has 0 entries, and a transformation has" +
 			" 1 to 256",
 	})
+}
+
+// A change of the mapping through tables of 16 entries against the start on
+// its timer, at a row before it and at a row after it: value 1 through up,
+// entry k k + 16, maps above the 15 of R1, and value 2, 16, is above the
+// last key of V10. The lines come in row order and within a row in value
+// order, prefixed with the row of the start (SPEC.md 1.12 item 2.4.2). The
+// start sets the identity for every register of its target, so the parts
+// the change sets before it are left to the change. The lines are those of
+// the Java tree's CheckTest.
+func TestAKeyAboveTheLastKeyOfATableOf16EntriesIsAnErrorOfAChange(t *testing.T) {
+	up := volume(15)
+	up.Name = "up"
+	for k := range up.Entries {
+		up.Entries[k] = k + 16
+	}
+	chord := ymxs.Source{Name: "chord", Table: ymxs.Repeating([][]int{{28, 1, 16},
+		{28, 1, 12}}, 0)}
+	starts := on(start(voiceA, chord, ymxs.Retune(ymxs.By200, 192, true, true), false,
+		identity(voiceA)))
+	remap := on(ymxs.Remap(map[ymxs.Register]int{ymxs.R0: ymxs.Identity, ymxs.R1: part(up),
+		ymxs.R8: part(volume(10))}))
+	said := []string{
+		"value 1 of row 0 maps to 17 on setVoiceA, and the target is 0 to 15",
+		"a source on setVoiceA whose row 0 is 16, and a key is 0 to 15",
+		"value 1 of row 1 maps to 17 on setVoiceA, and the target is 0 to 15"}
+	lines(t, "after the start", check.Tune(tune([]ymxs.Row{starts, remap}, 50)),
+		prefixed("row 1: Timer A: start of row 0: ", said...))
+	lines(t, "before the start", check.Tune(tune([]ymxs.Row{remap, starts}, 50)),
+		prefixed("row 0: Timer A: start of row 1: ", said...))
 }
 
 // Two transformations are one where their names are equal and their entries
@@ -296,18 +436,20 @@ func TestTablesOf16And256EntriesUnderOneNameAreTwoTransformations(t *testing.T) 
 	if ymxs.TransformationEqual(short, whole) {
 		t.Error("V15 of 16 entries and V15 of 256 are one transformation")
 	}
-	id := []ymxs.Part{ymxs.Identity{}, ymxs.Identity{}}
 	rows := []ymxs.Row{
-		on(voice([]ymxs.Three{{First: 1, Second: 1, Third: 15}},
-			ymxs.Mapped(append(id, short)...))),
-		on(ymxs.Remap(ymxs.Mapped(append(id, whole)...))),
-		on(ymxs.Remap(ymxs.Mapped(append(id, volume(15))...))),
+		on(voice([][]int{{1, 1, 15}}, through(ymxs.R8, short))),
+		on(ymxs.Remap(through(ymxs.R8, whole))),
+		on(ymxs.Remap(through(ymxs.R8, volume(15)))),
 	}
 	built := tune(rows, 50)
-	listed := ymxs.Transformations(built)
+	listed := built.Transformations
 	if len(listed) != 2 || len(listed[0].Entries) != 16 || len(listed[1].Entries) != 256 {
 		t.Errorf("the tune maps through %d transformations, and SPEC.md 1.9 lists two: 16"+
 			" entries, then 256", len(listed))
+	}
+	if change, ok := built.Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Change); !ok ||
+		fmt.Sprint(change.Mapping) != fmt.Sprint(map[ymxs.Register]int{ymxs.R8: 2}) {
+		t.Errorf("the change of row 1 maps through %v", built.Table.Rows[1].Operations)
 	}
 	lines(t, "two tables of V15", check.Tune(built), nil)
 }
@@ -322,71 +464,65 @@ func TestTheSourceOfAStartIsReadThroughItsMapping(t *testing.T) {
 	loud.Entries[15], loud.Entries[12] = 40, 33
 	broken := wide("broken", 15)
 	broken.Entries[15], broken.Entries[12] = 300, 33
-	rows := []ymxs.Three{{First: 300, Second: 16, Third: 15}, {First: 0, Second: 0,
-		Third: 256}, {First: 1, Second: 1, Third: 12}}
+	half := wide("half", 7)
+	rows := [][]int{{300, 16, 15}, {0, 0, 256}, {1, 1, 12}}
 	for _, one := range []struct {
 		named   string
-		mapping ymxs.Mapping
+		mapping map[ymxs.Register]int
 		want    []string
 	}{
-		{"the identity", ymxs.Mapping{}, []string{
+		{"the identity", nil, []string{
 			"a source on setVoiceA whose row 0 is 300, and the target is 0 to 255",
 			"a source on setVoiceA whose row 0 is 16, and the target is 0 to 15",
 			"a source on setVoiceA whose row 1 is 256, and the target is 0 to 31"}},
-		{"a transformation of the volume",
-			ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, loud), []string{
-				"a source on setVoiceA whose row 0 is 300, and the target is 0 to 255",
-				"a source on setVoiceA whose row 0 is 16, and the target is 0 to 15",
-				"a source on setVoiceA whose row 1 is 256, and a key is 0 to 255",
-				"value 2 of row 0 maps to 40 on setVoiceA, and the target is 0 to 31",
-				"value 2 of row 2 maps to 33 on setVoiceA, and the target is 0 to 31"}},
-		{"a transformation of each value",
-			ymxs.Mapped(wide("half", 7), wide("half", 7), loud), []string{
-				"a source on setVoiceA whose row 0 is 300, and a key is 0 to 255",
-				"a source on setVoiceA whose row 1 is 256, and a key is 0 to 255",
-				"value 2 of row 0 maps to 40 on setVoiceA, and the target is 0 to 31",
-				"value 2 of row 2 maps to 33 on setVoiceA, and the target is 0 to 31"}},
-		{"a transformation with an error",
-			ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, broken), []string{
-				"a source on setVoiceA whose row 0 is 300, and the target is 0 to 255",
-				"a source on setVoiceA whose row 0 is 16, and the target is 0 to 15",
-				"a source on setVoiceA whose row 1 is 256, and a key is 0 to 255",
-				"value 2 of row 2 maps to 33 on setVoiceA, and the target is 0 to 31"}},
-		{"two parts", ymxs.Mapped(ymxs.Identity{}, loud), []string{
-			"a mapping of 2 parts on setVoiceA, which reads 3"}},
+		{"a transformation of the volume", through(ymxs.R8, loud), []string{
+			"a source on setVoiceA whose row 0 is 300, and the target is 0 to 255",
+			"a source on setVoiceA whose row 0 is 16, and the target is 0 to 15",
+			"a source on setVoiceA whose row 1 is 256, and a key is 0 to 255",
+			"value 2 of row 0 maps to 40 on setVoiceA, and the target is 0 to 31",
+			"value 2 of row 2 maps to 33 on setVoiceA, and the target is 0 to 31"}},
+		{"a transformation of each value", map[ymxs.Register]int{ymxs.R0: part(half),
+			ymxs.R1: part(half), ymxs.R8: part(loud)}, []string{
+			"a source on setVoiceA whose row 0 is 300, and a key is 0 to 255",
+			"a source on setVoiceA whose row 1 is 256, and a key is 0 to 255",
+			"value 2 of row 0 maps to 40 on setVoiceA, and the target is 0 to 31",
+			"value 2 of row 2 maps to 33 on setVoiceA, and the target is 0 to 31"}},
 	} {
-		lines(t, one.named, check.Operation(voice(rows, one.mapping)), one.want)
+		lines(t, one.named, check.Tune(tune([]ymxs.Row{on(voice(rows, one.mapping))}, 50)),
+			prefixed("row 0: Timer A: ", one.want...))
 	}
+	lines(t, "a transformation with an error", check.Tune(tune([]ymxs.Row{on(voice(rows,
+		through(ymxs.R8, broken)))}, 50)), append([]string{
+		"transformation 1, broken: entry 15 is 300, and an entry is 0 to 255"},
+		prefixed("row 0: Timer A: ",
+			"a source on setVoiceA whose row 0 is 300, and the target is 0 to 255",
+			"a source on setVoiceA whose row 0 is 16, and the target is 0 to 15",
+			"a source on setVoiceA whose row 1 is 256, and a key is 0 to 255",
+			"value 2 of row 2 maps to 33 on setVoiceA, and the target is 0 to 31")...))
 }
 
-// A remap checks every start on its timer, before or after it. Part
-// counts are reported once per target in first-start order, then key
-// and output errors once per connection, prefixed with its first start
-// row. A timer without starts has no connections to check (SPEC.md
-// 1.12).
-func TestARemapIsReadAgainstEachStartOnItsTimer(t *testing.T) {
+// A change of the mapping checks every start on its timer, before or after
+// it, through the part it sets and the parts the timer keeps at each start
+// for the others: key and output errors once a source, target and parts,
+// prefixed with the row of its first start. A timer without starts has none
+// to check (SPEC.md 1.12).
+func TestAChangeOfTheMappingIsReadAgainstEachStartOnItsTimer(t *testing.T) {
 	loud := wide("loud", 15)
 	loud.Entries[15] = 40
-	quiet := []ymxs.Three{{First: 1, Second: 1, Third: 12}}
-	high := []ymxs.Three{{First: 1, Second: 1, Third: 15}, {First: 1, Second: 1,
-		Third: 256}}
-	tone := ymxs.NewStart(ymxs.TwoConnection{
-		Target: ymxs.SetTone{Voice: ymxs.VoiceA},
-		Source: ymxs.Pair{Name: "a tone", Table: ymxs.Repeating([]ymxs.Two{
-			{First: 200, Second: 15}}, 0)}},
-		ymxs.Retune(ymxs.By50, 60, true, true), false, ymxs.Mapping{})
-	through := ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, loud)
+	quiet := [][]int{{1, 1, 12}}
+	high := [][]int{{1, 1, 15}, {1, 1, 256}}
+	tone := start(ymxs.SetTone{Voice: ymxs.VoiceA}, ymxs.Source{Name: "a tone",
+		Table: ymxs.Repeating([][]int{{200, 15}}, 0)},
+		ymxs.Retune(ymxs.By50, 60, true, true), false, nil)
 	rows := []ymxs.Row{
-		on(voice(quiet, ymxs.Mapping{})),
-		on(ymxs.Remap(through)),
+		on(voice(quiet, nil)),
+		on(ymxs.Remap(through(ymxs.R8, loud))),
 		on(tone),
-		on(voice(high, ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{},
-			wide("V0", 0)))),
-		on(ymxs.Remap(ymxs.Mapping{})),
-		on(voice(quiet, ymxs.Mapping{})),
+		on(voice(high, through(ymxs.R8, wide("V0", 0)))),
+		on(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: ymxs.Identity})),
+		on(voice(quiet, nil)),
 	}
-	lines(t, "two remaps", check.Tune(tune(rows, 50)), []string{
-		"row 1: Timer A: a mapping of 3 parts on setToneA, which reads 2",
+	lines(t, "two changes", check.Tune(tune(rows, 50)), []string{
 		"row 1: Timer A: start of row 3: value 2 of row 0 maps to 40 on setVoiceA, and the" +
 			" target is 0 to 31",
 		"row 1: Timer A: start of row 3: a source on setVoiceA whose row 1 is 256, and a key" +
@@ -395,29 +531,28 @@ func TestARemapIsReadAgainstEachStartOnItsTimer(t *testing.T) {
 		"row 4: Timer A: start of row 3: value 2 of row 1 maps to 256 on setVoiceA, and the" +
 			" target is 0 to 31",
 	})
-	idle := []ymxs.Row{on(ymxs.Remap(ymxs.Mapped(loud))), {}}
-	lines(t, "a remap of no start", check.Tune(tune(idle, 50)), nil)
+	idle := []ymxs.Row{on(ymxs.Remap(through(ymxs.R8, loud))), {}}
+	lines(t, "a change of no start", check.Tune(tune(idle, 50)), nil)
 }
 
 // level is a start on setR8 on Timer A of a source of these values, one a
-// row, through the mapping.
-func level(named string, values []int, mapping ymxs.Mapping) ymxs.Start {
-	return ymxs.NewStart(ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8),
-		Source: ymxs.RepeatingSource(named, values, 0)},
-		ymxs.Retune(ymxs.By50, 60, true, true), false, mapping)
+// row, that sets the identity for R8.
+func level(named string, values []int) ymxs.Start {
+	return start(ymxs.Setting(ymxs.R8), ymxs.RepeatingSource(named, values, 0),
+		ymxs.Retune(ymxs.By50, 60, true, true), false, identity(ymxs.Setting(ymxs.R8)))
 }
 
 // Two sources of equal rows under two names are two sources (SPEC.md 1.9),
-// so a remap reads each, the lines of each prefixed with the row of the
-// first start that connects it (1.12 item 2.4.2.4); a later start of the
-// first source is the same connection, read once.
-func TestARemapReadsTwoSourcesOfEqualRowsUnderTheRowsOfTheirStarts(t *testing.T) {
-	volumes := volume(15)
+// so a change reads its mapping against each, and the lines of each are
+// prefixed with the row of the first start that runs it on that target
+// through those parts (1.12 item 2.4.2). Each is read once, at that first
+// start.
+func TestAChangeAgainstTwoSourcesOfEqualRowsPrefixesTheRowOfEachStart(t *testing.T) {
 	rows := []ymxs.Row{
-		on(level("a", []int{16}, ymxs.Mapping{})),
-		on(level("b", []int{16}, ymxs.Mapping{})),
-		on(ymxs.Remap(ymxs.Mapped(volumes))),
-		on(level("a", []int{16}, ymxs.Mapping{})),
+		on(level("a", []int{16})),
+		on(level("b", []int{16})),
+		on(ymxs.Remap(through(ymxs.R8, volume(15)))),
+		on(level("a", []int{16})),
 	}
 	lines(t, "two sources of 16", check.Tune(tune(rows, 50)), []string{
 		"row 2: Timer A: start of row 0: a source on setR8 whose row 0 is 16, and a key is" +
@@ -432,45 +567,40 @@ func TestARemapReadsTwoSourcesOfEqualRowsUnderTheRowsOfTheirStarts(t *testing.T)
 	}
 }
 
-// The name of a source or of a transformation in a reported line has each
-// line feed as the two characters \n and each carriage return as \r, so
-// the line is one line (SPEC.md 1.12): in the prefix of a transformation,
-// and in the lines of an unstarted source and an unused transformation
-// (json.md 8.1, csv.md 5.1).
+// The name of a transformation in a reported line has each line feed as the
+// two characters \n and each carriage return as \r, so the line is one line
+// (SPEC.md 1.12): in the prefix of a transformation.
 func TestANameInAReportedLineIsOneLine(t *testing.T) {
 	for _, one := range []struct{ name, reported string }{
 		{"a\nb", `a\nb`}, {"a\rb", `a\rb`}, {"\r\n", `\r\n`}, {`a\nb`, `a\nb`},
 	} {
 		none := ymxs.Transformation{Name: one.name, Entries: []int{}}
-		built := tune([]ymxs.Row{on(level("s", []int{1}, ymxs.Mapped(none)))}, 50)
+		built := tune([]ymxs.Row{on(start(ymxs.Setting(ymxs.R8),
+			ymxs.RepeatingSource("s", []int{1}, 0), ymxs.Retune(ymxs.By50, 60, true, true),
+			false, through(ymxs.R8, none)))}, 50)
 		lines(t, one.reported, check.Tune(built), []string{"transformation 1, " +
 			one.reported + ": the transformation has 0 entries, and a transformation has 1" +
 			" to 256"})
-		source := ymxs.RepeatingSource(one.name, []int{1}, 0)
-		lines(t, one.reported, check.Declared([]ymxs.Source{source}, built), []string{
-			"source 1, " + one.reported + ", is started by no row, and a source a tune does" +
-				" not run is dropped where this form is read"})
-		unused := ymxs.Transformation{Name: one.name, Entries: []int{0}}
-		lines(t, one.reported, check.Used([]ymxs.Transformation{none, unused}, built),
-			[]string{"transformation 2, " + one.reported + ", is used by no row, and a" +
-				" transformation a tune does not map through is dropped where this form is" +
-				" read"})
 		if ymxs.Reported(one.name) != one.reported {
 			t.Errorf("%q is reported as %q", one.name, ymxs.Reported(one.name))
 		}
+	}
+	if said := ymxs.Reported("a \"b\" \\ c"); said != "a \"b\" \\ c" {
+		t.Errorf("a quotation mark and a backslash are reported as %q", said)
 	}
 }
 
 // An entry outside 0 to 255 leaves the other entries of its transformation
 // read (SPEC.md 1.12): through 16 entries of which entry 1 is 300, key 0
-// reaches entry 0, 40, above the most of R8, by a start and by a remap; key
-// 1 is not read, and value 20 is above the last key, 15.
+// reaches entry 0, 40, above the most of R8, by a start and by a change of
+// the mapping; key 1 is left unread, and value 20 is above the last key, 15.
 func TestAnEntryOutside0To255LeavesTheOtherEntriesRead(t *testing.T) {
 	v := ymxs.Transformation{Name: "v", Entries: []int{40, 300, 0, 1, 2, 3, 4, 5, 6, 7,
 		8, 9, 10, 11, 12, 13}}
 	rows := []ymxs.Row{
-		on(level("s", []int{0, 1, 20}, ymxs.Mapped(v))),
-		on(ymxs.Remap(ymxs.Mapped(v))),
+		on(start(ymxs.Setting(ymxs.R8), ymxs.RepeatingSource("s", []int{0, 1, 20}, 0),
+			ymxs.Retune(ymxs.By50, 60, true, true), false, through(ymxs.R8, v))),
+		on(ymxs.Remap(through(ymxs.R8, v))),
 	}
 	lines(t, "one entry of 300", check.Tune(tune(rows, 50)), []string{
 		"transformation 1, v: entry 1 is 300, and an entry is 0 to 255",
@@ -481,42 +611,119 @@ func TestAnEntryOutside0To255LeavesTheOtherEntriesRead(t *testing.T) {
 		"row 1: Timer A: start of row 0: a source on setR8 whose row 2 is 20, and a key is" +
 			" 0 to 15",
 	})
-	for _, one := range []struct{ key, written int }{{0, 40}, {2, 0}, {15, 13}} {
-		if written, read := ymxs.Through(v, one.key); !read || written != one.written {
-			t.Errorf("key %d reaches %d, %v, and entry %d is %d", one.key, written, read,
-				one.key, one.written)
-		}
+}
+
+// Checks report order (SPEC.md 1.12): transformation errors before row
+// errors; within a start the source, its keys and its mapped values, then
+// the numbers of its mapping; a change's numbers before its values against
+// each start, which have the start-row prefix. The invalid entry count of
+// broken suppresses dependent key checks, and a part outside the
+// transformations of the tune suppresses the values through it. The lines
+// are those of the Java tree's CheckTest.
+func TestTheErrorsOfTransformationsAndMappingsComeInTheOrderOfOneTwelve(t *testing.T) {
+	broken := ymxs.Transformation{Name: "broken", Entries: make([]int, 257)}
+	for k := range broken.Entries {
+		broken.Entries[k] = k % 256
 	}
-	for _, key := range []int{-1, 1, 16} {
-		if written, read := ymxs.Through(v, key); read {
-			t.Errorf("key %d is read as %d", key, written)
-		}
+	broken.Entries[3], broken.Entries[7] = 300, -1
+	same := ymxs.Transformation{Name: "same", Entries: make([]int, 256)}
+	for k := range same.Entries {
+		same.Entries[k] = k
 	}
+	sixteen := first(same, 16)
+	sixteen.Name = "sixteen"
+	chord := ymxs.Source{Name: "chord", Table: ymxs.Repeating([][]int{{300, 1, 40},
+		{10, 20, 20}}, 0)}
+	sources := []ymxs.Source{chord, ymxs.RepeatingSource("loud", []int{5, 300}, 0),
+		ymxs.RepeatingSource("under", []int{-3}, 0),
+		ymxs.RepeatingSource("high", []int{40, 2}, 0),
+		ymxs.RepeatingSource("keys", []int{16}, 0)}
+	r8, r9, r10 := ymxs.Setting(ymxs.R8), ymxs.Setting(ymxs.R9), ymxs.Setting(ymxs.R10)
+	by := ymxs.By200
+	rows := []ymxs.Row{
+		{Registers: map[ymxs.Register]int{ymxs.R8: 99}, Operations: map[ymxs.Timer]ymxs.Operation{
+			ymxs.TimerA: ymxs.Starting(1, voiceA, by, 400, true, true, false,
+				map[ymxs.Register]int{ymxs.R0: 0, ymxs.R1: 1, ymxs.R8: 1},
+				ymxs.Cut{First: 0, Last: 1}),
+			ymxs.TimerB: ymxs.Starting(2, r8, by, 192, true, true, false,
+				map[ymxs.Register]int{ymxs.R8: 2}, ymxs.Cut{First: 0, Last: 1}),
+			ymxs.TimerC: ymxs.Starting(3, r9, by, 192, true, true, false,
+				map[ymxs.Register]int{ymxs.R9: 5}, ymxs.Cut{First: 0, Last: 0})}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{
+			ymxs.TimerA: ymxs.Remap(map[ymxs.Register]int{ymxs.R0: 0, ymxs.R1: 0}),
+			ymxs.TimerD: ymxs.Remap(map[ymxs.Register]int{ymxs.R0: 0})}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{
+			ymxs.TimerA: ymxs.Starting(4, r10, by, 192, true, true, false,
+				map[ymxs.Register]int{ymxs.R10: 0}, ymxs.Cut{First: 0, Last: 1}),
+			ymxs.TimerB: ymxs.Starting(5, r9, by, 192, true, true, false,
+				map[ymxs.Register]int{ymxs.R9: 3}, ymxs.Cut{First: 0, Last: 0})}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{
+			ymxs.TimerA: ymxs.Remap(map[ymxs.Register]int{ymxs.R0: 0, ymxs.R1: 0,
+				ymxs.R8: 3})}},
+	}
+	built := ymxs.Tune{Rate: 0, Sources: sources,
+		Transformations: []ymxs.Transformation{same, broken, sixteen},
+		Table:           ymxs.Repeating(rows, 0)}
+	a0 := "Timer A: start of row 0: "
+	lines(t, "the order of 1.12", check.Tune(built), []string{
+		"a rate of 0: a player is called at least once a second",
+		"transformation 2, broken: the transformation has 257 entries, and a" +
+			" transformation has 1 to 256",
+		"transformation 2, broken: entry 3 is 300, and an entry is 0 to 255",
+		"transformation 2, broken: entry 7 is -1, and an entry is 0 to 255",
+		"row 0: R8 is 0 to 31, and this row sets it to 99",
+		"row 0: Timer A: a count of 400: a timer's data register is a byte, 0 to 255," +
+			" and 0 counts 256",
+		"row 0: Timer A: a source on setVoiceA whose row 0 is 300, and the target is 0" +
+			" to 255",
+		"row 0: Timer A: value 2 of row 0 maps to 40 on setVoiceA, and the target is 0" +
+			" to 31",
+		"row 0: Timer A: value 1 of row 1 maps to 20 on setVoiceA, and the target is 0" +
+			" to 15",
+		"row 0: Timer C: row 0 is -3, and a register is 0 upward",
+		"row 0: Timer C: a mapping through transformation 5, and the tune has 3",
+		"row 1: " + a0 + "value 0 of row 0 maps to 300 on setVoiceA, and the target is" +
+			" 0 to 255",
+		"row 1: " + a0 + "value 2 of row 0 maps to 40 on setVoiceA, and the target is" +
+			" 0 to 31",
+		"row 1: " + a0 + "value 1 of row 1 maps to 20 on setVoiceA, and the target is" +
+			" 0 to 15",
+		"row 1: Timer A: start of row 2: value 0 of row 0 maps to 40 on setR10, and the" +
+			" target is 0 to 31",
+		"row 2: Timer A: a source on setR10 whose row 0 is 40, and the target is 0 to" +
+			" 31",
+		"row 2: Timer B: a source on setR9 whose row 0 is 16, and a key is 0 to 15",
+		"row 3: " + a0 + "value 0 of row 0 maps to 300 on setVoiceA, and the target is" +
+			" 0 to 255",
+		"row 3: " + a0 + "a source on setVoiceA whose row 0 is 40, and a key is 0 to" +
+			" 15",
+		"row 3: " + a0 + "value 1 of row 1 maps to 20 on setVoiceA, and the target is" +
+			" 0 to 15",
+		"row 3: " + a0 + "a source on setVoiceA whose row 1 is 20, and a key is 0 to" +
+			" 15",
+		"row 3: Timer A: start of row 2: value 0 of row 0 maps to 40 on setR10, and the" +
+			" target is 0 to 31",
+	})
 }
 
 // A change of the mapping leaves the effect running, its run and a pending
 // start as they were, and at the repeat row it leaves the line of rule 1(d)
 // to be reported (SPEC.md 6.3).
 func TestAChangeOfTheMappingLeavesTheRunAsItWas(t *testing.T) {
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
-	remap := on(ymxs.Remap(ymxs.Mapping{}))
-	repeat := func(rows []ymxs.Row, at int) ymxs.Tune {
-		return ymxs.Tune{Title: "built", Writer: "check_test", Rate: 50,
-			Table: ymxs.Repeating(rows, at)}
-	}
+	remap := on(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: ymxs.Identity}))
 	for _, one := range []struct {
 		named string
 		tune  ymxs.Tune
 		said  []string
 	}{
-		{"on a running effect", repeat([]ymxs.Row{slow(ymxs.R8, square), remap,
-			sets(ymxs.R8), remap, sets(ymxs.R8)}, 1), []string{
+		{"on a running effect", repeating([]ymxs.Row{slow(ymxs.R8, square), remap,
+			sets(ymxs.R8), remap, sets(ymxs.R8)}, 50, 1), []string{
 			"rows 2 to 4: Timer A runs on R8 from row 0, and 2 of them set it",
 			"the tune repeats to row 1, and Timer A runs on R8 when its last row has" +
 				" played: the wrap resumes with the timer running from the pass before"}},
-		{"with a start pending", repeat([]ymxs.Row{slow(ymxs.R8, square),
-			deferring(ymxs.R9, drum), remap, sets(ymxs.R9), {}}, 0),
+		{"with a start pending", repeating([]ymxs.Row{slow(ymxs.R8, square),
+			deferring(ymxs.R9, drum), remap, sets(ymxs.R9), {}}, 50, 0),
 			[]string{"row 3: Timer A runs on R9, and this row sets it" + reckoned}},
 	} {
 		said := check.Writing(one.tune)
@@ -532,17 +739,16 @@ func TestAChangeOfTheMappingLeavesTheRunAsItWas(t *testing.T) {
 // reckoning, every rule is satisfied (SPEC.md 1.7). The tunes are those of
 // the Java tree's CheckTest.
 func TestAChangeOfAnIdleTimerIsWithinEveryRule(t *testing.T) {
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
-	starts := on(ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
-	struck := on(ymxs.Struck(ymxs.Setting(ymxs.R8), drum, ymxs.By4, 100))
+	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
+	drummed := on(struck(ymxs.Setting(ymxs.R8), drum, ymxs.By4, 100))
 	for _, change := range []ymxs.Row{on(ymxs.Bend(ymxs.By4, 90)),
-		on(ymxs.Remap(ymxs.Mapping{})), recuts(0, 0)} {
+		on(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: ymxs.Identity})), recuts(0, 0)} {
 		lines(t, "before the first start", check.Writing(tune([]ymxs.Row{change}, 50)), nil)
 		lines(t, "after a stop", check.Writing(tune([]ymxs.Row{starts, on(ymxs.Stop{}),
 			change}, 50)), nil)
 		lines(t, "after its source has run out by the reckoning", check.Writing(tune(
-			[]ymxs.Row{struck, {}, change}, 50)), nil)
+			[]ymxs.Row{drummed, {}, change}, 50)), nil)
 	}
 }
 
@@ -551,8 +757,7 @@ func TestAChangeOfAnIdleTimerIsWithinEveryRule(t *testing.T) {
 // line is reported, where a change with any of them there writes the timer
 // (SPEC.md 6.3 step 5). The tunes are those of the Java tree's CheckTest.
 func TestAChangeAtTheRepeatRowLeavesTheWrapToTheRule(t *testing.T) {
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
-	starts := on(ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
+	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	wraps := []string{"the tune repeats to row 1, and Timer A runs on R8 when its last row" +
 		" has played: the wrap resumes with the timer running from the pass before"}
 	by10 := ymxs.By10
@@ -561,59 +766,62 @@ func TestAChangeAtTheRepeatRowLeavesTheWrapToTheRule(t *testing.T) {
 		change ymxs.Change
 		said   []string
 	}{
-		{"a change of the mapping", ymxs.Remap(ymxs.Mapping{}), wraps},
+		{"a change of the mapping", ymxs.Remap(map[ymxs.Register]int{
+			ymxs.R8: ymxs.Identity}), wraps},
 		{"a change of the cut", ymxs.Recut(ymxs.Cut{First: 1, Last: 1}), wraps},
 		{"a change of the place's reset alone", ymxs.Change{PlaceReset: true}, wraps},
 		{"a change of the timer's reset alone", ymxs.Change{TimerReset: true}, nil},
 		{"a bend", ymxs.Bend(ymxs.By4, 90), nil},
 		{"a change of the prescaler alone", ymxs.Change{Prescaler: &by10}, nil},
 	} {
-		lines(t, one.named, check.Writing(ymxs.Tune{Rate: 50, Table: ymxs.Repeating(
-			[]ymxs.Row{starts, on(one.change)}, 1)}), one.said)
+		lines(t, one.named, check.Writing(repeating([]ymxs.Row{starts, on(one.change)}, 50,
+			1)), one.said)
 	}
 }
 
-// remapped is a tune of 12 rows with errors in remaps on Timers A, B and D:
-// several targets and connections on each timer, a connection started at
-// two rows, a remap before a later start, and equal mappings at several
-// rows.
-func remapped(t *testing.T) ymxs.Tune {
-	t.Helper()
+// remapped is a tune of 12 rows with errors in changes of the mapping on
+// Timers A, B and D: several targets and sources on each timer, a source
+// started at two rows, a change before a later start, a change of a register
+// one target writes and another leaves, and equal mappings at several rows.
+// Each start sets the identity for every register of its target. The tune
+// is the one of the Java tree's CheckTest.
+func remapped() ymxs.Tune {
 	lo := ymxs.RepeatingSource("lo", []int{3, 20}, 0)
 	hi := ymxs.RepeatingSource("hi", []int{40, 5}, 0)
-	tone := ymxs.Pair{Name: "tone", Table: ymxs.Repeating([]ymxs.Two{{First: 300,
-		Second: 16}, {First: 10, Second: 2}}, 0)}
-	note := ymxs.Triple{Name: "note", Table: ymxs.Repeating([]ymxs.Three{{First: 1,
-		Second: 1, Third: 12}, {First: 1, Second: 1, Third: 20}}, 0)}
-	envelope := ymxs.Pair{Name: "env", Table: ymxs.Repeating([]ymxs.Two{{First: 255}}, 0)}
+	tone := ymxs.Source{Name: "tone", Table: ymxs.Repeating([][]int{{300, 16}, {10, 2}}, 0)}
+	note := ymxs.Source{Name: "note", Table: ymxs.Repeating([][]int{{1, 1, 12},
+		{1, 1, 20}}, 0)}
+	envelope := ymxs.Source{Name: "env", Table: ymxs.Repeating([][]int{{255, 0}}, 0)}
 	up := volume(15)
 	up.Name = "up"
 	for k := range up.Entries {
-		up.Entries[k] += 20
+		up.Entries[k] = k + 20
 	}
-	v15, big := volume(15), wide("big", 15)
-	start := func(target ymxs.Target, source ymxs.Source) ymxs.Start {
-		start, err := ymxs.Starting(target, source, false, ymxs.Every(ymxs.By50, 60, true,
-			true, ymxs.Mapping{}, ymxs.Whole(source)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return start
+	big := wide("big", 15)
+	for k := range big.Entries {
+		big.Entries[k] = k
 	}
-	remap := func(parts ...ymxs.Part) ymxs.Change {
-		return ymxs.Remap(ymxs.Mapped(parts...))
+	starting := func(target ymxs.Target, one ymxs.Source) ymxs.Start {
+		return ymxs.Starting(source(one), target, ymxs.By50, 60, true, true, false,
+			identity(target), ymxs.Whole(one))
 	}
+	upA := ymxs.Remap(through(ymxs.R8, up))
+	bigB := ymxs.Remap(through(ymxs.R8, big))
+	voiceB := ymxs.Remap(through(ymxs.R9, volume(15)))
+	upD := ymxs.Remap(map[ymxs.Register]int{ymxs.R10: part(up), ymxs.R8: part(up)})
+	v15D := ymxs.Remap(map[ymxs.Register]int{ymxs.R10: part(volume(15)),
+		ymxs.R8: part(volume(15))})
 	r8, r10 := ymxs.Setting(ymxs.R8), ymxs.Setting(ymxs.R10)
-	i := ymxs.Identity{}
 	plan := map[ymxs.Timer]map[int]ymxs.Operation{
-		ymxs.TimerA: {0: start(r8, lo), 1: remap(up), 2: start(ymxs.SetTone{}, tone),
-			3: remap(up), 5: remap(up), 6: remap(i, v15), 8: remap(up)},
-		ymxs.TimerB: {0: start(ymxs.SetVoice{Voice: ymxs.VoiceB}, note),
-			4: remap(i, i, v15), 7: start(r8, hi), 8: remap(big), 9: remap(i, i, v15),
-			11: remap(big)},
-		ymxs.TimerD: {0: start(r10, lo), 1: start(r8, lo), 2: ymxs.Remap(ymxs.Mapping{}),
-			3: remap(up), 4: start(r10, lo), 5: remap(v15),
-			6: start(ymxs.SetEnvelope{}, envelope), 7: remap(up), 10: remap(v15)},
+		ymxs.TimerA: {0: starting(r8, lo), 1: upA,
+			2: starting(ymxs.SetTone{Voice: ymxs.VoiceA}, tone), 3: upA, 5: upA,
+			6: ymxs.Remap(through(ymxs.R1, volume(15))), 8: upA},
+		ymxs.TimerB: {0: starting(ymxs.SetVoice{Voice: ymxs.VoiceB}, note), 4: voiceB,
+			7: starting(r8, hi), 8: bigB, 9: voiceB, 11: bigB},
+		ymxs.TimerD: {0: starting(r10, lo), 1: starting(r8, lo),
+			2: ymxs.Remap(map[ymxs.Register]int{ymxs.R10: 0, ymxs.R8: 0}), 3: upD,
+			4: starting(r10, lo), 5: v15D,
+			6: starting(ymxs.SetEnvelope{}, envelope), 7: upD, 10: v15D},
 	}
 	rows := make([]ymxs.Row, 12)
 	for at := range rows {
@@ -629,102 +837,246 @@ func remapped(t *testing.T) ymxs.Tune {
 }
 
 // A change of the mapping is read against every start on its timer at any
-// row: the part counts once a target, then each connection once, under the
-// row of its first start, in source-row and value order (SPEC.md 1.12). A
-// tune check reads each mapping once a timer, and its lines are those of
-// Mapping called for the change alone; Row, without the tune, reports none.
-func TestRemapsOnThreeTimersReadEveryTargetAndConnectionOnTheirTimer(t *testing.T) {
-	key := func(row, value, last int, target string) string {
-		return fmt.Sprintf("a source on %s whose row %d is %d, and a key is 0 to %d",
-			target, row, value, last)
-	}
-	parts := func(n int, target string, reads int) string {
-		return fmt.Sprintf("a mapping of %d parts on %s, which reads %d", n, target, reads)
-	}
-	toneA := parts(1, "setToneA", 2)
-	envelope := parts(1, "setEnvelope", 2)
-	a0 := "Timer A: start of row 0: " + key(1, 20, 15, "setR8")
-	d0 := "Timer D: start of row 0: " + key(1, 20, 15, "setR10")
-	d1 := "Timer D: start of row 1: " + key(1, 20, 15, "setR8")
-	b0 := "Timer B: start of row 0: " + key(1, 20, 15, "setVoiceB")
+// row: each source on its target through its parts once, under the row of
+// its first start, in source-row and value order, a register the change
+// lists through its part and every other through the part the timer keeps
+// at that start (SPEC.md 1.12). A tune check reads each mapping once a
+// timer. The lines are those of the Java tree's CheckTest and ParityTest.
+func TestChangesOnThreeTimersReadEveryStartOnTheirTimer(t *testing.T) {
+	twenty := " whose row 1 is 20, and a key is 0 to 15"
+	a := []string{"Timer A: start of row 0: a source on setR8" + twenty,
+		"Timer A: start of row 2: value 0 of row 0 maps to 300 on setToneA, and the" +
+			" target is 0 to 255",
+		"Timer A: start of row 2: value 1 of row 0 maps to 16 on setToneA, and the" +
+			" target is 0 to 15"}
+	d := []string{"Timer D: start of row 0: a source on setR10" + twenty,
+		"Timer D: start of row 1: a source on setR8" + twenty}
+	b0 := "Timer B: start of row 0: a source on setVoiceB" + twenty
 	b7 := "Timer B: start of row 7: value 0 of row 0 maps to 40 on setR8, and the target" +
 		" is 0 to 31"
-	tune := remapped(t)
-	lines(t, "remaps on three timers", check.Tune(tune), []string{
-		"row 1: Timer A: " + toneA,
-		"row 1: " + a0,
-		"row 2: Timer A: a source on setToneA whose row 0 is 300, and the target is 0 to 255",
-		"row 2: Timer A: a source on setToneA whose row 0 is 16, and the target is 0 to 15",
-		"row 3: Timer A: " + toneA,
-		"row 3: " + a0,
-		"row 3: Timer D: " + envelope,
-		"row 3: " + d0,
-		"row 3: " + d1,
-		"row 4: Timer B: " + parts(3, "setR8", 1),
-		"row 4: " + b0,
-		"row 5: Timer A: " + toneA,
-		"row 5: " + a0,
-		"row 5: Timer D: " + envelope,
-		"row 5: " + d0,
-		"row 5: " + d1,
-		"row 6: Timer A: " + parts(2, "setR8", 1),
-		"row 6: Timer A: start of row 2: value 0 of row 0 maps to 300 on setToneA, and the" +
-			" target is 0 to 255",
-		"row 6: Timer A: start of row 2: " + key(0, 16, 15, "setToneA"),
-		"row 7: Timer B: a source on setR8 whose row 0 is 40, and the target is 0 to 31",
-		"row 7: Timer D: " + envelope,
-		"row 7: " + d0,
-		"row 7: " + d1,
-		"row 8: Timer A: " + toneA,
-		"row 8: " + a0,
-		"row 8: Timer B: " + parts(1, "setVoiceB", 3),
-		"row 8: " + b7,
-		"row 9: Timer B: " + parts(3, "setR8", 1),
-		"row 9: " + b0,
-		"row 10: Timer D: " + envelope,
-		"row 10: " + d0,
-		"row 10: " + d1,
-		"row 11: Timer B: " + parts(1, "setVoiceB", 3),
-		"row 11: " + b7,
-	})
-	var alone []string
-	for at, row := range ymxs.Rows(tune) {
-		for _, one := range ymxs.Operations(row) {
-			said := check.Operation(one.Operation)
-			if change, ok := one.Operation.(ymxs.Change); ok && change.Mapping != nil {
-				said = check.Mapping(tune, one.Timer, *change.Mapping)
-				without := ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{one.Timer: change}}
-				if len(check.Operation(change))+len(check.Row(without)) != 0 {
-					t.Errorf("the change at row %d reports a line without the tune", at)
-				}
-			}
-			for _, line := range said {
-				alone = append(alone, fmt.Sprintf("row %d: Timer %s: %s", at, one.Timer, line))
-			}
-		}
-	}
-	lines(t, "Operation and Mapping of each operation", alone, check.Tune(tune))
+	var said []string
+	said = append(said, prefixed("row 1: ", a...)...)
+	said = append(said, "row 2: Timer A: a source on setToneA whose row 0 is 300, and the"+
+		" target is 0 to 255", "row 2: Timer A: a source on setToneA whose row 0 is 16, and"+
+		" the target is 0 to 15")
+	said = append(said, prefixed("row 3: ", a...)...)
+	said = append(said, prefixed("row 3: ", d...)...)
+	said = append(said, "row 4: "+b0, "row 4: "+b7)
+	said = append(said, prefixed("row 5: ", a...)...)
+	said = append(said, prefixed("row 5: ", d...)...)
+	said = append(said, "row 6: Timer A: start of row 2: value 0 of row 0 maps to 300 on"+
+		" setToneA, and the target is 0 to 255", "row 6: Timer A: start of row 2: a source"+
+		" on setToneA whose row 0 is 16, and a key is 0 to 15")
+	said = append(said, "row 7: Timer B: a source on setR8 whose row 0 is 40, and the"+
+		" target is 0 to 31")
+	said = append(said, prefixed("row 7: ", d...)...)
+	said = append(said, prefixed("row 8: ", a...)...)
+	said = append(said, "row 8: "+b7, "row 9: "+b0, "row 9: "+b7)
+	said = append(said, prefixed("row 10: ", d...)...)
+	said = append(said, "row 11: "+b7)
+	lines(t, "changes on three timers", check.Tune(remapped()), said)
 }
 
-// Mapping reads the starts on the timer it is called for, a timer outside A
-// to D among them.
-func TestMappingReadsTheTimerItIsCalledFor(t *testing.T) {
-	timer := ymxs.Timer(5)
-	rows := []ymxs.Row{{Operations: map[ymxs.Timer]ymxs.Operation{timer: ymxs.Start{
-		Connection: ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8),
-			Source: ymxs.RepeatingSource("q", []int{20}, 0)}}}}}
-	lines(t, "a change of the mapping on Timer 5", check.Mapping(tune(rows, 50), timer,
-		ymxs.Mapped(volume(15))), []string{
-		"start of row 0: a source on setR8 whose row 0 is 20, and a key is 0 to 15"})
+// ------------------------------- the lists of a tune, SPEC.md 1.9, 1.11
+
+// listed is a tune of these lists and rows at 50 Hz, repeating to row 0.
+func listed(sources []ymxs.Source, transformations []ymxs.Transformation,
+	rows ...ymxs.Row) ymxs.Tune {
+	return ymxs.Tune{Rate: 50, Sources: sources, Transformations: transformations,
+		Table: ymxs.Repeating(rows, 0)}
+}
+
+// onTimer is a row of the operation on the timer.
+func onTimer(timer ymxs.Timer, operation ymxs.Operation) ymxs.Row {
+	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{timer: operation}}
+}
+
+// numbered is a start of source number on the target, nil for the target the
+// timer keeps, at 4 and 100, both resets set, through the mapping under the
+// cut.
+func numbered(number int, target ymxs.Target, mapping map[ymxs.Register]int,
+	cut ymxs.Cut) ymxs.Start {
+	by, count := ymxs.By4, 100
+	return ymxs.Start{Source: number, Target: target, Change: ymxs.Change{Prescaler: &by,
+		Count: &count, Mapping: mapping, Cut: &cut, TimerReset: true, PlaceReset: true}}
+}
+
+// The sources of the tests of SPEC.md 6, of the Java tree's CheckTest.
+var (
+	square = ymxs.RepeatingSource("square", []int{15, 0}, 0)
+	other  = ymxs.RepeatingSource("other", []int{12, 0}, 0)
+	longer = ymxs.RepeatingSource("longer", []int{15, 8, 0}, 0)
+)
+
+// A source no row starts and a transformation no part selects are in the
+// tune, and a check reports no line for them; two sources of one name are
+// two (SPEC.md 1.9).
+func TestASourceNoRowStartsAndATransformationNoPartSelectsAreInTheTune(t *testing.T) {
+	twin := ymxs.RepeatingSource("square", []int{12, 0}, 0)
+	built := listed([]ymxs.Source{square, other, twin}, []ymxs.Transformation{volume(15)},
+		onTimer(ymxs.TimerA, numbered(1, ymxs.Setting(ymxs.R8), nil,
+			ymxs.Cut{First: 0, Last: 1})))
+	lines(t, "a tune of three sources", check.Tune(built), nil)
+	if one, ok := ymxs.SourceAt(built, 1); !ok || !ymxs.SourceEqual(one, square) {
+		t.Errorf("source 1 is %v", one)
+	}
+	if three, ok := ymxs.SourceAt(built, 3); !ok || !ymxs.SourceEqual(three, twin) {
+		t.Errorf("source 3 is %v", three)
+	}
+	if _, ok := ymxs.SourceAt(built, 0); ok {
+		t.Errorf("source 0 is a source of the list, and it is copy from frame")
+	}
+}
+
+// A start of a source outside 0 to the sources of the tune is an error, and
+// the lines of its source, its cut among them, rest on it (SPEC.md 1.11,
+// 1.12). A change of the cut reads no start of a source outside the tune.
+func TestAStartOfASourceOutsideTheTuneIsAnError(t *testing.T) {
+	r8 := ymxs.Setting(ymxs.R8)
+	lines(t, "sources 2 and -1", check.Tune(listed([]ymxs.Source{square}, nil,
+		onTimer(ymxs.TimerA, numbered(2, r8, nil, ymxs.Cut{First: 0, Last: 5})),
+		onTimer(ymxs.TimerB, numbered(-1, r8, nil, ymxs.Cut{First: 0, Last: 0})),
+		onTimer(ymxs.TimerA, ymxs.Recut(ymxs.Cut{First: 0, Last: 4})))), []string{
+		"row 0: Timer A: a start of source 2, and the tune has 1",
+		"row 1: Timer B: a start of source -1, and the tune has 1"})
+	lines(t, "sources 0 and 1", check.Tune(listed([]ymxs.Source{square}, nil,
+		onTimer(ymxs.TimerA, numbered(0, r8, nil, ymxs.Cut{First: 0, Last: 0})),
+		onTimer(ymxs.TimerB, numbered(1, r8, nil, ymxs.Cut{First: 0, Last: 1})))), nil)
+}
+
+// A start of no target where the timer keeps none after its row is an
+// error, after the line of its source and before those of its prescaler and
+// its count; a start of no target after a start on the timer runs on the
+// target the timer keeps (SPEC.md 1.7, 1.11).
+func TestAStartOfNoTargetWhereTheTimerKeepsNoneIsAnError(t *testing.T) {
+	none := "a start of no target, and this timer keeps none"
+	lines(t, "the cut rests on a target", check.Tune(listed([]ymxs.Source{square}, nil,
+		onTimer(ymxs.TimerA, numbered(1, nil, nil, ymxs.Cut{First: 0, Last: 5})))),
+		[]string{"row 0: Timer A: " + none})
+	lines(t, "a start of no field", check.Tune(listed([]ymxs.Source{square}, nil,
+		onTimer(ymxs.TimerA, ymxs.Start{Source: 3, Change: ymxs.Change{TimerReset: true,
+			PlaceReset: true}}))), []string{
+		"row 0: Timer A: a start of source 3, and the tune has 1",
+		"row 0: Timer A: " + none,
+		"row 0: Timer A: a start of no prescaler, and this timer keeps none",
+		"row 0: Timer A: a start of no count, and this timer keeps none"})
+	kept := listed([]ymxs.Source{square, longer}, nil,
+		onTimer(ymxs.TimerA, numbered(1, ymxs.Setting(ymxs.R8), nil,
+			ymxs.Cut{First: 0, Last: 1})), onTimer(ymxs.TimerA, ymxs.Stop{}),
+		onTimer(ymxs.TimerA, numbered(2, nil, nil, ymxs.Cut{First: 0, Last: 2})))
+	lines(t, "the timer keeps setR8 through the stop", check.Tune(kept), nil)
+	if target := ymxs.KeptAfter(ymxs.Rows(kept))[2][ymxs.TimerA].Target; target !=
+		ymxs.Setting(ymxs.R8) {
+		t.Errorf("the timer keeps %v after row 2", target)
+	}
+}
+
+// A row of a source is one, two or three values, the rows of a source are of
+// one width, and a start runs a source on a target that writes as many
+// values a row: each is a line of the source of a start, after its table
+// and before its values below 0, and the values through the parts rest on
+// them. Copy from frame has the values its target writes, and a change reads
+// its mapping against a start of the target's width alone (SPEC.md 1.11,
+// 1.12). The lines are those of the Java tree's CheckTest.
+func TestASourceOfAnotherWidthThanItsTargetIsAnError(t *testing.T) {
+	pair := ymxs.Source{Name: "pair", Table: ymxs.Repeating([][]int{{1, -2}, {300, 4}}, 0)}
+	four := ymxs.Source{Name: "wide", Table: ymxs.Repeating([][]int{{1, 2, 3, 4}}, 0)}
+	mixed := ymxs.Source{Name: "mixed", Table: ymxs.Repeating([][]int{{1, 2}, {1, 2, 3},
+		{1}}, 0)}
+	hollow := ymxs.Source{Name: "hollow", Table: ymxs.Repeating([][]int{{}}, 0)}
+	built := listed([]ymxs.Source{pair, four, mixed, hollow}, nil,
+		onTimer(ymxs.TimerA, numbered(1, ymxs.Setting(ymxs.R8), nil,
+			ymxs.Cut{First: 0, Last: 1})),
+		onTimer(ymxs.TimerB, numbered(2, voiceA, nil, ymxs.Cut{First: 0, Last: 0})),
+		onTimer(ymxs.TimerC, numbered(3, ymxs.SetTone{Voice: ymxs.VoiceB}, nil,
+			ymxs.Cut{First: 0, Last: 2})),
+		onTimer(ymxs.TimerD, numbered(4, ymxs.Setting(ymxs.R9), nil,
+			ymxs.Cut{First: 0, Last: 0})),
+		onTimer(ymxs.TimerA, ymxs.Remap(map[ymxs.Register]int{ymxs.R8: 0})))
+	lines(t, "300 on setR8 rests on the width", check.Tune(built), []string{
+		"row 0: Timer A: a source of 2 values a row on setR8, which reads 1",
+		"row 0: Timer A: row 0 is -2, and a register is 0 upward",
+		"row 1: Timer B: row 0 has 4 values, and a row of a source has 1 to 3",
+		"row 1: Timer B: a source of 4 values a row on setVoiceA, which reads 3",
+		"row 2: Timer C: the source has rows of 2 and of 3 values, and a source has one" +
+			" width",
+		"row 3: Timer D: row 0 has 0 values, and a row of a source has 1 to 3",
+		"row 3: Timer D: a source of 0 values a row on setR9, which reads 1"})
+	lines(t, "a source of 4 values a row", check.Source(four), []string{
+		"row 0 has 4 values, and a row of a source has 1 to 3"})
+	lines(t, "copy from frame on a target of three registers", check.Tune(listed(nil, nil,
+		ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R0: 1, ymxs.R1: 1, ymxs.R8: 1}},
+		onTimer(ymxs.TimerA, numbered(0, voiceA, nil, ymxs.Cut{First: 0, Last: 0})))), nil)
+}
+
+// A part of a mapping outside 0 to the transformations of the tune is an
+// error of a start and of a change, one line a part in register order, after
+// the lines of the source of a start and before the values of a change
+// against each start; a value through it is left unread. A part of a
+// register the target leaves alone is kept and skipped (SPEC.md 1.11, 1.12).
+// The lines are those of the Java tree's CheckTest.
+func TestAPartOutsideTheTransformationsOfTheTuneIsAnError(t *testing.T) {
+	keys := ymxs.RepeatingSource("keys", []int{99, 0}, 0)
+	volumes := []ymxs.Transformation{volume(15)}
+	lines(t, "parts -1, 2 and 3", check.Tune(listed([]ymxs.Source{keys}, volumes,
+		onTimer(ymxs.TimerA, numbered(1, ymxs.Setting(ymxs.R8),
+			map[ymxs.Register]int{ymxs.R8: 2, ymxs.R0: -1}, ymxs.Cut{First: 0, Last: 2})),
+		onTimer(ymxs.TimerA, ymxs.Remap(map[ymxs.Register]int{ymxs.R10: 3})),
+		onTimer(ymxs.TimerA, ymxs.Remap(map[ymxs.Register]int{ymxs.R8: 1})))), []string{
+		"row 0: Timer A: the source has 2 rows and the cut ends at row 2",
+		"row 0: Timer A: a mapping through transformation -1, and the tune has 1",
+		"row 0: Timer A: a mapping through transformation 2, and the tune has 1",
+		"row 1: Timer A: a mapping through transformation 3, and the tune has 1",
+		"row 2: Timer A: start of row 0: a source on setR8 whose row 0 is 99, and a key is" +
+			" 0 to 15"})
+	elsewhere := listed([]ymxs.Source{square}, volumes,
+		onTimer(ymxs.TimerA, numbered(1, ymxs.Setting(ymxs.R8), nil,
+			ymxs.Cut{First: 0, Last: 1})),
+		onTimer(ymxs.TimerA, ymxs.Remap(map[ymxs.Register]int{ymxs.R10: 1})))
+	lines(t, "setR8 leaves R10 alone", check.Tune(elsewhere), nil)
+	if kept := ymxs.KeptAfter(ymxs.Rows(elsewhere))[1][ymxs.TimerA]; kept.Part(ymxs.R10) != 1 {
+		t.Errorf("the timer keeps part %d for R10", kept.Part(ymxs.R10))
+	}
+}
+
+// The fade of SPEC.md 3.6.5, a change of the part of the volume of voice A a
+// frame through V15 to V0, and the start that maps the volume of setVoiceA
+// alone keep every condition and every rule. The tunes are those of the Java
+// tree's Fade.
+func TestAFadeKeepsEveryConditionAndEveryRule(t *testing.T) {
+	note := ymxs.Source{Name: "note", Table: ymxs.Repeating([][]int{{28, 1, 15}}, 0)}
+	chord := ymxs.Source{Name: "chord", Table: ymxs.Repeating([][]int{{28, 1, 15},
+		{214, 0, 12}}, 0)}
+	rate := ymxs.Retune(ymxs.By200, 192, true, true)
+	rows := []ymxs.Row{{Registers: map[ymxs.Register]int{ymxs.R7: 62},
+		Operations: map[ymxs.Timer]ymxs.Operation{
+			ymxs.TimerA: start(voiceA, note, rate, false, nil)}}}
+	for n := 15; n >= 0; n-- {
+		rows = append(rows, on(ymxs.Remap(through(ymxs.R8, volume(n)))))
+	}
+	for len(rows) < 22 {
+		rows = append(rows, ymxs.Row{})
+	}
+	rows = append(rows, ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R8: 0},
+		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}})
+	fade := tune(rows, 50)
+	fade.Table = ymxs.Once(fade.Table.Rows)
+	quieter := tune([]ymxs.Row{{Registers: map[ymxs.Register]int{ymxs.R7: 62},
+		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: start(voiceA, chord, rate,
+			false, through(ymxs.R8, volume(5)))}}, {}}, 50)
+	for _, one := range []ymxs.Tune{fade, quieter} {
+		lines(t, "the structure", check.Tune(one), nil)
+		lines(t, "the rules", check.Writing(one), nil)
+	}
 }
 
 // ------------------------------- the values a timer keeps, SPEC.md 1.7
 
 // bare is a start on Timer A of the source on setR8 with the fields of the
 // change.
-func bare(source ymxs.Single, change ymxs.Change) ymxs.Row {
-	return on(ymxs.Start{Connection: ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8),
-		Source: source}, Change: change})
+func bare(one ymxs.Source, change ymxs.Change) ymxs.Row {
+	return on(ymxs.Start{Source: source(one), Target: ymxs.Setting(ymxs.R8),
+		Change: change})
 }
 
 // A start without a prescaler or a count has the one its timer keeps after
@@ -734,8 +1086,6 @@ func bare(source ymxs.Single, change ymxs.Change) ymxs.Row {
 // change after the start is too late (SPEC.md 1.11, 1.12 item 2.4.2.1). The
 // lines are those of the Java tree's CheckTest.
 func TestAStartOfNoPrescalerOrNoCountWhereTheTimerKeepsNoneIsAnError(t *testing.T) {
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
-	other := ymxs.RepeatingSource("other", []int{12, 0}, 0)
 	prescaler := "row 0: Timer A: a start of no prescaler, and this timer keeps none"
 	count := "row 0: Timer A: a start of no count, and this timer keeps none"
 	resets := ymxs.Change{TimerReset: true, PlaceReset: true}
@@ -754,7 +1104,7 @@ func TestAStartOfNoPrescalerOrNoCountWhereTheTimerKeepsNoneIsAnError(t *testing.
 	lines(t, "a change after the start", of(bare(square, resets),
 		on(ymxs.Bend(ymxs.By4, 100))), []string{prescaler, count})
 	lines(t, "a stop leaves the values the timer keeps", of(
-		on(ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)), on(ymxs.Stop{}),
+		on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)), on(ymxs.Stop{}),
 		bare(other, resets)), nil)
 }
 
@@ -762,8 +1112,7 @@ func TestAStartOfNoPrescalerOrNoCountWhereTheTimerKeepsNoneIsAnError(t *testing.
 // reset is an error, and one of a reset alone restarts the source (SPEC.md
 // 1.11).
 func TestAChangeOfNoFieldAndNoResetIsAnError(t *testing.T) {
-	starts := on(ymxs.Struck(ymxs.Setting(ymxs.R8),
-		ymxs.RepeatingSource("square", []int{15, 0}, 0), ymxs.By4, 100))
+	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	of := func(change ymxs.Change) []string {
 		return check.Tune(tune([]ymxs.Row{starts, on(change)}, 50))
 	}
@@ -780,8 +1129,7 @@ func TestAChangeOfNoFieldAndNoResetIsAnError(t *testing.T) {
 // count outside 0 to 255 is the line of the count alone (SPEC.md 1.11, 1.12
 // item 2.4.2).
 func TestTheRateOfAChangeIsTheRateItsTimerKeeps(t *testing.T) {
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
-	starts := on(ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
+	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	rate := "row 1: Timer A: a rate of 614400 ticks a second: a 68000 at 8 MHz enters an" +
 		" interrupt and leaves it in 64 cycles, so 125000 a second is every cycle it has"
 	by4, one := ymxs.By4, 1
@@ -790,7 +1138,8 @@ func TestTheRateOfAChangeIsTheRateItsTimerKeeps(t *testing.T) {
 		return check.Tune(tune(rows, 50))
 	}
 	lines(t, "a change of the count alone, then a change of the mapping alone",
-		of(starts, count, on(ymxs.Remap(ymxs.Mapping{}))), []string{rate})
+		of(starts, count, on(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: ymxs.Identity}))),
+		[]string{rate})
 	lines(t, "a count of 300", of(starts, on(ymxs.Bend(ymxs.By4, 300))), []string{
 		"row 1: Timer A: a count of 300: a timer's data register is a byte, 0 to 255, and" +
 			" 0 counts 256"})
@@ -805,14 +1154,14 @@ func TestTheRateOfAChangeIsTheRateItsTimerKeeps(t *testing.T) {
 func TestTheMappingOfAStartWithoutOneIsTheMappingItsTimerKeeps(t *testing.T) {
 	keys := ymxs.RepeatingSource("keys", []int{16}, 0)
 	key := "a source on setR8 whose row 0 is 16, and a key is 0 to 15"
-	through := on(ymxs.Remap(ymxs.Mapped(volume(15))))
-	start := bare(keys, ymxs.Retune(ymxs.By4, 100, true, true))
-	lines(t, "a start after a change of the mapping", check.Tune(tune([]ymxs.Row{through,
-		start}, 50)), []string{"row 0: Timer A: start of row 1: " + key,
+	changes := on(ymxs.Remap(through(ymxs.R8, volume(15))))
+	starts := bare(keys, ymxs.Retune(ymxs.By4, 100, true, true))
+	lines(t, "a start after a change of the mapping", check.Tune(tune([]ymxs.Row{changes,
+		starts}, 50)), []string{"row 0: Timer A: start of row 1: " + key,
 		"row 1: Timer A: " + key})
 	lines(t, "a start after a change of the mapping to the identity", check.Tune(tune(
-		[]ymxs.Row{through, on(ymxs.Remap(ymxs.Mapping{})), start}, 50)), []string{
-		"row 0: Timer A: start of row 2: " + key})
+		[]ymxs.Row{changes, on(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: ymxs.Identity})),
+			starts}, 50)), []string{"row 0: Timer A: start of row 2: " + key})
 }
 
 // The reckoning of a start reads the prescaler and the count its timer keeps
@@ -830,10 +1179,9 @@ func TestTheReckoningReadsTheRateTheTimerKeeps(t *testing.T) {
 
 // cut is a start on Timer A of the source on setR8 under the cut, at the
 // prescaler and the count, both resets set.
-func cut(source ymxs.Single, under ymxs.Cut, by ymxs.Prescaler, count int) ymxs.Row {
-	return on(ymxs.Start{
-		Connection: ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8), Source: source},
-		Change:     ymxs.Every(by, count, true, true, ymxs.Mapping{}, under)})
+func cut(one ymxs.Source, under ymxs.Cut, by ymxs.Prescaler, count int) ymxs.Row {
+	return on(ymxs.Starting(source(one), ymxs.Setting(ymxs.R8), by, count, true, true,
+		false, nil, under))
 }
 
 // recuts is a change of the cut of Timer A to the rows first to last.
@@ -847,8 +1195,6 @@ func recuts(first, last int) ymxs.Row {
 // of its table alone (SPEC.md 1.11, 1.12). The lines are those of the Java
 // tree's CheckTest.
 func TestACutOutsideItsSourceIsAnErrorOfAStart(t *testing.T) {
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
-	longer := ymxs.RepeatingSource("longer", []int{15, 8, 0}, 0)
 	loud := ymxs.RepeatingSource("loud", []int{40, 0}, 0)
 	none := ymxs.OnceSource("none", nil)
 	of := func(rows ...ymxs.Row) []string {
@@ -882,32 +1228,26 @@ func TestACutOutsideItsSourceIsAnErrorOfAStart(t *testing.T) {
 // first start; a last row below the first is one line, before them (SPEC.md
 // 1.11, 1.12).
 func TestARecutIsReadAgainstTheSourceOfEachStartOnItsTimer(t *testing.T) {
-	square := cut(ymxs.RepeatingSource("square", []int{15, 0}, 0),
-		ymxs.Cut{First: 0, Last: 1}, ymxs.By4, 100)
-	longer := cut(ymxs.RepeatingSource("longer", []int{15, 8, 0}, 0),
-		ymxs.Cut{First: 0, Last: 2}, ymxs.By4, 100)
+	squared := cut(square, ymxs.Cut{First: 0, Last: 1}, ymxs.By4, 100)
+	longest := cut(longer, ymxs.Cut{First: 0, Last: 2}, ymxs.By4, 100)
 	drum := cut(ymxs.OnceSource("drum", []int{8, 12, 15, 13}),
 		ymxs.Cut{First: 0, Last: 3}, ymxs.By4, 100)
-	lines(t, "a recut past one source", check.Tune(tune([]ymxs.Row{square, longer,
-		recuts(1, 2), drum, square}, 50)), []string{
+	lines(t, "a recut past one source", check.Tune(tune([]ymxs.Row{squared, longest,
+		recuts(1, 2), drum, squared}, 50)), []string{
 		"row 2: Timer A: start of row 0: the source has 2 rows and the cut ends at row 2"})
-	lines(t, "a recut that ends before it begins", check.Tune(tune([]ymxs.Row{square,
-		recuts(3, 2), longer}, 50)), []string{
+	lines(t, "a recut that ends before it begins", check.Tune(tune([]ymxs.Row{squared,
+		recuts(3, 2), longest}, 50)), []string{
 		"row 1: Timer A: a cut of rows 3 to 2: a cut ends at or after the row it begins at",
 		"row 1: Timer A: start of row 0: the source has 2 rows and the cut begins at row 3",
 		"row 1: Timer A: start of row 0: the source has 2 rows and the cut ends at row 2",
 		"row 1: Timer A: start of row 2: the source has 3 rows and the cut begins at row 3"})
 	lines(t, "a recut on a timer of no start", check.Tune(tune([]ymxs.Row{recuts(4, 5)},
 		50)), nil)
-	lines(t, "Cut", check.Cut(tune([]ymxs.Row{square}, 50), ymxs.TimerA,
-		ymxs.Cut{First: 0, Last: 2}), []string{
-		"start of row 0: the source has 2 rows and the cut ends at row 2"})
 }
 
 // A change of the cut leaves the run of the effect, a pending start and the
 // wrap of rule 1(d) as a change of the mapping does (SPEC.md 6.3).
 func TestAChangeOfTheCutLeavesTheRunAsItWas(t *testing.T) {
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
 	starts := cut(square, ymxs.Cut{First: 0, Last: 1}, ymxs.By4, 100)
 	writing := func(rows ...ymxs.Row) []string {
@@ -919,11 +1259,9 @@ func TestAChangeOfTheCutLeavesTheRunAsItWas(t *testing.T) {
 	lines(t, "the pending start", writing(slow(ymxs.R8, square), deferring(ymxs.R9, drum),
 		recuts(1, 1), sets(ymxs.R9), ymxs.Row{}), []string{
 		"row 3: Timer A runs on R9, and this row sets it" + reckoned})
-	wrap := ymxs.Tune{Title: "built", Writer: "check_test", Rate: 50,
-		Table: ymxs.Repeating([]ymxs.Row{starts, recuts(1, 1)}, 1)}
-	lines(t, "the wrap", check.Writing(wrap), []string{"the tune repeats to row 1, and" +
-		" Timer A runs on R8 when its last row has played: the wrap resumes with the" +
-		" timer running from the pass before"})
+	lines(t, "the wrap", check.Writing(repeating([]ymxs.Row{starts, recuts(1, 1)}, 50, 1)),
+		[]string{"the tune repeats to row 1, and Timer A runs on R8 when its last row has" +
+			" played: the wrap resumes with the timer running from the pass before"})
 }
 
 // The reckoning of a source that plays once reads the rows of the cut of
@@ -947,9 +1285,9 @@ func TestTheReckoningReadsTheRowsOfTheCutOfTheStart(t *testing.T) {
 
 // copies is a start on Timer A of copy from frame on the target through the
 // mapping under the cut, at 4 and 100, both resets set.
-func copies(target ymxs.Target, mapping ymxs.Mapping, under ymxs.Cut) ymxs.Row {
-	return on(ymxs.Copying(target, false, ymxs.Every(ymxs.By4, 100, true, true, mapping,
-		under)))
+func copies(target ymxs.Target, mapping map[ymxs.Register]int, under ymxs.Cut) ymxs.Row {
+	return on(ymxs.Starting(ymxs.Frame, target, ymxs.By4, 100, true, true, false, mapping,
+		under))
 }
 
 // setting is a row that sets the register to the value and leaves every
@@ -962,18 +1300,19 @@ func setting(register ymxs.Register, value int) ymxs.Row {
 // sources of the tune, and a form writes it as source 0 (SPEC.md 1.9,
 // 3.8.2, 7.4). The lines are those of the Java tree's CheckTest.
 func TestCopyFromFrameIsOutsideTheSourcesOfTheTune(t *testing.T) {
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
-	frame := ymxs.CopyFromFrame{Target: ymxs.Setting(ymxs.R8)}
-	struck := on(ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
-	built := tune([]ymxs.Row{setting(ymxs.R8, 12), copies(frame.Target, ymxs.Mapping{},
-		ymxs.Cut{}), struck}, 50)
-	sources := ymxs.Sources(built)
-	if len(sources) != 1 || ymxs.ConnectionNumber(sources, frame) != 0 ||
-		ymxs.ConnectionNumber(sources, ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8),
-			Source: square}) != 1 {
-		t.Errorf("the sources are %v", sources)
+	built := tune([]ymxs.Row{setting(ymxs.R8, 12), copies(ymxs.Setting(ymxs.R8), nil,
+		ymxs.Cut{}), on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))}, 50)
+	if len(built.Sources) != 1 || !ymxs.SourceEqual(built.Sources[0], square) {
+		t.Errorf("the sources are %v", built.Sources)
 	}
-	if ymxs.ConnectionWhole(frame) != (ymxs.Cut{}) || !ymxs.ConnectionRepeats(frame) {
+	copied, _ := built.Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Start)
+	started, _ := built.Table.Rows[2].Operations[ymxs.TimerA].(ymxs.Start)
+	if copied.Source != ymxs.Frame || started.Source != 1 {
+		t.Errorf("copy from frame is source %d and the square %d", copied.Source,
+			started.Source)
+	}
+	if ymxs.SizeOf(built, ymxs.Frame) != 1 || !ymxs.RepeatsOf(built, ymxs.Frame) ||
+		ymxs.StartCut(built, ymxs.Start{Source: ymxs.Frame}) != (ymxs.Cut{}) {
 		t.Errorf("copy from frame is a source of one row that repeats")
 	}
 	lines(t, "a tune that copies from frame", check.Tune(built), nil)
@@ -982,13 +1321,12 @@ func TestCopyFromFrameIsOutsideTheSourcesOfTheTune(t *testing.T) {
 // The rows set the registers copy from frame runs on, and rule 1 excludes
 // them, at every row and at the wrap (rule 1(e)).
 func TestTheRowsSetTheRegistersCopyFromFrameRunsOn(t *testing.T) {
-	frame := copies(ymxs.Setting(ymxs.R8), ymxs.Mapping{}, ymxs.Cut{})
+	frame := copies(ymxs.Setting(ymxs.R8), nil, ymxs.Cut{})
 	twelve := setting(ymxs.R8, 12)
 	lines(t, "copy from frame", check.Writing(tune([]ymxs.Row{twelve, frame, twelve,
 		twelve}, 50)), nil)
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
-	struck := on(ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
-	lines(t, "a source on R8", check.Writing(tune([]ymxs.Row{twelve, struck, twelve,
+	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
+	lines(t, "a source on R8", check.Writing(tune([]ymxs.Row{twelve, starts, twelve,
 		twelve}, 50)), []string{
 		"rows 2 to 3: Timer A runs on R8 from row 1, and 2 of them set it",
 		"the tune repeats to row 0, and Timer A runs on R8 when its last row has played:" +
@@ -999,16 +1337,15 @@ func TestTheRowsSetTheRegistersCopyFromFrameRunsOn(t *testing.T) {
 // its target writes, the start row or one before it; the lines come in the
 // order of the target (SPEC.md 6.3 step 2(a)).
 func TestAStartOfCopyFromFrameBeforeARowSetsItsRegisterIsSaid(t *testing.T) {
-	voice := ymxs.SetVoice{Voice: ymxs.VoiceA}
-	both := copies(voice, ymxs.Mapping{}, ymxs.Cut{})
+	both := copies(voiceA, nil, ymxs.Cut{})
 	both.Registers = map[ymxs.Register]int{ymxs.R0: 200}
 	before := "row 0: Timer A starts copy from frame on setVoiceA before a row sets "
 	lines(t, "the start row sets R0", check.Writing(tune([]ymxs.Row{both}, 50)),
 		[]string{before + "R1: its frame value is 0", before + "R8: its frame value is 0"})
 	lines(t, "a row before sets R1 and R8", check.Writing(tune([]ymxs.Row{
 		{Registers: map[ymxs.Register]int{ymxs.R1: 1, ymxs.R8: 15}}, both}, 50)), nil)
-	unplaced := on(ymxs.Copying(ymxs.Setting(ymxs.R8), false, ymxs.Every(ymxs.By4, 100, true,
-		false, ymxs.Mapping{}, ymxs.Cut{})))
+	unplaced := on(ymxs.Starting(ymxs.Frame, ymxs.Setting(ymxs.R8), ymxs.By4, 100, true,
+		false, false, nil, ymxs.Cut{}))
 	lines(t, "a start without the place's reset", check.Writing(tune([]ymxs.Row{unplaced},
 		50)), []string{"row 0: Timer A starts copy from frame on setR8 before a row sets R8:" +
 		" its frame value is 0"})
@@ -1016,12 +1353,13 @@ func TestAStartOfCopyFromFrameBeforeARowSetsItsRegisterIsSaid(t *testing.T) {
 
 // Through a transformation a frame value is a key: a key above the last key
 // and an entry above the most of the register are errors of the start and
-// of a remap, reported at the row that sets the value, and a value outside
-// its register is the error of its row alone (SPEC.md 1.11, 3.8.4).
+// of a change of the mapping, reported at the row that sets the value, and a
+// value outside its register is the error of its row alone (SPEC.md 1.11,
+// 3.8.4).
 func TestAFrameValueThroughATransformationIsAKey(t *testing.T) {
 	half := ymxs.Transformation{Name: "half",
 		Entries: []int{0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 40}}
-	frame := copies(ymxs.Setting(ymxs.R8), ymxs.Mapped(half), ymxs.Cut{})
+	frame := copies(ymxs.Setting(ymxs.R8), through(ymxs.R8, half), ymxs.Cut{})
 	lines(t, "a start through half", check.Tune(tune([]ymxs.Row{setting(ymxs.R8, 20), frame,
 		setting(ymxs.R8, 15), setting(ymxs.R8, 40)}, 50)), []string{
 		"row 1: Timer A: row 0 sets R8 to 20, which copy from frame on setR8 reads, and a" +
@@ -1029,9 +1367,9 @@ func TestAFrameValueThroughATransformationIsAKey(t *testing.T) {
 		"row 1: Timer A: row 2 sets R8 to 15, which maps to 40 on setR8, and the target" +
 			" is 0 to 31",
 		"row 3: R8 is 0 to 31, and this row sets it to 40"})
-	lines(t, "a remap through half", check.Tune(tune([]ymxs.Row{setting(ymxs.R8, 20),
-		copies(ymxs.Setting(ymxs.R8), ymxs.Mapping{}, ymxs.Cut{}),
-		on(ymxs.Remap(ymxs.Mapped(half)))}, 50)), []string{
+	lines(t, "a change through half", check.Tune(tune([]ymxs.Row{setting(ymxs.R8, 20),
+		copies(ymxs.Setting(ymxs.R8), nil, ymxs.Cut{}),
+		on(ymxs.Remap(through(ymxs.R8, half)))}, 50)), []string{
 		"row 2: Timer A: start of row 1: row 0 sets R8 to 20, which copy from frame on" +
 			" setR8 reads, and a key is 0 to 15"})
 }
@@ -1041,12 +1379,11 @@ func TestAFrameValueThroughATransformationIsAKey(t *testing.T) {
 func TestTheCutOfCopyFromFrameIsRow0(t *testing.T) {
 	twelve := setting(ymxs.R8, 12)
 	lines(t, "a cut of rows 0 to 1", check.Tune(tune([]ymxs.Row{twelve,
-		copies(ymxs.Setting(ymxs.R8), ymxs.Mapping{}, ymxs.Cut{First: 0, Last: 1})}, 50)),
+		copies(ymxs.Setting(ymxs.R8), nil, ymxs.Cut{First: 0, Last: 1})}, 50)),
 		[]string{"row 1: Timer A: the source has 1 rows and the cut ends at row 1"})
-	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
-	struck := on(ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
+	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	lines(t, "a recut of rows 1 to 1", check.Tune(tune([]ymxs.Row{twelve,
-		copies(ymxs.Setting(ymxs.R8), ymxs.Mapping{}, ymxs.Cut{}), recuts(1, 1), struck},
+		copies(ymxs.Setting(ymxs.R8), nil, ymxs.Cut{}), recuts(1, 1), starts},
 		50)), []string{
 		"row 2: Timer A: start of row 1: the source has 1 rows and the cut begins at row 1",
 		"row 2: Timer A: start of row 1: the source has 1 rows and the cut ends at row 1"})
@@ -1059,7 +1396,7 @@ func TestTheCutOfCopyFromFrameIsRow0(t *testing.T) {
 // lines are those of the Java tree's CheckTest.
 func TestASyncOfAVoiceAnEffectRunsOnIsLeftToTheEffect(t *testing.T) {
 	sets := ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R0: 100, ymxs.R1: 1}}
-	tone := copies(ymxs.SetTone{Voice: ymxs.VoiceA}, ymxs.Mapping{}, ymxs.Cut{})
+	tone := copies(ymxs.SetTone{Voice: ymxs.VoiceA}, nil, ymxs.Cut{})
 	syncA := ymxs.Row{Syncs: [3]bool{true, false, false}}
 	syncB := ymxs.Row{Syncs: [3]bool{false, true, false}}
 	left := ", and this row syncs voice A: the frame leaves the sync to the effect"
@@ -1071,7 +1408,7 @@ func TestASyncOfAVoiceAnEffectRunsOnIsLeftToTheEffect(t *testing.T) {
 		[]string{"row 1: Timer A runs on R0" + left})
 	lines(t, "no effect on voice A", check.Writing(tune([]ymxs.Row{sets, syncA, syncB}, 50)),
 		nil)
-	sync := copies(ymxs.SyncTone{Voice: ymxs.VoiceA}, ymxs.Mapping{}, ymxs.Cut{})
+	sync := copies(ymxs.SyncTone{Voice: ymxs.VoiceA}, nil, ymxs.Cut{})
 	lines(t, "copy from frame on syncToneA", check.Writing(tune([]ymxs.Row{sets, sync, syncA},
 		50)), []string{"row 2: Timer A runs on R0" + left})
 }

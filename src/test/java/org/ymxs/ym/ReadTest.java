@@ -15,7 +15,7 @@ import org.ymxs.Tunes;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Single;
+import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
 import org.ymxs.YMXS.Target;
@@ -66,15 +66,15 @@ final class ReadTest {
         }
         Tune tune = read(dumped);
 
-        assertEquals(1, Tunes.sources(tune).size());
-        Single source = assertInstanceOf(Single.class, Tunes.sources(tune).get(0));
-        assertEquals(List.of(12, 0), Tunes.values(source));
-        assertEquals(OptionalInt.of(0), Tunes.rows(source).repeat());
+        assertEquals(1, tune.sources().size());
+        Source source = assertInstanceOf(Source.class, tune.sources().get(0));
+        assertEquals(List.of(12, 0), values(source));
+        assertEquals(OptionalInt.of(0), source.table().repeat());
 
         assertEquals(java.util.EnumSet.of(Timer.A), Tunes.timers(tune));
         Start start = assertInstanceOf(Start.class,
                 Tunes.rows(tune).get(2).operations().get(Timer.A));
-        assertEquals(Tunes.setting(Register.R8), Tunes.target(start.connection()));
+        assertEquals(Tunes.setting(Register.R8), start.target().orElseThrow());
         assertEquals(Prescaler.BY_4, start.change().prescaler().orElseThrow());
         assertEquals(100, start.change().count().orElseThrow());
         assertTrue(start.change().timerReset(), "the timer was stopped, so it runs a whole"
@@ -101,15 +101,15 @@ final class ReadTest {
         dumped.slot1(1, 2, 1, 1, 100).set(1, 9, 0);
         Tune tune = read(dumped);
 
-        assertEquals(1, Tunes.sources(tune).size());
-        Single source = assertInstanceOf(Single.class, Tunes.sources(tune).get(0));
-        assertEquals(List.of(0, 4, 15, 8, 13), Tunes.values(source),
+        assertEquals(1, tune.sources().size());
+        Source source = assertInstanceOf(Source.class, tune.sources().get(0));
+        assertEquals(List.of(0, 4, 15, 8, 13), values(source),
                 "the sample's high four bits a row, and a closing row at mid-scale");
-        assertEquals(OptionalInt.empty(), Tunes.rows(source).repeat(), "a recording plays once");
+        assertEquals(OptionalInt.empty(), source.table().repeat(), "a recording plays once");
 
         Start start = assertInstanceOf(Start.class,
                 Tunes.rows(tune).get(1).operations().get(Timer.D));
-        assertEquals(Tunes.setting(Register.R9), Tunes.target(start.connection()));
+        assertEquals(Tunes.setting(Register.R9), start.target().orElseThrow());
         assertEquals(0b010010, Tunes.rows(tune).get(1).registers().get(Register.R7),
                 "a recording silences the tone and noise of its voice while it runs, which"
                         + " for voice B is bits 1 and 4");
@@ -125,11 +125,17 @@ final class ReadTest {
         assertEquals(text, Text.write(Text.read(text)));
     }
 
-    /** A dump reads into version 7, every start through the mapping of no
-     *  parts, so the tune maps through no transformation (tools.md 9.1,
-     *  ym.md 6). */
+    /** The values of a source of one value a row. */
+    private static List<Integer> values(Source source) {
+        return source.table().rows().stream().map(row -> row.get(0)).toList();
+    }
+
+    /** A dump reads into this version, every start leaving the parts its
+     *  timer keeps, the identity for every register, so the tune maps
+     *  through no transformation and its timers have no mapping (tools.md
+     *  9.1, ym.md 6). */
     @Test
-    void everyStartOfADumpHasTheMappingOfNoParts() {
+    void everyStartOfADumpLeavesTheIdentity() {
         Dumps dumped = new Dumps(8, 0, List.of()).set(2, 8, 12).set(3, 8, 12)
                 .set(4, 8, 12).set(5, 8, 12).set(6, 8, 9).set(7, 8, 9);
         for (int f = 2; f <= 5; f++) {
@@ -140,17 +146,17 @@ final class ReadTest {
         for (var row : Tunes.rows(tune)) {
             for (var effect : row.operations().values()) {
                 if (effect instanceof Start start) {
-                    assertEquals(Tunes.NO_PARTS, start.change().mapping().orElseThrow());
+                    assertEquals(java.util.Map.of(), start.change().mapping());
                     starts++;
                 }
             }
         }
         assertEquals(1, starts, "the square starts once");
-        assertEquals(List.of(), Tunes.transformations(tune));
+        assertEquals(List.of(), tune.transformations());
         String text = Text.write(Tunes.multi(tune)).replaceAll("\\s+", " ");
         assertTrue(text.contains("\"version\": " + Json.VERSION + ","), text);
         assertTrue(text.contains("\"transformations\": [],"), text);
-        assertTrue(text.contains("\"mapping\": [-1,-1,0,-1,-1,-1,-1,-1]"), text);
+        assertTrue(!text.contains("\"mapping\""), text);
     }
 
     @Test

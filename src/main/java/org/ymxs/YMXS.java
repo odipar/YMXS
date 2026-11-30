@@ -28,11 +28,11 @@ public interface YMXS {
      *  of one tune is a single tune. */
     record Multi(List<Tune> tunes) { }
 
-    /** One tune: its title, and its rows, one a frame at the tune's rate.
-     *  Its sources are the ones its rows start
-     *  ({@link Tunes#sources}), and its transformations the ones the
-     *  mappings of its rows use. */
+    /** One tune: its title, its sources and its transformations, which a
+     *  start and a mapping select by number, and its rows, one a frame at
+     *  the tune's rate (SPEC.md 1.3, 1.9). */
     record Tune(String title, String composer, String writer, int rate,
+                List<Source> sources, List<Transformation> transformations,
                 Table<Row> table) { }
 
     /** Rows, and the row they repeat to after the last row, or empty for
@@ -59,55 +59,33 @@ public interface YMXS {
     sealed interface Operation permits Start, Change, Stop { }
 
     /**
-     * Starts the connection: its source on its target, with the fields of
-     * {@code change}. Each field the change leaves has the value the timer
-     * keeps, and a cut it leaves is the whole table of the source
-     * (SPEC.md 1.7). A mapping with no parts uses identity for every
-     * source value; transformation lookups are optional.
+     * Starts source {@code source} of the tune, or copy from frame where it
+     * is 0, on the target the timer keeps after the row, with the fields
+     * of {@code change}. A target the start has sets the target the timer
+     * keeps; each field the change leaves has the value the timer keeps,
+     * and a cut it leaves is the whole table of the source (SPEC.md 1.7).
      *
      * <p>With {@code deferred} set on a running effect, this start
      * remains pending until the last row of the cut of the running
      * effect. It keeps the values of its row while pending, even if a
      * {@link Change} changes the running effect (SPEC.md 3.5).
      */
-    record Start(Connection connection, boolean deferred, Change change)
-            implements Operation { }
-
-    /** The target a start runs its source on, and that source. A
-     *  connection is a shape a width: each pairs a target with a source of
-     *  the values a row that target reads, so a source that fits its
-     *  target is a shape here rather than a rule a check reads. A reader
-     *  that reads a connection of any width reads this interface; one that
-     *  reads a width reads the record. {@link CopyFromFrame} is a target
-     *  of any width, whose source is the frame values (SPEC.md 3.8). */
-    sealed interface Connection permits OneConnection, TwoConnection, ThreeConnection,
-            CopyFromFrame { }
-
-    /** A connection of one value a row. */
-    record OneConnection(OneTarget target, Single source) implements Connection { }
-
-    /** A connection of two values a row. */
-    record TwoConnection(TwoTarget target, Pair source) implements Connection { }
-
-    /** A connection of three values a row. */
-    record ThreeConnection(ThreeTarget target, Triple source) implements Connection { }
-
-    /** A target of any width and copy from frame: a source of one row that
-     *  repeats to row 0, whose value i at a tick is the frame value of
-     *  register i of the target, the value the last row that set it set
-     *  (SPEC.md 3.8). */
-    record CopyFromFrame(Target target) implements Connection { }
+    record Start(int source, Optional<Target> target, boolean deferred,
+                 Change change) implements Operation { }
 
     /**
-     * Sets each of the prescaler, the count, the mapping and the cut it
-     * has: on the effect the timer runs, and as the values the timer
-     * keeps for a later start. An absent field is one the change leaves.
-     * The two resets are those of a start (SPEC.md 3.4). A change of the
-     * count bends a note; a change with the place's reset set and no
-     * field restarts the source at the same rate.
+     * Sets each of the prescaler, the count, the parts of the mapping and
+     * the cut it has: on the effect the timer runs, and as the values the
+     * timer keeps for a later start. An absent field is one the change
+     * leaves; {@code mapping} maps a register to the number of the
+     * transformation of its part, 0 the identity, and a register absent
+     * from it keeps its part. The two resets are those of a start
+     * (SPEC.md 3.4). A change of the count bends a note; a change with
+     * the place's reset set and no field restarts the source at the same
+     * rate.
      */
     record Change(Optional<Prescaler> prescaler, OptionalInt count,
-                  Optional<Mapping> mapping, Optional<Cut> cut,
+                  Map<Register, Integer> mapping, Optional<Cut> cut,
                   boolean timerReset, boolean placeReset)
             implements Operation { }
 
@@ -125,46 +103,34 @@ public interface YMXS {
     record Cut(int first, int last) { }
 
     /**
-     * Writes mapped source values to YM2149 registers in target order.
-     * The effect's mapping supplies either each source value unchanged
-     * or an optional transformation lookup. Target and source widths
-     * must match through their {@link Connection}.
+     * Writes a row of one, two or three mapped source values to YM2149
+     * registers in target order, value i through the part of register i
+     * (SPEC.md 3.1.1).
      */
-    sealed interface Target permits OneTarget, TwoTarget, ThreeTarget { }
-
-    /** A target of one value a row. */
-    sealed interface OneTarget extends Target permits SetRegister { }
-
-    /** A target of two values a row, the first value to the first
-     *  register it writes. */
-    sealed interface TwoTarget extends Target permits SetTone, SyncTone, SetNoise,
-            SetEnvelope { }
-
-    /** A target of three values a row, in the order of the registers it
-     *  writes. */
-    sealed interface ThreeTarget extends Target permits SetVoice, SetBuzzer { }
+    sealed interface Target permits SetRegister, SetTone, SyncTone, SetNoise,
+            SetEnvelope, SetVoice, SetBuzzer { }
 
     /**
      * Writes one mapped source value to a YM2149 register: {@code
      * setR0} to {@code setR13}.
      */
-    record SetRegister(Register register) implements OneTarget { }
+    record SetRegister(Register register) implements Target { }
 
     /** The tone period of one voice, fine then coarse. */
-    record SetTone(Voice voice) implements TwoTarget { }
+    record SetTone(Voice voice) implements Target { }
 
     /** The tone period of one voice, fine then coarse, after a sync of its
      *  square: 0 to both registers, a wait of at least 9 cycles of the
      *  chip's clock, then the period (SPEC.md 3.9). */
-    record SyncTone(Voice voice) implements TwoTarget { }
+    record SyncTone(Voice voice) implements Target { }
 
     /** The noise period and the volume of one voice. R6 is one register
      *  for the three voices, so two of these running at once write one
      *  period and the later tick's write remains. */
-    record SetNoise(Voice voice) implements TwoTarget { }
+    record SetNoise(Voice voice) implements Target { }
 
     /** The envelope period, fine then coarse. */
-    record SetEnvelope() implements TwoTarget { }
+    record SetEnvelope() implements Target { }
 
     /**
      * Writes tone fine, tone coarse and volume for one voice. Identity
@@ -172,72 +138,29 @@ public interface YMXS {
      * volume scales volume levels. Volume bit 4 selects the envelope
      * generator.
      */
-    record SetVoice(Voice voice) implements ThreeTarget { }
+    record SetVoice(Voice voice) implements Target { }
 
     /** The envelope period and the shape, which every write restarts. */
-    record SetBuzzer() implements ThreeTarget { }
+    record SetBuzzer() implements Target { }
 
     /**
-     * Source rows read one per tick. Each value passes through its
-     * mapping part before the target writes it: unchanged through
-     * identity, or as a lookup key through a transformation. The row
-     * width matches the target through its {@link Connection}.
+     * A name and a table of rows read one a tick, each a list of one, two
+     * or three values, every row of one length: the values a row the
+     * target of an effect that runs it reads. Each value passes through
+     * the part of its register before the target writes it: unchanged
+     * through the identity, or as a lookup key through a transformation
+     * (SPEC.md 3.2, 3.6).
      */
-    sealed interface Source permits Single, Pair, Triple { }
-
-    /** One value a row, the row a target of one register reads. */
-    record Single(String name, Table<Integer> table) implements Source { }
-
-    /** Two values a row, the row a target of two registers reads. */
-    record Pair(String name, Table<Two> table) implements Source { }
-
-    /** Three values a row, the row a target of three registers reads. */
-    record Triple(String name, Table<Three> table) implements Source { }
-
-    /** One row of a source of two values, a value a register of the
-     *  target that runs it. */
-    record Two(int first, int second) { }
-
-    /** One row of a source of three values, a value a register of the
-     *  target that runs it. */
-    record Three(int first, int second, int third) { }
+    record Source(String name, Table<List<Integer>> table) { }
 
     /**
-     * Parts in the order of source values and target registers. An
-     * empty list means identity for every value. Otherwise, supply one
-     * part per value: identity for an unchanged value or a
-     * transformation for a lookup.
-     *
-     * <p>For {@link SetVoice}, identity on tone fine and coarse plus a
-     * volume transformation changes volume alone (SPEC.md 3.6.3).
+     * A lookup table: source value k selects {@code entries.get(k)} as the
+     * value written. The list has 1 to 256 entries, each 0 to 255; keys
+     * run from 0 to the entry count minus one. A table scales sample
+     * levels without copying the source, and the parts of a mapping select
+     * it by number (SPEC.md 3.6).
      */
-    record Mapping(List<Part> parts) { }
-
-    /**
-     * Maps one source value: {@link Identity} leaves it unchanged;
-     * {@link Transformation} selects a lookup entry.
-     */
-    sealed interface Part permits Identity, Transformation { }
-
-    /**
-     * Leaves a source value unchanged, without a lookup. A
-     * transformation whose entries equal their keys remains a separate
-     * part with a bounded key range.
-     */
-    record Identity() implements Part { }
-
-    /**
-     * An optional lookup table: source value k selects {@code
-     * entries.get(k)} as the value written. The list has 1 to 256
-     * entries, each 0 to 255; keys run from 0 to the entry count minus
-     * one.
-     *
-     * <p>A table can scale sample levels without copying the source.
-     * The mapping selects which source values use it. Names are for
-     * display, reports and equality; equal transformations have equal
-     * names and entries in number and order (SPEC.md 3.6).
-     */
-    record Transformation(String name, List<Integer> entries) implements Part { }
+    record Transformation(String name, List<Integer> entries) { }
 
     /** One of the fourteen YM2149 registers a row sets and a target
      *  writes. Two of the chip's sixteen are its I/O ports, outside a

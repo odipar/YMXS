@@ -2,20 +2,22 @@
 //
 // Tune data is encoded as columns: index i across the columns is tune
 // row i. A timer object has a column for each field some row sets on that
-// timer, and a row starts, changes, stops or leaves the timer. A mapping
-// cell is 0 for identity at every value, or an array of part numbers when
-// transformation lookups are used.
+// timer, and a row starts, changes, stops or leaves the timer. A timer's
+// mapping is an object of a column a register some row sets a part of, 0
+// for the identity and n for transformation n.
 //
-// Transformation numbers refer to the tune's transformation list.
-// Writers list transformations in order of first use; readers resolve
-// numbers in file order. Identity-only mappings read back as the zero
-// Mapping.
+// The source of a start is its number, 1 upward into the sources of the
+// tune and 0 for copy from frame, and a part is a number the same way into
+// the transformations of the tune. A writer writes the sources and the
+// transformations of a tune in list order, and a reader reads them in file
+// order.
 //
 // Layout follows json.md 9: outer objects use one field per line, while
 // long numeric arrays wrap at Wrap values.
 package text
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -30,9 +32,10 @@ const Format = "ymxs"
 const Version = 13
 
 // Change is the first version with a start, a change and a stop, a timer
-// object with a column for each field (json.md 6.1): a file of a version
-// before it has a shape column, and a start, a retune, a stop, a remap or a
-// recut at a row (json.md 2.4).
+// object with a column for each field (json.md 6.1), and sources and
+// transformations a start and a mapping select by number: a file of a
+// version before it has a shape column, and a start, a retune, a stop, a
+// remap or a recut at a row (json.md 2.4).
 const Change = 13
 
 // Steps is the first version with a row's sync lengths: in a file of a
@@ -60,8 +63,9 @@ const Frame = 9
 const Cut = 8
 
 // Mapped is the first version with transformations, mappings and a remap:
-// in a file of a version before it every start reads with the mapping of
-// no parts, and shape 3 is an error of the form (json.md 2.4).
+// in a file of a version before it every start reads with the identity for
+// every register of its target, and shape 3 is an error of the form
+// (json.md 2.4).
 const Mapped = 7
 
 // Deferred is the first version with a start's deferred: in a file of a
@@ -147,8 +151,8 @@ func Write(multi ymxs.Multi) string {
 // tune writes one tune, its object at that depth.
 func (w *writer) tune(tune ymxs.Tune, depth int) {
 	rows := ymxs.Rows(tune)
-	sources := ymxs.Sources(tune)
-	transformations := ymxs.Transformations(tune)
+	sources := tune.Sources
+	transformations := tune.Transformations
 	w.object(depth, func(o *entries) {
 		o.text("title", tune.Title)
 		o.text("composer", tune.Composer)
@@ -160,15 +164,16 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 			w.array(depth+1, len(sources), func(at int) {
 				source := sources[at]
 				w.object(depth+2, func(s *entries) {
-					s.text("name", ymxs.SourceName(source))
-					s.repeat("repeat", ymxs.SourceRows(source))
+					s.text("name", source.Name)
+					s.repeat("repeat", source.Table)
 					s.field("values", func() {
-						w.rows(depth+3, ymxs.SourceRows(source).Rows)
+						w.rows(depth+3, source.Table.Rows)
 					})
 				})
 			})
 		})
-		// json.md 3.7: name, then entries, 20 a line
+		// json.md 3.7: name, then entries, 20 a line, in the number order of
+		// the tune's list (SPEC.md 1.9)
 		o.field("transformations", func() {
 			w.array(depth+1, len(transformations), func(at int) {
 				transformation := transformations[at]
@@ -215,7 +220,7 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 				continue
 			}
 			o.field("timer"+timer.String(), func() {
-				w.timer(rows, sources, transformations, timer, depth+1)
+				w.timer(rows, timer, depth+1)
 			})
 		}
 	})
@@ -227,80 +232,114 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 var Columns = []string{"source", "target", "prescaler", "count", "timerReset",
 	"placeReset", "deferred", "mapping", "first", "last", "stop"}
 
+// mapping is the place of the mapping among Columns.
+var mapping = slices.Index(Columns, "mapping")
+
 // timer writes one timer's object: the operation on that effect at every
 // row, and None where the row leaves a field, with a column for each field
-// some row sets (json.md 6.1).
-func (w *writer) timer(rows []ymxs.Row, sources []ymxs.Source,
-	transformations []ymxs.Transformation, timer ymxs.Timer, depth int) {
-	columns := make([][]cell, len(Columns))
+// some row sets (json.md 6.1). Its mapping is an object of a column a
+// register some row sets a part of (json.md 6.7).
+func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
+	columns := make([][]int, len(Columns))
 	for column := range columns {
-		columns[column] = make([]cell, len(rows))
+		columns[column] = make([]int, len(rows))
 	}
 	set := make([]bool, len(Columns))
 	for at, row := range rows {
-		for column, one := range cellsOf(row.Operations[timer], sources, transformations) {
+		for column, one := range cellsOf(row.Operations[timer]) {
 			columns[column][at] = one
-			set[column] = set[column] || one.parts != nil || one.number != None
+			set[column] = set[column] || one != None
+		}
+	}
+	var parts []ymxs.Register
+	for _, register := range ymxs.Registers {
+		if _, any := partColumn(rows, timer, register); any {
+			parts = append(parts, register)
 		}
 	}
 	w.object(depth, func(o *entries) {
 		for column, named := range Columns {
-			if set[column] {
+			if column == mapping {
+				if len(parts) == 0 {
+					continue
+				}
 				o.field(named, func() {
-					w.mapping(depth+1, columns[column])
+					w.broken(depth+1, func(m *entries) {
+						for _, register := range parts {
+							values, _ := partColumn(rows, timer, register)
+							m.field(Name(register), func() {
+								w.values(depth+2, values)
+							})
+						}
+					})
+				})
+			} else if set[column] {
+				o.field(named, func() {
+					w.values(depth+1, columns[column])
 				})
 			}
 		}
 	})
 }
 
-// cell is one value of a column of a timer object: a whole number, or an
-// array of the numbers of the parts of a mapping where parts is set (json.md
-// 6.7).
-type cell struct {
-	number int
-	parts  []int
+// partColumn is the part of the register each row's operation on the timer
+// sets, and None where the row sets none, with whether some row sets one.
+func partColumn(rows []ymxs.Row, timer ymxs.Timer, register ymxs.Register) ([]int, bool) {
+	column := make([]int, len(rows))
+	any := false
+	for at, row := range rows {
+		column[at] = None
+		effect, on := row.Operations[timer]
+		if !on {
+			continue
+		}
+		for _, part := range ymxs.MappingOf(effect) {
+			if part.Register == register {
+				column[at] = part.Value
+				any = true
+			}
+		}
+	}
+	return column, any
 }
 
-// cellsOf is the cells of one operation, in the order of Columns, None in
-// every cell of the nil operation, a row that leaves the timer: a start sets
-// its source, its target and its deferral, and the fields of its change; a
-// change sets the fields it has and its two resets; a stop sets stop
-// (json.md 6.2).
-func cellsOf(effect ymxs.Operation, sources []ymxs.Source,
-	transformations []ymxs.Transformation) []cell {
-	out := make([]cell, len(Columns))
+// cellsOf is the cells of one operation, in the order of Columns, the
+// mapping left to its object, None in every cell of the nil operation, a
+// row that leaves the timer: a start sets its source, its target where it
+// has one and its deferral, and the fields of its change; a change sets the
+// fields it has and its two resets; a stop sets stop (json.md 6.2).
+func cellsOf(effect ymxs.Operation) []int {
+	out := make([]int, len(Columns))
 	for column := range out {
-		out[column] = cell{number: None}
+		out[column] = None
 	}
 	var change ymxs.Change
 	switch e := effect.(type) {
 	case ymxs.Start:
-		out[0].number = ymxs.ConnectionNumber(sources, e.Connection)
-		out[1].number = ymxs.TargetNumber(ymxs.ConnectionTarget(e.Connection))
-		out[6].number = flagged(e.Deferred)
+		out[0] = e.Source
+		if e.Target != nil {
+			out[1] = ymxs.TargetNumber(e.Target)
+		}
+		out[6] = flagged(e.Deferred)
 		change = e.Change
 	case ymxs.Change:
 		change = e
 	case ymxs.Stop:
-		out[10].number = 1
+		out[10] = 1
 		return out
 	default:
 		return out
 	}
 	if change.Prescaler != nil {
-		out[2].number = ymxs.Divides(*change.Prescaler)
+		out[2] = ymxs.Divides(*change.Prescaler)
 	}
 	if change.Count != nil {
-		out[3].number = *change.Count
+		out[3] = *change.Count
 	}
-	out[4].number = flagged(change.TimerReset)
-	out[5].number = flagged(change.PlaceReset)
-	if change.Mapping != nil {
-		out[7] = mappingCell(*change.Mapping, transformations)
-	}
+	out[4] = flagged(change.TimerReset)
+	out[5] = flagged(change.PlaceReset)
 	if change.Cut != nil {
-		out[8].number, out[9].number = change.Cut.First, change.Cut.Last
+		out[8], out[9] = change.Cut.First, change.Cut.Last
 	}
 	return out
 }
@@ -311,22 +350,6 @@ func flagged(set bool) int {
 		return 1
 	}
 	return None
-}
-
-// mappingCell encodes an mapping with only identity parts as 0.
-// Otherwise, it writes an array of part numbers: 0 for Identity and the
-// transformation number for a lookup (json.md 6.7). The supplied list
-// must include every transformation used by the mapping; a missing one
-// panics.
-func mappingCell(mapping ymxs.Mapping, transformations []ymxs.Transformation) cell {
-	if ymxs.IsIdentity(mapping) {
-		return cell{}
-	}
-	parts, err := ymxs.PartNumbers(mapping, transformations)
-	if err != nil {
-		panic(err)
-	}
-	return cell{parts: parts}
 }
 
 // Name is the name of a register in a form: r0 to r13.
@@ -401,15 +424,6 @@ func acts(rows []ymxs.Row, timer ymxs.Timer) bool {
 	return false
 }
 
-func indexOf(sources []ymxs.Source, source ymxs.Source) int {
-	for i, one := range sources {
-		if ymxs.SourceEqual(one, source) {
-			return i
-		}
-	}
-	return -1
-}
-
 func flag(set bool) int {
 	if set {
 		return 1
@@ -426,17 +440,31 @@ type writer struct {
 // entries writes an object's fields, breaking the lines where the depth
 // asks for it.
 type entries struct {
-	w     *writer
-	depth int
-	at    int
+	w      *writer
+	depth  int
+	breaks bool
+	at     int
 }
 
 // object writes an object at that depth, its fields from write.
 func (w *writer) object(depth int, write func(*entries)) {
+	w.fields(depth, depth <= objects, write)
+}
+
+// broken writes an object a member of a timer at that depth, its fields
+// from write, each on a separate line as a timer's are: the mapping
+// (json.md 9.3).
+func (w *writer) broken(depth int, write func(*entries)) {
+	w.fields(depth, true, write)
+}
+
+// fields writes an object at that depth, its fields from write, each on a
+// separate line where breaks is set.
+func (w *writer) fields(depth int, breaks bool, write func(*entries)) {
 	w.b.WriteByte('{')
-	o := &entries{w: w, depth: depth}
+	o := &entries{w: w, depth: depth, breaks: breaks}
 	write(o)
-	if depth <= objects && o.at > 0 {
+	if breaks && o.at > 0 {
 		w.newline(depth - 1)
 	}
 	w.b.WriteByte('}')
@@ -482,21 +510,6 @@ func (w *writer) rows(depth int, rows [][]int) {
 	})
 }
 
-// mapping writes a mapping column at that depth: 20 values a line, an
-// array among them 20 numbers a line at the depth below (json.md 9.6).
-func (w *writer) mapping(depth int, column []cell) {
-	w.array(depth, len(column), func(at int) {
-		if depth > arrays && at > 0 && at%Wrap == 0 {
-			w.newline(depth)
-		}
-		if column[at].parts == nil {
-			w.b.WriteString(strconv.Itoa(column[at].number))
-			return
-		}
-		w.values(depth+1, column[at].parts)
-	})
-}
-
 // values writes a column at that depth: one line, wrapping at Wrap.
 func (w *writer) values(depth int, column []int) {
 	w.array(depth, len(column), func(at int) {
@@ -518,12 +531,12 @@ func (w *writer) newline(at int) {
 // and the name.
 func (o *entries) before(named string) {
 	if o.at == 0 {
-		if o.depth <= objects {
+		if o.breaks {
 			o.w.newline(o.depth)
 		}
 	} else {
 		o.w.b.WriteByte(',')
-		if o.depth <= objects {
+		if o.breaks {
 			o.w.newline(o.depth)
 		} else {
 			o.w.b.WriteByte(' ')
@@ -565,8 +578,6 @@ func (o *entries) repeat(named string, table any) {
 func tableRepeat(table any) (int, bool) {
 	switch t := table.(type) {
 	case ymxs.Table[ymxs.Row]:
-		return t.Repeat()
-	case ymxs.Table[int]:
 		return t.Repeat()
 	case ymxs.Table[[]int]:
 		return t.Repeat()

@@ -11,29 +11,25 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import org.ymxs.YMXS.Change;
-import org.ymxs.YMXS.CopyFromFrame;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Operation;
-import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
-import org.ymxs.YMXS.Pair;
-import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
-import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
 import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Target;
-import org.ymxs.YMXS.Three;
 import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Transformation;
-import org.ymxs.YMXS.Triple;
 import org.ymxs.YMXS.Tune;
-import org.ymxs.YMXS.Two;
 import org.ymxs.YMXS.Voice;
+import org.ymxs.Version12.Begin;
+import org.ymxs.Version12.Other;
+import org.ymxs.Version12.Remap;
+import org.ymxs.Version12.Shape;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -60,9 +56,9 @@ import org.jspecify.annotations.Nullable;
  * <p>Blocks after a tune block belong to that tune. Value blocks append
  * rows to the preceding source; entry blocks append lookup entries to
  * the preceding transformation. Position determines these relationships.
- * A mapping cell is 0 for identity at every value, or space-separated
- * part numbers when transformation lookups are used. The first and last
- * cells are the rows of a cut.
+ * A mapping cell is the parts a row sets, a pair {@code rN:k} each,
+ * register N through part k, separated by white space. The first and
+ * last cells are the rows of a cut.
  */
 public final class Csv {
 
@@ -91,10 +87,9 @@ public final class Csv {
         row(out, tune.title(), tune.composer(), tune.writer(), tune.rate(),
                 Tunes.size(tune.table()), repeat(tune.table()));
 
-        List<Source> sources = Tunes.sources(tune);
-        for (Source source : sources) {
+        for (Source source : tune.sources()) {
             table(out, "source", "name", "repeat");
-            row(out, Tunes.name(source), repeat(Tunes.rows(source)));
+            row(out, source.name(), repeat(source.table()));
             // 3.6: the cells are row and value, and value2 and value3
             // where the source has two or three values a row
             // 3.6: the cell is value where the source has one value a
@@ -108,7 +103,7 @@ public final class Csv {
                 }
             }
             table(out, named.toArray());
-            List<List<Integer>> lines = Tunes.rows(source).rows();
+            List<List<Integer>> lines = source.table().rows();
             for (int line = 0; line < lines.size(); line++) {
                 List<Object> cells = new ArrayList<>();
                 cells.add(line);
@@ -119,8 +114,7 @@ public final class Csv {
 
         // 3.11, 3.12: a transformation opens a block of its name, and its
         // entries are a block after it, a row line a key
-        List<Transformation> transformations = Tunes.transformations(tune);
-        for (Transformation transformation : transformations) {
+        for (Transformation transformation : tune.transformations()) {
             table(out, "transformation", "name");
             row(out, transformation.name());
             table(out, "entry", "key", "entry");
@@ -176,7 +170,7 @@ public final class Csv {
         }
 
         for (Timer timer : Timer.values()) {
-            timer(out, timer, rows, sources, transformations);
+            timer(out, timer, rows);
         }
     }
 
@@ -184,8 +178,7 @@ public final class Csv {
      *  every column of {@link Json#COLUMNS} after {@code row}. The values
      *  are the ones {@link Json} writes, and a cell is empty where that
      *  form writes {@code -1} (6.2, 6.3). */
-    private static void timer(StringBuilder out, Timer timer, List<Row> rows,
-                              List<Source> sources, List<Transformation> transformations) {
+    private static void timer(StringBuilder out, Timer timer, List<Row> rows) {
         boolean any = false;
         for (Row row : rows) {
             if (row.operations().containsKey(timer)) {
@@ -211,8 +204,8 @@ public final class Csv {
             Change change;
             switch (effect) {
                 case Start start -> {
-                    cells.set(1, Tunes.number(sources, start.connection()));
-                    cells.set(2, Tunes.number(Tunes.target(start.connection())));
+                    cells.set(1, start.source());
+                    start.target().ifPresent(target -> cells.set(2, Tunes.number(target)));
                     cells.set(7, flag(start.deferred()));
                     change = start.change();
                 }
@@ -227,8 +220,7 @@ public final class Csv {
             change.count().ifPresent(count -> cells.set(4, count));
             cells.set(5, flag(change.timerReset()));
             cells.set(6, flag(change.placeReset()));
-            change.mapping().ifPresent(mapping -> cells.set(8, mapping(mapping,
-                    transformations)));
+            cells.set(8, mapping(change.mapping()));
             change.cut().ifPresent(cut -> {
                 cells.set(9, cut.first());
                 cells.set(10, cut.last());
@@ -242,20 +234,15 @@ public final class Csv {
         return set ? "1" : "";
     }
 
-    /**
-     * Encodes an mapping with only identity parts as the cell 0.
-     * Otherwise, writes space-separated part numbers: 0 for identity
-     * and the transformation number for a lookup (csv.md 6.3).
-     */
-    private static String mapping(Mapping mapping, List<Transformation> transformations) {
-        if (Tunes.isIdentity(mapping)) {
-            return "0";
+    /** The cell of a mapping: a pair {@code rN:k} for each part it sets,
+     *  in register order, one space between two, and empty where it sets
+     *  none (3.9). */
+    private static String mapping(Map<Register, Integer> mapping) {
+        List<String> pairs = new ArrayList<>();
+        for (Map.Entry<Register, Integer> one : Tunes.ordered(mapping).entrySet()) {
+            pairs.add(Json.name(one.getKey()) + ":" + one.getValue());
         }
-        List<String> numbers = new ArrayList<>();
-        for (Part part : mapping.parts()) {
-            numbers.add(String.valueOf(Tunes.number(transformations, part)));
-        }
-        return String.join(" ", numbers);
+        return String.join(" ", pairs);
     }
 
     /** A line opening a table and naming its columns, after a blank line. */
@@ -373,16 +360,7 @@ public final class Csv {
                         + " has one value a row");
             }
         }
-        if (rows.isEmpty() || rows.get(0).size() == 1) {
-            return new Single(name, new Table<>(
-                    rows.stream().map(row -> row.get(0)).toList(), repeat));
-        }
-        if (rows.get(0).size() == 2) {
-            return new Pair(name, new Table<>(rows.stream()
-                    .map(row -> new Two(row.get(0), row.get(1))).toList(), repeat));
-        }
-        return new Triple(name, new Table<>(rows.stream()
-                .map(row -> new Three(row.get(0), row.get(1), row.get(2))).toList(),
+        return new Source(name, new Table<>(rows.stream().map(List::copyOf).toList(),
                 repeat));
     }
 
@@ -403,6 +381,7 @@ public final class Csv {
         List<List<Integer>> entries = new ArrayList<>();
         List<Map<Register, Integer>> registers = empty(count, Register.class);
         List<Map<Timer, Operation>> operations = empty(count, Timer.class);
+        List<Map<Timer, Shape>> shapes = empty(count, Timer.class);
         List<Set<Voice>> syncs = new ArrayList<>();
         List<Map<Voice, Integer>> lengths = empty(count, Voice.class);
         for (int at = 0; at < count; at++) {
@@ -554,29 +533,35 @@ public final class Csv {
             for (List<String> line : block.rows()) {
                 int at = row(count, block.of(line, "row"), "tune " + number
                         + " sets an effect");
-                Operation effect = version >= Json.CHANGE
-                        ? operation(block, line, sources, transformations, at, timer)
-                        : effect(block, line, sources, transformations, at, version);
-                if (effect == null) {
-                    operations.get(at).remove(timer);
+                if (version >= Json.CHANGE) {
+                    Operation effect = operation(block, line, at, timer);
+                    if (effect == null) {
+                        operations.get(at).remove(timer);
+                    } else {
+                        operations.get(at).put(timer, effect);
+                    }
                 } else {
-                    operations.get(at).put(timer, effect);
+                    shapes.get(at).put(timer, effect(block, line, sources, transformations,
+                            at, version));
                 }
             }
+        }
+        String title = told.of(one, "title");
+        String composer = told.of(one, "composer");
+        String writer = told.of(one, "writer");
+        int rate = number(told.of(one, "rate"), "rate");
+        OptionalInt repeat = maybe(told.of(one, "repeat"));
+        if (version < Json.CHANGE) {
+            return Version12.tune(title, composer, writer, rate, registers, shapes, syncs,
+                    lengths, repeat, sources, transformations);
         }
         List<Row> rows = new ArrayList<>();
         for (int at = 0; at < count; at++) {
             rows.add(new Row(registers.get(at), operations.get(at), syncs.get(at),
                     lengths.get(at)));
         }
-        Tune tune = new Tune(told.of(one, "title"), told.of(one, "composer"),
-                told.of(one, "writer"), number(told.of(one, "rate"), "rate"),
-                new Table<>(rows, maybe(told.of(one, "repeat"))));
-        List<String> wrong = Check.declared(sources, transformations, tune);
-        if (!wrong.isEmpty()) {
-            throw new IllegalArgumentException(String.join("\n", wrong));
-        }
-        return tune;
+        return new Tune(title, composer, writer, rate, sources, transformations,
+                new Table<>(rows, repeat));
     }
 
     /** The error of a block of tune {@code number} whose name is outside
@@ -606,7 +591,7 @@ public final class Csv {
      *  A start sets every field, a retune is a change of the prescaler and
      *  the count with its resets, and a remap and a recut a change of the
      *  mapping and of the cut, both resets clear. */
-    private static Operation effect(Block acts, List<String> one, List<Source> sources,
+    private static Shape effect(Block acts, List<String> one, List<Source> sources,
             List<Transformation> transformations, int at, int version) {
         int shape = number(acts.of(one, "shape"), "shape");
         return switch (shape) {
@@ -625,35 +610,35 @@ public final class Csv {
                 boolean timerReset = flag(acts.of(one, "timerReset"));
                 boolean placeReset = flag(acts.of(one, "placeReset"));
                 boolean deferred = version >= Json.DEFERRED && flag(acts.of(one, "deferred"));
-                Mapping mapping = version >= Json.MAPPED
+                List<Integer> parts = version >= Json.MAPPED
                         ? mapping(acts.of(one, "mapping"), at, transformations)
-                        : Tunes.NO_PARTS;
+                        : List.of();
                 if (copy) {
-                    yield Tunes.copying(target, prescaler, count, timerReset, placeReset,
-                            deferred, mapping, cut(acts, one));
+                    yield new Begin(Tunes.FRAME, target, prescaler, count, timerReset,
+                            placeReset, deferred, parts, cut(acts, one));
                 }
-                yield Tunes.starting(target, sources.get(number - 1), prescaler, count,
-                        timerReset, placeReset, deferred, mapping,
-                        version >= Json.CUT
-                                ? cut(acts, one)
-                                : Tunes.whole(sources.get(number - 1)));
+                Source started = sources.get(number - 1);
+                Cut cut = version >= Json.CUT ? cut(acts, one) : Tunes.whole(started);
+                Json.fits(started, target);
+                yield new Begin(number, target, prescaler, count, timerReset, placeReset,
+                        deferred, parts, cut);
             }
-            case Json.RETUNE -> Tunes.retune(
+            case Json.RETUNE -> new Other(Tunes.retune(
                     Chip.prescaler(number(acts.of(one, "prescaler"), "prescaler")),
                     number(acts.of(one, "count"), "count"),
-                    flag(acts.of(one, "timerReset")), flag(acts.of(one, "placeReset")));
-            case Json.STOP -> Tunes.STOP;
+                    flag(acts.of(one, "timerReset")), flag(acts.of(one, "placeReset"))));
+            case Json.STOP -> new Other(Tunes.STOP);
             case Json.REMAP -> {
                 if (version < Json.MAPPED) {
                     throw shape(at, shape, version);
                 }
-                yield Tunes.remap(mapping(acts.of(one, "mapping"), at, transformations));
+                yield new Remap(mapping(acts.of(one, "mapping"), at, transformations));
             }
             case Json.RECUT -> {
                 if (version < Json.CUT) {
                     throw shape(at, shape, version);
                 }
-                yield Tunes.recut(cut(acts, one));
+                yield new Other(Tunes.recut(cut(acts, one)));
             }
             default -> throw shape(at, shape, version);
         };
@@ -666,17 +651,14 @@ public final class Csv {
      * it is read, an empty cell a field the row leaves; then the row line,
      * as json.md 6.2 reads a row: a stop sets no other cell, a start alone
      * sets a target or a deferral, and a cut is its first row and its last
-     * row together.
+     * row together. A source and a part are read into the structure as they
+     * are, and one outside the lists of the tune is an error of the
+     * structure (SPEC.md 1.11).
      */
-    private static @Nullable Operation operation(Block acts, List<String> one,
-            List<Source> sources, List<Transformation> transformations, int at,
+    private static @Nullable Operation operation(Block acts, List<String> one, int at,
             Timer timer) {
         String said = acts.of(one, "source");
         int source = said.isEmpty() ? Json.NONE : number(said, "source");
-        if (!said.isEmpty() && (source < 0 || source > sources.size())) {
-            throw new IllegalArgumentException("row " + at + " starts source " + source
-                    + ", and the tune runs " + sources.size());
-        }
         String targetCell = acts.of(one, "target");
         @Nullable Target target = targetCell.isEmpty() ? null
                 : Json.target(number(targetCell, "target"), Json.VERSION);
@@ -690,15 +672,14 @@ public final class Csv {
         boolean placeReset = set(acts, one, "placeReset", at, timer);
         boolean deferred = set(acts, one, "deferred", at, timer);
         String mapped = acts.of(one, "mapping");
-        Optional<Mapping> mapping = mapped.isEmpty() ? Optional.empty()
-                : Optional.of(mapping(mapped, at, transformations));
+        Map<Register, Integer> mapping = mapped.isEmpty() ? Map.of() : pairs(mapped);
         String first = acts.of(one, "first");
         int from = first.isEmpty() ? Json.NONE : number(first, "first");
         String last = acts.of(one, "last");
         int to = last.isEmpty() ? Json.NONE : number(last, "last");
         boolean stop = set(acts, one, "stop", at, timer);
         List<Boolean> sets = List.of(!said.isEmpty(), target != null, prescaler.isPresent(),
-                count.isPresent(), timerReset, placeReset, deferred, mapping.isPresent(),
+                count.isPresent(), timerReset, placeReset, deferred, !mapped.isEmpty(),
                 !first.isEmpty(), !last.isEmpty());
         if (stop) {
             int other = sets.indexOf(true);
@@ -731,14 +712,41 @@ public final class Csv {
         if (said.isEmpty()) {
             return change;
         }
-        // a start reads its target cell as a whole number, so an empty one is
-        // the line of an empty cell (5.1)
-        Target on = target != null ? target
-                : Json.target(number(targetCell, "target"), Json.VERSION);
-        if (source == 0) {
-            return new Start(new CopyFromFrame(on), deferred, change);
+        return new Start(source, Optional.ofNullable(target), deferred, change);
+    }
+
+    /** The parts of a mapping cell of a file of version 13: a pair {@code
+     *  rN:k} each, N 0 to 13 and k a whole number, separated by white space
+     *  (3.9). A pair of another form, and a register of two pairs, are
+     *  errors of the form (5.1); a part outside the transformations of the
+     *  tune is an error of the structure. */
+    private static Map<Register, Integer> pairs(String cell) {
+        Map<Register, Integer> out = new EnumMap<>(Register.class);
+        List<String> pairs = split(cell);
+        if (pairs.isEmpty()) {
+            throw new IllegalArgumentException("mapping is \"" + cell + "\", and this form"
+                    + " requires pairs rN:k");
         }
-        return Tunes.starting(on, sources.get(source - 1), deferred, change);
+        for (String pair : pairs) {
+            int colon = pair.indexOf(':');
+            Register register = colon < 0 ? null : register(pair.substring(0, colon));
+            Integer part = null;
+            try {
+                part = whole(pair.substring(colon + 1));
+            } catch (NumberFormatException wrong) {
+                // the line of a pair other than rN:k, below
+            }
+            if (register == null || part == null) {
+                throw new IllegalArgumentException("mapping is \"" + cell + "\", and this"
+                        + " form requires pairs rN:k");
+            }
+            if (out.containsKey(register)) {
+                throw new IllegalArgumentException("mapping is \"" + cell + "\", and it sets "
+                        + Json.name(register) + " twice");
+            }
+            out.put(register, part);
+        }
+        return out;
     }
 
     /** A cell of a field that is set or clear in a file of version 13: 1
@@ -790,12 +798,14 @@ public final class Csv {
     }
 
     /**
-     * Reads a mapping cell by splitting at white space and requiring
-     * whole numbers. A single 0 means identity for every value.
-     * Otherwise, reject all-zero lists, then resolve each part number
-     * against the transformation list (csv.md 3.10).
+     * Reads a mapping cell of a file of version 7 to 12 by splitting at
+     * white space and requiring whole numbers. A single 0 is the mapping
+     * of no parts, the identity for every value. Otherwise, reject all-zero
+     * lists, then verify each part number against the transformations of
+     * the file (csv.md 3.10).
      */
-    private static Mapping mapping(String cell, int at, List<Transformation> transformations) {
+    private static List<Integer> mapping(String cell, int at,
+                                         List<Transformation> transformations) {
         List<Integer> numbers = new ArrayList<>();
         for (String part : split(cell)) {
             try {
@@ -811,16 +821,27 @@ public final class Csv {
         }
         if (numbers.stream().allMatch(number -> number == 0)) {
             if (numbers.size() == 1) {
-                return Tunes.NO_PARTS;
+                return List.of();
             }
             throw new IllegalArgumentException("mapping is \"" + cell + "\", and a mapping"
                     + " of the identity in every part is 0");
         }
-        List<Part> parts = new ArrayList<>();
+        List<Integer> parts = new ArrayList<>();
         for (int number : numbers) {
             parts.add(Json.part(number, at, transformations));
         }
-        return new Mapping(parts);
+        return List.copyOf(parts);
+    }
+
+    /** The register a form calls {@code named}, {@code r0} to {@code r13},
+     *  or null for another text. */
+    private static @Nullable Register register(String named) {
+        for (Register register : Register.values()) {
+            if (Json.name(register).equals(named)) {
+                return register;
+            }
+        }
+        return null;
     }
 
     /** The text between the runs of white space of a cell, the white space

@@ -77,8 +77,9 @@ final class RecordTest {
                 "{\"result\":0,\"w\":{},\"e\":{}}"), Record.record(Fade.wide()));
     }
 
-    /** The record of the fade: a start through the mapping of no parts
-     *  records 0, and each change its mapping and its two resets, V15 to V0
+    /** The record of the fade: a start whose timer keeps the identity for
+     *  every register of its target records 0, and each change the part it
+     *  sets, keyed by register number, and its two resets, V15 to V0
      *  numbered 1 to 16 in the order the rows map through them (SPEC.md
      *  1.9, 7.4). */
     @Test
@@ -98,7 +99,7 @@ final class RecordTest {
                 record.get(1));
         for (int n = 1; n <= 16; n++) {
             assertEquals("{\"result\":0,\"w\":{},\"e\":{\"A\":{\"change\":{\"timerReset\":false,"
-                    + "\"placeReset\":false,\"mapping\":[0,0," + n + "]}}}}", record.get(1 + n));
+                    + "\"placeReset\":false,\"mapping\":{\"8\":" + n + "}}}}}", record.get(1 + n));
         }
         assertEquals("{\"result\":0,\"w\":{\"8\":0},\"e\":{\"A\":{\"stop\":{}}}}",
                 record.get(Fade.ROWS));
@@ -110,14 +111,15 @@ final class RecordTest {
      *  (1.10). */
     @Test
     void aChangeOnATimerOfNoStartIsRecorded() {
-        Tune tune = new Tune("", "", "", 50, Tunes.once(List.of(
+        Tune tune = Lists.tune("", "", "", 50, Tunes.once(List.of(
                 new YMXS.Row(java.util.Map.of(), java.util.Map.of(YMXS.Timer.C,
-                        Tunes.remap(Tunes.mapping(Fade.volumes(5)))), java.util.Set.of(), java.util.Map.of()))));
+                        Tunes.remap(Lists.through(YMXS.Register.R8, Fade.volumes(5)))),
+                        java.util.Set.of(), java.util.Map.of()))));
         List<String> record = Record.record(tune);
         assertTrue(record.get(0).startsWith("{\"rate\":50,\"timers\":[],\"sources\":[],"
                 + "\"transformations\":[[0,0,0,1,"), record.get(0));
         assertEquals("{\"result\":0,\"w\":{},\"e\":{\"C\":{\"change\":{\"timerReset\":false,"
-                + "\"placeReset\":false,\"mapping\":[1]}}}}", record.get(1));
+                + "\"placeReset\":false,\"mapping\":{\"8\":1}}}}}", record.get(1));
     }
 
     /** A start records its cut, and a change of the cut the cut it sets
@@ -138,24 +140,24 @@ final class RecordTest {
     }
 
     /**
-     * A start records the prescaler, the count and the mapping its timer
-     * keeps after its row, and the cut of the whole table where it has
-     * none; a change records the fields it has and its two resets. The
+     * A start records the target, the prescaler, the count and the parts
+     * its timer keeps after its row, and the cut of the whole table where it
+     * has none; a change records the fields it has and its two resets. The
      * values a timer keeps run on through the wrap, so the start of row 1
      * records the count of 100 of row 0 in the first pass and the count of
      * 90 of row 2 in the second (SPEC.md 1.7, 7.4).
      */
     @Test
     void aStartRecordsTheValuesItsTimerKeepsThroughTheWrap() {
-        YMXS.Single square = Tunes.repeating("square", List.of(15, 0), 0);
+        YMXS.Source square = Tunes.repeating("square", List.of(15, 0), 0);
         YMXS.Change rate = new YMXS.Change(java.util.Optional.of(YMXS.Prescaler.BY_4),
-                java.util.OptionalInt.of(100), java.util.Optional.of(Tunes.mapping(
-                        Fade.volumes(5))), java.util.Optional.empty(), false, false);
-        YMXS.Start bare = new YMXS.Start(new YMXS.OneConnection(Tunes.setting(
-                YMXS.Register.R8), square), false, new YMXS.Change(java.util.Optional.empty(),
-                java.util.OptionalInt.empty(), java.util.Optional.empty(),
+                java.util.OptionalInt.of(100), Lists.through(YMXS.Register.R8,
+                        Fade.volumes(5)), java.util.Optional.empty(), false, false);
+        YMXS.Start bare = new YMXS.Start(Lists.source(square), java.util.Optional.of(
+                Tunes.setting(YMXS.Register.R8)), false, new YMXS.Change(
+                java.util.Optional.empty(), java.util.OptionalInt.empty(), java.util.Map.of(),
                 java.util.Optional.empty(), true, true));
-        Tune tune = new Tune("", "", "", 50, Tunes.repeating(List.of(
+        Tune tune = Lists.tune("", "", "", 50, Tunes.repeating(List.of(
                 new YMXS.Row(java.util.Map.of(), java.util.Map.of(YMXS.Timer.A, rate),
                         Set.of(), java.util.Map.of()),
                 new YMXS.Row(java.util.Map.of(), java.util.Map.of(YMXS.Timer.A, bare),
@@ -170,7 +172,7 @@ final class RecordTest {
                 + "\"last\":1}}}}";
         List<String> record = Record.record(tune, 6);
         assertEquals("{\"result\":0,\"w\":{},\"e\":{\"A\":{\"change\":{\"prescaler\":4,"
-                + "\"count\":100,\"timerReset\":false,\"placeReset\":false,\"mapping\":[1]}}}}",
+                + "\"count\":100,\"timerReset\":false,\"placeReset\":false,\"mapping\":{\"8\":1}}}}}",
                 record.get(1));
         assertEquals(start.formatted(100), record.get(2), "the first pass");
         assertEquals("{\"result\":0,\"w\":{},\"e\":{\"A\":{\"change\":{\"prescaler\":4,"

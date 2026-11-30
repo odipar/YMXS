@@ -6,54 +6,61 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// PartNumbers numbers each part of a mapping against a list, 0 the
-// identity and n transformation n of the list; a transformation the list
-// lacks is an error, reported by its name, and a transformation of equal
-// entries under another name is a separate transformation (SPEC.md 3.6.2).
-func TestPartNumbersReportsATransformationTheListLacks(t *testing.T) {
-	half := ymxs.Transformation{Name: "half", Entries: []int{0, 0, 1, 1}}
-	other := ymxs.Transformation{Name: "other", Entries: []int{3, 3}}
-	numbers, err := ymxs.PartNumbers(ymxs.Mapped(ymxs.Identity{}, half, other),
-		[]ymxs.Transformation{other, half})
-	if err != nil || len(numbers) != 3 || numbers[0] != 0 || numbers[1] != 2 ||
-		numbers[2] != 1 {
-		t.Errorf("the parts are numbered %v, %v", numbers, err)
+// A start selects source n of the tune's list from 1 and copy from frame by
+// 0; copy from frame is a source of one row that repeats (SPEC.md 1.9,
+// 3.8.2), and a number outside 0 to the sources of the tune selects none.
+func TestAStartSelectsASourceByItsNumber(t *testing.T) {
+	once := ymxs.OnceSource("once", []int{1, 2, 3})
+	tune := ymxs.Tune{Sources: []ymxs.Source{once}}
+	if source, ok := ymxs.SourceAt(tune, 1); !ok || source.Name != "once" ||
+		ymxs.SizeOf(tune, 1) != 3 || ymxs.RepeatsOf(tune, 1) {
+		t.Errorf("source 1 is %v, %v, of %d rows", source, ok, ymxs.SizeOf(tune, 1))
 	}
-	renamed := ymxs.Transformation{Name: "halved", Entries: half.Entries}
-	for _, one := range []struct {
-		mapping ymxs.Mapping
-		line    string
-	}{
-		{ymxs.Mapped(ymxs.Identity{}, other), "no row of this tune maps through other"},
-		{ymxs.Mapped(half, renamed), "no row of this tune maps through halved"},
-	} {
-		numbers, err := ymxs.PartNumbers(one.mapping, []ymxs.Transformation{half})
-		if err == nil || err.Error() != one.line || numbers != nil {
-			t.Errorf("the parts are numbered %v, %v, and the line is %q", numbers, err,
-				one.line)
+	if _, ok := ymxs.SourceAt(tune, ymxs.Frame); ok || ymxs.SizeOf(tune, ymxs.Frame) != 1 ||
+		!ymxs.RepeatsOf(tune, ymxs.Frame) {
+		t.Errorf("copy from frame is a source of the list, or of %d rows",
+			ymxs.SizeOf(tune, ymxs.Frame))
+	}
+	for number, selects := range map[int]bool{-1: false, 0: true, 1: true, 2: false} {
+		if ymxs.Selects(tune, number) != selects {
+			t.Errorf("number %d selects %v", number, !selects)
 		}
 	}
+	defer func() {
+		if recover() == nil {
+			t.Errorf("source 2 of a tune of one source is read")
+		}
+	}()
+	ymxs.SourceAt(tune, 2)
 }
 
-// SourceOf reports a source of rows of two widths and a source of 4 values
-// a row by its name, each line feed in it as the two characters \n, so the
-// line is one line (SPEC.md 1.12). A reader of a form verifies the shape
-// of a source before it calls SourceOf, so a direct call reaches these
-// lines.
-func TestSourceOfReportsTheNameOnOneLine(t *testing.T) {
-	for _, one := range []struct {
-		rows [][]int
-		line string
-	}{
-		{[][]int{{1}, {2, 3}},
-			`source a\nb has rows of 1 and of 2 values, and a source has one shape`},
-		{[][]int{{1, 2, 3, 4}},
-			`source a\nb has 4 values a row, and a source has one, two or three`},
-	} {
-		source, err := ymxs.SourceOf("a\nb", one.rows, 0, false)
-		if err == nil || err.Error() != one.line || source != nil {
-			t.Errorf("rows of %v are %v, %v, and the line is %q", one.rows, source, err,
-				one.line)
+// A start sets the target it has and a start without one leaves the target
+// the timer keeps; a change sets the part of each register its mapping
+// lists, and every other register keeps its part, the identity before the
+// first frame (SPEC.md 1.7).
+func TestATimerKeepsATargetAndAPartARegister(t *testing.T) {
+	voice := ymxs.SetVoice{Voice: ymxs.VoiceA}
+	rows := []ymxs.Row{
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Starting(1, voice,
+			ymxs.By50, 60, true, true, false, map[ymxs.Register]int{ymxs.R0: 2}, ymxs.Cut{})}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Remap(
+			map[ymxs.Register]int{ymxs.R8: 3})}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Start{Source: 1}}},
+	}
+	kept := ymxs.KeptAfter(rows)
+	if kept[0][ymxs.TimerB].Target != nil || kept[0][ymxs.TimerB].Part(ymxs.R0) != 0 {
+		t.Errorf("Timer B keeps %v", kept[0][ymxs.TimerB])
+	}
+	for at, want := range [][]int{{2, 0, 0}, {2, 0, 3}, {2, 0, 3}} {
+		got := kept[at][ymxs.TimerA]
+		if got.Target != voice || len(got.PartsOf(voice)) != 3 ||
+			got.PartsOf(voice)[0] != want[0] || got.PartsOf(voice)[2] != want[2] {
+			t.Errorf("after row %d Timer A keeps %v through %v, and the parts are %v", at,
+				got.Target, got.PartsOf(voice), want)
 		}
+	}
+	if *kept[2][ymxs.TimerA].Count != 60 {
+		t.Errorf("a start without a count leaves the count, and it is %d",
+			*kept[2][ymxs.TimerA].Count)
 	}
 }

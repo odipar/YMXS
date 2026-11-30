@@ -1,6 +1,7 @@
 package org.ymxs;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -11,17 +12,9 @@ import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Change;
-import org.ymxs.YMXS.Connection;
-import org.ymxs.YMXS.CopyFromFrame;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Operation;
-import org.ymxs.YMXS.Identity;
-import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
-import org.ymxs.YMXS.OneConnection;
-import org.ymxs.YMXS.OneTarget;
-import org.ymxs.YMXS.Pair;
-import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
@@ -32,20 +25,14 @@ import org.ymxs.YMXS.SetRegister;
 import org.ymxs.YMXS.SetTone;
 import org.ymxs.YMXS.SyncTone;
 import org.ymxs.YMXS.SetVoice;
-import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
 import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Target;
-import org.ymxs.YMXS.ThreeConnection;
-import org.ymxs.YMXS.ThreeTarget;
 import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Transformation;
-import org.ymxs.YMXS.Triple;
 import org.ymxs.YMXS.Tune;
-import org.ymxs.YMXS.TwoConnection;
-import org.ymxs.YMXS.TwoTarget;
 import org.ymxs.YMXS.Voice;
 
 /**
@@ -63,12 +50,13 @@ public final class Tunes {
     /** The stop, the same for every timer and every row. */
     public static final Stop STOP = new Stop();
 
-    /** The part that writes each value as it is (SPEC.md 3.6.2). */
-    public static final Identity IDENTITY = new Identity();
+    /** The number of the identity, the part that writes each value as it
+     *  is (SPEC.md 3.6.2). */
+    public static final int IDENTITY = 0;
 
-    /** The mapping of no parts, the identity in every part (SPEC.md
-     *  3.6.3). */
-    public static final Mapping NO_PARTS = new Mapping(List.of());
+    /** The number of copy from frame, the source of a start whose row is
+     *  the frame values (SPEC.md 3.8). */
+    public static final int FRAME = 0;
 
     /** An empty row. A player advancing over it leaves every register as it
      *  is and
@@ -121,9 +109,15 @@ public final class Tunes {
 
     /** The registers this row sets, in the order they are declared. */
     public static Map<Register, Integer> registers(Row row) {
+        return ordered(row.registers());
+    }
+
+    /** The entries of a map keyed by register, in register order: the
+     *  registers of a row, or the parts of a mapping. */
+    public static Map<Register, Integer> ordered(Map<Register, Integer> map) {
         Map<Register, Integer> out = new LinkedHashMap<>();
         for (Register register : Register.values()) {
-            Integer value = row.registers().get(register);
+            Integer value = map.get(register);
             if (value != null) {
                 out.put(register, value);
             }
@@ -155,104 +149,38 @@ public final class Tunes {
         return tune.table().rows();
     }
 
-    /**
-     * The sources this tune runs: the ones its rows start, in first-start
-     * order. Only a source started by some row belongs to the tune, so
-     * this is the complete list. Copy from frame is outside it (SPEC.md
-     * 1.9).
-     */
-    public static List<Source> sources(Tune tune) {
-        List<Source> out = new ArrayList<>();
-        for (Row row : rows(tune)) {
-            for (Operation effect : operations(row).values()) {
-                if (effect instanceof Start start) {
-                    Source source = source(start.connection());
-                    if (source != null && !out.contains(source)) {
-                        out.add(source);
-                    }
-                }
-            }
-        }
-        return out;
-    }
-
-    /** The number a form writes for the source of {@code connection}: 0
-     *  for copy from frame, and otherwise the index of its source in
-     *  {@code sources}, the sources of the tune, plus 1. */
-    public static int number(List<Source> sources, Connection connection) {
-        Source source = source(connection);
-        return source == null ? 0 : sources.indexOf(source) + 1;
-    }
-
-    /** The number a form writes for {@code source}, 1 upward.
+    /** Source {@code number} of the tune, 1 upward, or null for copy from
+     *  frame, source 0 (SPEC.md 1.9).
      *
-     * @throws IllegalArgumentException where no row of the tune starts it
+     * @throws IllegalArgumentException where the number is outside 0 to the
+     *     sources of the tune
      */
-    public static int number(Tune tune, Source source) {
-        int at = sources(tune).indexOf(source);
-        if (at < 0) {
-            throw new IllegalArgumentException("no row of this tune starts that source");
+    public static @Nullable Source source(Tune tune, int number) {
+        if (!selects(tune, number)) {
+            throw new IllegalArgumentException("no source " + number + ": the tune has "
+                    + tune.sources().size());
         }
-        return at + 1;
+        return number == FRAME ? null : tune.sources().get(number - 1);
     }
 
-    /** Source {@code number}, 1 upward.
-     *
-     * @throws IllegalArgumentException where the tune runs no such source
-     */
-    public static Source source(Tune tune, int number) {
-        List<Source> all = sources(tune);
-        if (number < 1 || number > all.size()) {
-            throw new IllegalArgumentException("no source " + number + ": the tune runs "
-                    + all.size());
-        }
-        return all.get(number - 1);
+    /** Whether {@code number} is the number of a source of the tune or of
+     *  copy from frame: 0 to the sources of the tune (SPEC.md 1.9). */
+    public static boolean selects(Tune tune, int number) {
+        return number >= 0 && number <= tune.sources().size();
     }
 
-    /**
-     * Unique transformations in order of first use (SPEC.md 1.9). Scan
-     * rows from first to last, timers A to D, then mapping parts in
-     * order. Append a transformation on its first occurrence. Identity
-     * parts are excluded.
-     */
-    public static List<Transformation> transformations(Tune tune) {
-        List<Transformation> out = new ArrayList<>();
-        for (Row row : rows(tune)) {
-            for (Operation effect : operations(row).values()) {
-                Mapping mapping = mapping(effect);
-                if (mapping == null) {
-                    continue;
-                }
-                for (Part part : mapping.parts()) {
-                    if (part instanceof Transformation transformation
-                            && !out.contains(transformation)) {
-                        out.add(transformation);
-                    }
-                }
-            }
-        }
-        return out;
+    /** The rows of source {@code number} of the tune: 1 for copy from
+     *  frame, a source of one row (SPEC.md 3.8.2). */
+    public static int size(Tune tune, int number) {
+        Source source = source(tune, number);
+        return source == null ? 1 : size(source);
     }
 
-    /**
-     * The part's number in the supplied list: 0 for identity, otherwise
-     * the transformation's index plus one.
-     *
-     * @throws IllegalArgumentException if the list lacks the
-     * transformation
-     */
-    public static int number(List<Transformation> transformations, Part part) {
-        return switch (part) {
-            case Identity ignored -> 0;
-            case Transformation transformation -> {
-                int at = transformations.indexOf(transformation);
-                if (at < 0) {
-                    throw new IllegalArgumentException("no row of this tune maps through "
-                            + transformation.name());
-                }
-                yield at + 1;
-            }
-        };
+    /** Whether source {@code number} of the tune repeats: copy from frame
+     *  repeats to row 0 (SPEC.md 3.8.2). */
+    public static boolean repeats(Tune tune, int number) {
+        Source source = source(tune, number);
+        return source == null || source.table().repeat().isPresent();
     }
 
     /** The timers this tune claims: every timer a row starts a source on.
@@ -293,7 +221,7 @@ public final class Tunes {
     // ----------------------------------------------------------- a target
 
     /** The target that writes {@code register}. */
-    public static OneTarget setting(Register register) {
+    public static Target setting(Register register) {
         return new SetRegister(register);
     }
 
@@ -332,16 +260,6 @@ public final class Tunes {
             default -> throw new IllegalArgumentException("no target " + number
                     + ": a tune reaches 0 to 27");
         };
-    }
-
-    /** The target of one register numbered {@code number}, 0 to 13, which
-     *  a form of version 3 reads.
-     *
-     * @throws IllegalArgumentException where this version defines none of
-     *     one register
-     */
-    public static OneTarget oneTarget(int number) {
-        return new SetRegister(Chip.register(number));
     }
 
     private static Voice voice(int at) {
@@ -393,54 +311,16 @@ public final class Tunes {
 
     // ----------------------------------------------------------- a source
 
-    /** The source name. It appears in the tools' reports, and in no part
-     *  of what a player reads. */
-    public static String name(Source source) {
-        return switch (source) {
-            case Single single -> single.name();
-            case Pair pair -> pair.name();
-            case Triple triple -> triple.name();
-        };
-    }
-
-    /**
-     * Raw source rows and their repeat row, with each row represented
-     * as a list. These are values before the effect's mapping; a
-     * transformation interprets them as lookup keys.
-     */
-    public static Table<List<Integer>> rows(Source source) {
-        return switch (source) {
-            case Single single -> new Table<>(
-                    single.table().rows().stream().map(List::of).toList(),
-                    single.table().repeat());
-            case Pair pair -> new Table<>(pair.table().rows().stream()
-                    .map(row -> List.of(row.first(), row.second())).toList(),
-                    pair.table().repeat());
-            case Triple triple -> new Table<>(triple.table().rows().stream()
-                    .map(row -> List.of(row.first(), row.second(), row.third())).toList(),
-                    triple.table().repeat());
-        };
-    }
-
-    /** The values of a source of one value a row.
-     *
-     * @throws IllegalArgumentException where the source has more a row
-     */
-    public static List<Integer> values(Source source) {
-        if (source instanceof Single single) {
-            return single.table().rows();
-        }
-        throw new IllegalArgumentException(name(source) + " has "
-                + columns(source) + " values a row");
+    /** The values a row of the source: those of row 0, and 1 for a source
+     *  of no rows, which a form writes as a source of one value a row. */
+    public static int columns(Source source) {
+        List<List<Integer>> rows = source.table().rows();
+        return rows.isEmpty() ? 1 : rows.get(0).size();
     }
 
     /** How many rows the source has. */
     public static int size(Source source) {
-        return switch (source) {
-            case Single single -> size(single.table());
-            case Pair pair -> size(pair.table());
-            case Triple triple -> size(triple.table());
-        };
+        return size(source.table());
     }
 
     /** The cut of the whole table of {@code source}, rows 0 to R - 1 of its
@@ -456,37 +336,22 @@ public final class Tunes {
         return cut.last() - cut.first() + 1;
     }
 
-    /** The values in one row. */
-    public static int columns(Source source) {
-        return switch (source) {
-            case Single ignored -> 1;
-            case Pair ignored -> 2;
-            case Triple ignored -> 3;
-        };
+    /** The rows of one value each, one a value of {@code values}. */
+    private static List<List<Integer>> single(List<Integer> values) {
+        return values.stream().map(List::of).toList();
     }
 
     /** A source of one value a row that repeats to {@code repeat}. */
-    public static Single repeating(String name, List<Integer> values, int repeat) {
-        return new Single(name, repeating(values, repeat));
+    public static Source repeating(String name, List<Integer> values, int repeat) {
+        return new Source(name, repeating(single(values), repeat));
     }
 
     /** A source of one value a row that plays once and stops its timer. */
-    public static Single once(String name, List<Integer> values) {
-        return new Single(name, once(values));
+    public static Source once(String name, List<Integer> values) {
+        return new Source(name, once(single(values)));
     }
 
     // ----------------------------------------------------------- an effect
-
-    /** The mapping a start or a change has, or null where it has none: a
-     *  stop has none, and a start or a change without one leaves the
-     *  mapping the timer keeps (SPEC.md 1.7). */
-    public static @Nullable Mapping mapping(Operation effect) {
-        return switch (effect) {
-            case Start start -> start.change().mapping().orElse(null);
-            case Change change -> change.mapping().orElse(null);
-            case Stop ignored -> null;
-        };
-    }
 
     /** The cut a start or a change has, or null where it has none: a stop
      *  has none, a start without one reads the whole table of its source,
@@ -499,34 +364,81 @@ public final class Tunes {
         };
     }
 
-    /** The cut of a start: the cut it has, or the whole table of its
-     *  source where it has none (SPEC.md 1.7, 3.7.1). */
-    public static Cut cut(Start start) {
-        return start.change().cut().orElseGet(() -> whole(start.connection()));
+    /** The cut of a start of the tune: the cut it has, or the whole table
+     *  of its source where it has none, rows 0 to 0 for copy from frame
+     *  (SPEC.md 1.7, 3.7.1).
+     *
+     * @throws IllegalArgumentException where the start has no cut and its
+     *     source is outside the sources of the tune
+     */
+    public static Cut cut(Tune tune, Start start) {
+        return start.change().cut().orElseGet(() -> new Cut(0,
+                size(tune, start.source()) - 1));
+    }
+
+    /** The parts the mapping of an operation lists, in register order: the
+     *  parts of a start or a change, and none for a stop. */
+    public static Map<Register, Integer> mapping(Operation effect) {
+        return switch (effect) {
+            case Start start -> ordered(start.change().mapping());
+            case Change change -> ordered(change.mapping());
+            case Stop ignored -> Map.of();
+        };
     }
 
     /**
-     * The values a timer keeps: a prescaler, a count and a mapping (SPEC.md
-     * 1.7). Before the first frame a timer keeps {@link #NONE}. At its
-     * frame each start and each change sets the fields it has, deferred or
-     * not, on a running timer or an idle one; a stop and the wrap leave
-     * them as they are.
+     * The values a timer keeps: a target, a prescaler, a count and a part
+     * a register (SPEC.md 1.7). Before the first frame a timer keeps
+     * {@link #NONE}. At its frame each start sets the target it has, and
+     * each start and each change set the prescaler, the count and each
+     * part they have, deferred or not, on a running timer or an idle one;
+     * a stop and the wrap leave them as they are.
      */
-    public record Kept(Optional<Prescaler> prescaler, OptionalInt count, Mapping mapping) {
+    public record Kept(Optional<Target> target, Optional<Prescaler> prescaler,
+                       OptionalInt count, Map<Register, Integer> parts) {
 
-        /** The values of a timer before the first frame: no prescaler, no
-         *  count, and the mapping of no parts. */
-        public static final Kept NONE = new Kept(Optional.empty(), OptionalInt.empty(),
-                new Mapping(List.of()));
+        /** The values of a timer before the first frame: no target, no
+         *  prescaler, no count, and the identity for every register. */
+        public static final Kept NONE = new Kept(Optional.empty(), Optional.empty(),
+                OptionalInt.empty(), identity());
+
+        private static Map<Register, Integer> identity() {
+            Map<Register, Integer> out = new EnumMap<>(Register.class);
+            for (Register register : Register.values()) {
+                out.put(register, IDENTITY);
+            }
+            return Collections.unmodifiableMap(out);
+        }
+
+        /** The part this timer keeps for {@code register}. */
+        public int part(Register register) {
+            Integer part = parts.get(register);
+            return part == null ? IDENTITY : part;
+        }
+
+        /** The parts this timer keeps for the registers of {@code target}, in
+         *  the order of the target. */
+        public List<Integer> parts(Target target) {
+            return registers(target).stream().map(this::part).toList();
+        }
 
         /** The values the timer keeps after {@code operation} on it. */
         public Kept after(Operation operation) {
             return switch (operation) {
-                case Start start -> after(start.change());
-                case Change change -> new Kept(
-                        change.prescaler().isPresent() ? change.prescaler() : prescaler,
-                        change.count().isPresent() ? change.count() : count,
-                        change.mapping().orElse(mapping));
+                case Start start -> new Kept(start.target().isPresent() ? start.target()
+                        : target, prescaler, count, parts).after(start.change());
+                case Change change -> {
+                    Map<Register, Integer> now = parts;
+                    if (!change.mapping().isEmpty()) {
+                        Map<Register, Integer> set = new EnumMap<>(Register.class);
+                        set.putAll(parts);
+                        set.putAll(change.mapping());
+                        now = Collections.unmodifiableMap(set);
+                    }
+                    yield new Kept(target,
+                            change.prescaler().isPresent() ? change.prescaler() : prescaler,
+                            change.count().isPresent() ? change.count() : count, now);
+                }
                 case Stop ignored -> this;
             };
         }
@@ -551,205 +463,51 @@ public final class Tunes {
         return out;
     }
 
-    // ------------------------------------------------------- a connection
-
-    /** The target of a connection of any width. */
-    public static Target target(Connection connection) {
-        return switch (connection) {
-            case OneConnection one -> one.target();
-            case TwoConnection two -> two.target();
-            case ThreeConnection three -> three.target();
-            case CopyFromFrame copy -> copy.target();
-        };
-    }
-
-    /** The source of a connection of any width, or null for copy from
-     *  frame, whose row is the frame values (SPEC.md 3.8). */
-    public static @Nullable Source source(Connection connection) {
-        return switch (connection) {
-            case OneConnection one -> one.source();
-            case TwoConnection two -> two.source();
-            case ThreeConnection three -> three.source();
-            case CopyFromFrame ignored -> null;
-        };
-    }
-
-    /** The rows of the source of {@code connection}: 1 for copy from frame,
-     *  a source of one row (SPEC.md 3.8.2). */
-    public static int size(Connection connection) {
-        Source source = source(connection);
-        return source == null ? 1 : size(source);
-    }
-
-    /** Whether the source of {@code connection} repeats: copy from frame
-     *  repeats to row 0 (SPEC.md 3.8.2). */
-    public static boolean repeats(Connection connection) {
-        Source source = source(connection);
-        return source == null || rows(source).repeat().isPresent();
-    }
-
-    /** The cut of the whole table of the source of {@code connection}
-     *  (SPEC.md 3.7.1), rows 0 to 0 for copy from frame. */
-    public static Cut whole(Connection connection) {
-        return new Cut(0, size(connection) - 1);
-    }
-
-    /** The connection of {@code source} to {@code target}, the record of
-     *  the width they share.
-     *
-     * @throws IllegalArgumentException where the source has other values
-     *     a row than the target reads
-     */
-    private static Connection connection(Target target, Source source) {
-        if (target instanceof OneTarget one && source instanceof Single single) {
-            return new OneConnection(one, single);
-        }
-        if (target instanceof TwoTarget two && source instanceof Pair pair) {
-            return new TwoConnection(two, pair);
-        }
-        if (target instanceof ThreeTarget three && source instanceof Triple triple) {
-            return new ThreeConnection(three, triple);
-        }
-        throw new IllegalArgumentException("a source of " + columns(source)
-                + " values a row on " + name(target) + ", which reads "
-                + columns(target));
-    }
-
     // ---------------------------------------------------------- a mapping
 
-    /**
-     * Builds a mapping in source-value order. Without parts, every
-     * value uses identity. Otherwise, the target width determines the
-     * required part count.
-     */
-    public static Mapping mapping(Part... parts) {
-        return new Mapping(List.of(parts));
+    /** Whether every part of {@code parts} is the identity, a list of none
+     *  included. */
+    public static boolean isIdentity(List<Integer> parts) {
+        return parts.stream().allMatch(part -> part == IDENTITY);
     }
 
-    /**
-     * Expands an empty mapping to {@code width} identity parts. A
-     * nonempty mapping returns its parts unchanged; the caller checks
-     * that the part count fits the target.
-     */
-    public static List<Part> parts(Mapping mapping, int width) {
-        if (!mapping.parts().isEmpty()) {
-            return mapping.parts();
-        }
-        List<Part> out = new ArrayList<>();
-        for (int at = 0; at < width; at++) {
-            out.add(IDENTITY);
-        }
-        return out;
-    }
-
-    /**
-     * Whether every part is identity, including an empty mapping. JSON
-     * and CSV encode such a mapping as 0. A transformation whose
-     * entries equal their keys is still a lookup.
-     */
-    public static boolean isIdentity(Mapping mapping) {
-        return mapping.parts().stream().allMatch(part -> part instanceof Identity);
-    }
-
-    /**
-     * Applies one part: identity returns {@code value}; a
-     * transformation returns its entry at that key. This function
-     * leaves validation to the caller.
+    /** The entry of {@code transformation} at key {@code value}.
      *
-     * @throws IndexOutOfBoundsException if a transformation lacks that
-     * key
+     * @throws IndexOutOfBoundsException if the transformation lacks that
+     *     key
      */
-    public static int written(Part part, int value) {
-        return switch (part) {
-            case Identity ignored -> value;
-            case Transformation transformation -> transformation.entries().get(value);
-        };
+    public static int written(Transformation transformation, int value) {
+        return transformation.entries().get(value);
     }
 
-    /** The start of {@code source} on {@code target} through
-     *  {@code mapping} under {@code cut}, its connection the record of the
-     *  width they share, setting every field. A reader of a form builds a
-     *  start this way, where the two come off text; code that names the
-     *  shapes builds the record.
-     *
-     * @throws IllegalArgumentException where the source has other values
-     *     a row than the target reads
-     */
-    public static Start starting(Target target, Source source, Prescaler prescaler,
-            int count, boolean timerReset, boolean placeReset, boolean deferred,
-            Mapping mapping, Cut cut) {
-        return new Start(connection(target, source), deferred,
-                every(prescaler, count, timerReset, placeReset, mapping, cut));
-    }
-
-    /** The start of {@code source} on {@code target} with the fields of
-     *  {@code change}, its connection the record of the width they share. A
-     *  reader of a form of version 13 builds a start this way.
-     *
-     * @throws IllegalArgumentException where the source has other values
-     *     a row than the target reads
-     */
-    public static Start starting(Target target, Source source, boolean deferred,
-            Change change) {
-        return new Start(connection(target, source), deferred, change);
-    }
-
-    /** The start of copy from frame on {@code target} through {@code
-     *  mapping} under {@code cut} (SPEC.md 3.8), setting every field. A
-     *  reader of a form builds a start of source 0 this way. */
-    public static Start copying(Target target, Prescaler prescaler, int count,
-            boolean timerReset, boolean placeReset, boolean deferred, Mapping mapping,
-            Cut cut) {
-        return new Start(new CopyFromFrame(target), deferred,
-                every(prescaler, count, timerReset, placeReset, mapping, cut));
-    }
-
-    /** The change of every field: the prescaler, the count, the mapping and
-     *  the cut, with the two resets. */
-    private static Change every(Prescaler prescaler, int count, boolean timerReset,
-            boolean placeReset, Mapping mapping, Cut cut) {
-        return new Change(Optional.of(prescaler), OptionalInt.of(count), Optional.of(mapping),
-                Optional.of(cut), timerReset, placeReset);
-    }
-
-    /** The start of a connection at the prescaler, the count and the resets
-     *  of {@code rate}, through {@code mapping}, under the whole table of its
-     *  source (SPEC.md 3.7.1): a start that sets every field. */
-    public static Start start(Connection connection, Change rate, boolean deferred,
-            Mapping mapping) {
-        return new Start(connection, deferred, new Change(rate.prescaler(), rate.count(),
-                Optional.of(mapping), Optional.of(whole(connection)), rate.timerReset(),
-                rate.placeReset()));
-    }
-
-    /** A struck note: the source from its first row, the timer from a
-     *  whole period, at the row, through the mapping of no parts, under
-     *  the whole table. */
-    public static Start struck(OneTarget target, Single source, Prescaler prescaler,
-            int count) {
-        return start(new OneConnection(target, source),
-                retune(prescaler, count, true, true), false, NO_PARTS);
+    /** The start of source {@code source} of the tune on {@code target},
+     *  through {@code mapping} under {@code cut}, setting every field. */
+    public static Start starting(int source, Target target, Prescaler prescaler, int count,
+            boolean timerReset, boolean placeReset, boolean deferred,
+            Map<Register, Integer> mapping, Cut cut) {
+        return new Start(source, Optional.of(target), deferred, new Change(
+                Optional.of(prescaler), OptionalInt.of(count), mapping, Optional.of(cut),
+                timerReset, placeReset));
     }
 
     /** A change of the prescaler and the count with its two resets, as a
      *  retune of a file of version 12 reads. */
     public static Change retune(Prescaler prescaler, int count, boolean timerReset,
             boolean placeReset) {
-        return new Change(Optional.of(prescaler), OptionalInt.of(count), Optional.empty(),
+        return new Change(Optional.of(prescaler), OptionalInt.of(count), Map.of(),
                 Optional.empty(), timerReset, placeReset);
     }
 
-    /** A change of the mapping, both resets clear, as a remap of a file of
-     *  version 12 reads. */
-    public static Change remap(Mapping mapping) {
-        return new Change(Optional.empty(), OptionalInt.empty(), Optional.of(mapping),
-                Optional.empty(), false, false);
+    /** A change of the parts of {@code mapping}, both resets clear. */
+    public static Change remap(Map<Register, Integer> mapping) {
+        return new Change(Optional.empty(), OptionalInt.empty(), mapping, Optional.empty(),
+                false, false);
     }
 
     /** A change of the cut, both resets clear, as a recut of a file of
      *  version 12 reads. */
     public static Change recut(Cut cut) {
-        return new Change(Optional.empty(), OptionalInt.empty(), Optional.empty(),
+        return new Change(Optional.empty(), OptionalInt.empty(), Map.of(),
                 Optional.of(cut), false, false);
     }
 

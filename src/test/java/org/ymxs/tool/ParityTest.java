@@ -419,7 +419,7 @@ final class ParityTest {
         String stop = "\"stop\": [-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,1]";
         String first = "\"first\": [0,2,4,6,8,10,12,14,16,16,20,-1],";
         String last = "\"last\": [15,17,19,21,23,25,27,29,31,23,23,-1],";
-        String cells = "0,1,8,4,40,1,1,,0,0,15,\n1,,,,,,,,,2,17,\n2,,,,,,,,,4,19,\n";
+        String cells = "0,1,8,4,40,1,1,,r8:0,0,15,\n1,,,,,,,,,2,17,\n2,,,,,,,,,4,19,\n";
         for (String each : List.of(stop, first, last)) {
             assertTrue(json.contains(each), "the tune has " + each);
         }
@@ -433,7 +433,7 @@ final class ParityTest {
                 .replace(first, "\"first\": [0,17,4,6,8,10,12,14,16,16,20,-1],")
                 .replace(last, "\"last\": [40,2,33,21,23,25,27,29,31,23,23,-1],"), lines));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", csv.replace(cells,
-                "0,1,8,4,40,1,1,,0,0,40,\n1,,,,,,,,,17,2,\n2,,,,,,,,,4,33,\n"), lines));
+                "0,1,8,4,40,1,1,,r8:0,0,40,\n1,,,,,,,,,17,2,\n2,,,,,,,,,4,33,\n"), lines));
         byte[] idle = json.replace(stop, "\"stop\": [-1,-1,-1,-1,-1,-1,-1,-1,-1,1,-1,1]")
                 .replace(first, "\"first\": [0,2,4,6,8,10,12,14,16,-1,20,-1],")
                 .replace(last, "\"last\": [15,17,19,21,23,25,27,29,31,-1,23,-1],").getBytes();
@@ -469,7 +469,7 @@ final class ParityTest {
             assertTrue(json.contains(each), "the tune has " + each);
         }
         assertTrue(csv.contains("ymxs," + Json.VERSION + ",1")
-                && csv.contains("1,0,18,4,200,1,1,,0 0 1,0,0,\n"),
+                && csv.contains("1,0,18,4,200,1,1,,r2:0 r3:0 r9:1,0,0,\n"),
                 "the tables start copy from frame on setVoiceB as source 0");
         wrongInBothTrees(new Wrong("ymxs-check", json
                 .replace(entries, "\"entries\": [0,0,1,2,2,3,4,4,5,6,6,7,8,8,9,40]")
@@ -621,9 +621,9 @@ final class ParityTest {
      * {@code doc/tunes/fade.json} and the kit's {@code transformations.json}
      * through the check, to CSV and back, and the two through ymxs-merge
      * (SPEC.md 3.6; json.md 3.7, 6.7; csv.md 3.9, 3.11). The kit's file
-     * lists its transformations in another order than SPEC.md 1.9 numbers
-     * them, and the JSON written back numbers them by first use (json.md
-     * 3.8). A transformation of the empty name crosses to CSV as a row
+     * lists its transformations in another order than json.md 6.9, for a
+     * file of version 12 or before, numbers them, and the JSON written back
+     * lists them in that number order (json.md 3.4). A transformation of the empty name crosses to CSV as a row
      * line of {@code ""} and back (csv.md 2.5, 6.4).
      */
     @Test
@@ -752,8 +752,10 @@ final class ParityTest {
     /**
      * Compares structure errors across both trees (SPEC.md 1.11, 1.12):
      * invalid transformation sizes and entries, keys beyond the last
-     * entry, incorrect mapping widths, mapped values beyond register
-     * limits, and remaps before or after their starts.
+     * entry, mapped values beyond register limits, and remaps before or
+     * after their starts; and a mapping of another number of parts than a
+     * target of its timer reads, an error of the form of a file of version
+     * 7, the first in row order.
      *
      * <p>Dependent key checks are skipped after an invalid entry count.
      * Start key errors precede mapped-value errors; remap values are
@@ -823,12 +825,12 @@ final class ParityTest {
                         at0 + "a source on setR8 whose row 1 is 13, and a key is 0 to 0\n"
                                 + at0 + "value 0 of row 0 maps to 40 on setR8" + most),
                 new Wrong("ymxs-check", json.replace(mapping, "\"mapping\":[[1,1],[1,0]]"),
-                        at0 + parts + "\n" + at1 + parts),
+                        "row 0: Timer A: " + parts),
                 new Wrong("ymxs-check", json.replace(values, "\"values\":[100,0]"),
                         at0 + "value 0 of row 0 maps to 50 on setR8" + most + "\n"
                                 + remap1 + "value 0 of row 0 maps to 100 on setR8" + most),
                 new Wrong("ymxs-check", json.replace(timer, before
-                        + "\"mapping\":[[1,1],[1]]}"), at0 + parts))) {
+                        + "\"mapping\":[[1,1],[1]]}"), "row 0: Timer A: " + parts))) {
             wrongInBothTrees(wrong);
         }
 
@@ -967,49 +969,115 @@ final class ParityTest {
             .mapToObj(String::valueOf).toList()));
 
     /**
-     * A remap is read against every start on its timer at any row, in both
-     * trees alike: the part counts once a target, then each connection
-     * once, under the row of its first start, in source-row and value order
-     * (SPEC.md 1.12). Timer A has two connections, B two and D three, on
-     * five targets.
+     * A remap of a file of version 7 is read against every start on its
+     * timer at any row, part i for register i of the target of each, and
+     * the first of another number of parts than such a target reads is the
+     * one line of json.md 8.1 in both trees: the remap of row 1 on Timer A,
+     * of one part, against the start of setToneA of row 2.
      */
     @Test
-    void remapsOnThreeTimersReadTheSameInBothTrees() throws Exception {
-        String toneA = "Timer A: a mapping of 1 parts on setToneA, which reads 2";
-        String envelope = "Timer D: a mapping of 1 parts on setEnvelope, which reads 2";
+    void aRemapOfAnotherNumberOfPartsIsOneLineInBothTrees() throws Exception {
+        wrongInBothTrees("ymxs-check", REMAPPED.getBytes(StandardCharsets.UTF_8), 1,
+                "row 1: Timer A: a mapping of 1 parts on setToneA, which reads 2");
+    }
+
+    /** {@link #REMAPPED} at version 13, a change of the mapping a part a
+     *  register: the part of R8 through {@code up} on Timer A, of R1 through
+     *  {@code V15} at row 6, of R9 through {@code V15} and of R8 through
+     *  {@code big} on Timer B, and of R10 and R8 through {@code up} and
+     *  {@code V15} on Timer D, each start setting the identity for every
+     *  register of its target. */
+    private static final String REMAPPED13 = """
+            {"format":"ymxs","version":13,"tunes":[{"title":"","composer":"",
+            "writer":"remap errors","rate":50,"rows":12,"repeat":0,
+            "sources":[{"name":"lo","repeat":0,"values":[3,20]},
+            {"name":"hi","repeat":0,"values":[40,5]},
+            {"name":"tone","repeat":0,"values":[[300,16],[10,2]]},
+            {"name":"note","repeat":0,"values":[[1,1,12],[1,1,20]]},
+            {"name":"env","repeat":0,"values":[[255,0]]}],
+            "transformations":[{"name":"up","entries":[20,21,22,23,24,25,26,27,28,29,30,31,
+            32,33,34,35]},{"name":"V15","entries":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]},
+            {"name":"big","entries":[KEYS]}],
+            "timerA":{"source":[1,-1,3,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+            "target":[8,-1,14,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+            "prescaler":[50,-1,50,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+            "count":[60,-1,60,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+            "timerReset":[1,-1,1,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+            "placeReset":[1,-1,1,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+            "mapping":{"r0":[-1,-1,0,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+            "r1":[-1,-1,0,-1,-1,-1,2,-1,-1,-1,-1,-1],
+            "r8":[0,1,-1,1,-1,1,-1,-1,1,-1,-1,-1]}},
+            "timerB":{"source":[4,-1,-1,-1,-1,-1,-1,2,-1,-1,-1,-1],
+            "target":[18,-1,-1,-1,-1,-1,-1,8,-1,-1,-1,-1],
+            "prescaler":[50,-1,-1,-1,-1,-1,-1,50,-1,-1,-1,-1],
+            "count":[60,-1,-1,-1,-1,-1,-1,60,-1,-1,-1,-1],
+            "timerReset":[1,-1,-1,-1,-1,-1,-1,1,-1,-1,-1,-1],
+            "placeReset":[1,-1,-1,-1,-1,-1,-1,1,-1,-1,-1,-1],
+            "mapping":{"r2":[0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+            "r3":[0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],
+            "r8":[-1,-1,-1,-1,-1,-1,-1,0,3,-1,-1,3],
+            "r9":[0,-1,-1,-1,2,-1,-1,-1,-1,2,-1,-1]}},
+            "timerD":{"source":[1,1,-1,-1,1,-1,5,-1,-1,-1,-1,-1],
+            "target":[10,8,-1,-1,10,-1,20,-1,-1,-1,-1,-1],
+            "prescaler":[50,50,-1,-1,50,-1,50,-1,-1,-1,-1,-1],
+            "count":[60,60,-1,-1,60,-1,60,-1,-1,-1,-1,-1],
+            "timerReset":[1,1,-1,-1,1,-1,1,-1,-1,-1,-1,-1],
+            "placeReset":[1,1,-1,-1,1,-1,1,-1,-1,-1,-1,-1],
+            "mapping":{"r8":[-1,0,0,1,-1,2,-1,1,-1,-1,2,-1],
+            "r10":[0,-1,0,1,0,2,-1,1,-1,-1,2,-1],
+            "r11":[-1,-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1],
+            "r12":[-1,-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1]}}}]}
+            """.replace("KEYS", String.join(",", java.util.stream.IntStream.range(0, 256)
+            .mapToObj(String::valueOf).toList()));
+
+    /**
+     * A change of the mapping is read against every start on its timer at
+     * any row, in both trees alike: each source on its target through its
+     * parts once, under the row of its first start, in source-row and value
+     * order, a register the change lists through its part and every other
+     * through the part the timer keeps at that start (SPEC.md 1.12). Timer
+     * A has two starts, B two and D four, on five targets. CheckTest reads
+     * the same tune built as a structure.
+     */
+    @Test
+    void changesOfTheMappingOnThreeTimersReadTheSameInBothTrees() throws Exception {
         String twenty = " whose row 1 is 20, and a key is 0 to 15";
-        String a0 = "Timer A: start of row 0: a source on setR8" + twenty;
-        String d0 = "Timer D: start of row 0: a source on setR10" + twenty;
-        String d1 = "Timer D: start of row 1: a source on setR8" + twenty;
+        List<String> a = List.of("Timer A: start of row 0: a source on setR8" + twenty,
+                "Timer A: start of row 2: value 0 of row 0 maps to 300 on setToneA, and the"
+                        + " target is 0 to 255",
+                "Timer A: start of row 2: value 1 of row 0 maps to 16 on setToneA, and the"
+                        + " target is 0 to 15");
+        List<String> d = List.of("Timer D: start of row 0: a source on setR10" + twenty,
+                "Timer D: start of row 1: a source on setR8" + twenty);
         String b0 = "Timer B: start of row 0: a source on setVoiceB" + twenty;
         String b7 = "Timer B: start of row 7: value 0 of row 0 maps to 40 on setR8, and the"
                 + " target is 0 to 31";
-        String b3 = "Timer B: a mapping of 3 parts on setR8, which reads 1";
-        String b1 = "Timer B: a mapping of 1 parts on setVoiceB, which reads 3";
-        List<String> lines = List.of(
-                "row 1: " + toneA, "row 1: " + a0,
-                "row 2: Timer A: a source on setToneA whose row 0 is 300, and the target is 0"
-                        + " to 255",
-                "row 2: Timer A: a source on setToneA whose row 0 is 16, and the target is 0"
-                        + " to 15",
-                "row 3: " + toneA, "row 3: " + a0, "row 3: " + envelope, "row 3: " + d0,
-                "row 3: " + d1,
-                "row 4: " + b3, "row 4: " + b0,
-                "row 5: " + toneA, "row 5: " + a0, "row 5: " + envelope, "row 5: " + d0,
-                "row 5: " + d1,
-                "row 6: Timer A: a mapping of 2 parts on setR8, which reads 1",
-                "row 6: Timer A: start of row 2: value 0 of row 0 maps to 300 on setToneA, and"
-                        + " the target is 0 to 255",
-                "row 6: Timer A: start of row 2: a source on setToneA whose row 0 is 16, and a"
-                        + " key is 0 to 15",
-                "row 7: Timer B: a source on setR8 whose row 0 is 40, and the target is 0 to"
-                        + " 31",
-                "row 7: " + envelope, "row 7: " + d0, "row 7: " + d1,
-                "row 8: " + toneA, "row 8: " + a0, "row 8: " + b1, "row 8: " + b7,
-                "row 9: " + b3, "row 9: " + b0,
-                "row 10: " + envelope, "row 10: " + d0, "row 10: " + d1,
-                "row 11: " + b1, "row 11: " + b7);
-        wrongInBothTrees("ymxs-check", REMAPPED.getBytes(StandardCharsets.UTF_8), 1,
+        List<String> lines = new ArrayList<>();
+        a.forEach(line -> lines.add("row 1: " + line));
+        lines.add("row 2: Timer A: a source on setToneA whose row 0 is 300, and the target is"
+                + " 0 to 255");
+        lines.add("row 2: Timer A: a source on setToneA whose row 0 is 16, and the target is 0"
+                + " to 15");
+        a.forEach(line -> lines.add("row 3: " + line));
+        d.forEach(line -> lines.add("row 3: " + line));
+        lines.add("row 4: " + b0);
+        lines.add("row 4: " + b7);
+        a.forEach(line -> lines.add("row 5: " + line));
+        d.forEach(line -> lines.add("row 5: " + line));
+        lines.add("row 6: Timer A: start of row 2: value 0 of row 0 maps to 300 on setToneA,"
+                + " and the target is 0 to 255");
+        lines.add("row 6: Timer A: start of row 2: a source on setToneA whose row 0 is 16,"
+                + " and a key is 0 to 15");
+        lines.add("row 7: Timer B: a source on setR8 whose row 0 is 40, and the target is 0"
+                + " to 31");
+        d.forEach(line -> lines.add("row 7: " + line));
+        a.forEach(line -> lines.add("row 8: " + line));
+        lines.add("row 8: " + b7);
+        lines.add("row 9: " + b0);
+        lines.add("row 9: " + b7);
+        d.forEach(line -> lines.add("row 10: " + line));
+        lines.add("row 11: " + b7);
+        wrongInBothTrees("ymxs-check", REMAPPED13.getBytes(StandardCharsets.UTF_8), 1,
                 String.join("\n", lines.stream().map(line -> "tune 1: " + line).toList()));
     }
 
@@ -1078,7 +1146,7 @@ final class ParityTest {
                 "### transformation\nname\nha\rlf\n").replace(keys,
                 "### entry\nkey,entry\n0,0\n1,0\n2,300\n"),
                 "tune 1: transformation 1, ha\\rlf" + high));
-        wrong.add(new Wrong("ymxs-csv-to-json", csv.replace(registers,
+        wrong.add(new Wrong("ymxs-csv-to-json", tables(csv, SHAPES).replace(registers,
                 "\n### source\nname,repeat\nid\rle,0\n\n### value\nrow,value\n0,1\n\n"
                         + "### transformation\nname\not\rher\n\n### entry\nkey,entry\n0,0\n"
                         + registers),
@@ -1241,7 +1309,7 @@ final class ParityTest {
                                 + " read"),
                 new Wrong("ymxs-csv-to-json", csv.replace(start,
                         "0,0,8,1,50,60,1,1,0,1\u00a01,0,1\n"),
-                        "tune 1: row 0: Timer A: a mapping of 2 parts on setR8, which reads 1"),
+                        "row 0: Timer A: a mapping of 2 parts on setR8, which reads 1"),
                 new Wrong("ymxs-csv-to-json", csv.replace(values,
                         "row,value\n0,\u0661\u0663\n1,0\n"),
                         "value is \"\u0661\u0663\", and this form requires a whole number"))) {
@@ -1409,9 +1477,30 @@ final class ParityTest {
                 for (int at = 0; at < SHAPED.size(); at++) {
                     arrays.add(mapper.createArrayNode());
                 }
+                int first = -1;
+                for (int row = 0; row < rows && columns.get("target") != null; row++) {
+                    if (first < 0 && columns.get("target").get(row).intValue() >= 0) {
+                        first = columns.get("target").get(row).intValue();
+                    }
+                }
                 for (int row = 0; row < rows; row++) {
                     Map<String, String> cells = new LinkedHashMap<>();
                     for (var one : columns.properties()) {
+                        if (one.getKey().equals("mapping")) {
+                            int target = columns.get("target") != null
+                                    && columns.get("target").get(row).intValue() >= 0
+                                    ? columns.get("target").get(row).intValue() : first;
+                            Map<String, Integer> parts = new LinkedHashMap<>();
+                            for (var part : one.getValue().properties()) {
+                                int number = part.getValue().get(row).intValue();
+                                if (number >= 0) {
+                                    parts.put(part.getKey(), number);
+                                }
+                            }
+                            cells.put("mapping", parts.isEmpty() ? "-1"
+                                    : mapping(parts(parts, target), ","));
+                            continue;
+                        }
                         cells.put(one.getKey(), one.getValue().get(row).toString());
                     }
                     List<String> old = shaped(cells, "-1");
@@ -1431,18 +1520,53 @@ final class ParityTest {
         return mapper.writeValueAsString(tree);
     }
 
+    /** The parts of {@code parts}, keyed by register as a form names it,
+     *  for the registers of target {@code target} in its order, 0 where a
+     *  register is absent. */
+    private static List<String> parts(Map<String, Integer> parts, int target) {
+        List<String> out = new ArrayList<>();
+        for (org.ymxs.YMXS.Register register : org.ymxs.Tunes.registers(
+                org.ymxs.Tunes.target(target))) {
+            out.add(String.valueOf(parts.getOrDefault(Json.name(register), 0)));
+        }
+        return out;
+    }
+
+    /** A mapping of the shape layout: 0 where every part is 0, and
+     *  otherwise the parts, separated by {@code between}, in an array in
+     *  JSON. */
+    private static String mapping(List<String> parts, String between) {
+        if (parts.stream().allMatch(part -> part.equals("0"))) {
+            return "0";
+        }
+        String joined = String.join(between, parts);
+        return between.equals(",") ? "[" + joined + "]" : joined;
+    }
+
     /** {@code csv}, tables of this version, as tables of {@code version} of
-     *  the shape layout, without the columns {@code leave}. */
+     *  the shape layout, without the columns {@code leave}. A mapping cell
+     *  of pairs is the parts of the target of the start of its row, or of
+     *  the first start of its timer, in the order of that target. */
     private static String tables(String csv, int version, String... leave) {
         StringBuilder out = new StringBuilder();
         @Nullable List<String> header = null;
         boolean naming = false;
-        for (String line : csv.split("\n", -1)) {
+        int first = -1;
+        String[] lines = csv.split("\n", -1);
+        for (int index = 0; index < lines.length; index++) {
+            String line = lines[index];
             String said = line;
             if (said.startsWith("### ")) {
                 naming = said.startsWith("### timer");
                 header = null;
             } else if (naming) {
+                List<String> columns = List.of(said.split(",", -1));
+                first = -1;
+                for (int next = index + 1; next < lines.length && !lines[next].isEmpty()
+                        && first < 0 && columns.contains("target"); next++) {
+                    String cell = lines[next].split(",", -1)[columns.indexOf("target")];
+                    first = cell.isEmpty() ? -1 : Integer.parseInt(cell);
+                }
                 header = List.of(said.split(",", -1));
                 naming = false;
                 List<String> named = new ArrayList<>(List.of("row"));
@@ -1457,6 +1581,17 @@ final class ParityTest {
                 Map<String, String> by = new LinkedHashMap<>();
                 for (int at = 0; at < cells.length; at++) {
                     by.put(header.get(at), cells[at]);
+                }
+                String pairs = by.getOrDefault("mapping", "");
+                if (!pairs.isEmpty()) {
+                    Map<String, Integer> parts = new LinkedHashMap<>();
+                    for (String pair : pairs.split(" ")) {
+                        parts.put(pair.substring(0, pair.indexOf(':')),
+                                Integer.parseInt(pair.substring(pair.indexOf(':') + 1)));
+                    }
+                    String target = by.getOrDefault("target", "");
+                    by.put("mapping", mapping(parts(parts, target.isEmpty() ? first
+                            : Integer.parseInt(target)), " "));
                 }
                 List<String> old = shaped(by, "");
                 List<String> row = new ArrayList<>(List.of(cells[0]));
@@ -1640,7 +1775,9 @@ final class ParityTest {
         String whole = ", and this form requires a whole number";
         List<Wrong> wrong = new ArrayList<>(List.of(
                 new Wrong("ymxs-check", json.replace(target, "").replace(source,
-                        "\"source\": [5,-1,-1,-1]"), "row 0 starts source 5, and the tune runs 1"),
+                        "\"source\": [5,-1,-1,-1]"), "tune 1: row 0: Timer A: a start of source"
+                        + " 5, and the tune has 1\ntune 1: row 0: Timer A: a start of no target,"
+                        + " and this timer keeps none"),
                 new Wrong("ymxs-check", json.replace(tunes, tunes + "5, "),
                         "rows is null" + whole),
                 new Wrong("ymxs-check", json.replace(tunes, tunes + "[], "),

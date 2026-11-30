@@ -17,26 +17,23 @@ import java.util.function.ToIntFunction;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Operation;
-import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
-import org.ymxs.YMXS.Pair;
-import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
-import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
 import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Target;
-import org.ymxs.YMXS.Three;
 import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Transformation;
-import org.ymxs.YMXS.Triple;
 import org.ymxs.YMXS.Tune;
-import org.ymxs.YMXS.Two;
 import org.ymxs.YMXS.Voice;
+import org.ymxs.Version12.Begin;
+import org.ymxs.Version12.Other;
+import org.ymxs.Version12.Remap;
+import org.ymxs.Version12.Shape;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,15 +50,14 @@ import org.jspecify.annotations.Nullable;
  * <p>Each timer is a separate object, {@code timerA} to {@code timerD},
  * since one row may act on all four. A timer object appears when some
  * row acts on it, with a column for each field some row sets on it. Its
- * mapping column uses 0 for mappings with only identity parts and arrays
- * of part numbers when a transformation is used, and its first and last
- * columns are the rows of a cut.
+ * mapping is an object of a column a register some row sets a part of,
+ * as {@code registers} is, and its first and last columns are the rows of
+ * a cut.
  *
- * <p>A source is written by its number, 1 upward into the sources a
- * tune's rows start ({@link Tunes#sources}). The name beside it appears
- * in the tools' reports alone. A part of a mapping is written the same
- * way, 0 for the identity and 1 upward into the transformations the
- * mappings of a tune's rows use ({@link Tunes#transformations}).
+ * <p>The source of a start is its number, 1 upward into the sources of
+ * the tune and 0 for copy from frame. The name beside a source appears in
+ * the tools' reports alone. A part of a mapping is a number the same way,
+ * 0 for the identity and 1 upward into the transformations of the tune.
  */
 public final class Json {
 
@@ -73,7 +69,8 @@ public final class Json {
     public static final int VERSION = 13;
 
     /** The first version with a start, a change and a stop, a timer object
-     *  with a column for each field (6.1): a file of a version before it
+     *  with a column for each field (6.1), and sources and transformations
+     *  a start and a mapping select by number: a file of a version before it
      *  has a {@code shape} column, and a start, a retune, a stop, a remap or
      *  a recut at a row (2.4). */
     public static final int CHANGE = 13;
@@ -104,8 +101,9 @@ public final class Json {
     public static final int CUT = 8;
 
     /** The first version with transformations, mappings and a remap: in
-     *  a file of a version before it every start reads with the mapping
-     *  of no parts, and a shape of 3 is an error of the form (2.4). */
+     *  a file of a version before it every start reads with the identity
+     *  for every register of its target, and a shape of 3 is an error of
+     *  the form (2.4). */
     public static final int MAPPED = 7;
 
     /** The first version with a start's {@code deferred}: in a file of a
@@ -174,16 +172,15 @@ public final class Json {
         out.put("rate", tune.rate());
         out.put("rows", Tunes.size(tune.table()));
         put(out, "repeat", tune.table().repeat());
-        List<Source> sources = Tunes.sources(tune);
         ArrayNode written = out.putArray("sources");
-        for (Source source : sources) {
+        for (Source source : tune.sources()) {
             ObjectNode one = written.addObject();
-            one.put("name", Tunes.name(source));
-            put(one, "repeat", Tunes.rows(source).repeat());
+            one.put("name", source.name());
+            put(one, "repeat", source.table().repeat());
             // 4.1: a row is a number where the source has one value a row,
             // and an array of its values where it has more
             ArrayNode values = one.putArray("values");
-            for (List<Integer> row : Tunes.rows(source).rows()) {
+            for (List<Integer> row : source.table().rows()) {
                 if (row.size() == 1) {
                     values.add(row.get(0));
                     continue;
@@ -195,10 +192,9 @@ public final class Json {
             }
         }
         // 3.7: a transformation is its name and its entries, in the
-        // number order of SPEC.md 1.9
-        List<Transformation> transformations = Tunes.transformations(tune);
+        // number order of the tune's list (SPEC.md 1.9)
         ArrayNode mapped = out.putArray("transformations");
-        for (Transformation transformation : transformations) {
+        for (Transformation transformation : tune.transformations()) {
             ObjectNode one = mapped.addObject();
             one.put("name", transformation.name());
             ArrayNode entries = one.putArray("entries");
@@ -209,7 +205,7 @@ public final class Json {
         List<Row> rows = Tunes.rows(tune);
         ObjectNode sets = out.putObject("registers");
         for (Register register : Register.values()) {
-            column(sets, name(register), rows, register);
+            column(sets, name(register), rows, row -> row.registers().get(register));
         }
         ObjectNode syncs = MAKE.objectNode();
         ObjectNode steps = MAKE.objectNode();
@@ -224,7 +220,7 @@ public final class Json {
             out.set("syncSteps", steps);
         }
         for (Timer timer : Timer.values()) {
-            timer(out, timer, rows, sources, transformations);
+            timer(out, timer, rows);
         }
         return out;
     }
@@ -301,32 +297,21 @@ public final class Json {
         return value == 1;
     }
 
-    /**
-     * Encodes a mapping as 0 when every part is identity, including an
-     * empty mapping. Otherwise, writes an array in part order: 0 for
-     * identity and the transformation number for a lookup (json.md
-     * 6.7).
-     */
-    private static JsonNode mapping(Mapping mapping, List<Transformation> transformations) {
-        if (Tunes.isIdentity(mapping)) {
-            return MAKE.numberNode(0);
-        }
-        ArrayNode out = MAKE.arrayNode();
-        for (Part part : mapping.parts()) {
-            out.add(Tunes.number(transformations, part));
-        }
-        return out;
+    /** What a column reads of one row: its value, or null where the row
+     *  leaves it. */
+    private interface Valued {
+        @Nullable Integer of(Row row);
     }
 
-    /** One register's column: its value on every row, and {@link #NONE}
-     *  where the row does not set it. Only a register some row sets has a
-     *  column. */
+    /** One column of a register: its value on every row, and {@link #NONE}
+     *  where the row leaves it. A register has a column where some row has
+     *  a value for it. */
     private static void column(ObjectNode out, String named, List<Row> rows,
-                               Register register) {
+                               Valued valued) {
         ArrayNode values = MAKE.arrayNode();
         boolean any = false;
         for (Row row : rows) {
-            Integer value = row.registers().get(register);
+            Integer value = valued.of(row);
             values.add(value == null ? NONE : value.intValue());
             any = any || value != null;
         }
@@ -340,12 +325,15 @@ public final class Json {
     static final List<String> COLUMNS = List.of("source", "target", "prescaler", "count",
             "timerReset", "placeReset", "deferred", "mapping", "first", "last", "stop");
 
+    /** The place of the mapping among {@link #COLUMNS}. */
+    private static final int MAPPING = COLUMNS.indexOf("mapping");
+
     /** One timer's columns: the operation on that effect at every row, and
      *  {@link #NONE} where the row leaves a field. Only a timer some row
      *  acts on has an object, with a column for each field some row sets
-     *  (6.1). */
-    private static void timer(ObjectNode out, Timer timer, List<Row> rows,
-                              List<Source> sources, List<Transformation> transformations) {
+     *  (6.1). Its mapping is an object of a column a register some row
+     *  sets a part of (6.7). */
+    private static void timer(ObjectNode out, Timer timer, List<Row> rows) {
         boolean any = false;
         for (Row row : rows) {
             if (row.operations().containsKey(timer)) {
@@ -363,17 +351,26 @@ public final class Json {
         }
         for (Row row : rows) {
             Operation effect = row.operations().get(timer);
-            List<JsonNode> cells = effect == null ? cells() : cells(effect, sources,
-                    transformations);
+            List<Integer> cells = effect == null ? cells() : cells(effect);
             for (int column = 0; column < COLUMNS.size(); column++) {
-                JsonNode cell = cells.get(column);
-                columns.get(column).add(cell);
-                set[column] = set[column] || !(cell.isInt() && cell.intValue() == NONE);
+                columns.get(column).add(cells.get(column));
+                set[column] = set[column] || cells.get(column) != NONE;
             }
+        }
+        ObjectNode parts = MAKE.objectNode();
+        for (Register register : Register.values()) {
+            column(parts, name(register), rows, row -> {
+                Operation effect = row.operations().get(timer);
+                return effect == null ? null : Tunes.mapping(effect).get(register);
+            });
         }
         ObjectNode into = out.putObject("timer" + timer.name());
         for (int column = 0; column < COLUMNS.size(); column++) {
-            if (set[column]) {
+            if (column == MAPPING) {
+                if (!parts.isEmpty()) {
+                    into.set(COLUMNS.get(column), parts);
+                }
+            } else if (set[column]) {
                 into.set(COLUMNS.get(column), columns.get(column));
             }
         }
@@ -381,26 +378,26 @@ public final class Json {
 
     /** The cells of a row that leaves the timer alone, {@link #NONE} in
      *  every column. */
-    private static List<JsonNode> cells() {
-        List<JsonNode> out = new ArrayList<>();
+    private static List<Integer> cells() {
+        List<Integer> out = new ArrayList<>();
         for (int column = 0; column < COLUMNS.size(); column++) {
-            out.add(MAKE.numberNode(NONE));
+            out.add(NONE);
         }
         return out;
     }
 
-    /** The cells of one operation, in the order of {@link #COLUMNS}: a start
-     *  sets its source, its target and its deferral, and the fields of its
-     *  change; a change sets the fields it has and its two resets; a stop
-     *  sets {@code stop} (6.2). */
-    private static List<JsonNode> cells(Operation effect, List<Source> sources,
-                                        List<Transformation> transformations) {
-        List<JsonNode> out = cells();
+    /** The cells of one operation, in the order of {@link #COLUMNS}, the
+     *  mapping left to its object: a start sets its source, its target
+     *  where it has one and its deferral, and the fields of its change; a
+     *  change sets the fields it has and its two resets; a stop sets {@code
+     *  stop} (6.2). */
+    private static List<Integer> cells(Operation effect) {
+        List<Integer> out = cells();
         Change change;
         switch (effect) {
             case Start start -> {
-                out.set(0, MAKE.numberNode(Tunes.number(sources, start.connection())));
-                out.set(1, MAKE.numberNode(Tunes.number(Tunes.target(start.connection()))));
+                out.set(0, start.source());
+                start.target().ifPresent(target -> out.set(1, Tunes.number(target)));
                 out.set(6, flag(start.deferred()));
                 change = start.change();
             }
@@ -410,22 +407,20 @@ public final class Json {
                 return out;
             }
         }
-        change.prescaler().ifPresent(prescaler ->
-                out.set(2, MAKE.numberNode(Chip.divides(prescaler))));
-        change.count().ifPresent(count -> out.set(3, MAKE.numberNode(count)));
+        change.prescaler().ifPresent(prescaler -> out.set(2, Chip.divides(prescaler)));
+        change.count().ifPresent(count -> out.set(3, count));
         out.set(4, flag(change.timerReset()));
         out.set(5, flag(change.placeReset()));
-        change.mapping().ifPresent(mapping -> out.set(7, mapping(mapping, transformations)));
         change.cut().ifPresent(cut -> {
-            out.set(8, MAKE.numberNode(cut.first()));
-            out.set(9, MAKE.numberNode(cut.last()));
+            out.set(8, cut.first());
+            out.set(9, cut.last());
         });
         return out;
     }
 
     /** The cell of a field that is set or clear: 1 or {@link #NONE}. */
-    private static JsonNode flag(boolean set) {
-        return MAKE.numberNode(set ? 1 : NONE);
+    private static int flag(boolean set) {
+        return set ? 1 : NONE;
     }
 
     // ----------------------------------------------------------------- in
@@ -482,7 +477,7 @@ public final class Json {
                 for (JsonNode value : row) {
                     values.add(whole(value, named + value));
                 }
-                rows.add(values);
+                rows.add(List.copyOf(values));
             } else {
                 rows.add(List.of(whole(row, named + row)));
             }
@@ -494,18 +489,7 @@ public final class Json {
                         + " values, and a source has one shape");
             }
         }
-        OptionalInt repeat = repeat(one);
-        if (rows.isEmpty() || rows.get(0).size() == 1) {
-            return new Single(name, new Table<>(
-                    rows.stream().map(row -> row.get(0)).toList(), repeat));
-        }
-        if (rows.get(0).size() == 2) {
-            return new Pair(name, new Table<>(rows.stream()
-                    .map(row -> new Two(row.get(0), row.get(1))).toList(), repeat));
-        }
-        return new Triple(name, new Table<>(rows.stream()
-                .map(row -> new Three(row.get(0), row.get(1), row.get(2))).toList(),
-                repeat));
+        return new Source(name, new Table<>(List.copyOf(rows), repeat(one)));
     }
 
     /** One tune out of a JSON tree, read as the version this form
@@ -535,13 +519,14 @@ public final class Json {
      *  has one value a row and a target of 0 to 13, and another shape in it
      *  is an error of the form; a file of version 4 or 3 has every start
      *  with {@code deferred} clear; a file of version 6 or before has every
-     *  start with the mapping of no parts, and its {@code transformations}
-     *  and {@code mapping} are skipped; a file of version 7 or before has
-     *  every start under the whole table of its source, and its
-     *  {@code first} and {@code last} are skipped; a file of version 11
-     *  has each voice of a row's even syncs at a sync length of 2; a file of
-     *  version 12 or before has a timer object of a {@code shape} column
-     *  (2.4). */
+     *  start with the identity for every register of its target, and its
+     *  {@code transformations} and {@code mapping} are skipped; a file of
+     *  version 7 or before has every start under the whole table of its
+     *  source, and its {@code first} and {@code last} are skipped; a file of
+     *  version 11 has each voice of a row's even syncs at a sync length of
+     *  2; a file of version 12 or before has a timer object of a {@code
+     *  shape} column, and the lists of its tune are built as {@link
+     *  Version12} builds them (2.4). */
     public static Tune tune(JsonNode tree, int version) {
         int count = number(tree, "rows");
         List<Source> sources = new ArrayList<>();
@@ -555,10 +540,8 @@ public final class Json {
             }
         }
         List<Map<Register, Integer>> registers = new ArrayList<>();
-        List<Map<Timer, Operation>> operations = new ArrayList<>();
         for (int at = 0; at < count; at++) {
             registers.add(new EnumMap<>(Register.class));
-            operations.add(new EnumMap<>(Timer.class));
         }
         JsonNode sets = tree.get("registers");
         if (sets != null) {
@@ -609,6 +592,12 @@ public final class Json {
                         steps.get(at).put(voice, 2);
                     }
                 });
+        List<Map<Timer, Operation>> operations = new ArrayList<>();
+        List<Map<Timer, Shape>> shapes = new ArrayList<>();
+        for (int at = 0; at < count; at++) {
+            operations.add(new EnumMap<>(Timer.class));
+            shapes.add(new EnumMap<>(Timer.class));
+        }
         for (Timer timer : Timer.values()) {
             JsonNode columns = tree.get("timer" + timer.name());
             if (columns == null) {
@@ -620,27 +609,36 @@ public final class Json {
                         + " effect");
             }
             for (int at = 0; at < count; at++) {
-                Operation effect = version >= CHANGE
-                        ? operation(columns, at, sources, transformations, timer, count)
-                        : effect(columns, at, sources, transformations, timer, count, version);
-                if (effect != null) {
-                    operations.get(at).put(timer, effect);
+                if (version >= CHANGE) {
+                    Operation effect = operation(columns, at, timer, count);
+                    if (effect != null) {
+                        operations.get(at).put(timer, effect);
+                    }
+                } else {
+                    Shape shape = effect(columns, at, sources, transformations, timer, count,
+                            version);
+                    if (shape != null) {
+                        shapes.get(at).put(timer, shape);
+                    }
                 }
             }
+        }
+        String title = text(tree, "title");
+        String composer = text(tree, "composer");
+        String writer = text(tree, "writer");
+        int rate = number(tree, "rate");
+        OptionalInt repeat = repeat(tree);
+        if (version < CHANGE) {
+            return Version12.tune(title, composer, writer, rate, registers, shapes, syncs,
+                    steps, repeat, sources, transformations);
         }
         List<Row> built = new ArrayList<>();
         for (int at = 0; at < count; at++) {
             built.add(new Row(registers.get(at), operations.get(at), syncs.get(at),
                     steps.get(at)));
         }
-        Tune tune = new Tune(text(tree, "title"), text(tree, "composer"),
-                text(tree, "writer"), number(tree, "rate"),
-                new Table<>(built, repeat(tree)));
-        List<String> wrong = Check.declared(sources, transformations, tune);
-        if (!wrong.isEmpty()) {
-            throw new IllegalArgumentException(String.join("\n", wrong));
-        }
-        return tune;
+        return new Tune(title, composer, writer, rate, sources, transformations,
+                new Table<>(built, repeat));
     }
 
     /** A value of a column, which fits an int: a number past it is no
@@ -679,6 +677,17 @@ public final class Json {
         return Tunes.target(number);
     }
 
+    /** The line of a start of a file of version 3 to 12 whose source has
+     *  other values a row than its target reads (8.1). The CSV reader calls
+     *  it too. */
+    static void fits(Source source, Target target) {
+        if (Tunes.columns(source) != Tunes.columns(target)) {
+            throw new IllegalArgumentException("a source of " + Tunes.columns(source)
+                    + " values a row on " + Tunes.name(target) + ", which reads "
+                    + Tunes.columns(target));
+        }
+    }
+
     /** One row's operation on the effect of one timer in a file of version
      *  3 to 12, or null where the row leaves it alone. The columns are read
      *  in the order the shape selects them, each verified as it is read,
@@ -687,9 +696,9 @@ public final class Json {
      *  retune is a change of the prescaler and the count with its resets,
      *  and a remap and a recut are a change of the mapping and of the cut,
      *  both resets clear (2.4). */
-    private static @Nullable Operation effect(JsonNode columns, int at, List<Source> sources,
-                                           List<Transformation> transformations,
-                                           Timer timer, int rows, int version) {
+    private static @Nullable Shape effect(JsonNode columns, int at, List<Source> sources,
+                                          List<Transformation> transformations,
+                                          Timer timer, int rows, int version) {
         int shape = column(columns, "shape", at, timer, rows);
         if (shape == NONE) {
             return null;
@@ -711,36 +720,37 @@ public final class Json {
                 boolean placeReset = column(columns, "placeReset", at, timer, rows) == 1;
                 boolean deferred = version >= DEFERRED
                         && column(columns, "deferred", at, timer, rows) == 1;
-                Mapping mapping = version >= MAPPED
+                List<Integer> parts = version >= MAPPED
                         ? mapping(columns, at, timer, rows, transformations)
-                        : Tunes.NO_PARTS;
+                        : List.of();
                 if (copy) {
-                    yield Tunes.copying(target, prescaler, count, timerReset, placeReset,
-                            deferred, mapping, cut(columns, at, timer, rows));
+                    yield new Begin(Tunes.FRAME, target, prescaler, count, timerReset,
+                            placeReset, deferred, parts, cut(columns, at, timer, rows));
                 }
-                yield Tunes.starting(target, sources.get(source - 1), prescaler, count,
-                        timerReset, placeReset, deferred, mapping,
-                        version >= CUT
-                                ? cut(columns, at, timer, rows)
-                                : Tunes.whole(sources.get(source - 1)));
+                Source started = sources.get(source - 1);
+                Cut cut = version >= CUT ? cut(columns, at, timer, rows)
+                        : Tunes.whole(started);
+                fits(started, target);
+                yield new Begin(source, target, prescaler, count, timerReset, placeReset,
+                        deferred, parts, cut);
             }
-            case RETUNE -> Tunes.retune(
+            case RETUNE -> new Other(Tunes.retune(
                     Chip.prescaler(column(columns, "prescaler", at, timer, rows)),
                     column(columns, "count", at, timer, rows),
                     column(columns, "timerReset", at, timer, rows) == 1,
-                    column(columns, "placeReset", at, timer, rows) == 1);
-            case STOP -> Tunes.STOP;
+                    column(columns, "placeReset", at, timer, rows) == 1));
+            case STOP -> new Other(Tunes.STOP);
             case REMAP -> {
                 if (version < MAPPED) {
                     throw shape(at, shape, timer, version);
                 }
-                yield Tunes.remap(mapping(columns, at, timer, rows, transformations));
+                yield new Remap(mapping(columns, at, timer, rows, transformations));
             }
             case RECUT -> {
                 if (version < CUT) {
                     throw shape(at, shape, timer, version);
                 }
-                yield Tunes.recut(cut(columns, at, timer, rows));
+                yield new Other(Tunes.recut(cut(columns, at, timer, rows)));
             }
             default -> throw shape(at, shape, timer, version);
         };
@@ -750,20 +760,16 @@ public final class Json {
      * One row's operation on the effect of one timer in a file of this
      * version, or null where the row leaves it alone (6.2). The columns are
      * read in the order of {@link #COLUMNS}, each verified as it is read,
-     * an absent column a column of {@link #NONE}; then the row: a stop sets
-     * no other column, a start alone sets a target or a deferral, and a cut
-     * is its first row and its last row together. A start's source is
-     * verified to have the values a row its target reads as the start is
-     * built (8.1).
+     * an absent column a column of {@link #NONE}, the mapping a column a
+     * register in register order; then the row: a stop sets no other
+     * column, a start alone sets a target or a deferral, and a cut is its
+     * first row and its last row together. A source and a part are read
+     * into the structure as they are, and one outside the lists of the tune
+     * is an error of the structure (SPEC.md 1.11).
      */
-    private static @Nullable Operation operation(JsonNode columns, int at,
-            List<Source> sources, List<Transformation> transformations, Timer timer,
+    private static @Nullable Operation operation(JsonNode columns, int at, Timer timer,
             int rows) {
         int source = cell(columns, "source", at, timer, rows);
-        if (source != NONE && (source < 0 || source > sources.size())) {
-            throw new IllegalArgumentException("row " + at + " starts source " + source
-                    + ", and the tune runs " + sources.size());
-        }
         int target = cell(columns, "target", at, timer, rows);
         @Nullable Target targets = target == NONE ? null : target(target, VERSION);
         int divides = cell(columns, "prescaler", at, timer, rows);
@@ -773,21 +779,13 @@ public final class Json {
         int timerReset = flag(columns, "timerReset", at, timer, rows);
         int placeReset = flag(columns, "placeReset", at, timer, rows);
         int deferred = flag(columns, "deferred", at, timer, rows);
-        Optional<Mapping> mapping = Optional.empty();
-        boolean mapped = false;
-        if (columns.get("mapping") != null) {
-            JsonNode value = node(columns, "mapping", at, timer, rows);
-            mapped = !(isWhole(value) && value.intValue() == NONE);
-            if (mapped) {
-                mapping = Optional.of(mapping(value, at, timer, transformations));
-            }
-        }
+        Map<Register, Integer> mapping = parts(columns, at, timer, rows);
         int first = cell(columns, "first", at, timer, rows);
         int last = cell(columns, "last", at, timer, rows);
         int stop = flag(columns, "stop", at, timer, rows);
         List<Boolean> sets = List.of(source != NONE, target != NONE, divides != NONE,
                 count != NONE, timerReset != NONE, placeReset != NONE, deferred != NONE,
-                mapped, first != NONE, last != NONE);
+                !mapping.isEmpty(), first != NONE, last != NONE);
         if (stop != NONE) {
             int other = sets.indexOf(true);
             if (other >= 0) {
@@ -818,11 +816,38 @@ public final class Json {
         if (source == NONE) {
             return change;
         }
-        Target on = targets != null ? targets : target(target, VERSION);
-        if (source == 0) {
-            return new Start(new YMXS.CopyFromFrame(on), deferred != NONE, change);
+        return new Start(source, Optional.ofNullable(targets), deferred != NONE, change);
+    }
+
+    /** The parts the mapping of a timer object of this version sets at row
+     *  {@code at}: the object of a column a register, each present column
+     *  read in register order, a value other than {@link #NONE} the number
+     *  of the part of that register (6.7). */
+    private static Map<Register, Integer> parts(JsonNode columns, int at, Timer timer,
+                                                int rows) {
+        Map<Register, Integer> out = new EnumMap<>(Register.class);
+        JsonNode mapping = columns.get("mapping");
+        if (mapping == null) {
+            return out;
         }
-        return Tunes.starting(on, sources.get(source - 1), deferred != NONE, change);
+        String named = "Timer " + timer + "'s mapping";
+        if (!mapping.isObject()) {
+            throw new IllegalArgumentException(named + " is " + kind(mapping)
+                    + ", and this form requires a column a register");
+        }
+        for (Register register : Register.values()) {
+            JsonNode column = mapping.get(name(register));
+            if (column == null) {
+                continue;
+            }
+            sized(column, rows, named + " " + name(register));
+            int part = whole(column.get(at), named + " " + name(register) + " at row " + at
+                    + " is " + column.get(at));
+            if (part != NONE) {
+                out.put(register, part);
+            }
+        }
+        return out;
     }
 
     /** The line of a cut of a first row alone or of a last row alone at row
@@ -886,28 +911,22 @@ public final class Json {
     }
 
     /**
-     * Reads the mapping for a start or remap. Verify the column exists
-     * and has the tune's row count, then accept scalar 0 or an array of
-     * whole numbers. Reject arrays of only identity parts, including an
-     * empty array, before resolving each number against the
-     * transformation list (json.md 6.7).
+     * Reads the mapping of a start or a remap of a file of version 7 to 12
+     * (6.8). Verify the column exists and has the tune's row count, then
+     * accept scalar 0 or an array of whole numbers. Reject arrays of only
+     * identity parts, including an empty array, before verifying each
+     * number against the transformations of the file (json.md 6.7). The
+     * mapping 0 is the list of no parts.
      */
-    private static Mapping mapping(JsonNode columns, int at, Timer timer, int rows,
-                                   List<Transformation> transformations) {
+    private static List<Integer> mapping(JsonNode columns, int at, Timer timer, int rows,
+                                         List<Transformation> transformations) {
         if (columns.get("mapping") == null) {
             throw new IllegalArgumentException("Timer " + timer + " has no \"mapping\""
                     + " column");
         }
-        return mapping(node(columns, "mapping", at, timer, rows), at, timer, transformations);
-    }
-
-    /** The mapping of a cell of the mapping column: 0, or an array of whole
-     *  numbers other than the identity in every part, each resolved
-     *  against the transformations (6.7). */
-    private static Mapping mapping(JsonNode value, int at, Timer timer,
-                                   List<Transformation> transformations) {
+        JsonNode value = node(columns, "mapping", at, timer, rows);
         if (isWhole(value) && value.intValue() == 0) {
-            return Tunes.NO_PARTS;
+            return List.of();
         }
         boolean wholes = value.isArray();
         boolean identity = true;
@@ -924,27 +943,27 @@ public final class Json {
             throw new IllegalArgumentException("Timer " + timer + "'s mapping at row " + at
                     + " is " + value + ", and a mapping of the identity in every part is 0");
         }
-        List<Part> parts = new ArrayList<>();
+        List<Integer> parts = new ArrayList<>();
         for (JsonNode element : value) {
             parts.add(part(element.intValue(), at, transformations));
         }
-        return new Mapping(parts);
+        return List.copyOf(parts);
     }
 
     /**
-     * Resolves a file part number: 0 is identity, otherwise the number
-     * selects a transformation from 1 upward in file order. The CSV
-     * reader uses the same resolution.
+     * Verifies a part number of a file of version 7 to 12: 0 is identity,
+     * otherwise the number selects a transformation from 1 upward in file
+     * order. The CSV reader uses the same verification.
      *
      * @throws IllegalArgumentException if the number is outside the
      * transformation list
      */
-    static Part part(int number, int at, List<Transformation> transformations) {
+    static int part(int number, int at, List<Transformation> transformations) {
         if (number < 0 || number > transformations.size()) {
             throw new IllegalArgumentException("row " + at + " maps through transformation "
                     + number + ", and the tune has " + transformations.size());
         }
-        return number == 0 ? Tunes.IDENTITY : transformations.get(number - 1);
+        return number;
     }
 
     /** Whether a node is a whole number of this form (1.4). */
@@ -1000,24 +1019,6 @@ public final class Json {
         throw new IllegalArgumentException("no target is called \"" + said + "\"");
     }
 
-    private static void put(List<Map<Register, Integer>> rows, int count, int at,
-                            Register register, int value) {
-        if (at < 0 || at >= count) {
-            throw new IllegalArgumentException(name(register) + " sets row " + at + ", and the"
-                    + " tune runs " + count + " rows");
-        }
-        rows.get(at).put(register, value);
-    }
-
-    private static void put(List<Map<Timer, Operation>> rows, int count, int at, Timer timer,
-                            Operation effect) {
-        if (at < 0 || at >= count) {
-            throw new IllegalArgumentException("Timer " + timer + " acts on row "
-                    + at + ", and the tune runs " + count + " rows");
-        }
-        rows.get(at).put(timer, effect);
-    }
-
     private static void put(ObjectNode out, String key, OptionalInt repeat) {
         if (repeat.isPresent()) {
             out.put(key, repeat.getAsInt());
@@ -1055,15 +1056,6 @@ public final class Json {
                     + ", and this form requires a whole number");
         }
         return value.intValue();
-    }
-
-    private static boolean flag(JsonNode tree, String key) {
-        JsonNode value = tree.get(key);
-        if (value == null || !value.isBoolean()) {
-            throw new IllegalArgumentException(key + " is " + value
-                    + ", and this form requires true or false");
-        }
-        return value.booleanValue();
     }
 
     private static JsonNode array(JsonNode tree, String key) {

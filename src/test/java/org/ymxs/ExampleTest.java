@@ -113,7 +113,7 @@ final class ExampleTest {
                 JsonNode timer = operation.contains("Timer B") ? b : a;
                 assertTrue(timer.get("source").get(first).intValue() > 0,
                         "a start sets a source: " + rows.group());
-                assertEquals(mapping, timer.get("mapping").get(first));
+                assertEquals(mapping, parts(timer, first));
             } else if (operation.startsWith("remap") || operation.startsWith("change")) {
                 assertTrue(mappings.find(), "the last mapping in " + rows.group());
                 int number = mapping.get(0).intValue();
@@ -124,15 +124,28 @@ final class ExampleTest {
                             "a change sets no source");
                     assertEquals(-1, a.get("stop").get(row).intValue(), "and no stop");
                     assertEquals(number + row - first,
-                            a.get("mapping").get(row).get(0).intValue());
+                            a.get("mapping").get("r8").get(row).intValue());
                 }
             } else {
                 assertTrue(operation.startsWith("stop"), operation);
                 assertEquals(1, a.get("stop").get(first).intValue());
-                assertEquals(mapping, a.get("mapping").get(first));
+                assertEquals(mapping, a.get("mapping").get("r8").get(first));
             }
             read++;
         }
         assertEquals(4, read, "json.md 10.3 lists the start, remaps, stop and chord");
+    }
+
+    /** The parts a start of {@code timer} sets at row {@code at}, in the
+     *  order of the registers of its target, out of the column of each
+     *  register of the mapping object (json.md 6.7). */
+    private static JsonNode parts(JsonNode timer, int at) {
+        com.fasterxml.jackson.databind.node.ArrayNode out =
+                new ObjectMapper().createArrayNode();
+        for (YMXS.Register register : Tunes.registers(Tunes.target(
+                timer.get("target").get(at).intValue()))) {
+            out.add(timer.get("mapping").get(Json.name(register)).get(at));
+        }
+        return out;
     }
 }

@@ -2,22 +2,24 @@
 // doc/SPEC.md defines playback and validation.
 //
 // A frame applies a tune row's register writes and timer operations. A
-// tick reads a source row, applies the effect's mapping, then writes
-// through its target. Transformation lookups are optional: the zero
-// Mapping uses identity for every value.
+// tick reads a source row, and its target writes value i of the row
+// through the part of register i of the target. Transformation lookups are
+// optional: part 0 is the identity, which writes each value as it is.
 //
-// Start supplies a connection and a change: a prescaler, a count, a mapping
-// and a cut, each optional, and the two resets. A field the start leaves has
-// the value its timer keeps. Change sets the fields it has on the running
-// effect without restarting its source, and as the values the timer keeps.
-// A deferred start retains the values of its row while pending. Volume
-// transformations can scale a sample or fade it while playback continues
-// from its current place.
+// A tune has a list of sources and a list of transformations. A start
+// selects a source by its number, 0 for copy from frame, and a mapping
+// selects the transformation of each register by its number, 0 for the
+// identity. Start supplies a source, a target and a change: a prescaler, a
+// count, a mapping and a cut, each optional, and the two resets. A field
+// the start leaves has the value its timer keeps. Change sets the fields
+// it has on the running effect without restarting its source, and as the
+// values the timer keeps. A deferred start retains the values of its row
+// while pending. Volume transformations can scale a sample or fade it
+// while playback continues from its current place.
 //
-// Sources and Transformations collect data in order of first use. The
-// check package validates lookup sizes, keys, mapped values and mapping
-// widths. JSON, CSV and player binary layouts are separate encodings of
-// these types.
+// The check package validates the numbers of sources and parts, lookup
+// sizes, keys, mapped values and source widths. JSON, CSV and player binary
+// layouts are separate encodings of these types.
 package ymxs
 
 // Multi is several tunes, which a host plays as a tune with subtunes. A
@@ -26,16 +28,17 @@ type Multi struct {
 	Tunes []Tune
 }
 
-// Tune contains metadata, a frame rate and tune rows. Sources are
-// collected from its starts (Sources), and transformations from the
-// mappings of its starts and changes (Transformations). A tune with only identity
-// mappings uses no transformations.
+// Tune is one tune: its title, its sources and its transformations, which
+// a start and a mapping select by number, and its rows, one a frame at the
+// tune's rate (SPEC.md 1.3, 1.9).
 type Tune struct {
-	Title    string
-	Composer string
-	Writer   string
-	Rate     int
-	Table    Table[Row]
+	Title           string
+	Composer        string
+	Writer          string
+	Rate            int
+	Sources         []Source
+	Transformations []Transformation
+	Table           Table[Row]
 }
 
 // Table is rows, and the row they repeat to after the last row, or none
@@ -92,67 +95,35 @@ type Operation interface {
 	operation()
 }
 
-// Start starts the connection: its source on its target, with the fields of
-// Change. Each field the change leaves has the value the timer keeps, and a
-// cut it leaves is the whole table of the source (SPEC.md 1.7). The zero
-// Mapping uses identity for every source value; transformation lookups are
-// optional.
+// Start starts source Source of the tune, or copy from frame where it is
+// Frame, on the target the timer keeps after the row, with the fields of
+// Change. A Target the start has sets the target the timer keeps, and a nil
+// Target leaves it; each field the change leaves has the value the timer
+// keeps, and a cut it leaves is the whole table of the source (SPEC.md 1.7).
 //
 // With Deferred set on a running effect, the start remains pending until
 // the last row of the cut of the running effect. It keeps the values of its
 // row while pending, even if a Change changes the running effect (SPEC.md
 // 3.5).
 type Start struct {
-	Connection Connection
-	Deferred   bool
-	Change     Change
+	Source   int
+	Target   Target
+	Deferred bool
+	Change   Change
 }
 
-// Connection is the target a start runs its source on, and that source. A
-// connection is a shape a width: each pairs a target with a source of the
-// values a row that target reads, so a source that fits its target is a
-// shape here rather than a rule a check reads. CopyFromFrame is a target of
-// any width, whose source is the frame values (SPEC.md 3.8).
-type Connection interface {
-	connection()
-}
-
-// OneConnection is a target of one value a row and a source of one.
-type OneConnection struct {
-	Target OneTarget
-	Source Single
-}
-
-// TwoConnection is a target of two values a row and a source of two.
-type TwoConnection struct {
-	Target TwoTarget
-	Source Pair
-}
-
-// ThreeConnection is a target of three values a row and a source of three.
-type ThreeConnection struct {
-	Target ThreeTarget
-	Source Triple
-}
-
-// CopyFromFrame is a target of any width and copy from frame: a source of
-// one row that repeats to row 0, whose value i at a tick is the frame value
-// of register i of the target, the value the last row that set it set
-// (SPEC.md 3.8).
-type CopyFromFrame struct {
-	Target Target
-}
-
-// Change sets each of the prescaler, the count, the mapping and the cut it
-// has: on the effect the timer runs, and as the values the timer keeps for a
-// later start. A nil field is one the change leaves. The two resets are
-// those of a start (SPEC.md 3.4). A change of the count bends a note; a
+// Change sets each of the prescaler, the count, the parts of the mapping and
+// the cut it has: on the effect the timer runs, and as the values the timer
+// keeps for a later start. A nil field is one the change leaves; Mapping
+// maps a register to the number of the transformation of its part, 0 the
+// identity, and a register absent from it keeps its part. The two resets
+// are those of a start (SPEC.md 3.4). A change of the count bends a note; a
 // change with the place's reset set and no field restarts the source at the
 // same rate.
 type Change struct {
 	Prescaler  *Prescaler
 	Count      *int
-	Mapping    *Mapping
+	Mapping    map[Register]int
 	Cut        *Cut
 	TimerReset bool
 	PlaceReset bool
@@ -177,37 +148,11 @@ func (Start) operation()  {}
 func (Change) operation() {}
 func (Stop) operation()   {}
 
-func (OneConnection) connection()   {}
-func (TwoConnection) connection()   {}
-func (ThreeConnection) connection() {}
-func (CopyFromFrame) connection()   {}
-
-// Target writes mapped source values to YM2149 registers in target
-// order. The effect's mapping supplies either each source value
-// unchanged or an optional transformation lookup. Target and source
-// widths must match through their Connection.
+// Target writes a row of one, two or three mapped source values to YM2149
+// registers in target order, value i through the part of register i
+// (SPEC.md 3.1.1).
 type Target interface {
 	target()
-}
-
-// OneTarget is a target of one value a row.
-type OneTarget interface {
-	Target
-	oneTarget()
-}
-
-// TwoTarget is a target of two values a row, the first value to the first
-// register it writes.
-type TwoTarget interface {
-	Target
-	twoTarget()
-}
-
-// ThreeTarget is a target of three values a row, in the order of the
-// registers it writes.
-type ThreeTarget interface {
-	Target
-	threeTarget()
 }
 
 // SetRegister writes one mapped source value to a YM2149 register:
@@ -250,104 +195,33 @@ type SetVoice struct {
 // restarts.
 type SetBuzzer struct{}
 
-func (SetRegister) target()    {}
-func (SetTone) target()        {}
-func (SyncTone) target()       {}
-func (SetNoise) target()       {}
-func (SetEnvelope) target()    {}
-func (SetVoice) target()       {}
-func (SetBuzzer) target()      {}
-func (SetRegister) oneTarget() {}
-func (SetTone) twoTarget()     {}
-func (SyncTone) twoTarget()    {}
-func (SetNoise) twoTarget()    {}
-func (SetEnvelope) twoTarget() {}
-func (SetVoice) threeTarget()  {}
-func (SetBuzzer) threeTarget() {}
+func (SetRegister) target() {}
+func (SetTone) target()     {}
+func (SyncTone) target()    {}
+func (SetNoise) target()    {}
+func (SetEnvelope) target() {}
+func (SetVoice) target()    {}
+func (SetBuzzer) target()   {}
 
-// Source contains rows read one per tick. Each value passes through its
-// mapping part before the target writes it: unchanged through identity,
-// or as a lookup key through a transformation. The row width matches
-// the target through its Connection.
-type Source interface {
-	source()
-}
-
-// Single is one value a row, the row a target of one register reads.
-type Single struct {
+// Source is a name and a table of rows read one a tick, each a list of one,
+// two or three values, every row of one length: the values a row the target
+// of an effect that runs it reads. Each value passes through the part of
+// its register before the target writes it: unchanged through the identity,
+// or as a lookup key through a transformation (SPEC.md 3.2, 3.6).
+type Source struct {
 	Name  string
-	Table Table[int]
+	Table Table[[]int]
 }
 
-// Pair is two values a row, the row a target of two registers reads.
-type Pair struct {
-	Name  string
-	Table Table[Two]
-}
-
-// Triple is three values a row, the row a target of three registers reads.
-type Triple struct {
-	Name  string
-	Table Table[Three]
-}
-
-// Two is one row of a source of two values, a value a register of the
-// target that runs it.
-type Two struct {
-	First  int
-	Second int
-}
-
-// Three is one row of a source of three values, a value a register of the
-// target that runs it.
-type Three struct {
-	First  int
-	Second int
-	Third  int
-}
-
-func (Single) source() {}
-func (Pair) source()   {}
-func (Triple) source() {}
-
-// Mapping contains parts in the order of source values and target
-// registers. The zero Mapping means identity for every value.
-// Otherwise, supply one part per value: Identity for an unchanged value
-// or Transformation for a lookup.
-//
-// For SetVoice, identity on tone fine and coarse plus a volume
-// transformation changes volume alone (SPEC.md 3.6.3).
-type Mapping struct {
-	Parts []Part
-}
-
-// Part maps one source value: Identity leaves it unchanged;
-// Transformation selects a lookup entry.
-type Part interface {
-	part()
-}
-
-// Identity leaves a source value unchanged, without a lookup. A
-// transformation whose entries equal their keys remains a separate part
-// with a bounded key range.
-type Identity struct{}
-
-// Transformation is an optional lookup table: source value k selects
-// Entries[k] as the value written. The list has 1 to MostEntries
-// entries, each 0 to MostEntry; keys run from 0 to the entry count
-// minus one.
-//
-// A table can scale sample levels without copying the source. The
-// mapping selects which source values use it. Names are for display,
-// reports and equality; TransformationEqual compares names and entries
-// in number and order (SPEC.md 3.6).
+// Transformation is a lookup table: source value k selects Entries[k] as
+// the value written. The list has 1 to MostEntries entries, each 0 to
+// MostEntry; keys run from 0 to the entry count minus one. A table scales
+// sample levels without copying the source, and the parts of a mapping
+// select it by number (SPEC.md 3.6).
 type Transformation struct {
 	Name    string
 	Entries []int
 }
-
-func (Identity) part()       {}
-func (Transformation) part() {}
 
 // Voice is one of the three voices of the YM2149, which a target names
 // where it writes the registers of one.

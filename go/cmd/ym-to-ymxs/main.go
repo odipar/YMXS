@@ -71,7 +71,7 @@ func said(t *tool.Tool, song ym.Song, reading ym.Reading) {
 	}
 	out := fmt.Sprintf("%s \"%s\" by \"%s\", %s at %d Hz, %s, timers [%s]",
 		song.Format, song.Name, song.Author, tool.Count(len(ymxs.Rows(tune)), "row", "rows"),
-		tune.Rate, tool.Count(len(ymxs.Sources(tune)), "source", "sources"),
+		tune.Rate, tool.Count(len(tune.Sources), "source", "sources"),
 		strings.Join(timers, ", "))
 	if reading.Said.Dropped > 0 {
 		out += ", " + tool.Count(reading.Said.Dropped, "slot", "slots") +

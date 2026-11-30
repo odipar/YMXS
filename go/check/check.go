@@ -1,18 +1,19 @@
 // Package check validates YMXS structures and writer rules.
 //
-// Tune checks transformations, sources, operations and register values,
-// reporting every error in SPEC.md 1.12 order. Optional lookups require
-// valid entry counts, keys and mapped register values. The mapping and the
-// cut of a change are checked against every start on its timer, including
-// earlier and later starts. Tune reads the starts on a timer once, at the
-// first change on it with a mapping or a cut, and each mapping and each cut
-// of a change once a timer. The values a timer keeps are read in row order
-// from row 0 (SPEC.md 1.7).
+// Tune checks transformations, starts, changes and register values,
+// reporting every error in SPEC.md 1.12 order. A start selects its source
+// and a mapping its transformations by number, so a number outside the
+// lists of the tune, and a source of another width than its target writes,
+// are conditions here (SPEC.md 1.11). Optional lookups require valid entry
+// counts, keys and mapped register values. The mapping and the cut of a
+// change are checked against every start on its timer, including earlier
+// and later starts. Tune reads the starts on a timer once, at the first
+// change on it with a mapping or a cut, and each mapping and each cut of a
+// change once a timer. The values a timer keeps are read in row order from
+// row 0 (SPEC.md 1.7).
 //
-// Row and Operation lack tune context and leave the checks of the mapping
-// and the cut of a change to Tune, Mapping or Cut. Writing separately
-// reports breaches of the writer rules in SPEC.md 6. Form-specific parsing
-// belongs to the text and csv packages.
+// Writing separately reports breaches of the writer rules in SPEC.md 6.
+// Form-specific parsing belongs to the text and csv packages.
 package check
 
 import (
@@ -47,16 +48,12 @@ func Tune(tune ymxs.Tune) []string {
 }
 
 // work counts what a tune check reads, for a test of its cost: the rows of
-// the tune read for starts, the starts read into the targets and the
-// connections of their timers, the source rows read for the key of a
-// connection, the connections compared by ymxs.SourceEqual, and the source
-// rows read through the mapping of a change.
+// the tune read for starts, the starts read, and the source rows read
+// through the mapping of a change.
 type work struct {
-	rows     int
-	starts   int
-	keyed    int
-	compared int
-	sources  int
+	rows    int
+	starts  int
+	sources int
 }
 
 // tuneOf is Tune, counting what it reads in w. The starts on a timer are
@@ -69,7 +66,7 @@ func tuneOf(tune ymxs.Tune, w *work) []string {
 			" a second", tune.Rate))
 	}
 	said = append(said, table(len(tune.Table.Rows), tune.Table.Repeat, "the tune")...)
-	for at, transformation := range ymxs.Transformations(tune) {
+	for at, transformation := range tune.Transformations {
 		for _, one := range Transformation(transformation) {
 			said = append(said, fmt.Sprintf("transformation %d, %s: %s", at+1,
 				ymxs.Reported(transformation.Name), one))
@@ -78,8 +75,8 @@ func tuneOf(tune ymxs.Tune, w *work) []string {
 	// the mapping and the cut of a change are read against every start on
 	// its timer, at any row; the values a timer keeps are read in row order
 	// from row 0 (SPEC.md 1.11)
-	starts := &changes{tune: tune}
 	kept := ymxs.KeptAfter(tune.Table.Rows)
+	starts := &changes{tune: tune, kept: kept}
 	for at, row := range tune.Table.Rows {
 		for _, one := range rowOf(starts, row, kept[at], w) {
 			said = append(said, fmt.Sprintf("row %d: %s", at, one))
@@ -104,14 +101,6 @@ func Transformation(transformation ymxs.Transformation) []string {
 		}
 	}
 	return said
-}
-
-// Row checks one row without tune context: each timer keeps the values its
-// operation in the row sets on ymxs.KeptNone. It cannot validate the
-// mapping or the cut of a change against the starts on its timer; call Tune
-// for those checks.
-func Row(row ymxs.Row) []string {
-	return rowOf(&changes{}, row, ymxs.KeptAfter([]ymxs.Row{row})[0], &work{})
 }
 
 // rowOf lists what is wrong with a row of the tune: the registers, each
@@ -144,28 +133,27 @@ func rowOf(starts *changes, row ymxs.Row, kept map[ymxs.Timer]ymxs.Kept,
 	return said
 }
 
-// Operation checks one operation without tune context: its timer keeps the
-// values the operation sets on ymxs.KeptNone. It cannot validate the mapping
-// or the cut of a change against the starts on its timer, nor copy from
-// frame against the values the rows set; call Tune, Mapping or Cut for those
-// checks.
-func Operation(effect ymxs.Operation) []string {
-	return operationIn(&changes{}, ymxs.TimerA, effect, ymxs.KeptNone.After(effect),
-		&work{})
-}
-
 // operationIn lists what is wrong with one row's operation on the effect of
 // the timer, in the order of SPEC.md 1.12 item 2.4.2. kept is the values the
-// timer keeps after the row: their prescaler and their count are the rate of
-// a start, and of a change with a prescaler or a count, and their mapping
-// the mapping of a start. The mapping and the cut of a change are read
-// against the starts on its timer in the tune of starts, whose rows copy from
-// frame reads (SPEC.md 3.8.4).
+// timer keeps after the row: their target is the target of a start, their
+// prescaler and their count the rate of a start and of a change with a
+// prescaler or a count, and their parts the parts a start reads its source
+// through. The mapping and the cut of a change are read against the starts
+// on its timer in starts.
 func operationIn(starts *changes, timer ymxs.Timer, effect ymxs.Operation, kept ymxs.Kept,
 	w *work) []string {
+	tune := starts.tune
 	switch e := effect.(type) {
 	case ymxs.Start:
 		var said []string
+		selects := ymxs.Selects(tune, e.Source)
+		if !selects {
+			said = append(said, fmt.Sprintf("a start of source %d, and the tune has %d",
+				e.Source, len(tune.Sources)))
+		}
+		if kept.Target == nil {
+			said = append(said, "a start of no target, and this timer keeps none")
+		}
 		if kept.Prescaler == nil {
 			said = append(said, "a start of no prescaler, and this timer keeps none")
 		}
@@ -173,11 +161,13 @@ func operationIn(starts *changes, timer ymxs.Timer, effect ymxs.Operation, kept 
 			said = append(said, "a start of no count, and this timer keeps none")
 		}
 		said = append(said, rated(e.Change, kept)...)
-		said = append(said, runs(e, kept.Mapping, starts.tune.Table.Rows)...)
-		return append(said, cutOf(ymxs.StartCut(e), ymxs.ConnectionSize(e.Connection))...)
+		if selects && kept.Target != nil {
+			said = append(said, runs(tune, e, kept.Target, kept)...)
+		}
+		return append(said, numbered(e.Change, tune)...)
 	case ymxs.Change:
 		var said []string
-		if e.Prescaler == nil && e.Count == nil && e.Mapping == nil && e.Cut == nil &&
+		if e.Prescaler == nil && e.Count == nil && len(e.Mapping) == 0 && e.Cut == nil &&
 			!e.TimerReset && !e.PlaceReset {
 			said = append(said, "a change of no field and no reset: a change sets one at"+
 				" least")
@@ -187,8 +177,9 @@ func operationIn(starts *changes, timer ymxs.Timer, effect ymxs.Operation, kept 
 		if e.Prescaler != nil || e.Count != nil {
 			said = append(said, rated(e, kept)...)
 		}
-		if e.Mapping != nil {
-			said = append(said, starts.on(timer, w).ofMapping(*e.Mapping, w)...)
+		said = append(said, numbered(e, tune)...)
+		if len(e.Mapping) != 0 {
+			said = append(said, starts.on(timer, w).ofMapping(e.Mapping, w)...)
 		}
 		if e.Cut != nil {
 			said = append(said, starts.on(timer, w).ofCut(*e.Cut)...)
@@ -210,6 +201,21 @@ func rated(change ymxs.Change, kept ymxs.Kept) []string {
 	}
 	if kept.Prescaler != nil && kept.Count != nil {
 		said = append(said, rate(*kept.Prescaler, *kept.Count)...)
+	}
+	return said
+}
+
+// numbered is the line of each part of the mapping of the change outside 0
+// to the transformations of the tune, in register order (SPEC.md 1.11,
+// 1.12).
+func numbered(change ymxs.Change, tune ymxs.Tune) []string {
+	var said []string
+	most := len(tune.Transformations)
+	for _, one := range ymxs.Ordered(change.Mapping) {
+		if one.Value < 0 || one.Value > most {
+			said = append(said, fmt.Sprintf("a mapping through transformation %d, and the"+
+				" tune has %d", one.Value, most))
+		}
 	}
 	return said
 }
@@ -251,13 +257,47 @@ func ordered(cut ymxs.Cut) []string {
 	return nil
 }
 
-// Source checks the source table and negative values. Register limits
-// and lookup-key limits depend on a start's target and mapping; use
-// Tune for those checks.
+// mostValues is the most values a row of a source has (SPEC.md 1.8).
+const mostValues = 3
+
+// Source lists what is wrong with a source apart from a target, or an empty
+// list: its table, a row of a number of values outside 1 to 3, rows of two
+// numbers of values, then each value below 0 in row order. The values
+// against a register and a transformation rest on the start that runs it,
+// and Tune reads those.
 func Source(source ymxs.Source) []string {
-	rows := ymxs.SourceRows(source)
-	said := table(len(rows.Rows), rows.Repeat, "the source")
-	for at, row := range rows.Rows {
+	said := table(len(source.Table.Rows), source.Table.Repeat, "the source")
+	said = append(said, widths(source)...)
+	return append(said, below(source)...)
+}
+
+// widths lists the lines of the widths of the rows of a source: the first
+// row of a number of values outside 1 to 3, then the first row of another
+// number than row 0 (SPEC.md 1.11).
+func widths(source ymxs.Source) []string {
+	var said []string
+	rows := source.Table.Rows
+	for at, row := range rows {
+		if len(row) < 1 || len(row) > mostValues {
+			said = append(said, fmt.Sprintf("row %d has %d values, and a row of a source has"+
+				" 1 to %d", at, len(row), mostValues))
+			break
+		}
+	}
+	for _, row := range rows {
+		if len(row) != len(rows[0]) {
+			said = append(said, fmt.Sprintf("the source has rows of %d and of %d values, and"+
+				" a source has one width", len(rows[0]), len(row)))
+			break
+		}
+	}
+	return said
+}
+
+// below lists the line of each value of a source below 0, in row order.
+func below(source ymxs.Source) []string {
+	var said []string
+	for at, row := range source.Table.Rows {
 		for _, value := range row {
 			if value < 0 {
 				said = append(said, fmt.Sprintf("row %d is %d, and a register is 0 upward",
@@ -268,70 +308,42 @@ func Source(source ymxs.Source) []string {
 	return said
 }
 
-// runs validates the source of the start, then the part count of the
-// mapping, the mapping the timer keeps after the row of the start. With a
-// valid part count, it checks identity values against register limits and
-// lookup keys against transformation lengths, then checks selected entries
-// against register limits. Invalid transformation lengths and entries are
-// reported separately (SPEC.md 1.12).
-func runs(start ymxs.Start, mapping ymxs.Mapping, tune []ymxs.Row) []string {
-	target := ymxs.ConnectionTarget(start.Connection)
-	source := ymxs.ConnectionSource(start.Connection)
-	named := ymxs.TargetName(target)
-	var said []string
-	if source != nil {
-		said = Source(source)
-	}
-	if reads := ymxs.TargetColumns(target); len(mapping.Parts) != 0 &&
-		len(mapping.Parts) != reads {
-		return append(said, fmt.Sprintf("a mapping of %d parts on %s, which reads %d",
-			len(mapping.Parts), named, reads))
-	}
-	mosts := ymxs.TargetMosts(target)
-	rows, numbers := rowsOf(start.Connection, tune)
-	for at, row := range rows {
-		for i, most := range mosts {
-			part := ymxs.PartAt(mapping, i)
-			if _, identity := part.(ymxs.Identity); identity {
-				if row[i] > most {
-					said = append(said, fmt.Sprintf("a source on %s whose row %d is %d,"+
-						" and the target is 0 to %d", named, at, row[i], most))
-				}
-			} else if last, above := aboveKeys(part, row[i]); above {
-				said = append(said, keyedOf(target, numbers, at, i, row[i], last))
-			}
-		}
-	}
-	for at, row := range rows {
-		for i, most := range mosts {
-			part := ymxs.PartAt(mapping, i)
-			if _, identity := part.(ymxs.Identity); identity {
-				continue
-			}
-			if written, read := ymxs.Through(part, row[i]); read && written > most {
-				said = append(said, mappedOf(target, numbers, at, i, row[i], written, most))
-			}
-		}
+// widthsOn lists the lines of the widths of a source of a start on the
+// target: those of the source, then the line of a row 0 of another number of
+// values than the target writes (SPEC.md 1.11).
+func widthsOn(source ymxs.Source, target ymxs.Target) []string {
+	said := widths(source)
+	rows := source.Table.Rows
+	if len(rows) > 0 && len(rows[0]) != ymxs.TargetColumns(target) {
+		said = append(said, fmt.Sprintf("a source of %d values a row on %s, which reads %d",
+			len(rows[0]), ymxs.TargetName(target), ymxs.TargetColumns(target)))
 	}
 	return said
 }
 
-// rowsOf is the rows a check reads of the source of the connection, and
-// nil numbers: each row of its table. Of copy from frame they are each row
-// of the tune that sets a register of the target to a value 0 to its most,
-// value i -1 where the row leaves register i unset or sets it outside that,
-// and numbers the number of each such row in the tune (SPEC.md 3.8.4). A
-// value of -1 is under every most and every last key, and Through reads
-// none.
-func rowsOf(connection ymxs.Connection, tune []ymxs.Row) ([][]int, []int) {
-	copies, ok := connection.(ymxs.CopyFromFrame)
-	if !ok {
-		return ymxs.SourceRows(ymxs.ConnectionSource(connection)).Rows, nil
+// read is one row a check reads of the source of a start: its number, and
+// its values, value i -1 where the row leaves it out. A value of -1 is
+// under every most and every last key, and a transformation reads none.
+type read struct {
+	at     int
+	values []int
+}
+
+// reads is the rows a check reads of source number of the tune on the
+// target: each row of its table, or of copy from frame each row of the tune
+// that sets a register of the target to a value 0 to its most, value i -1
+// where that row leaves register i unset or sets it outside that (SPEC.md
+// 3.8.4).
+func reads(tune ymxs.Tune, number int, target ymxs.Target) []read {
+	var out []read
+	if source, ok := ymxs.SourceAt(tune, number); ok {
+		for at, row := range source.Table.Rows {
+			out = append(out, read{at: at, values: row})
+		}
+		return out
 	}
-	registers := ymxs.TargetRegisters(copies.Target)
-	var rows [][]int
-	var numbers []int
-	for at, row := range tune {
+	registers := ymxs.TargetRegisters(target)
+	for at, row := range tune.Table.Rows {
 		values := make([]int, len(registers))
 		any := false
 		for i, register := range registers {
@@ -344,69 +356,147 @@ func rowsOf(connection ymxs.Connection, tune []ymxs.Row) ([][]int, []int) {
 			}
 		}
 		if any {
-			rows = append(rows, values)
-			numbers = append(numbers, at)
+			out = append(out, read{at: at, values: values})
 		}
 	}
-	return rows, numbers
+	return out
 }
 
-// keyedOf is the line of value i of row at of the rows rowsOf reads, above
-// the last key of its transformation: keyed for a source, and for copy
-// from frame, where numbers is set, the row of the tune that sets register
-// i of the target to it (SPEC.md 3.8.4).
-func keyedOf(target ymxs.Target, numbers []int, at, i, value, last int) string {
-	if numbers == nil {
-		return keyed(at, value, ymxs.TargetName(target), last)
+// through is the transformation a part selects, with true, and false for
+// the identity and for a number outside the transformations of the tune,
+// which a check reports as the line of the mapping and reads no value
+// through.
+func through(tune ymxs.Tune, part int) (ymxs.Transformation, bool) {
+	if part >= 1 && part <= len(tune.Transformations) {
+		return tune.Transformations[part-1], true
 	}
-	return fmt.Sprintf("row %d sets %s to %d, which copy from frame on %s reads, and a key"+
-		" is 0 to %d", numbers[at], ymxs.TargetRegisters(target)[i], value,
-		ymxs.TargetName(target), last)
+	return ymxs.Transformation{}, false
 }
 
-// mappedOf is the line of value i of row at of the rows rowsOf reads,
-// written through a mapping above the most of register i of the target:
-// mapped for a source, and for copy from frame the row of the tune that
-// sets the register (SPEC.md 3.8.4).
-func mappedOf(target ymxs.Target, numbers []int, at, i, value, written, most int) string {
-	if numbers == nil {
-		return mapped(i, at, written, ymxs.TargetName(target), most)
+// key is the line of value i of row at of a source on the target, above the
+// last key of the transformation it is read through, or of copy from frame
+// where copies is set: row at of the tune sets register i of the target to
+// it (SPEC.md 3.8.4).
+func key(target ymxs.Target, copies bool, at, i, value, last int) string {
+	if copies {
+		return fmt.Sprintf("row %d sets %s to %d, which copy from frame on %s reads, and a"+
+			" key is 0 to %d", at, ymxs.TargetRegisters(target)[i], value,
+			ymxs.TargetName(target), last)
 	}
-	return fmt.Sprintf("row %d sets %s to %d, which maps to %d on %s, and the target is 0"+
-		" to %d", numbers[at], ymxs.TargetRegisters(target)[i], value, written,
-		ymxs.TargetName(target), most)
+	return fmt.Sprintf("a source on %s whose row %d is %d, and a key is 0 to %d",
+		ymxs.TargetName(target), at, value, last)
 }
 
-// Mapping checks a change of the mapping on the timer against every start on
-// it, including earlier and later starts. First report incorrect part
-// counts once per target. Then check each distinct target/source
-// connection in first-start order, prefixing its errors with "start of
-// row S: ". Check keys and mapped register values in source-row and
-// value order. Through skips lookups with invalid counts, keys or
-// selected entries (SPEC.md 1.12).
-func Mapping(tune ymxs.Tune, timer ymxs.Timer, mapping ymxs.Mapping) []string {
-	w := &work{}
-	return startsOn(tune, timer, w).ofMapping(mapping, w)
+// runs lists what is wrong with the source of a start on the target, the
+// target the timer keeps after its row, read through the parts kept for the
+// registers of that target: the table of the source, its widths, its values
+// below 0; where its rows have the values the target writes, values above
+// the register's most through the identity and keys above the last key of
+// a transformation, then values mapped through a transformation above the
+// register's most; then its cut (SPEC.md 1.12 item 2.4.2.4).
+func runs(tune ymxs.Tune, start ymxs.Start, target ymxs.Target, kept ymxs.Kept) []string {
+	source, ok := ymxs.SourceAt(tune, start.Source)
+	copies := !ok
+	var said []string
+	fits := true
+	if ok {
+		said = append(said, table(len(source.Table.Rows), source.Table.Repeat,
+			"the source")...)
+		lines := widthsOn(source, target)
+		said = append(said, lines...)
+		fits = len(lines) == 0
+		said = append(said, below(source)...)
+	}
+	if fits {
+		mosts := ymxs.TargetMosts(target)
+		parts := kept.PartsOf(target)
+		rows := reads(tune, start.Source, target)
+		for _, row := range rows {
+			for i, value := range row.values {
+				if value < 0 && copies {
+					continue
+				}
+				if transformation, ok := through(tune, parts[i]); ok {
+					if last, sized := ymxs.LastKey(transformation); sized && value > last {
+						said = append(said, key(target, copies, row.at, i, value, last))
+					}
+				} else if parts[i] == ymxs.Identity && value > mosts[i] {
+					said = append(said, fmt.Sprintf("a source on %s whose row %d is %d, and"+
+						" the target is 0 to %d", ymxs.TargetName(target), row.at, value,
+						mosts[i]))
+				}
+			}
+		}
+		said = append(said, mapped(tune, target, copies, rows, parts, false)...)
+	}
+	return append(said, cutOf(ymxs.StartCut(tune, start), ymxs.SizeOf(tune, start.Source))...)
 }
 
-// Cut checks a change of the cut on the timer against the source of every
-// start on it, including earlier and later starts: a last row below the
-// first, then each distinct source in first-start order, its lines prefixed
-// with "start of row S: " (SPEC.md 1.12).
-func Cut(tune ymxs.Tune, timer ymxs.Timer, cut ymxs.Cut) []string {
-	return startsOn(tune, timer, &work{}).ofCut(cut)
+// mapped lists mapped values above their target register limits, in
+// source-row and value order, parts the part of each register of the
+// target. Skip lookups with an invalid entry count, key or selected entry,
+// and parts outside the transformations of the tune (SPEC.md 1.12).
+//
+// For the mapping of a change, also check identity values and report keys
+// outside the lookup table here. A start checks those before this pass.
+func mapped(tune ymxs.Tune, target ymxs.Target, copies bool, rows []read, parts []int,
+	change bool) []string {
+	var said []string
+	mosts := ymxs.TargetMosts(target)
+	for _, row := range rows {
+		for i, value := range row.values {
+			if value < 0 && copies {
+				continue
+			}
+			var written int
+			if transformation, ok := through(tune, parts[i]); ok {
+				last, sized := ymxs.LastKey(transformation)
+				if !sized || value < 0 {
+					continue
+				}
+				if value > last {
+					if change {
+						said = append(said, key(target, copies, row.at, i, value, last))
+					}
+					continue
+				}
+				written = transformation.Entries[value]
+				if written < 0 || written > ymxs.MostEntry {
+					continue
+				}
+			} else if change && parts[i] == ymxs.Identity {
+				written = value
+			} else {
+				continue
+			}
+			if written <= mosts[i] {
+				continue
+			}
+			if copies {
+				said = append(said, fmt.Sprintf("row %d sets %s to %d, which maps to %d on"+
+					" %s, and the target is 0 to %d", row.at, ymxs.TargetRegisters(target)[i],
+					value, written, ymxs.TargetName(target), mosts[i]))
+			} else {
+				said = append(said, fmt.Sprintf("value %d of row %d maps to %d on %s, and the"+
+					" target is 0 to %d", i, row.at, written, ymxs.TargetName(target), mosts[i]))
+			}
+		}
+	}
+	return said
 }
 
 // changes is the starts of a tune that the mappings and the cuts of its
 // changes are read against, the starts on a timer read at the first change on
 // it with a mapping or a cut. A timer without one has its starts left
-// unread. Copy from frame reads the rows of the tune.
+// unread. kept is the values each timer keeps after each row.
 type changes struct {
 	tune   ymxs.Tune
+	kept   []map[ymxs.Timer]ymxs.Kept
 	timers map[ymxs.Timer]*started
 }
 
-// on is the starts on the timer, read at the first call for it.
+// on is the starts on the timer, read in one pass over the rows at the first
+// call for it.
 func (r *changes) on(timer ymxs.Timer, w *work) *started {
 	if on, read := r.timers[timer]; read {
 		return on
@@ -414,137 +504,72 @@ func (r *changes) on(timer ymxs.Timer, w *work) *started {
 	if r.timers == nil {
 		r.timers = map[ymxs.Timer]*started{}
 	}
-	on := startsOn(r.tune, timer, w)
+	on := &started{tune: r.tune, mappings: map[string][]string{},
+		cuts: map[ymxs.Cut][]string{}}
+	for at, row := range ymxs.Rows(r.tune) {
+		w.rows++
+		if start, ok := row.Operations[timer].(ymxs.Start); ok {
+			w.starts++
+			on.add(at, start, r.kept[at][timer])
+		}
+	}
 	r.timers[timer] = on
 	return on
 }
 
-// started is the starts on one timer of a tune, read once for every change
-// on it with a mapping or a cut: each target once, in first-start order, and
-// each connection once, in first-start order with the row of its first
-// start. mappings maps the key of each mapping read against them to its
-// lines, and cuts each cut; sources is each source once, read at the first
-// change of the cut.
-type started struct {
-	tune        []ymxs.Row
-	targets     []ymxs.Target
-	connections []connectedAt
-	seen        map[ymxs.Target]bool
-	connected   map[connectionKey][]int
-	mappings    map[string][]string
-	key         []byte
-	sources     []sourcedAt
-	cuts        map[ymxs.Cut][]string
-}
-
-// sourcedAt is a source and the row of its first start on a timer, the
-// source nil for copy from frame.
-type sourcedAt struct {
+// begun is one start a change is read against: its row, its source, the
+// target and the parts the timer keeps after its row, and whether the rows
+// of its source have the values its target writes.
+type begun struct {
 	row    int
-	source ymxs.Source
-}
-
-// sourceKey is the name, the row count and a hash of the rows and the
-// repeat row of a source. Two equal sources have one key.
-type sourceKey struct {
-	name string
-	rows int
-	hash uint64
-}
-
-// connectedAt is a connection and the row of its first start on a timer.
-type connectedAt struct {
-	row        int
-	connection ymxs.Connection
-}
-
-// connectionKey is the target of a connection, and the name, the row count
-// and a hash of the rows and the repeat row of its source. Two equal
-// connections have one key. The connections of one key are compared by
-// ymxs.SourceEqual, and two of one key differ only where the hash collides.
-type connectionKey struct {
+	source int
 	target ymxs.Target
-	name   string
-	rows   int
-	hash   uint64
+	kept   ymxs.Kept
+	fits   bool
 }
 
-// startsOn reads the starts on the timer in one pass over the rows of the
-// tune.
-func startsOn(tune ymxs.Tune, timer ymxs.Timer, w *work) *started {
-	on := &started{tune: ymxs.Rows(tune), seen: map[ymxs.Target]bool{},
-		connected: map[connectionKey][]int{}, mappings: map[string][]string{}}
-	for at, row := range ymxs.Rows(tune) {
-		w.rows++
-		if start, ok := row.Operations[timer].(ymxs.Start); ok {
-			w.starts++
-			on.add(at, start.Connection, w)
-		}
-	}
-	return on
+// started is the starts on one timer of a tune, read once for every change
+// on it with a mapping or a cut: each start whose source the tune has and
+// whose timer keeps a target after its row, in row order. mappings maps the
+// key of each mapping read against them to its lines, and cuts each cut.
+type started struct {
+	tune     ymxs.Tune
+	begun    []begun
+	mappings map[string][]string
+	cuts     map[ymxs.Cut][]string
 }
 
-// add reads the connection of a start at row at into the targets and the
-// connections.
-func (s *started) add(at int, connection ymxs.Connection, w *work) {
-	target, source := ymxs.ConnectionTarget(connection), ymxs.ConnectionSource(connection)
-	if !s.seen[target] {
-		s.seen[target] = true
-		s.targets = append(s.targets, target)
-	}
-	if source == nil {
-		// copy from frame on a target is one connection
-		key := connectionKey{target: target, rows: -1}
-		if len(s.connected[key]) > 0 {
-			return
-		}
-		s.connected[key] = []int{len(s.connections)}
-		s.connections = append(s.connections, connectedAt{row: at, connection: connection})
+// add reads a start at row at, kept the values its timer keeps after the
+// row. A start of a source outside the tune, or of no target, is left out:
+// a check reads no source of it (SPEC.md 1.12).
+func (s *started) add(at int, start ymxs.Start, kept ymxs.Kept) {
+	if !ymxs.Selects(s.tune, start.Source) || kept.Target == nil {
 		return
 	}
-	rows, hash := hashed(source)
-	w.keyed += rows
-	key := connectionKey{target: target, name: ymxs.SourceName(source), rows: rows,
-		hash: hash}
-	for _, before := range s.connected[key] {
-		w.compared++
-		if ymxs.SourceEqual(ymxs.ConnectionSource(s.connections[before].connection), source) {
-			return
-		}
-	}
-	s.connected[key] = append(s.connected[key], len(s.connections))
-	s.connections = append(s.connections, connectedAt{row: at, connection: connection})
-}
-
-// ofMapping lists what is wrong with a change of the mapping to the mapping
-// on this timer. Equal mappings have equal lines, so each is read once.
-func (s *started) ofMapping(mapping ymxs.Mapping, w *work) []string {
-	s.key = keyOf(s.key[:0], mapping)
-	if said, ok := s.mappings[string(s.key)]; ok {
-		return said
-	}
-	said := s.read(mapping, w)
-	s.mappings[string(s.key)] = said
-	return said
+	source, ok := ymxs.SourceAt(s.tune, start.Source)
+	s.begun = append(s.begun, begun{row: at, source: start.Source, target: kept.Target,
+		kept: kept, fits: !ok || len(widthsOn(source, kept.Target)) == 0})
 }
 
 // ofCut lists what is wrong with a change of the cut to the cut on this
 // timer: a last row below the first, then for each source a start on the
-// timer connects, in first-start order, the first row and the last row
-// outside its rows, prefixed with "start of row S: " (SPEC.md 1.12). A
-// source of no rows has those lines left out. Equal cuts have equal lines,
-// so each is read once.
+// timer runs, in first-start order, the first row and the last row outside
+// its rows, prefixed with "start of row S: " (SPEC.md 1.12). A source of no
+// rows has those lines left out. Equal cuts have equal lines, so each is
+// read once.
 func (s *started) ofCut(cut ymxs.Cut) []string {
 	if said, ok := s.cuts[cut]; ok {
 		return said
 	}
 	said := ordered(cut)
-	for _, one := range s.sourcesOf() {
-		// copy from frame is a source of one row (SPEC.md 3.8.4)
-		rows := 1
-		if one.source != nil {
-			rows = ymxs.SourceSize(one.source)
+	read := map[int]bool{}
+	for _, one := range s.begun {
+		if read[one.source] {
+			continue
 		}
+		read[one.source] = true
+		// copy from frame is a source of one row (SPEC.md 3.8.4)
+		rows := ymxs.SizeOf(s.tune, one.source)
 		if rows == 0 {
 			continue
 		}
@@ -552,178 +577,73 @@ func (s *started) ofCut(cut ymxs.Cut) []string {
 			said = append(said, fmt.Sprintf("start of row %d: ", one.row)+line)
 		}
 	}
-	if s.cuts == nil {
-		s.cuts = map[ymxs.Cut][]string{}
-	}
 	s.cuts[cut] = said
 	return said
 }
 
-// sourcesOf is the source of each connection once, in first-start order
-// with the row of its first start, read from the connections at the first
-// call. The first connection of a source has the first start of it, since
-// the connections are in first-start order.
-func (s *started) sourcesOf() []sourcedAt {
-	if s.sources != nil {
-		return s.sources
+// ofMapping lists what is wrong with a change of the mapping to the mapping
+// on this timer. Equal mappings have equal lines, so each is read once.
+func (s *started) ofMapping(mapping map[ymxs.Register]int, w *work) []string {
+	key := keyOf(mapping)
+	if said, ok := s.mappings[key]; ok {
+		return said
 	}
-	s.sources = []sourcedAt{}
-	seen := map[sourceKey][]int{}
-	copies := false
-	for _, one := range s.connections {
-		source := ymxs.ConnectionSource(one.connection)
-		if source == nil {
-			if !copies {
-				copies = true
-				s.sources = append(s.sources, sourcedAt{row: one.row})
-			}
-			continue
-		}
-		rows, hash := hashed(source)
-		key := sourceKey{name: ymxs.SourceName(source), rows: rows, hash: hash}
-		fresh := true
-		for _, before := range seen[key] {
-			if ymxs.SourceEqual(s.sources[before].source, source) {
-				fresh = false
-				break
-			}
-		}
-		if fresh {
-			seen[key] = append(seen[key], len(s.sources))
-			s.sources = append(s.sources, sourcedAt{row: one.row, source: source})
-		}
-	}
-	return s.sources
+	said := s.read(mapping, w)
+	s.mappings[key] = said
+	return said
 }
 
-// read checks the mapping against the starts: the part count once a
-// target, then each connection, its lines prefixed with "start of row S: ".
-func (s *started) read(mapping ymxs.Mapping, w *work) []string {
-	parts := len(mapping.Parts)
+// read checks the mapping against every start on the timer, including
+// earlier and later starts: each start's source on the target its timer
+// keeps after its row, through the part of the mapping for each register
+// of the target it lists and the part the timer keeps at that start for the
+// others. A source, a target and parts are read once, at their first start
+// in row order, its errors prefixed "start of row S: ", keys and mapped
+// values in source-row and value order (SPEC.md 1.12). A start whose source
+// has other values a row than its target writes is left out.
+func (s *started) read(mapping map[ymxs.Register]int, w *work) []string {
 	var said []string
-	for _, target := range s.targets {
-		if reads := ymxs.TargetColumns(target); parts != 0 && parts != reads {
-			said = append(said, fmt.Sprintf("a mapping of %d parts on %s, which reads %d",
-				parts, ymxs.TargetName(target), reads))
-		}
-	}
-	for _, one := range s.connections {
-		target := ymxs.ConnectionTarget(one.connection)
-		if reads := ymxs.TargetColumns(target); parts != 0 && parts != reads {
+	seen := map[string]bool{}
+	for _, one := range s.begun {
+		if !one.fits {
 			continue
 		}
-		mosts := ymxs.TargetMosts(target)
-		from := fmt.Sprintf("start of row %d: ", one.row)
-		rows, numbers := rowsOf(one.connection, s.tune)
-		for at, row := range rows {
-			w.sources++
-			for i, most := range mosts {
-				part := ymxs.PartAt(mapping, i)
-				if last, above := aboveKeys(part, row[i]); above {
-					said = append(said, from+keyedOf(target, numbers, at, i, row[i], last))
-				} else if written, read := ymxs.Through(part, row[i]); read && written > most {
-					said = append(said, from+mappedOf(target, numbers, at, i, row[i], written,
-						most))
-				}
+		registers := ymxs.TargetRegisters(one.target)
+		parts := make([]int, len(registers))
+		for at, register := range registers {
+			if part, ok := mapping[register]; ok {
+				parts[at] = part
+			} else {
+				parts[at] = one.kept.Part(register)
 			}
+		}
+		key := fmt.Sprint(one.source, ymxs.TargetNumber(one.target), parts)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		rows := reads(s.tune, one.source, one.target)
+		w.sources += len(rows)
+		for _, line := range mapped(s.tune, one.target, one.source == ymxs.Frame, rows, parts,
+			true) {
+			said = append(said, fmt.Sprintf("start of row %d: ", one.row)+line)
 		}
 	}
 	return said
 }
 
-// keyOf appends the key of the mapping to buf. Two mappings have one key
-// where they have as many parts, and each part of one is the part of the
-// other at its place, a transformation by ymxs.TransformationEqual: the
-// name and every entry. Any other part, nil among them, has the key n, and
-// Through panics on it.
-func keyOf(buf []byte, mapping ymxs.Mapping) []byte {
-	for _, part := range mapping.Parts {
-		switch p := part.(type) {
-		case ymxs.Identity:
-			buf = append(buf, 'i')
-		case ymxs.Transformation:
-			buf = append(buf, 't')
-			buf = strconv.AppendInt(buf, int64(len(p.Name)), 10)
-			buf = append(buf, ':')
-			buf = append(buf, p.Name...)
-			for _, entry := range p.Entries {
-				buf = append(buf, ',')
-				buf = strconv.AppendInt(buf, int64(entry), 10)
-			}
-		default:
-			buf = append(buf, 'n')
-		}
-		buf = append(buf, ';')
+// keyOf is the key of a mapping: its parts in register order. Two mappings
+// have one key where they list the same registers, each through the same
+// part.
+func keyOf(mapping map[ymxs.Register]int) string {
+	var b []byte
+	for _, one := range ymxs.Ordered(mapping) {
+		b = strconv.AppendInt(b, int64(one.Register), 10)
+		b = append(b, ':')
+		b = strconv.AppendInt(b, int64(one.Value), 10)
+		b = append(b, ';')
 	}
-	return buf
-}
-
-// hashed is the row count of a source, and an FNV-1a hash of its values
-// in row order and of its repeat row.
-func hashed(source ymxs.Source) (int, uint64) {
-	hash := uint64(14695981039346656037)
-	mix := func(value int) {
-		hash = (hash ^ uint64(value)) * 1099511628211
-	}
-	var rows, repeat int
-	var repeats bool
-	switch s := source.(type) {
-	case ymxs.Single:
-		for _, value := range s.Table.Rows {
-			mix(value)
-		}
-		rows = len(s.Table.Rows)
-		repeat, repeats = s.Table.Repeat()
-	case ymxs.Pair:
-		for _, row := range s.Table.Rows {
-			mix(row.First)
-			mix(row.Second)
-		}
-		rows = len(s.Table.Rows)
-		repeat, repeats = s.Table.Repeat()
-	case ymxs.Triple:
-		for _, row := range s.Table.Rows {
-			mix(row.First)
-			mix(row.Second)
-			mix(row.Third)
-		}
-		rows = len(s.Table.Rows)
-		repeat, repeats = s.Table.Repeat()
-	default:
-		panic(fmt.Sprintf("no source %T", source))
-	}
-	mix(repeat)
-	if repeats {
-		mix(1)
-	}
-	return rows, hash
-}
-
-// aboveKeys is the last key K of the part, and whether the value is above
-// it, where the part is a transformation of 1 to 256 entries (SPEC.md
-// 3.6.5). The second result is false through the identity and through a
-// transformation of another number of entries.
-func aboveKeys(part ymxs.Part, value int) (int, bool) {
-	transformation, ok := part.(ymxs.Transformation)
-	if !ok {
-		return 0, false
-	}
-	last, counted := ymxs.LastKey(transformation)
-	return last, counted && value > last
-}
-
-// keyed is the line of row N of a source on a target, whose value V is
-// above the last key K of the transformation it is read through.
-func keyed(at, value int, target string, last int) string {
-	return fmt.Sprintf("a source on %s whose row %d is %d, and a key is 0 to %d", target, at,
-		value, last)
-}
-
-// mapped is the line of value i of row N of a source, written through a
-// mapping as a value above the most of register i of its target.
-func mapped(i, at, written int, target string, most int) string {
-	return fmt.Sprintf("value %d of row %d maps to %d on %s, and the target is 0 to %d", i,
-		at, written, target, most)
+	return string(b)
 }
 
 // rate reads what a rate must satisfy: a 68000 services the ticks it comes
@@ -741,61 +661,6 @@ func rate(prescaler ymxs.Prescaler, at int) []string {
 			ymxs.MostTicks)}
 	}
 	return nil
-}
-
-// Declared lists what is wrong with the sources a form declares beside the
-// tune its rows make, or nil.
-//
-// A form numbers its sources and names them, where the structure reaches a
-// source through the row that starts it (ymxs.Sources). So a form may
-// declare one no row starts, which is dropped where the form is read.
-//
-// A name reaches a reader of the form and no more: an effect names
-// its source by the number of the table it is in, in JSON and in CSV
-// alike, so two sources under one name are told apart by those numbers
-// and are no fault.
-func Declared(declared []ymxs.Source, tune ymxs.Tune) []string {
-	var said []string
-	run := ymxs.Sources(tune)
-	for at, one := range declared {
-		found := false
-		for _, and := range run {
-			if ymxs.SourceEqual(one, and) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			said = append(said, fmt.Sprintf("source %d, %s, is started by no row, and a"+
-				" source a tune does not run is dropped where this form is read",
-				at+1, ymxs.Reported(ymxs.SourceName(one))))
-		}
-	}
-	return said
-}
-
-// Used reports declared transformations unused by any start or change,
-// in declared order. Such declarations would be lost when the file is
-// read, because the structure reaches a transformation only through an
-// operation's mapping.
-func Used(declared []ymxs.Transformation, tune ymxs.Tune) []string {
-	var said []string
-	used := ymxs.Transformations(tune)
-	for at, one := range declared {
-		found := false
-		for _, and := range used {
-			if ymxs.TransformationEqual(one, and) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			said = append(said, fmt.Sprintf("transformation %d, %s, is used by no row, and"+
-				" a transformation a tune does not map through is dropped where this form"+
-				" is read", at+1, ymxs.Reported(one.Name)))
-		}
-	}
-	return said
 }
 
 func count(at int) []string {
@@ -839,8 +704,9 @@ func MustTune(tune ymxs.Tune) (ymxs.Tune, error) {
 // ------------------------------------------------------- SPEC.md 6
 
 // effect is the effect of a start: the start, with the values the timer
-// keeps after its row and the cut of the start, fixed at its row (SPEC.md
-// 1.7). A pending start keeps these while a change sets the running effect.
+// keeps after its row, the target among them, and the cut of the start,
+// fixed at its row (SPEC.md 1.7). A pending start keeps these while a change
+// sets the running effect.
 type effect struct {
 	start ymxs.Start
 	kept  ymxs.Kept
@@ -848,7 +714,12 @@ type effect struct {
 }
 
 func (e effect) target() ymxs.Target {
-	return ymxs.ConnectionTarget(e.start.Connection)
+	return e.kept.Target
+}
+
+// copies is whether the source of the effect is copy from frame.
+func (e effect) copies() bool {
+	return e.start.Source == ymxs.Frame
 }
 
 // running records one timer's run: the effect, the row it begins on, the
@@ -867,10 +738,6 @@ type running struct {
 
 func (r *running) target() ymxs.Target {
 	return r.effect.target()
-}
-
-func (r *running) connection() ymxs.Connection {
-	return r.effect.start.Connection
 }
 
 // reckoned is whether a reading of this run rests on the reckoning: its end
@@ -992,7 +859,7 @@ func (w *writing) wrap() {
 			continue
 		}
 		// copy from frame reads the rows, which rule 1(e) excludes
-		if _, copies := runs.connection().(ymxs.CopyFromFrame); copies {
+		if runs.effect.copies() {
 			continue
 		}
 		// a change at the repeat row with no prescaler, no count and
@@ -1044,13 +911,18 @@ func (w *writing) collided(timer ymxs.Timer, runs *running) {
 
 // operation reads one operation, in the order a frame performs them. A
 // change leaves the effect, its run and a pending start as they were
-// (SPEC.md 6.3 step 2).
+// (SPEC.md 6.3 step 2). A start of a source outside the tune, or of no
+// target, is an error of the structure, and the walk leaves it out.
 func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 	row ymxs.Row) {
 	switch o := operation.(type) {
 	case ymxs.Start:
-		w.frame(at, timer, o, row)
-		started := effect{start: o, kept: w.kept[timer], cut: ymxs.StartCut(o)}
+		after := w.kept[timer]
+		if !ymxs.Selects(w.tune, o.Source) || after.Target == nil {
+			return
+		}
+		started := effect{start: o, kept: after, cut: ymxs.StartCut(w.tune, o)}
+		w.frame(at, timer, started, row)
 		if runs, on := w.runs(timer, at); o.Deferred && on {
 			// the effect plays its source once from here, and the start
 			// follows it
@@ -1091,17 +963,16 @@ func (w *writing) starts(at int, timer ymxs.Timer, started effect, begun bool) {
 // frame reads rule 4: a start of copy from frame follows a row that sets
 // each register its target writes, this row or one before it. Before the
 // first such row the frame value of a register is 0 (SPEC.md 3.8.1).
-func (w *writing) frame(at int, timer ymxs.Timer, start ymxs.Start, row ymxs.Row) {
-	copies, ok := start.Connection.(ymxs.CopyFromFrame)
-	if !ok {
+func (w *writing) frame(at int, timer ymxs.Timer, started effect, row ymxs.Row) {
+	if !started.copies() {
 		return
 	}
-	for _, register := range written(copies.Target) {
+	for _, register := range written(started.target()) {
 		if _, set := row.Registers[register]; set || w.set[register] {
 			continue
 		}
 		w.say(at, timer, fmt.Sprintf("starts copy from frame on %s before a row sets %s:"+
-			" its frame value is 0", ymxs.TargetName(copies.Target), register), false)
+			" its frame value is 0", ymxs.TargetName(started.target()), register), false)
 	}
 }
 
@@ -1114,7 +985,7 @@ func (w *writing) registers(at int, row ymxs.Row) {
 		if !on || at >= runs.until {
 			continue
 		}
-		if _, copies := runs.connection().(ymxs.CopyFromFrame); copies {
+		if runs.effect.copies() {
 			continue
 		}
 		hit := false
@@ -1183,7 +1054,7 @@ const reckoned = ", which rests on how long a source that plays once runs, recko
 // effect (SPEC.md 6.4). A structure without either is outside the check,
 // and its source runs on.
 func (w *writing) until(at int, of effect, repeating bool) int {
-	if repeating && ymxs.ConnectionRepeats(of.start.Connection) || of.kept.Prescaler == nil ||
+	if repeating && ymxs.RepeatsOf(w.tune, of.start.Source) || of.kept.Prescaler == nil ||
 		of.kept.Count == nil {
 		return math.MaxInt32
 	}

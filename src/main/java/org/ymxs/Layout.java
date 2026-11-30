@@ -16,7 +16,8 @@ import java.io.IOException;
  *
  * <p>The rule is depth. The outer structures break their lines: the file,
  * a tune, its `rows`, its timers. What is inside those is one item a
- * line: a column, a source.
+ * line: a column, a source. An object a member of a timer, its mapping,
+ * is a column a register, and breaks its lines as a timer does.
  */
 final class Layout implements PrettyPrinter, Instantiatable<Layout> {
 
@@ -35,6 +36,10 @@ final class Layout implements PrettyPrinter, Instantiatable<Layout> {
 
     private int depth;
     private final int[] written = new int[128];
+    // whether the value open at each depth is an object, and whether that
+    // object breaks its lines
+    private final boolean[] object = new boolean[128];
+    private final boolean[] breaks = new boolean[128];
 
     @Override
     public Layout createInstance() {
@@ -50,11 +55,13 @@ final class Layout implements PrettyPrinter, Instantiatable<Layout> {
     public void writeStartObject(JsonGenerator out) throws IOException {
         out.writeRaw('{');
         depth++;
+        object[depth] = true;
+        breaks[depth] = depth <= OBJECTS || depth == OBJECTS + 1 && object[depth - 1];
     }
 
     @Override
     public void beforeObjectEntries(JsonGenerator out) throws IOException {
-        if (depth <= OBJECTS) {
+        if (breaks[depth]) {
             newline(out, depth);
         }
     }
@@ -67,7 +74,7 @@ final class Layout implements PrettyPrinter, Instantiatable<Layout> {
     @Override
     public void writeObjectEntrySeparator(JsonGenerator out) throws IOException {
         out.writeRaw(',');
-        if (depth <= OBJECTS) {
+        if (breaks[depth]) {
             newline(out, depth);
         } else {
             out.writeRaw(' ');
@@ -76,7 +83,7 @@ final class Layout implements PrettyPrinter, Instantiatable<Layout> {
 
     @Override
     public void writeEndObject(JsonGenerator out, int entries) throws IOException {
-        boolean broke = depth <= OBJECTS && entries > 0;
+        boolean broke = breaks[depth] && entries > 0;
         depth--;
         if (broke) {
             newline(out, depth);
@@ -89,6 +96,7 @@ final class Layout implements PrettyPrinter, Instantiatable<Layout> {
         out.writeRaw('[');
         depth++;
         written[depth] = 0;
+        object[depth] = false;
     }
 
     @Override

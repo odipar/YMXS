@@ -41,8 +41,8 @@ cases:
   register limits.
 - Equal names with different entries and equal entries under different
   names.
-- Changes of the mapping on timers outside the tune.
-- File numbering different from recorder numbering (SPEC.md 1.9).
+- A remap on a timer no start runs, which reads as no operation.
+- File numbering different from recorder numbering (json.md 6.9).
 
 The record contains frame operations and transformation entries; it
 excludes tick output.

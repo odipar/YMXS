@@ -159,8 +159,8 @@ byte with its low four bits cleared:
 data value with bit 4 cleared for a square wave or a buzzer and all five
 bits for a recording; it is built at the first frame a slot of that kind
 and value is on, and every later such slot starts the same source. The
-sources of the tune are those its rows start, in first-start order
-(SPEC.md 1.9).
+tune lists its sources in the order of the frames that first start them,
+and a start selects one by number (SPEC.md 1.9).
 
 | kind, data N | name | values | repeat |
 |---|---|---|---|

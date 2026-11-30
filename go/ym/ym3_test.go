@@ -107,7 +107,7 @@ func TestAYm3DumpRunsNoEffect(t *testing.T) {
 	if tune.Rate != 50 || ymxs.Size(tune.Table) != 8 {
 		t.Fatalf("%d rows at %d Hz", ymxs.Size(tune.Table), tune.Rate)
 	}
-	if sources := ymxs.Sources(tune); len(sources) != 0 {
+	if sources := tune.Sources; len(sources) != 0 {
 		t.Errorf("R14 and R15 are zero, so every slot is off, and %d sources remain",
 			len(sources))
 	}

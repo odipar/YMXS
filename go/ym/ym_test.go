@@ -66,10 +66,11 @@ func ym5(frames [][16]byte) []byte {
 	return append(out, "End!"...)
 }
 
-// ym-to-ymxs writes version 8, every start through the mapping of no parts
-// (tools.md 9.1, ym.md 7.4): a square wave of a YM5! dump is a start whose
-// mapping column is 0, and the tune has no transformations.
-func TestADumpIsWrittenAsVersion8ThroughTheMappingOfNoParts(t *testing.T) {
+// ym-to-ymxs writes this version, every start leaving the parts its timer
+// keeps, the identity for every register (tools.md 9.1, ym.md 7.4): a
+// square wave of a YM5! dump is a start that selects its source by number,
+// the tune has no transformations, and its timers have no mapping.
+func TestEveryStartOfADumpLeavesTheIdentity(t *testing.T) {
 	var square [16]byte
 	square[1] = 0x10 // the first slot on voice A
 	square[6] = 3 << 5
@@ -85,15 +86,21 @@ func TestADumpIsWrittenAsVersion8ThroughTheMappingOfNoParts(t *testing.T) {
 	if !ok {
 		t.Fatalf("frame 0 reads as %#v", tune.Table.Rows[0].Operations)
 	}
-	if mapping := start.Change.Mapping; mapping == nil || len(mapping.Parts) != 0 {
-		t.Errorf("the start maps through %v", mapping)
+	if len(start.Change.Mapping) != 0 || start.Source != 1 || len(tune.Sources) != 1 {
+		t.Errorf("the start of source %d of %d maps through %v", start.Source,
+			len(tune.Sources), start.Change.Mapping)
+	}
+	if len(tune.Transformations) != 0 {
+		t.Errorf("the tune maps through %v", tune.Transformations)
 	}
 	written := text.Write(ymxs.NewMulti(tune))
-	for _, each := range []string{`"version": 13,`, `"transformations": [],`,
-		`"mapping": [0,-1]`} {
+	for _, each := range []string{`"version": 13,`, `"transformations": [],`} {
 		if !strings.Contains(written, each) {
 			t.Errorf("the tune has no %s:\n%s", each, written)
 		}
+	}
+	if strings.Contains(written, `"mapping"`) {
+		t.Errorf("the tune has a mapping:\n%s", written)
 	}
 	if _, err := text.Read(written); err != nil {
 		t.Errorf("the tune reads back: %v", err)

@@ -80,7 +80,7 @@ public final class Main {
         StringBuilder out = new StringBuilder(song.format() + " \"" + song.name() + "\" by \""
                 + song.author() + "\", " + Tool.count(Tunes.size(tune.table()), "row", "rows")
                 + " at " + tune.rate() + " Hz, "
-                + Tool.count(Tunes.sources(tune).size(), "source", "sources") + ", timers "
+                + Tool.count(tune.sources().size(), "source", "sources") + ", timers "
                 + Tunes.timers(tune));
         Read.Said said = reading.said();
         if (said.dropped() > 0) {

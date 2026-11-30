@@ -65,7 +65,9 @@ public final class Read {
 
     private final Dump.Song song;
     private final int repeat;
-    private final List<Source> sources = new ArrayList<>();
+    // the sources of the tune in first-start order, a start selecting one
+    // by its place in this list plus 1 (SPEC.md 1.9)
+    private final List<Source> started = new ArrayList<>();
     private final Map<Integer, Source> known = new LinkedHashMap<>();
     private final byte[][] samples;
     private int dropped;
@@ -106,7 +108,7 @@ public final class Read {
             rows.add(new Row(registers.get(f), operations.get(f), Set.of(), Map.of()));
         }
         Tune tune = new Tune(song.name(), song.author(), writer, song.playerHz(),
-                new Table<>(rows, repeat));
+                List.copyOf(read.started), List.of(), new Table<>(rows, repeat));
         return new Reading(tune, new Said(read.dropped, read.preempted, read.cutAtRepeat));
     }
 
@@ -202,15 +204,19 @@ public final class Read {
                         boolean unmoved = !keyframe && slot[i].kind() == Slot.SQUARE
                                 && lastKind[i] == Slot.SQUARE
                                 && lastTarget[i] == slot[i].target();
-                        here.put(TIMER_OF[i], Tunes.starting(Tunes.setting(slot[i].target()),
-                                sounds, slot[i].prescaler(), slot[i].count(), stopped,
-                                !unmoved, false, Tunes.NO_PARTS, Tunes.whole(sounds)));
+                        if (!started.contains(sounds)) {
+                            started.add(sounds);
+                        }
+                        here.put(TIMER_OF[i], Tunes.starting(started.indexOf(sounds) + 1,
+                                Tunes.setting(slot[i].target()), slot[i].prescaler(),
+                                slot[i].count(), stopped, !unmoved, false, Map.of(),
+                                Tunes.whole(sounds)));
                         running[i] = slot[i];
                         runs[i] = sounds;
                         lastKind[i] = slot[i].kind();
                         lastTarget[i] = slot[i].target();
                         if (slot[i].kind() == Slot.RECORDING) {
-                            drumEnd[i] = f + Chip.frames(Tunes.size(Tunes.rows(sounds)),
+                            drumEnd[i] = f + Chip.frames(Tunes.size(sounds),
                                     slot[i].prescaler(), slot[i].count(), song.playerHz());
                         }
                     } else if (slot[i].prescaler() != prescalerNow[i]
@@ -289,7 +295,6 @@ public final class Read {
         }
         Source built = build(slot.kind(), data);
         known.put(key, built);
-        sources.add(built);
         return built;
     }
 

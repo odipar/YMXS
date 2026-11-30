@@ -13,14 +13,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.ymxs.YMXS.Single;
+import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Multi;
-import org.ymxs.YMXS.OneConnection;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
-import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Tune;
@@ -109,11 +107,9 @@ final class CsvTest {
 
     @Test
     void eachSourceOpensATableOfItsOwn() {
-        Tune tune = new Tune("", "", "", 50, Tunes.repeating(List.of(
-                new Row(Map.of(), Map.of(Timer.A, Tunes.struck(Tunes.setting(Register.R8),
-                        Tunes.repeating("first", List.of(15, 0), 0), Prescaler.BY_4, 100)), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.D, Tunes.struck(Tunes.setting(Register.R9),
-                        Tunes.once("second", List.of(1, 2, 3)), Prescaler.BY_4, 100)), Set.of(), Map.of())), 0));
+        Tune tune = Lists.tune("", "", "", 50, Tunes.repeating(List.of(
+                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), Tunes.repeating("first", List.of(15, 0), 0), Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of()),
+                new Row(Map.of(), Map.of(Timer.D, Lists.start(Tunes.setting(Register.R9), Tunes.once("second", List.of(1, 2, 3)), Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of())), 0));
         List<String> named = Csv.write(Tunes.multi(tune)).lines()
                 .filter(one -> one.startsWith("###"))
                 .map(one -> one.substring(3).strip()).toList();
@@ -125,10 +121,8 @@ final class CsvTest {
 
     @Test
     void aTuneOpensItsOwnTablesAndTheNextTuneOpensTheNext() {
-        Tune one = new Tune("one", "", "", 50,
-                Tunes.repeating(List.of(Tunes.row(Map.of(Register.R0, 1))), 0));
-        Tune two = new Tune("two", "", "", 60,
-                Tunes.repeating(List.of(Tunes.row(Map.of(Register.R0, 2))), 0));
+        Tune one = Lists.tune("one", "", "", 50, Tunes.repeating(List.of(Tunes.row(Map.of(Register.R0, 1))), 0));
+        Tune two = Lists.tune("two", "", "", 60, Tunes.repeating(List.of(Tunes.row(Map.of(Register.R0, 2))), 0));
         Multi multi = new Multi(List.of(one, two));
         String csv = Csv.write(multi);
         assertEquals(2, csv.lines().filter(said -> said.equals("### tune")).count(),
@@ -154,17 +148,17 @@ final class CsvTest {
     @Test
     void twoTunesMayNameOneSourceAndTheyStayApart() throws IOException {
         Multi multi = Text.read(Files.readString(Path.of("doc/tunes/two-tunes.json")));
-        Source one = Tunes.sources(multi.tunes().get(0)).get(0);
-        Source two = Tunes.sources(multi.tunes().get(1)).get(0);
-        assertEquals(Tunes.name(one), Tunes.name(two), "both tunes call a source this");
+        Source one = multi.tunes().get(0).sources().get(0);
+        Source two = multi.tunes().get(1).sources().get(0);
+        assertEquals(one.name(), two.name(), "both tunes call a source this");
         assertTrue(!one.equals(two), "and the two are not one source");
-        assertEquals(225, Tunes.values(one).size());
-        assertEquals(293, Tunes.values(two).size());
+        assertEquals(225, Tunes.size(one));
+        assertEquals(293, Tunes.size(two));
 
         Multi back = Csv.read(Csv.write(multi));
-        assertEquals(one, Tunes.sources(back.tunes().get(0)).get(0),
+        assertEquals(one, back.tunes().get(0).sources().get(0),
                 "a source belongs to the tune whose tables it is under, not to its name");
-        assertEquals(two, Tunes.sources(back.tunes().get(1)).get(0));
+        assertEquals(two, back.tunes().get(1).sources().get(0));
     }
 
     @Test
@@ -181,17 +175,16 @@ final class CsvTest {
 
     @Test
     void aTimerHoldsWhatTheTextFormHoldsOfIt() {
-        Single square = Tunes.repeating("square", List.of(15, 0), 0);
-        Tune tune = new Tune("", "", "", 50, Tunes.repeating(List.of(
-                new Row(Map.of(), Map.of(Timer.A, Tunes.struck(
-                        Tunes.setting(Register.R8), square, Prescaler.BY_4, 100)), Set.of(), Map.of()),
+        Source square = Tunes.repeating("square", List.of(15, 0), 0);
+        Tune tune = Lists.tune("", "", "", 50, Tunes.repeating(List.of(
+                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), square, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 90)), Set.of(), Map.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of())), 0));
         List<String> rows = Csv.write(Tunes.multi(tune)).lines()
                 .dropWhile(one -> !one.startsWith("### timerA"))
                 .skip(2).takeWhile(one -> !one.isBlank()).toList();
         assertEquals(List.of(
-                "0,1,8,4,100,1,1,,0,0,1,",
+                "0,1,8,4,100,1,1,,,0,1,",
                 "1,,,4,90,,,,,,,",
                 "2,,,,,,,,,,,1"),
                 rows,
@@ -232,7 +225,7 @@ final class CsvTest {
         Tune tune = Csv.read(five).tunes().get(0);
         assertTrue(deferred(tune, 1), "a start of version 5 reads its deferral");
         String written = Csv.write(Csv.read(five));
-        assertTrue(written.contains("1,1,8,50,60,,1,1,0,0,1,\n"),
+        assertTrue(written.contains("1,1,8,50,60,,1,1,r8:0,0,1,\n"),
                 "the form writes the cell back: " + written);
         assertEquals(Csv.read(five), Csv.read(written), "the form crosses both ways");
         Tune four = Csv.read(five.replace("ymxs,5,1", "ymxs,4,1")).tunes().get(0);
@@ -250,26 +243,24 @@ final class CsvTest {
 
     @Test
     void aTimerNoRowStatesOpensNoTable() {
-        Tune tune = new Tune("", "", "", 50,
-                Tunes.repeating(List.of(Tunes.row(Map.of(Register.R0, 1))), 0));
+        Tune tune = Lists.tune("", "", "", 50, Tunes.repeating(List.of(Tunes.row(Map.of(Register.R0, 1))), 0));
         assertTrue(!Csv.write(Tunes.multi(tune)).contains("### timer"),
                 Csv.write(Tunes.multi(tune)));
     }
 
     @Test
     void everyShapeCrossesOver() {
-        Single square = Tunes.repeating("square 15", List.of(15, 0), 0);
-        Single drum = Tunes.once("drum", List.of(8, 12, 15, 13, 5));
+        Source square = Tunes.repeating("square 15", List.of(15, 0), 0);
+        Source drum = Tunes.once("drum", List.of(8, 12, 15, 13, 5));
         Map<Register, Integer> all = new java.util.EnumMap<>(Register.class);
         for (Register register : Register.values()) {
             all.put(register, Chip.most(register));
         }
-        Tune tune = new Tune("a tune", "a composer", "CsvTest", 50, Tunes.repeating(List.of(
+        Tune tune = Lists.tune("a tune", "a composer", "CsvTest", 50, Tunes.repeating(List.of(
                 Tunes.row(all),
                 new Row(Map.of(), Map.of(
-                        Timer.A, Tunes.struck(Tunes.setting(Register.R8), square,
-                                Prescaler.BY_4, 122),
-                        Timer.D, Tunes.start(new OneConnection(Tunes.setting(Register.R10), drum), Tunes.retune(Prescaler.BY_200, 0, false, true), false, Tunes.NO_PARTS)), Set.of(), Map.of()),
+                        Timer.A, Lists.start(Tunes.setting(Register.R8), square, Tunes.retune(Prescaler.BY_4, 122, true, true), false, Map.of()),
+                        Timer.D, Lists.start(Tunes.setting(Register.R10), drum, Tunes.retune(Prescaler.BY_200, 0, false, true), false, Map.of())), Set.of(), Map.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 118)), Set.of(), Map.of()),
                 new Row(Map.of(Register.R8, 12), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()),
                 Tunes.EMPTY), 1));
@@ -280,7 +271,7 @@ final class CsvTest {
 
     @Test
     void aRowThatSetsNoRegisterIsLeftOutOfTheTable() {
-        Tune tune = new Tune("", "", "", 50, Tunes.repeating(List.of(
+        Tune tune = Lists.tune("", "", "", 50, Tunes.repeating(List.of(
                 Tunes.row(Map.of(Register.R7, 56)), Tunes.EMPTY,
                 Tunes.row(Map.of(Register.R7, 49))), 0));
         String csv = Csv.write(Tunes.multi(tune));
@@ -293,8 +284,7 @@ final class CsvTest {
 
     @Test
     void aCellWithACommaOrAQuoteInItIsQuoted() {
-        Tune tune = new Tune("a, \"quoted\", title", "", "", 50,
-                Tunes.repeating(List.of(Tunes.EMPTY), 0));
+        Tune tune = Lists.tune("a, \"quoted\", title", "", "", 50, Tunes.repeating(List.of(Tunes.EMPTY), 0));
         String csv = Csv.write(Tunes.multi(tune));
         assertTrue(csv.contains("\"a, \"\"quoted\"\", title\""), csv);
         assertEquals(tune.title(), Csv.read(csv).tunes().get(0).title());
@@ -309,8 +299,7 @@ final class CsvTest {
                 + " cannot write: ";
         for (String[] one : new String[][] {{"a\ntitle", "a\\ntitle"},
                 {"a\rtitle", "a\\rtitle"}, {"a\r\ntitle", "a\\r\\ntitle"}}) {
-            Tune tune = new Tune(one[0], "", "", 50,
-                    Tunes.repeating(List.of(Tunes.EMPTY), 0));
+            Tune tune = Lists.tune(one[0], "", "", 50, Tunes.repeating(List.of(Tunes.EMPTY), 0));
             assertEquals(line + one[1], assertThrows(IllegalArgumentException.class,
                     () -> Csv.write(Tunes.multi(tune))).getMessage(), one[1]);
         }
@@ -382,10 +371,10 @@ final class CsvTest {
                 0,0,1,17,50,60,1,1
                 """;
         Multi read = Csv.read(csv);
-        Source source = Tunes.sources(read.tunes().get(0)).get(0);
+        Source source = read.tunes().get(0).sources().get(0);
         assertEquals(3, Tunes.columns(source), "the source is three values a row");
         assertEquals(List.of(List.of(46, 1, 15), List.of(32, 1, 13)),
-                Tunes.rows(source).rows(), "the rows read as the cells are");
+                source.table().rows(), "the rows read as the cells are");
         String written = Csv.write(read);
         assertTrue(written.contains("row,value1,value2,value3"),
                 "the block names the cells it has: " + written);
@@ -456,8 +445,8 @@ final class CsvTest {
     /** The fade of SPEC.md 3.6.5 in this form: a transformation block and
      *  an entry block of 16 row lines for each of V15 to V0 in number
      *  order, after the source and before the registers, and a change of
-     *  the mapping a row line of its mapping cell alone (csv.md 3.1, 3.9,
-     *  6.3). */
+     *  the part of R8 a row line of its mapping cell alone, a pair {@code
+     *  r8:k} (csv.md 3.1, 3.9, 6.3). */
     @Test
     void aFadeOfSixteenRemapsCrossesTheForm() {
         Multi fade = Tunes.multi(Fade.tune());
@@ -487,9 +476,9 @@ final class CsvTest {
                 .skip(1).takeWhile(one -> !one.isBlank()).toList();
         assertEquals("row,source,target,prescaler,count,timerReset,placeReset,deferred,"
                 + "mapping,first,last,stop", rows.get(0));
-        assertEquals("0,1,17,200,192,1,1,,0,0,0,", rows.get(1));
-        assertEquals("1,,,,,,,,0 0 1,,,", rows.get(2));
-        assertEquals("16,,,,,,,,0 0 16,,,", rows.get(17));
+        assertEquals("0,1,17,200,192,1,1,,,0,0,", rows.get(1));
+        assertEquals("1,,,,,,,,r8:1,,,", rows.get(2));
+        assertEquals("16,,,,,,,,r8:16,,,", rows.get(17));
         assertEquals("22,,,,,,,,,,,1", rows.get(18));
         assertEquals(19, rows.size());
         assertEquals(fade, Text.read(Text.write(Csv.read(csv))), "and crosses to JSON");
@@ -550,11 +539,11 @@ final class CsvTest {
     @Test
     void aTuneOfVersion7ReadsItsMappings() {
         Tune tune = Csv.read(SEVEN).tunes().get(0);
-        YMXS.Transformation half = Tunes.transformations(tune).get(0);
+        YMXS.Transformation half = tune.transformations().get(0);
         assertEquals("half", half.name());
         assertEquals(64, half.entries().get(128));
-        assertEquals(Tunes.mapping(half), start(tune, 0).change().mapping().orElseThrow());
-        assertEquals(Tunes.remap(Tunes.NO_PARTS),
+        assertEquals(Map.of(Register.R8, 1), start(tune, 0).change().mapping());
+        assertEquals(Tunes.remap(Map.of(Register.R8, Tunes.IDENTITY)),
                 Tunes.rows(tune).get(1).operations().get(Timer.A));
         assertEquals(Csv.read(SEVEN), Csv.read(SEVEN.replace("1,3,,,,,,,,0", "1,3,,,,,,,, 0 ")),
                 "white space around the one number is removed");
@@ -610,8 +599,8 @@ final class CsvTest {
                 + " transformation has 1 to 256",
                 wrong(SEVEN.replace("### entry\nkey,entry\n" + half(), "")),
                 "a transformation block without an entry block has 0 entries");
-        assertEquals(255, Tunes.transformations(Csv.read(SEVEN.replace("\n255,127\n", "\n"))
-                .tunes().get(0)).get(0).entries().size(), "255 entries is a transformation");
+        assertEquals(255, Csv.read(SEVEN.replace("\n255,127\n", "\n"))
+                .tunes().get(0).transformations().get(0).entries().size(), "255 entries is a transformation");
     }
 
     /** A source value above the last key of a table of 16 entries is an
@@ -624,7 +613,7 @@ final class CsvTest {
             sixteen.append(key).append(',').append(key / 2).append('\n');
         }
         String short16 = SEVEN.replace(half(), sixteen.toString());
-        assertEquals(16, Tunes.transformations(Csv.read(short16).tunes().get(0)).get(0)
+        assertEquals(16, Csv.read(short16).tunes().get(0).transformations().get(0)
                 .entries().size(), "13 and 0 are keys of 0 to 15");
         assertEquals("tune 1: row 0: Timer A: a source on setR8 whose row 0 is 16, and a key"
                 + " is 0 to 15", wrong(short16.replace("\n0,13\n", "\n0,16\n")));
@@ -666,7 +655,7 @@ final class CsvTest {
     @Test
     void aNameWithACarriageReturnIsOneLine() {
         String named = SEVEN.replace("name\nhalf\n", "name\na\rb\n");
-        assertEquals("a\rb", Tunes.transformations(Csv.read(named).tunes().get(0)).get(0)
+        assertEquals("a\rb", Csv.read(named).tunes().get(0).transformations().get(0)
                 .name(), "the name read has the character itself");
         assertEquals("tune 1: transformation 1, a\\rb: the transformation has 0 entries, and a"
                 + " transformation has 1 to 256",
@@ -695,13 +684,16 @@ final class CsvTest {
     }
 
     /** A source of 2 values a row on a target that reads 1 is an error of
-     *  the form, one unprefixed line raised as the start is read, since
-     *  the connection of a start pairs a source with a target of its width
-     *  (SPEC.md 1.1, csv.md 5.1). */
+     *  the form in a file of version 12 or before, one unprefixed line raised
+     *  as the start is read, and an error of the structure in a file of this
+     *  version (SPEC.md 1.11, csv.md 5.1). */
     @Test
-    void aSourceOfAnotherWidthThanItsTargetIsAnErrorOfTheForm() {
+    void aSourceOfAnotherWidthThanItsTargetIsAnError() {
         assertEquals("a source of 2 values a row on setR8, which reads 1",
                 wrong(SEVEN.replace("row,value\n0,13\n1,0\n",
+                        "row,value1,value2\n0,13,1\n1,0,1\n")));
+        assertEquals("tune 1: row 0: Timer A: a source of 2 values a row on setR8, which"
+                + " reads 1", wrong(THIRTEEN.replace("row,value\n0,13\n1,0\n",
                         "row,value1,value2\n0,13,1\n1,0,1\n")));
     }
 
@@ -710,15 +702,15 @@ final class CsvTest {
             + "key,entry\n" + half();
 
     /** A file of version 6 reads as before: its mapping cells are skipped,
-     *  every start has the mapping of no parts, and shape 3 is an error of
-     *  the form (csv.md 3.10). */
+     *  every start sets the identity for every register of its target, and
+     *  shape 3 is an error of the form (csv.md 3.10). */
     @Test
     void aFileOfVersion6ReadsAsBefore() {
         String six = SEVEN.replace("ymxs,7,1", "ymxs,6,1").replace("1,3,,,,,,,,0\n", "")
                 .replace(BLOCKS, "");
         Tune tune = Csv.read(six).tunes().get(0);
-        assertEquals(Tunes.NO_PARTS, start(tune, 0).change().mapping().orElseThrow());
-        assertEquals(List.of(), Tunes.transformations(tune));
+        assertEquals(Map.of(Register.R8, Tunes.IDENTITY), start(tune, 0).change().mapping());
+        assertEquals(List.of(), tune.transformations());
         assertEquals(Csv.read(six), Csv.read(six.replace("1,1,0,1\n", "1,1,0,x\n")),
                 "a malformed mapping cell is skipped");
         assertEquals(Csv.read(six), Csv.read(six.replace(",deferred,mapping\n",
@@ -756,9 +748,9 @@ final class CsvTest {
     void aTransformationNameWithALineFeedInItIsAnError() {
         YMXS.Transformation two = new YMXS.Transformation("two\nlines",
                 Fade.volumes(5).entries());
-        Tune tune = new Tune("", "", "t", 50, Tunes.repeating(List.of(new Row(Map.of(),
-                Map.of(Timer.A, Fade.voice(Fade.NOTE, Tunes.mapping(Tunes.IDENTITY,
-                        Tunes.IDENTITY, two))), Set.of(), Map.of())), 0));
+        Tune tune = Lists.tune("", "", "t", 50, Tunes.repeating(List.of(new Row(Map.of(),
+                Map.of(Timer.A, Fade.voice(Fade.NOTE, Lists.through(Register.R8, two))),
+                Set.of(), Map.of())), 0));
         assertEquals("a value with a line feed or a carriage return in it, which this form"
                 + " cannot write: two\\nlines", assertThrows(IllegalArgumentException.class,
                         () -> Csv.write(Tunes.multi(tune))).getMessage());
@@ -770,7 +762,7 @@ final class CsvTest {
     @Test
     void aTransformationOfTheEmptyNameCrossesBack() {
         Multi nameless = Csv.read(SEVEN.replace("name\nhalf\n", "name\n\"\"\n"));
-        assertEquals("", Tunes.transformations(nameless.tunes().get(0)).get(0).name());
+        assertEquals("", nameless.tunes().get(0).transformations().get(0).name());
         String written = Csv.write(nameless);
         assertTrue(written.contains("### transformation\nname\n\"\"\n"), written);
         assertEquals(nameless, Csv.read(written));
@@ -788,7 +780,7 @@ final class CsvTest {
                     .replace("\n\n### value", "\n" + white + "\n### value")),
                     "U+" + Integer.toHexString(white.charAt(0)) + " is white space");
         }
-        assertEquals("tune 1: row 0: Timer A: a mapping of 2 parts on setR8, which reads 1",
+        assertEquals("row 0: Timer A: a mapping of 2 parts on setR8, which reads 1",
                 wrong(SEVEN.replace("1,1,0,1\n", "1,1,0,1\u00a01\n")),
                 "U+00A0 splits a mapping cell");
         assertEquals("value is \"13\u001c\", and this form requires a whole number",
@@ -820,14 +812,14 @@ final class CsvTest {
         String csv = Csv.write(Tunes.multi(TextTest.copies()));
         List<String> rows = csv.lines().dropWhile(one -> !one.startsWith("### timerA"))
                 .skip(2).takeWhile(one -> !one.isBlank()).toList();
-        assertEquals("0,0,18,4,100,1,1,,0 0 1,0,0,", rows.get(0), csv);
+        assertEquals("0,0,18,4,100,1,1,,r2:0 r3:0 r9:1,0,0,", rows.get(0), csv);
         assertEquals(Tunes.multi(TextTest.copies()), Csv.read(csv), "the form reads back");
         assertEquals(Tunes.multi(TextTest.copies()), Text.read(Text.write(Csv.read(csv))),
                 "and crosses to JSON");
         String nine = csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,9,1").replace("""
                 ### timerA
                 row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
-                0,0,18,4,100,1,1,,0 0 1,0,0,
+                0,0,18,4,100,1,1,,r2:0 r3:0 r9:1,0,0,
                 2,,,,,,,,,,,1
                 """, """
                 ### timerA
@@ -837,7 +829,7 @@ final class CsvTest {
                 """).replace("""
                 ### timerB
                 row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
-                0,1,10,4,150,1,1,,0,0,1,
+                0,1,10,4,150,1,1,,r10:0,0,1,
                 2,,,,,,,,,,,1
                 """, """
                 ### timerB
@@ -860,7 +852,7 @@ final class CsvTest {
         String csv = Csv.write(Tunes.multi(TextTest.cuts()));
         List<String> rows = csv.lines().dropWhile(one -> !one.startsWith("### timerA"))
                 .skip(2).takeWhile(one -> !one.isBlank()).toList();
-        assertEquals(List.of("0,1,8,4,100,1,1,,0,1,3,", "1,,,,,,,,,2,5,", "2,,,,,,,,,,,1"),
+        assertEquals(List.of("0,1,8,4,100,1,1,,,1,3,", "1,,,,,,,,,2,5,", "2,,,,,,,,,,,1"),
                 rows);
         assertEquals(Tunes.multi(TextTest.cuts()), Csv.read(csv), "the form reads back");
         assertEquals(Tunes.multi(TextTest.cuts()), Text.read(Text.write(Csv.read(csv))),
@@ -876,7 +868,7 @@ final class CsvTest {
                 .replace("ymxs," + Json.VERSION + ",1", "ymxs,7,1")
                 .replace("""
                         row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
-                        0,1,8,50,60,1,1,,0,0,1,
+                        0,1,8,50,60,1,1,,r8:0,0,1,
                         1,,,50,61,,,,,,,
                         3,,,,,,,,,,,1
                         """, """
@@ -888,10 +880,12 @@ final class CsvTest {
         assertEquals(Csv.read(Files.readString(Path.of("doc/tunes/example.csv"))),
                 Csv.read(seven), "the tune of version 13 with the cut of its whole table");
         Tune tune = Csv.read(seven).tunes().get(0);
-        assertEquals(new Cut(0, 1), Tunes.cut(start(tune, 0)), "the whole table of square 13");
+        assertEquals(new Cut(0, 1), Tunes.cut(tune, start(tune, 0)),
+                "the whole table of square 13");
         String eight = seven.replace("ymxs,7,1", "ymxs,8,1").replace("0,0,8,1,50,60,1,1,0,0,0,1",
                 "0,0,8,1,50,60,1,1,0,0,1,1");
-        assertEquals(new Cut(1, 1), Tunes.cut(start(Csv.read(eight).tunes().get(0), 0)),
+        Tune cut = Csv.read(eight).tunes().get(0);
+        assertEquals(new Cut(1, 1), Tunes.cut(cut, start(cut, 0)),
                 "a file of version 8 reads the cells");
         String four = seven.replace("1,1,,,50,61,0,0,,,,", "1,4,,,,,,,,,0,0");
         String said = String.valueOf(assertThrows(IllegalArgumentException.class,
@@ -939,7 +933,7 @@ final class CsvTest {
     void aRowLineOfVersion13StartsChangesStopsOrLeavesTheTimer() {
         Multi read = Csv.read(THIRTEEN);
         assertEquals(new YMXS.Change(java.util.Optional.empty(), java.util.OptionalInt.of(61),
-                java.util.Optional.empty(), java.util.Optional.empty(), false, false),
+                Map.of(), java.util.Optional.empty(), false, false),
                 read.tunes().get(0).table().rows().get(1).operations().get(Timer.A));
         assertEquals(read, Text.read(Text.write(read)), "and crosses to JSON");
         assertEquals(read, Csv.read(THIRTEEN.replace("row,source,", "row,shape,source,")
@@ -980,14 +974,25 @@ final class CsvTest {
                 + " together", wrong(THIRTEEN.replace("1,,,,61,,,,,,,", "1,,,,61,,,,,0,,")));
         assertEquals("row 1 sets last on Timer A without first, and a cut is the two"
                 + " together", wrong(THIRTEEN.replace("1,,,,61,,,,,,,", "1,,,,61,,,,,,1,")));
-        assertEquals("target is \"\", and this form requires a whole number",
-                wrong(THIRTEEN.replace("0,1,8,", "0,1,,")), "a start reads its target");
-        assertEquals("row 0 starts source 2, and the tune runs 1",
+        assertEquals("tune 1: row 0: Timer A: a start of no target, and this timer keeps none",
+                wrong(THIRTEEN.replace("0,1,8,", "0,1,,")),
+                "a start of an empty target runs on the target its timer keeps");
+        assertEquals("tune 1: row 0: Timer A: a start of source 2, and the tune has 1",
                 wrong(THIRTEEN.replace("0,1,8,", "0,2,8,")));
         assertEquals("count is \"x\", and this form requires a whole number",
                 wrong(THIRTEEN.replace("1,,,,61,", "1,,,,x,")));
-        assertEquals("mapping is \" \", and this form requires a whole number a part",
-                wrong(THIRTEEN.replace("1,,,,61,,,,,,,", "1,,,,61,,,, ,,,")));
+        String pairs = ", and this form requires pairs rN:k";
+        for (String cell : List.of(" ", "r8", "r8:", "r8:x", "R8:1", "r14:1", "r08:1", "8:1",
+                "r8:1 x", "r8:1:2")) {
+            assertEquals("mapping is \"" + cell + "\"" + pairs,
+                    wrong(THIRTEEN.replace("1,,,,61,,,,,,,", "1,,,,61,,,,\"" + cell
+                            + "\",,,")), cell);
+        }
+        assertEquals("mapping is \"r8:0 r10:0 r8:0\", and it sets r8 twice",
+                wrong(THIRTEEN.replace("1,,,,61,,,,,,,", "1,,,,61,,,,r8:0 r10:0 r8:0,,,")));
+        assertEquals("tune 1: row 1: Timer A: a mapping through transformation 1, and the"
+                + " tune has 0", wrong(THIRTEEN.replace("1,,,,61,,,,,,,",
+                        "1,,,,61,,,,r8:+1,,,")), "a part is a whole number of 1.7");
         assertEquals("tune 1: row 0: Timer A: a start of no count, and this timer keeps none",
                 wrong(THIRTEEN.replace("0,1,8,50,60,", "0,1,8,50,,")));
     }
@@ -1062,7 +1067,7 @@ final class CsvTest {
                 .replace("ymxs," + Json.VERSION + ",1", "ymxs,11,1")
                 .replace("""
                         row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
-                        1,0,25,4,100,1,1,,0,0,0,
+                        1,0,25,4,100,1,1,,r0:0 r1:0,0,0,
                         """, """
                         row,shape,target,source,prescaler,count,timerReset,placeReset,deferred,mapping,first,last
                         1,0,25,0,4,100,1,1,0,0,0,0

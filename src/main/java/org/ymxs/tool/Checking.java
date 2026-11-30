@@ -43,7 +43,7 @@ public final class Checking {
         int sources = 0;
         for (Tune tune : multi.tunes()) {
             rows += Tunes.size(tune.table());
-            sources += Tunes.sources(tune).size();
+            sources += tune.sources().size();
         }
         tool.report(Tool.count(multi.tunes().size(), "tune", "tunes") + ", "
                 + Tool.count(rows, "row", "rows") + ", "

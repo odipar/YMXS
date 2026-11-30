@@ -225,8 +225,8 @@ the input text and D that of the output. For `doc/tunes/example.json`
 and `doc/tunes/example.csv`:
 
 ```
-ymxs-json-to-csv: 1 tune, 4 rows, 859 characters in and 508 out
-ymxs-csv-to-json: 1 tune, 4 rows, 508 characters in and 859 out
+ymxs-json-to-csv: 1 tune, 4 rows, 887 characters in and 511 out
+ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 887 out
 ```
 
 **7.3** The multi `ymxs-json-to-csv` writes, read by `ymxs-csv-to-json`,
@@ -429,7 +429,7 @@ runner where a caller starts it, puts Go on the path:
 | that tune in JSON with each condition version 7 adds to SPEC.md 1.11, a change of the mapping read against the `Start` after it included, through transformations of 0, 1, 16, 255, 256 and 257 entries | `ymxs-check`; exit 1 and the lines of SPEC.md 1.11 in the order of 1.12; for 0 and 257 entries the line `the transformation has E entries` and the lines of its entries, with no line of a value through it |
 | that tune in JSON through a transformation of 255 entries, each 0 to 255 | `ymxs-check`; exit 0 |
 | that tune in JSON through a table of 16 entries and one of 256, both named `half` | `ymxs-check`, exit 0; `ymxs-merge`, which writes two transformations (SPEC.md 3.6.2) |
-| that tune in JSON through two transformations listed in the other order than SPEC.md 1.9 numbers them, an entry of 300 in one, and an entry above 255 in each | `ymxs-check`; exit 1 and the lines of the entries, prefixed `transformation F, NAME: `, F the number of 1.9, in that number order (SPEC.md 1.12) |
+| that tune in JSON through two transformations listed in the other order than json.md 6.9 numbers them, an entry of 300 in one, and an entry above 255 in each | `ymxs-check`; exit 1 and the lines of the entries, prefixed `transformation F, NAME: `, F the number of json.md 6.9, in that number order (SPEC.md 1.12) |
 | that tune in JSON with a source of 0, 1 and 20 at the `Start` and at the change through a table of 16 entries, entry 0 of 40 and entry 1 of 300 | `ymxs-check`; exit 1, the line of entry 1, then at the `Start` the line of a key of 20 above 15 and the line of 0 mapped to 40, and at the change the two in row order (SPEC.md 1.12) |
 | a tune of version 7 in JSON with two sources of one row of 16 under two names, started on R8 at rows 0 and 1, a remap at row 2 through 16 entries, and the first started again at row 3 | `ymxs-check`; exit 1 and the line of a key above 15 for each source, prefixed `start of row 0: ` and `start of row 1: ` (SPEC.md 1.12) |
 | a tune of version 7 in JSON with a source or a transformation named with a line feed, and named with a carriage return, the name in a line prefixed `transformation F, NAME: ` or in a line of json.md 8.1 | `ymxs-check`, and `ymxs-json-to-csv` for the line prefixed `transformation F, NAME: `; exit 1 and that line as one line, the two characters `\n` in place of the line feed and `\r` in place of the carriage return (SPEC.md 1.12, json.md 8.1) |

@@ -210,7 +210,7 @@ blocks in CSV, numbers in the record (SPEC.md 7.3). In the forms:
 
 - a source of a file that no row starts, and a transformation no row
   uses, is an error of the form, since the structure has no place for it
-  (json.md 3.9, 4.4);
+  (json.md 6.9);
 - an emitter orders sources by first start (json.md 3.4), so the numbers
   of a file written by hand in another order differ from the record's;
 - equality compares the names of two sources, and a player skips the name
@@ -221,11 +221,11 @@ selects a source by number, 0 for copy from frame and 1 upward for the
 tune's sources, and a mapping selects a transformation by number. The
 structure is then the one every form encodes.
 
-What goes: the procedure and the equality of SPEC.md 1.9 and 3.6.2;
-json.md 3.4, 3.5, 3.8, 3.9, 4.4 and 4.5 and their CSV counterparts; the
-two lines of json.md 8.1 on a source no row starts and a transformation
-no row uses; `CopyFromFrame` and the four connections, since a start has
-a source number and a target.
+What goes: the procedure and the equality of SPEC.md 1.9 and 3.6.2, and
+the clauses of JSON and CSV that read them, kept for a file of version 12
+or before alone (json.md 6.9); the two lines of json.md 8.1 on a source no
+row starts and a transformation no row uses; `CopyFromFrame` and the four
+connections, since a start has a source number and a target.
 
 What it costs: a number outside the list is an error of the structure,
 where JSON reports it as an error of the form today (json.md 6.6). A

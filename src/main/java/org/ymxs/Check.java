@@ -4,27 +4,18 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Change;
-import org.ymxs.YMXS.Connection;
-import org.ymxs.YMXS.CopyFromFrame;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Operation;
-import org.ymxs.YMXS.Identity;
-import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
-import org.ymxs.YMXS.Pair;
-import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
-import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
@@ -32,7 +23,6 @@ import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Target;
 import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Transformation;
-import org.ymxs.YMXS.Triple;
 import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 import org.ymxs.Tunes.Kept;
@@ -46,10 +36,11 @@ import org.ymxs.Tunes.Kept;
  * the inverse, for a caller that stops at the first.
  *
  * <p>A structure is bound by the two chips and the music: what fits a
- * register and what a timer counts. The type of a connection pairs a
- * source with a target of its width (SPEC.md 1.1), and a check leaves the
- * width to the type. What a form can write belongs to that form, and no
- * limit of one appears here.
+ * register and what a timer counts. A start selects its source and a
+ * mapping its transformations by number, so a number outside the lists of
+ * the tune, and a source of another width than its target writes, are
+ * conditions here (SPEC.md 1.11). What a form can write belongs to that
+ * form, and no limit of one appears here.
  *
  * <p>{@link #writing} is the other half: the rules of SPEC.md 6 read
  * across rows rather than within one, and a tune that breaks one of them
@@ -83,8 +74,7 @@ public final class Check {
     }
 
     /** What a tune check reads, counted for a test of its cost: the rows of
-     *  the tune read for starts, the starts read into the targets, the
-     *  connections and the sources of their timers, and the source rows read
+     *  the tune read for starts, the starts read, and the source rows read
      *  through the mapping of a change. */
     static final class Work {
         int rows;
@@ -102,7 +92,7 @@ public final class Check {
                     + " second");
         }
         said.addAll(table(tune.table(), "the tune"));
-        List<Transformation> transformations = Tunes.transformations(tune);
+        List<Transformation> transformations = tune.transformations();
         for (int at = 0; at < transformations.size(); at++) {
             for (String one : of(transformations.get(at))) {
                 said.add("transformation " + (at + 1) + ", "
@@ -113,8 +103,8 @@ public final class Check {
         // its timer, at any row; the values a timer keeps are read in row
         // order from row 0 (SPEC.md 1.11)
         List<Row> rows = tune.table().rows();
-        Changes starts = new Changes(rows);
         List<Map<Timer, Kept>> kept = Tunes.kept(rows);
+        Changes starts = new Changes(tune, kept);
         for (int at = 0; at < rows.size(); at++) {
             for (String one : of(starts, rows.get(at), kept.get(at), work)) {
                 said.add("row " + at + ": " + one);
@@ -155,16 +145,26 @@ public final class Check {
 
     /** What is wrong with one row's operation on the effect of a timer, or
      *  an empty list, in the order of SPEC.md 1.12 item 2.4.2. {@code kept}
-     *  is the values the timer keeps after the row: their prescaler and
-     *  their count are the rate of a start, and of a change with a
-     *  prescaler or a count, and their mapping the mapping of a start. The
-     *  mapping and the cut of a change are read against the starts on its
-     *  timer in {@code starts}. */
+     *  is the values the timer keeps after the row: their target is the
+     *  target of a start, their prescaler and their count the rate of a
+     *  start and of a change with a prescaler or a count, and their parts
+     *  the parts a start reads its source through. The mapping and the cut
+     *  of a change are read against the starts on its timer in {@code
+     *  starts}. */
     private static List<String> of(Changes starts, Timer timer, Operation effect,
                                    Kept kept, Work work) {
+        Tune tune = starts.tune;
         return switch (effect) {
             case Start start -> {
                 List<String> said = new ArrayList<>();
+                boolean selects = Tunes.selects(tune, start.source());
+                if (!selects) {
+                    said.add("a start of source " + start.source() + ", and the tune has "
+                            + tune.sources().size());
+                }
+                if (kept.target().isEmpty()) {
+                    said.add("a start of no target, and this timer keeps none");
+                }
                 if (kept.prescaler().isEmpty()) {
                     said.add("a start of no prescaler, and this timer keeps none");
                 }
@@ -172,8 +172,10 @@ public final class Check {
                     said.add("a start of no count, and this timer keeps none");
                 }
                 said.addAll(rated(start.change(), kept));
-                said.addAll(runs(start, kept.mapping(), starts.rows));
-                said.addAll(cut(Tunes.cut(start), start.connection()));
+                if (selects && kept.target().isPresent()) {
+                    said.addAll(runs(tune, start, kept.target().get(), kept));
+                }
+                said.addAll(numbered(start.change(), tune));
                 yield said;
             }
             case Change change -> {
@@ -188,8 +190,9 @@ public final class Check {
                 if (change.prescaler().isPresent() || change.count().isPresent()) {
                     said.addAll(rated(change, kept));
                 }
-                if (change.mapping().isPresent()) {
-                    said.addAll(starts.on(timer, work).ofMapping(change.mapping().get(), work));
+                said.addAll(numbered(change, tune));
+                if (!change.mapping().isEmpty()) {
+                    said.addAll(starts.on(timer, work).ofMapping(change.mapping(), work));
                 }
                 if (change.cut().isPresent()) {
                     said.addAll(starts.on(timer, work).ofCut(change.cut().get()));
@@ -212,13 +215,27 @@ public final class Check {
         return said;
     }
 
-    /** What is wrong with the cut of a start against its source, or an
-     *  empty list: the first row outside the source, the last row outside
-     *  it, and a last row below the first. Each rests on the row count, so a
-     *  source of no rows has none of them (SPEC.md 1.12). Copy from frame is
-     *  a source of one row (SPEC.md 3.8.4). */
-    private static List<String> cut(Cut cut, Connection connection) {
-        int rows = Tunes.size(connection);
+    /** The line of each part of the mapping of {@code change} outside 0 to
+     *  the transformations of the tune, in register order (SPEC.md 1.11,
+     *  1.12). */
+    private static List<String> numbered(Change change, Tune tune) {
+        List<String> said = new ArrayList<>();
+        int most = tune.transformations().size();
+        for (int part : Tunes.ordered(change.mapping()).values()) {
+            if (part < 0 || part > most) {
+                said.add("a mapping through transformation " + part + ", and the tune has "
+                        + most);
+            }
+        }
+        return said;
+    }
+
+    /** What is wrong with the cut of a start against its source of {@code
+     *  rows} rows, or an empty list: the first row outside the source, the
+     *  last row outside it, and a last row below the first. Each rests on
+     *  the row count, so a source of no rows has none of them (SPEC.md
+     *  1.12). Copy from frame is a source of one row (SPEC.md 3.8.4). */
+    private static List<String> cut(Cut cut, int rows) {
         if (rows == 0) {
             return List.of();
         }
@@ -279,6 +296,9 @@ public final class Check {
      *  (SPEC.md 3.6.1). */
     private static final int MOST_ENTRY = 255;
 
+    /** The most values a row of a source has (SPEC.md 1.8). */
+    private static final int MOST_VALUES = 3;
+
     /** Whether a transformation has 1 to 256 entries, so that it has a
      *  last key, the number of its entries less one (SPEC.md 3.6.1). */
     private static boolean sized(Transformation transformation) {
@@ -290,6 +310,14 @@ public final class Check {
      *  0 to this (SPEC.md 3.6.1). */
     private static int lastKey(Transformation transformation) {
         return transformation.entries().size() - 1;
+    }
+
+    /** The transformation a part selects, or null for the identity and for
+     *  a number outside the transformations of the tune, which a check
+     *  reports as the line of the mapping and reads no value through. */
+    private static @Nullable Transformation through(Tune tune, int part) {
+        return part >= 1 && part <= tune.transformations().size()
+                ? tune.transformations().get(part - 1) : null;
     }
 
     /** The line of value {@code value} of row {@code at} of a source on
@@ -313,26 +341,28 @@ public final class Check {
     private record Read(int at, List<@Nullable Integer> values) {
     }
 
-    /** The rows a check reads of the source of {@code connection}: each row
-     *  of its table, or of copy from frame each row of the tune that sets a
-     *  register of the target to a value 0 to its most, value i null where
-     *  that row leaves register i unset (SPEC.md 3.8.4). */
-    private static List<Read> reads(Connection connection, List<Row> tune) {
+    /** The rows a check reads of source {@code number} of the tune on
+     *  {@code target}: each row of its table, or of copy from frame each row
+     *  of the tune that sets a register of the target to a value 0 to its
+     *  most, value i null where that row leaves register i unset (SPEC.md
+     *  3.8.4). */
+    private static List<Read> reads(Tune tune, int number, Target target) {
         List<Read> out = new ArrayList<>();
-        Source source = Tunes.source(connection);
+        Source source = Tunes.source(tune, number);
         if (source != null) {
-            List<List<Integer>> rows = Tunes.rows(source).rows();
+            List<List<Integer>> rows = source.table().rows();
             for (int at = 0; at < rows.size(); at++) {
                 out.add(new Read(at, new ArrayList<>(rows.get(at))));
             }
             return out;
         }
-        List<Register> registers = Tunes.registers(Tunes.target(connection));
-        for (int at = 0; at < tune.size(); at++) {
+        List<Register> registers = Tunes.registers(target);
+        List<Row> rows = tune.table().rows();
+        for (int at = 0; at < rows.size(); at++) {
             List<@Nullable Integer> values = new ArrayList<>();
             boolean any = false;
             for (Register register : registers) {
-                Integer value = tune.get(at).registers().get(register);
+                Integer value = rows.get(at).registers().get(register);
                 boolean fits = value != null && value >= 0 && value <= Chip.most(register);
                 values.add(fits ? value : null);
                 any = any || fits;
@@ -345,100 +375,146 @@ public final class Check {
     }
 
     /**
-     * Checks the source table and negative values. Register limits and
-     * lookup-key limits depend on a start's target and mapping; use the
-     * tune check for those.
+     * What is wrong with a source apart from a target, or an empty list:
+     * its table, a row of a number of values outside 1 to 3, rows of two
+     * numbers of values, then each value below 0 in row order. The values
+     * against a register and a transformation rest on the start that runs
+     * it, and the tune check reads those.
      */
     public static List<String> of(Source source) {
-        List<String> said = new ArrayList<>(table(Tunes.rows(source), "the source"));
-        List<List<Integer>> rows = Tunes.rows(source).rows();
+        List<String> said = new ArrayList<>(table(source.table(), "the source"));
+        said.addAll(widths(source));
+        said.addAll(below(source));
+        return said;
+    }
+
+    /** The lines of the widths of the rows of a source: the first row of a
+     *  number of values outside 1 to 3, then the first row of another number
+     *  than row 0 (SPEC.md 1.11). */
+    private static List<String> widths(Source source) {
+        List<String> said = new ArrayList<>();
+        List<List<Integer>> rows = source.table().rows();
+        for (int at = 0; at < rows.size(); at++) {
+            int width = rows.get(at).size();
+            if (width < 1 || width > MOST_VALUES) {
+                said.add("row " + at + " has " + width + " values, and a row of a source has"
+                        + " 1 to " + MOST_VALUES);
+                break;
+            }
+        }
+        for (List<Integer> row : rows) {
+            if (row.size() != rows.get(0).size()) {
+                said.add("the source has rows of " + rows.get(0).size() + " and of "
+                        + row.size() + " values, and a source has one width");
+                break;
+            }
+        }
+        return said;
+    }
+
+    /** The line of each value of a source below 0, in row order. */
+    private static List<String> below(Source source) {
+        List<String> said = new ArrayList<>();
+        List<List<Integer>> rows = source.table().rows();
         for (int at = 0; at < rows.size(); at++) {
             for (int value : rows.get(at)) {
                 if (value < 0) {
-                    said.add("row " + at + " is " + value
-                            + ", and a register is 0 upward");
+                    said.add("row " + at + " is " + value + ", and a register is 0 upward");
                 }
             }
+        }
+        return said;
+    }
+
+    /** The lines of the widths of a source of a start on {@code target}:
+     *  those of the source, then the line of a row 0 of another number of
+     *  values than the target writes (SPEC.md 1.11). */
+    private static List<String> widths(Source source, Target target) {
+        List<String> said = widths(source);
+        List<List<Integer>> rows = source.table().rows();
+        if (!rows.isEmpty() && rows.get(0).size() != Tunes.columns(target)) {
+            said.add("a source of " + rows.get(0).size() + " values a row on "
+                    + Tunes.name(target) + ", which reads " + Tunes.columns(target));
         }
         return said;
     }
 
     /**
-     * Validates the source, then the mapping's part count. With a valid
-     * part count, checks identity values against register limits and
-     * lookup keys against transformation lengths, then checks selected
-     * entries against register limits. Invalid transformation lengths
-     * and entries are reported separately (SPEC.md 1.12).
+     * What is wrong with the source of a start on {@code target}, the target
+     * the timer keeps after its row, read through the parts {@code kept}
+     * for the registers of that target: the table of the source, its
+     * widths, its values below 0; where its rows have the values the target
+     * writes, values above the register's most through the identity and
+     * keys above the last key of a transformation, then values mapped
+     * through a transformation above the register's most; then its cut
+     * (SPEC.md 1.12 item 2.4.2.4).
      */
-    private static List<String> runs(Start start, Mapping mapping, List<Row> tune) {
-        Target target = Tunes.target(start.connection());
-        Source source = Tunes.source(start.connection());
-        boolean copy = start.connection() instanceof CopyFromFrame;
-        List<String> said = new ArrayList<>(source == null ? List.of() : of(source));
-        if (!parted(mapping, target)) {
-            said.add(parts(mapping, target));
-            return said;
+    private static List<String> runs(Tune tune, Start start, Target target, Kept kept) {
+        Source source = Tunes.source(tune, start.source());
+        boolean copy = source == null;
+        List<String> said = new ArrayList<>();
+        boolean fits = true;
+        if (source != null) {
+            said.addAll(table(source.table(), "the source"));
+            List<String> widths = widths(source, target);
+            said.addAll(widths);
+            fits = widths.isEmpty();
+            said.addAll(below(source));
         }
-        List<Integer> mosts = Tunes.mosts(target);
-        List<Read> rows = reads(start.connection(), tune);
-        List<Part> through = Tunes.parts(mapping, Tunes.columns(target));
-        for (Read row : rows) {
-            for (int value = 0; value < row.values().size(); value++) {
-                Integer read = row.values().get(value);
-                if (read == null) {
-                    continue;
-                }
-                if (through.get(value) instanceof Transformation transformation) {
-                    if (sized(transformation) && read > lastKey(transformation)) {
-                        said.add(key(target, copy, row.at(), value, read, transformation));
+        if (fits) {
+            List<Integer> mosts = Tunes.mosts(target);
+            List<Integer> parts = kept.parts(target);
+            List<Read> rows = reads(tune, start.source(), target);
+            for (Read row : rows) {
+                for (int value = 0; value < row.values().size(); value++) {
+                    Integer read = row.values().get(value);
+                    if (read == null) {
+                        continue;
                     }
-                } else if (read > mosts.get(value)) {
-                    said.add("a source on " + Tunes.name(target) + " whose row " + row.at()
-                            + " is " + read + ", and the target is 0 to "
-                            + mosts.get(value));
+                    int part = parts.get(value);
+                    Transformation transformation = through(tune, part);
+                    if (transformation != null) {
+                        if (sized(transformation) && read > lastKey(transformation)) {
+                            said.add(key(target, copy, row.at(), value, read, transformation));
+                        }
+                    } else if (part == Tunes.IDENTITY && read > mosts.get(value)) {
+                        said.add("a source on " + Tunes.name(target) + " whose row " + row.at()
+                                + " is " + read + ", and the target is 0 to "
+                                + mosts.get(value));
+                    }
                 }
             }
+            said.addAll(mapped(tune, target, copy, rows, parts, false));
         }
-        said.addAll(mapped(target, copy, rows, mapping, false));
+        said.addAll(cut(Tunes.cut(tune, start), Tunes.size(tune, start.source())));
         return said;
-    }
-
-    /** Whether a mapping has a part for each value the target reads, or
-     *  none (SPEC.md 3.6.3). */
-    private static boolean parted(Mapping mapping, Target target) {
-        return mapping.parts().isEmpty()
-                || mapping.parts().size() == Tunes.columns(target);
-    }
-
-    /** The line of a mapping of another number of parts than the values
-     *  its target reads. */
-    private static String parts(Mapping mapping, Target target) {
-        return "a mapping of " + mapping.parts().size() + " parts on " + Tunes.name(target)
-                + ", which reads " + Tunes.columns(target);
     }
 
     /**
      * Reports mapped values above their target register limits, in
-     * source-row and value order. Skip lookups with an invalid entry
-     * count, key or selected entry (SPEC.md 1.12).
+     * source-row and value order, {@code parts} the part of each register
+     * of the target. Skip lookups with an invalid entry count, key or
+     * selected entry, and parts outside the transformations of the tune
+     * (SPEC.md 1.12).
      *
      * <p>For the mapping of a change, also check identity values and
      * report keys outside the lookup table here. A start checks those
      * before this pass.
      */
-    private static List<String> mapped(Target target, boolean copy, List<Read> rows,
-                                       Mapping mapping, boolean change) {
+    private static List<String> mapped(Tune tune, Target target, boolean copy,
+                                       List<Read> rows, List<Integer> parts, boolean change) {
         List<String> said = new ArrayList<>();
         List<Integer> mosts = Tunes.mosts(target);
-        List<Part> through = Tunes.parts(mapping, Tunes.columns(target));
         for (Read row : rows) {
             for (int value = 0; value < row.values().size(); value++) {
                 Integer read = row.values().get(value);
                 if (read == null) {
                     continue;
                 }
+                int part = parts.get(value);
+                Transformation transformation = through(tune, part);
                 int written;
-                if (through.get(value) instanceof Transformation transformation) {
+                if (transformation != null) {
                     if (!sized(transformation) || read < 0) {
                         continue;
                     }
@@ -452,7 +528,7 @@ public final class Check {
                     if (written < 0 || written > MOST_ENTRY) {
                         continue;
                     }
-                } else if (change) {
+                } else if (change && part == Tunes.IDENTITY) {
                     written = read;
                 } else {
                     continue;
@@ -481,11 +557,15 @@ public final class Check {
      *  unread. */
     private static final class Changes {
 
-        final List<Row> rows;
+        final Tune tune;
+        private final List<Map<Timer, Kept>> kept;
         private final Map<Timer, Starts> timers = new EnumMap<>(Timer.class);
 
-        Changes(List<Row> rows) {
-            this.rows = rows;
+        /** The starts of {@code tune}, {@code kept} the values each timer
+         *  keeps after each row. */
+        Changes(Tune tune, List<Map<Timer, Kept>> kept) {
+            this.tune = tune;
+            this.kept = kept;
         }
 
         /** The starts on {@code timer}, read in one pass over the rows at the
@@ -493,12 +573,13 @@ public final class Check {
         Starts on(Timer timer, Work work) {
             Starts on = timers.get(timer);
             if (on == null) {
-                on = new Starts(rows);
+                on = new Starts(tune);
+                List<Row> rows = tune.table().rows();
                 for (int at = 0; at < rows.size(); at++) {
                     work.rows++;
                     if (rows.get(at).operations().get(timer) instanceof Start start) {
                         work.starts++;
-                        on.add(at, start);
+                        on.add(at, start, kept.get(at).getOrDefault(timer, Kept.NONE));
                     }
                 }
                 timers.put(timer, on);
@@ -507,56 +588,68 @@ public final class Check {
         }
     }
 
+    /** One start a change is read against: its row, its source, the target
+     *  and the parts the timer keeps after its row, and whether the rows of
+     *  its source have the values its target writes. */
+    private record Begun(int row, int source, Target target, Kept kept, boolean fits) {
+    }
+
     /**
      * The starts on one timer of a tune, read once for every change on it
-     * with a mapping or a cut: each target once, in first-start order, each
-     * connection once and each source once, in first-start order with the
-     * row of its first start. {@code mappings} maps each mapping read
-     * against them to its lines, and {@code cuts} each cut.
+     * with a mapping or a cut: each start whose source the tune has and whose
+     * timer keeps a target after its row, in row order. {@code mappings}
+     * maps each mapping read against them to its lines, and {@code cuts}
+     * each cut.
      */
     private static final class Starts {
 
-        private final List<Row> tune;
-        private final Set<Target> targets = new LinkedHashSet<>();
-        private final Map<Connection, Integer> connected = new LinkedHashMap<>();
-        // each source once, copy from frame as the empty one
-        private final Map<Optional<Source>, Integer> sources = new LinkedHashMap<>();
-        private final Map<Mapping, List<String>> mappings = new HashMap<>();
+        private final Tune tune;
+        private final List<Begun> begun = new ArrayList<>();
+        private final Map<Map<Register, Integer>, List<String>> mappings = new HashMap<>();
         private final Map<Cut, List<String>> cuts = new HashMap<>();
 
-        /** The starts of a tune of the rows {@code tune}, whose rows copy
-         *  from frame reads (SPEC.md 3.8.4). */
-        Starts(List<Row> tune) {
+        Starts(Tune tune) {
             this.tune = tune;
         }
 
-        /** Reads the connection of a start at {@code row}. */
-        void add(int row, Start start) {
-            targets.add(Tunes.target(start.connection()));
-            connected.putIfAbsent(start.connection(), row);
-            sources.putIfAbsent(Optional.ofNullable(Tunes.source(start.connection())), row);
+        /** Reads a start at {@code row}, {@code kept} the values its timer
+         *  keeps after the row. A start of a source outside the tune, or of
+         *  no target, is left out: a check reads no source of it (SPEC.md
+         *  1.12). */
+        void add(int row, Start start, Kept kept) {
+            if (!Tunes.selects(tune, start.source()) || kept.target().isEmpty()) {
+                return;
+            }
+            Target target = kept.target().get();
+            Source source = Tunes.source(tune, start.source());
+            begun.add(new Begun(row, start.source(), target, kept,
+                    source == null || widths(source, target).isEmpty()));
         }
 
         /**
          * What is wrong with a change of the cut to {@code cut} on this
          * timer: a last row below the first, then for each source a start on
-         * the timer connects, in first-start order, the first row and the
-         * last row outside its rows, prefixed {@code start of row S: }
-         * (SPEC.md 1.12). A source of no rows has those lines left out.
-         * Equal cuts have equal lines, so each is read once.
+         * the timer runs, in first-start order, the first row and the last
+         * row outside its rows, prefixed {@code start of row S: } (SPEC.md
+         * 1.12). A source of no rows has those lines left out. Equal cuts
+         * have equal lines, so each is read once.
          */
         List<String> ofCut(Cut cut) {
             List<String> said = cuts.get(cut);
             if (said == null) {
                 said = new ArrayList<>(ordered(cut));
-                for (Map.Entry<Optional<Source>, Integer> one : sources.entrySet()) {
+                Set<Integer> read = new HashSet<>();
+                for (Begun one : begun) {
+                    if (!read.add(one.source())) {
+                        continue;
+                    }
                     // copy from frame is a source of one row (SPEC.md 3.8.4)
-                    int rows = one.getKey().map(Tunes::size).orElse(1);
+                    int rows = Tunes.size(tune, one.source());
                     if (rows == 0) {
                         continue;
                     }
                     for (String line : within(cut, rows)) {
-                        said.add("start of row " + one.getValue() + ": " + line);
+                        said.add("start of row " + one.row() + ": " + line);
                     }
                 }
                 said = List.copyOf(said);
@@ -568,76 +661,50 @@ public final class Check {
         /** What is wrong with a change of the mapping to {@code mapping} on
          *  this timer. Equal mappings have equal lines, so each is read
          *  once. */
-        List<String> ofMapping(Mapping mapping, Work work) {
+        List<String> ofMapping(Map<Register, Integer> mapping, Work work) {
             List<String> said = mappings.get(mapping);
             if (said == null) {
                 said = read(mapping, work);
-                mappings.put(mapping, said);
+                mappings.put(Map.copyOf(mapping), said);
             }
             return said;
         }
 
         /**
          * Checks this mapping against every start on the timer, including
-         * earlier and later starts. First report incorrect part counts once
-         * per target. Then check each distinct target/source connection in
-         * first-start order, prefixing its errors with {@code start of row
-         * S: }. Check keys and mapped register values in source-row and
-         * value order (SPEC.md 1.12).
+         * earlier and later starts: each start's source on the target its
+         * timer keeps after its row, through the part of the mapping for
+         * each register of the target it lists and the part the timer keeps
+         * at that start for the others. A source, a target and parts are
+         * read once, at their first start in row order, its errors prefixed
+         * {@code start of row S: }, keys and mapped values in source-row and
+         * value order (SPEC.md 1.12). A start whose source has other values
+         * a row than its target writes is left out.
          */
-        private List<String> read(Mapping mapping, Work work) {
+        private List<String> read(Map<Register, Integer> mapping, Work work) {
             List<String> said = new ArrayList<>();
-            for (Target target : targets) {
-                if (!parted(mapping, target)) {
-                    said.add(parts(mapping, target));
+            Set<List<Object>> read = new HashSet<>();
+            for (Begun one : begun) {
+                if (!one.fits()) {
+                    continue;
                 }
-            }
-            for (Map.Entry<Connection, Integer> two : connected.entrySet()) {
-                Target target = Tunes.target(two.getKey());
-                if (parted(mapping, target)) {
-                    List<Read> rows = reads(two.getKey(), tune);
-                    work.sources += rows.size();
-                    for (String one : mapped(target, two.getKey() instanceof CopyFromFrame, rows,
-                            mapping, true)) {
-                        said.add("start of row " + two.getValue() + ": " + one);
-                    }
+                List<Integer> parts = new ArrayList<>();
+                for (Register register : Tunes.registers(one.target())) {
+                    Integer part = mapping.get(register);
+                    parts.add(part != null ? part : one.kept().part(register));
+                }
+                if (!read.add(List.of(one.source(), one.target(), parts))) {
+                    continue;
+                }
+                List<Read> rows = reads(tune, one.source(), one.target());
+                work.sources += rows.size();
+                for (String line : mapped(tune, one.target(), one.source() == Tunes.FRAME,
+                        rows, parts, true)) {
+                    said.add("start of row " + one.row() + ": " + line);
                 }
             }
             return List.copyOf(said);
         }
-    }
-
-    /**
-     * Reports unused declarations: unstarted sources in declared order,
-     * then transformations unused by any start or change in declared
-     * order. Names are escaped through {@link #named}.
-     *
-     * <p>The structure includes sources and transformations only
-     * through operations that use them. An unused declaration would be
-     * lost on reading. File numbers identify declarations; duplicate
-     * names are valid.
-     */
-    public static List<String> declared(List<Source> declared,
-                                        List<Transformation> transformations, Tune tune) {
-        List<String> said = new ArrayList<>();
-        List<Source> run = Tunes.sources(tune);
-        for (int at = 0; at < declared.size(); at++) {
-            if (!run.contains(declared.get(at))) {
-                said.add("source " + (at + 1) + ", " + named(Tunes.name(declared.get(at)))
-                        + ", is started by no row, and a source a tune does not run is"
-                        + " dropped where this form is read");
-            }
-        }
-        List<Transformation> used = Tunes.transformations(tune);
-        for (int at = 0; at < transformations.size(); at++) {
-            if (!used.contains(transformations.get(at))) {
-                said.add("transformation " + (at + 1) + ", "
-                        + named(transformations.get(at).name()) + ", is used by no row, and"
-                        + " a transformation a tune does not map through is dropped where"
-                        + " this form is read");
-            }
-        }
-        return said;
     }
 
     /** The name of a source or of a transformation, or the text of the
@@ -648,12 +715,6 @@ public final class Check {
      *  emitter write every such text through this. */
     public static String named(String name) {
         return name.replace("\n", "\\n").replace("\r", "\\r");
-    }
-
-    /** {@link #declared(List, List, Tune)} of a form that declares no
-     *  transformation. */
-    public static List<String> declared(List<Source> declared, Tune tune) {
-        return declared(declared, List.of(), tune);
     }
 
     /** What a rate must satisfy: a 68000 services the ticks it comes to.
@@ -708,13 +769,14 @@ public final class Check {
     }
 
     /** The effect of a start: the start, with the values the timer keeps
-     *  after its row and the cut of the start, fixed at its row (SPEC.md
-     *  1.7). A pending start keeps these while a change sets the running
-     *  effect. */
-    private record Effect(Start start, Kept kept, Cut cut) {
+     *  after its row, the target among them, and the cut of the start, fixed
+     *  at its row (SPEC.md 1.7). A pending start keeps these while a change
+     *  sets the running effect. */
+    private record Effect(Start start, Kept kept, Target target, Cut cut) {
 
-        Target target() {
-            return Tunes.target(start.connection());
+        /** Whether the source of the effect is copy from frame. */
+        boolean copies() {
+            return start.source() == Tunes.FRAME;
         }
     }
 
@@ -742,10 +804,6 @@ public final class Check {
 
         Target target() {
             return effect.target();
-        }
-
-        Connection connection() {
-            return effect.start().connection();
         }
 
         /** Whether a reading of this run rests on the reckoning: its end is
@@ -820,13 +878,19 @@ public final class Check {
 
         /** The operations come first, in the order a frame performs them. A
          *  change leaves the effect, its run and a pending start as they
-         *  were (6.3 step 2). */
+         *  were (6.3 step 2). A start of a source outside the tune, or of no
+         *  target, is an error of the structure, and the walk leaves it
+         *  out. */
         private void effect(int at, Timer timer, Operation operation, Row row) {
             switch (operation) {
                 case Start start -> {
-                    frame(at, timer, start, row);
-                    Effect effect = new Effect(start, kept.getOrDefault(timer, Kept.NONE),
-                            Tunes.cut(start));
+                    Kept after = kept.getOrDefault(timer, Kept.NONE);
+                    if (!Tunes.selects(tune, start.source()) || after.target().isEmpty()) {
+                        return;
+                    }
+                    Effect effect = new Effect(start, after, after.target().get(),
+                            Tunes.cut(tune, start));
+                    frame(at, timer, effect, row);
                     Running runs = runs(timer, at);
                     if (start.deferred() && runs != null) {
                         // the effect plays its source once from here, and
@@ -919,7 +983,7 @@ public final class Check {
                 if (last >= one.getValue().until || there != null && !(there instanceof Change
                         change && change.prescaler().isEmpty() && change.count().isEmpty()
                         && !change.timerReset())
-                        || one.getValue().connection() instanceof CopyFromFrame) {
+                        || one.getValue().effect.copies()) {
                     continue;
                 }
                 said.add("the tune repeats to row " + to + ", and Timer " + one.getKey()
@@ -954,13 +1018,13 @@ public final class Check {
          *  register its target writes, this row or one before it. Before
          *  the first such row the frame value of a register is 0 (SPEC.md
          *  3.8.1). */
-        private void frame(int at, Timer timer, Start start, Row row) {
-            if (!(start.connection() instanceof CopyFromFrame copy)) {
+        private void frame(int at, Timer timer, Effect effect, Row row) {
+            if (!effect.copies()) {
                 return;
             }
-            for (Register register : written(copy.target())) {
+            for (Register register : written(effect.target())) {
                 if (!set.contains(register) && !row.registers().containsKey(register)) {
-                    say(at, timer, "starts copy from frame on " + Tunes.name(copy.target())
+                    say(at, timer, "starts copy from frame on " + Tunes.name(effect.target())
                             + " before a row sets " + register + ": its frame value is 0",
                             false);
                 }
@@ -975,7 +1039,7 @@ public final class Check {
         private void registers(int at, Row row) {
             for (Map.Entry<Timer, Running> one : running.entrySet()) {
                 Running runs = one.getValue();
-                if (at >= runs.until || runs.connection() instanceof CopyFromFrame) {
+                if (at >= runs.until || runs.effect.copies()) {
                     continue;
                 }
                 if (written(runs.target()).stream().noneMatch(written ->
@@ -1023,7 +1087,7 @@ public final class Check {
          *  the prescaler and the count of the effect (6.4). A structure
          *  without either is outside the check, and its source runs on. */
         private int until(int at, Effect effect, boolean repeating) {
-            if (repeating && Tunes.repeats(effect.start().connection())
+            if (repeating && Tunes.repeats(tune, effect.start().source())
                     || effect.kept().prescaler().isEmpty()
                     || effect.kept().count().isEmpty()) {
                 return Integer.MAX_VALUE;

@@ -65,9 +65,10 @@ class ConformanceTest {
                             + " one at the repeat row, a target of three registers through a mapping,"
                             + " transformations of 16 entries and of 256, keys above the most"
                             + " of a register, two transformations of one name, equal entries"
-                            + " under two names (3.6.2), and a change on a timer outside the"
-                            + " tune (4.3); the file lists the transformations in another"
-                            + " order than 1.9 numbers them (3.6, 7.4)"),
+                            + " under two names (3.6.2), and a remap on a timer no start runs,"
+                            + " which reads as no operation (json.md 6.8); the file lists the"
+                            + " transformations in another order than json.md 6.9 numbers"
+                            + " them (3.6, 7.4)"),
             new Source("cuts", 1, 11,
                     "a start under a cut, changes of the cut of a running effect, a deferred"
                             + " start under"
@@ -174,7 +175,7 @@ class ConformanceTest {
             Multi multi = Text.read(Files.readString(
                     KIT_AT.resolve("tunes").resolve(source.name() + ".json")));
             for (Tune tune : multi.tunes()) {
-                for (Transformation each : Tunes.transformations(tune)) {
+                for (Transformation each : tune.transformations()) {
                     lengths.add(each.entries().size());
                 }
             }

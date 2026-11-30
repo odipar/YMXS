@@ -7,8 +7,9 @@
 // Blocks after a tune block belong to that tune. Value blocks append
 // rows to the preceding source; entry blocks append lookup entries to
 // the preceding transformation. Position determines these
-// relationships. A mapping cell is 0 for identity at every value, or
-// space-separated part numbers when transformation lookups are used.
+// relationships. A mapping cell is the parts a row sets, a pair rN:k each,
+// register N through part k, separated by white space. The first and last
+// cells are the rows of a cut.
 package csv
 
 import (
@@ -60,10 +61,9 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	row(out, tune.Title, tune.Composer, tune.Writer, tune.Rate, len(tune.Table.Rows),
 		repeatOf(tune.Table.Repeat))
 
-	sources := ymxs.Sources(tune)
-	for _, source := range sources {
+	for _, source := range tune.Sources {
 		table(out, "source", "name", "repeat")
-		row(out, ymxs.SourceName(source), repeatOf(ymxs.SourceRows(source).Repeat))
+		row(out, source.Name, repeatOf(source.Table.Repeat))
 		// the cell is value where the source has one value a row, and
 		// value1 to valueU where it has more (csv.md 3.6)
 		named := []any{"value", "row"}
@@ -75,7 +75,7 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 			}
 		}
 		table(out, named...)
-		for line, values := range ymxs.SourceRows(source).Rows {
+		for line, values := range source.Table.Rows {
 			cells := []any{line}
 			for _, value := range values {
 				cells = append(cells, value)
@@ -86,8 +86,7 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 
 	// each transformation in number order, a transformation block then an
 	// entry block (csv.md 3.1)
-	transformations := ymxs.Transformations(tune)
-	for _, transformation := range transformations {
+	for _, transformation := range tune.Transformations {
 		table(out, "transformation", "name")
 		row(out, transformation.Name)
 		table(out, "entry", "key", "entry")
@@ -156,7 +155,7 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	}
 
 	for _, timer := range ymxs.Timers {
-		acts(out, timer, rows, sources, transformations)
+		acts(out, timer, rows)
 	}
 }
 
@@ -164,8 +163,7 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 // every column of text.Columns after row. The values are the ones the JSON
 // form writes, and a cell is empty where that form writes -1 (csv.md 6.2,
 // 6.3).
-func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row, sources []ymxs.Source,
-	transformations []ymxs.Transformation) {
+func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row) {
 	acted := false
 	for _, row := range rows {
 		if _, on := row.Operations[timer]; on {
@@ -194,8 +192,10 @@ func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row, sources []ymx
 		var change ymxs.Change
 		switch e := effect.(type) {
 		case ymxs.Start:
-			cells[1] = ymxs.ConnectionNumber(sources, e.Connection)
-			cells[2] = ymxs.TargetNumber(ymxs.ConnectionTarget(e.Connection))
+			cells[1] = e.Source
+			if e.Target != nil {
+				cells[2] = ymxs.TargetNumber(e.Target)
+			}
 			cells[7] = flagOf(e.Deferred)
 			change = e.Change
 		case ymxs.Change:
@@ -213,9 +213,7 @@ func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row, sources []ymx
 		}
 		cells[5] = flagOf(change.TimerReset)
 		cells[6] = flagOf(change.PlaceReset)
-		if change.Mapping != nil {
-			cells[8] = mappingCell(*change.Mapping, transformations)
-		}
+		cells[8] = mappingCell(change.Mapping)
 		if change.Cut != nil {
 			cells[9], cells[10] = change.Cut.First, change.Cut.Last
 		}
@@ -223,24 +221,15 @@ func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row, sources []ymx
 	}
 }
 
-// mappingCell encodes an mapping with only identity parts as the cell
-// 0. Otherwise, it writes space-separated part numbers: 0 for Identity
-// and the transformation number for a lookup (csv.md 6.3). The supplied
-// list must include every transformation used by the mapping; a missing
-// one panics.
-func mappingCell(mapping ymxs.Mapping, transformations []ymxs.Transformation) string {
-	if ymxs.IsIdentity(mapping) {
-		return "0"
+// mappingCell is the cell of a mapping: a pair rN:k for each part it sets,
+// in register order, one space between two, and empty where it sets none
+// (csv.md 3.9).
+func mappingCell(mapping map[ymxs.Register]int) string {
+	var pairs []string
+	for _, one := range ymxs.Ordered(mapping) {
+		pairs = append(pairs, text.Name(one.Register)+":"+strconv.Itoa(one.Value))
 	}
-	numbers, err := ymxs.PartNumbers(mapping, transformations)
-	if err != nil {
-		panic(err)
-	}
-	var said []string
-	for _, number := range numbers {
-		said = append(said, strconv.Itoa(number))
-	}
-	return strings.Join(said, " ")
+	return strings.Join(pairs, " ")
 }
 
 // table opens a table and names its columns, after a blank line.
@@ -299,15 +288,6 @@ func repeatOf(repeat func() (int, bool)) string {
 		return strconv.Itoa(at)
 	}
 	return ""
-}
-
-func indexOf(sources []ymxs.Source, source ymxs.Source) int {
-	for i, one := range sources {
-		if ymxs.SourceEqual(one, source) {
-			return i
-		}
-	}
-	return -1
 }
 
 // flagOf is the cell of a field that is set or clear: 1, or empty (csv.md
@@ -416,11 +396,13 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	// (SPEC.md 1.11), and a line of the form reports the count as read.
 	registers := make([]map[ymxs.Register]int, max(count, 0))
 	operations := make([]map[ymxs.Timer]ymxs.Operation, max(count, 0))
+	shapes := make([]map[ymxs.Timer]text.Shape, max(count, 0))
 	syncs := make([][3]bool, max(count, 0))
 	lengths := make([]map[ymxs.Voice]int, max(count, 0))
 	for at := 0; at < count; at++ {
 		registers[at] = map[ymxs.Register]int{}
 		operations[at] = map[ymxs.Timer]ymxs.Operation{}
+		shapes[at] = map[ymxs.Timer]text.Shape{}
 		lengths[at] = map[ymxs.Voice]int{}
 	}
 	var acts []*block
@@ -579,11 +561,11 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 		if err := shaped(name, values[at], version); err != nil {
 			return ymxs.Tune{}, err
 		}
-		made, err := ymxs.SourceOf(name, values[at], repeats[at], repeating[at])
-		if err != nil {
-			return ymxs.Tune{}, err
+		table := ymxs.Once(values[at])
+		if repeating[at] {
+			table = ymxs.Repeating(values[at], repeats[at])
 		}
-		sources = append(sources, made)
+		sources = append(sources, ymxs.Source{Name: name, Table: table})
 	}
 	for _, one := range acts {
 		timer, err := timerOf(one.name, number)
@@ -598,12 +580,15 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 			}
 			// a file of version 12 or before has a timer block of a shape
 			// column (json.md 2.4)
-			var effect ymxs.Operation
-			if version >= text.Change {
-				effect, err = operationOf(one, line, sources, transformations, at, timer)
-			} else {
-				effect, err = shapedOf(one, line, sources, transformations, at, version)
+			if version < text.Change {
+				shape, err := shapedOf(one, line, sources, transformations, at, version)
+				if err != nil {
+					return ymxs.Tune{}, err
+				}
+				shapes[at][timer] = shape
+				continue
 			}
+			effect, err := operationOf(one, line, at, timer)
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
@@ -633,13 +618,14 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 		}
 		table = ymxs.Repeating(rows, repeat)
 	}
-	tune := ymxs.Tune{Title: told.of(one, "title"), Composer: told.of(one, "composer"),
-		Writer: told.of(one, "writer"), Rate: rate, Table: table}
-	wrong := append(check.Declared(sources, tune), check.Used(transformations, tune)...)
-	if len(wrong) != 0 {
-		return ymxs.Tune{}, errors.New(strings.Join(wrong, "\n"))
+	title, composer, writer := told.of(one, "title"), told.of(one, "composer"),
+		told.of(one, "writer")
+	if version < text.Change {
+		return text.Version12(title, composer, writer, rate, table, shapes, sources,
+			transformations)
 	}
-	return tune, nil
+	return ymxs.Tune{Title: title, Composer: composer, Writer: writer, Rate: rate,
+		Sources: sources, Transformations: transformations, Table: table}, nil
 }
 
 // SyncName is the name of a voice's sync cell in the registers table:
@@ -708,15 +694,14 @@ func timerOf(table string, tune int) (ymxs.Timer, error) {
 }
 
 // shapedOf is one row's operation on the effect of one timer in a file of
-// version 3 to 12, its target, its deferral and its mapping read against the
-// version (json.md 2.4), in the order of csv.md 4.1 step 6. A start then has
-// its source verified against its target, for the values a row the target
-// reads (ymxs.Starting), an error of the form. A start sets every field, a
-// retune is a change of the prescaler and the count with its resets, and a
-// remap and a recut a change of the mapping and of the cut, both resets
-// clear.
+// version 3 to 12, its target, its deferral, its mapping and its cut read
+// against the version (json.md 2.4), in the order of csv.md 4.1 step 6, and
+// a start's source verified to have the values a row its target reads
+// (text.Fits), an error of the form. A retune is a change of the prescaler
+// and the count with its resets, and a recut a change of the cut, both
+// resets clear.
 func shapedOf(acts *block, one []string, sources []ymxs.Source,
-	transformations []ymxs.Transformation, at int, version int) (ymxs.Operation, error) {
+	transformations []ymxs.Transformation, at int, version int) (text.Shape, error) {
 	shape, err := whole(acts.of(one, "shape"), "shape")
 	if err != nil {
 		return nil, err
@@ -752,9 +737,9 @@ func shapedOf(acts *block, one []string, sources []ymxs.Source,
 				return nil, err
 			}
 		}
-		var mapping ymxs.Mapping
+		var parts []int
 		if version >= text.Mapped {
-			mapping, err = mappingOf(acts.of(one, "mapping"), transformations, at)
+			parts, err = mappingOf(acts.of(one, "mapping"), transformations, at)
 			if err != nil {
 				return nil, err
 			}
@@ -768,27 +753,37 @@ func shapedOf(acts *block, one []string, sources []ymxs.Source,
 		} else {
 			cut = ymxs.Whole(sources[number-1])
 		}
-		change.Mapping, change.Cut = &mapping, &cut
+		begin := text.Begin{Source: number, Target: run, Prescaler: *change.Prescaler,
+			Count: *change.Count, TimerReset: change.TimerReset,
+			PlaceReset: change.PlaceReset, Deferred: deferred, Parts: parts, Cut: cut}
 		if copies {
-			return ymxs.Copying(run, deferred, change), nil
+			begin.Source = ymxs.Frame
+			return begin, nil
 		}
-		return ymxs.Starting(run, sources[number-1], deferred, change)
+		if err := text.Fits(sources[number-1], run); err != nil {
+			return nil, err
+		}
+		return begin, nil
 	case shape == text.Retune:
-		return retuneOf(acts, one)
-	case shape == text.Stop:
-		return ymxs.Stop{}, nil
-	case shape == text.Remap && version >= text.Mapped:
-		mapping, err := mappingOf(acts.of(one, "mapping"), transformations, at)
+		change, err := retuneOf(acts, one)
 		if err != nil {
 			return nil, err
 		}
-		return ymxs.Remap(mapping), nil
+		return text.Other{Operation: change}, nil
+	case shape == text.Stop:
+		return text.Other{Operation: ymxs.Stop{}}, nil
+	case shape == text.Remap && version >= text.Mapped:
+		parts, err := mappingOf(acts.of(one, "mapping"), transformations, at)
+		if err != nil {
+			return nil, err
+		}
+		return text.Remapping{Parts: parts}, nil
 	case shape == text.Recut && version >= text.Cut:
 		cut, err := cutOf(acts, one)
 		if err != nil {
 			return nil, err
 		}
-		return ymxs.Recut(cut), nil
+		return text.Other{Operation: ymxs.Recut(cut)}, nil
 	}
 	return nil, fmt.Errorf("row %d sets shape %d of an effect, and a shape is %d, %d%s",
 		at, shape, text.Start, text.Retune, text.Shapes(version))
@@ -798,20 +793,17 @@ func shapedOf(acts *block, one []string, sources []ymxs.Source,
 // version 13, or nil where every cell of the row line is empty (csv.md 3.9).
 // The cells are read in the order of text.Columns, each verified as it is
 // read, an empty cell a field the row leaves; then the row line, as json.md
-// 6.2 reads a row (text.RowError). A start's source is verified against its
-// target as the start is built (ymxs.Starting), an error of the form.
-func operationOf(acts *block, one []string, sources []ymxs.Source,
-	transformations []ymxs.Transformation, at int, timer ymxs.Timer) (ymxs.Operation, error) {
+// 6.2 reads a row (text.RowError). A source and a part are read into the
+// structure as they are, and one outside the lists of the tune is an error
+// of the structure (SPEC.md 1.11).
+func operationOf(acts *block, one []string, at int, timer ymxs.Timer) (ymxs.Operation,
+	error) {
 	said := acts.of(one, "source")
 	source := text.None
 	if said != "" {
 		number, err := whole(said, "source")
 		if err != nil {
 			return nil, err
-		}
-		if number < 0 || number > len(sources) {
-			return nil, fmt.Errorf("row %d starts source %d, and the tune runs %d", at,
-				number, len(sources))
 		}
 		source = number
 	}
@@ -850,12 +842,13 @@ func operationOf(acts *block, one []string, sources []ymxs.Source,
 		flags[i] = set
 	}
 	change.TimerReset, change.PlaceReset = flags[0], flags[1]
-	if mapped := acts.of(one, "mapping"); mapped != "" {
-		mapping, err := mappingOf(mapped, transformations, at)
+	mapped := acts.of(one, "mapping")
+	if mapped != "" {
+		mapping, err := pairs(mapped)
 		if err != nil {
 			return nil, err
 		}
-		change.Mapping = &mapping
+		change.Mapping = mapping
 	}
 	first, last := acts.of(one, "first"), acts.of(one, "last")
 	var cut ymxs.Cut
@@ -878,7 +871,7 @@ func operationOf(acts *block, one []string, sources []ymxs.Source,
 		return nil, err
 	}
 	sets := []bool{said != "", run != nil, change.Prescaler != nil, change.Count != nil,
-		flags[0], flags[1], flags[2], change.Mapping != nil, first != "", last != ""}
+		flags[0], flags[1], flags[2], mapped != "", first != "", last != ""}
 	if err := text.RowError(at, timer, sets, stop); err != nil {
 		return nil, err
 	}
@@ -894,16 +887,49 @@ func operationOf(acts *block, one []string, sources []ymxs.Source,
 	if said == "" {
 		return change, nil
 	}
-	// a start reads its target cell as a whole number, so an empty one is the
-	// line of an empty cell (csv.md 5.1)
-	if run == nil {
-		_, err := whole(targeted, "target")
-		return nil, err
+	return ymxs.Start{Source: source, Target: run, Deferred: flags[2], Change: change}, nil
+}
+
+// pairs is the parts of a mapping cell of a file of version 13: a pair rN:k
+// each, N 0 to 13 and k a whole number, separated by white space (csv.md
+// 3.9). A pair of another form, and a register of two pairs, are errors of
+// the form (csv.md 5.1); a part outside the transformations of the tune is
+// an error of the structure.
+func pairs(cell string) (map[ymxs.Register]int, error) {
+	out := map[ymxs.Register]int{}
+	split := strings.Fields(cell)
+	wrong := fmt.Errorf("mapping is \"%s\", and this form requires pairs rN:k", cell)
+	if len(split) == 0 {
+		return nil, wrong
 	}
-	if source == 0 {
-		return ymxs.Copying(run, flags[2], change), nil
+	for _, pair := range split {
+		named, number, found := strings.Cut(pair, ":")
+		register, known := registerOf(named)
+		if !found || !known {
+			return nil, wrong
+		}
+		part, err := strconv.ParseInt(number, 10, 32)
+		if err != nil {
+			return nil, wrong
+		}
+		if _, twice := out[register]; twice {
+			return nil, fmt.Errorf("mapping is \"%s\", and it sets %s twice", cell,
+				text.Name(register))
+		}
+		out[register] = int(part)
 	}
-	return ymxs.Starting(run, sources[source-1], flags[2], change)
+	return out, nil
+}
+
+// registerOf is the register a form calls named, r0 to r13, with true, and
+// false for another text.
+func registerOf(named string) (ymxs.Register, bool) {
+	for _, register := range ymxs.Registers {
+		if text.Name(register) == named {
+			return register, true
+		}
+	}
+	return 0, false
 }
 
 // setOf is a cell of a field that is set or clear in a file of version 13: 1
@@ -935,12 +961,12 @@ func cutOf(acts *block, one []string) (ymxs.Cut, error) {
 	return ymxs.Cut{First: first, Last: last}, nil
 }
 
-// mappingOf splits a cell at white space and requires whole numbers. A
-// single 0 means identity for every value. Otherwise, reject all-zero
-// lists, then resolve each part number against the transformation list
+// mappingOf reads a mapping cell of a file of version 7 to 12 by splitting
+// at white space and requiring whole numbers. A single 0 is the mapping of
+// no parts, the identity for every value. Otherwise, reject all-zero lists,
+// then verify each part number against the transformations of the file
 // (csv.md 3.10).
-func mappingOf(cell string, transformations []ymxs.Transformation, at int) (ymxs.Mapping,
-	error) {
+func mappingOf(cell string, transformations []ymxs.Transformation, at int) ([]int, error) {
 	parts := strings.Fields(cell)
 	numbers := make([]int, len(parts))
 	for i, part := range parts {
@@ -952,11 +978,11 @@ func mappingOf(cell string, transformations []ymxs.Transformation, at int) (ymxs
 		numbers[i] = int(number)
 	}
 	if len(parts) == 0 {
-		return ymxs.Mapping{}, fmt.Errorf("mapping is \"%s\", and this form requires a"+
+		return nil, fmt.Errorf("mapping is \"%s\", and this form requires a"+
 			" whole number a part", cell)
 	}
 	if len(numbers) == 1 && numbers[0] == 0 {
-		return ymxs.Mapping{}, nil
+		return nil, nil
 	}
 	identity := true
 	for _, number := range numbers {
@@ -965,10 +991,10 @@ func mappingOf(cell string, transformations []ymxs.Transformation, at int) (ymxs
 		}
 	}
 	if identity {
-		return ymxs.Mapping{}, fmt.Errorf("mapping is \"%s\", and a mapping of the"+
+		return nil, fmt.Errorf("mapping is \"%s\", and a mapping of the"+
 			" identity in every part is 0", cell)
 	}
-	return text.Resolved(numbers, transformations, at)
+	return text.Parts(numbers, len(transformations), at)
 }
 
 func prescaler(acts *block, one []string) (ymxs.Prescaler, error) {

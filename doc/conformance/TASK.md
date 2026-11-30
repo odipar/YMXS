@@ -31,9 +31,9 @@ a checker reports as a warning, and every other tune satisfies every rule:
 `registers.json` sets a register an effect runs on, and the frame's line
 records the write (7.4); `four-timers.json` and `several.json` wrap with
 timers running; `transformations.json` wraps with a timer running whose
-mapping its repeat row changes, and changes the mapping of a timer outside
-the tune; `sync.json` syncs a voice an effect runs on, and the frame's
-line records the sync (7.4).
+mapping its repeat row changes, and remaps a timer no start runs;
+`sync.json` syncs a voice an effect runs on, and the frame's line records
+the sync (7.4).
 
 | file | the tune of it | lines |
 |---|---|---:|

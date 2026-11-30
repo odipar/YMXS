@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -72,8 +73,8 @@ func example(t *testing.T) string {
 func TestTheExampleOfTheDocumentIsTheTextThisWrites(t *testing.T) {
 	said := example(t)
 	for _, each := range []string{`"version": 13,`, `"transformations": [],`,
-		"\"mapping\": {\n          \"r8\": [0,-1,-1,-1]\n        },",
-		`"first": [0,-1,-1,-1],`, `"last": [1,-1,-1,-1],`, `"stop": [-1,-1,-1,1]`} {
+		"\"mapping\": {\n          \"r8\": [0,-3]\n        },",
+		`"first": [0,-3],`, `"last": [1,-3],`, `"stop": [-3,1]`} {
 		if !strings.Contains(said, each) {
 			t.Fatalf("the example has no %s", each)
 		}
@@ -143,11 +144,11 @@ func TestATuneThroughTransformationsIsWrittenAsTheFormDefines(t *testing.T) {
 			"[0,0,0,1,1,1,2,2,2,3,3,3,4,4,4,5]},\n",
 		"        {\"name\": \"V10\", \"entries\": [0,0,1,2,2,3,4,4,5,6,6,7,8,8,9,10]}\n" +
 			"      ],\n      \"registers\": {",
-		"        \"placeReset\": [1,-1,-1,-1],\n        " + faded +
-			"        \"first\": [0,-1,-1,-1],\n        \"last\": [1,-1,-1,-1],\n" +
-			"        \"stop\": [-1,-1,-1,1]\n",
-		"        \"source\": [1,-1,-1,-1],\n        \"target\": [17,-1,-1,-1],\n",
-		"        \"prescaler\": [50,-1,-1,-1],\n",
+		"        \"placeReset\": [1,-3],\n        " + faded +
+			"        \"first\": [0,-3],\n        \"last\": [1,-3],\n" +
+			"        \"stop\": [-3,1]\n",
+		"        \"source\": [1,-3],\n        \"target\": [17,-3],\n",
+		"        \"prescaler\": [50,-3],\n",
 	} {
 		if !strings.Contains(said, each) {
 			t.Errorf("the text has no %q:\n%s", each, said)
@@ -207,9 +208,10 @@ func TestTheEntriesOfATransformationAre20ValuesALine(t *testing.T) {
 }
 
 // The mapping object of a fade of sixteen changes of the part of R8 through
-// V15 to V00 over 21 rows is one key a line, and its column 20 values a line
-// at the indent of depth 6 (json.md 9.3, 9.6).
-func TestTheColumnOfAMappingIs20ValuesALine(t *testing.T) {
+// V15 to V00 over 21 rows is one key a line, and its column one line of 18
+// elements, the four rows after the last change one run (json.md 1.9, 9.3,
+// 9.6).
+func TestTheMappingOfAFadeIsOneKeyALine(t *testing.T) {
 	tune := fade()
 	rows := []ymxs.Row{tune.Table.Rows[0]}
 	for n := 1; n <= 16; n++ {
@@ -226,7 +228,7 @@ func TestTheColumnOfAMappingIs20ValuesALine(t *testing.T) {
 	tune.Table = ymxs.Once(rows)
 	said := text.Write(ymxs.NewMulti(tune))
 	mapping := "\"mapping\": {\n          \"r8\": [-1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15," +
-		"16,-1,-1,-1,\n            -1]\n        },\n"
+		"16,-4]\n        },\n"
 	if !strings.Contains(said, mapping) {
 		t.Errorf("the text has no %q:\n%s", mapping, said)
 	}
@@ -814,9 +816,9 @@ func cuts() ymxs.Multi {
 // 6.2).
 func TestACutAndARecutCrossTheForm(t *testing.T) {
 	said := text.Write(cuts())
-	for _, each := range []string{"\"timerReset\": [1,-1,-1],", "\"placeReset\": [1,-1,-1],\n" +
+	for _, each := range []string{"\"timerReset\": [1,-2],", "\"placeReset\": [1,-2],\n" +
 		"        \"first\": [1,2,-1],\n        \"last\": [3,5,-1],\n" +
-		"        \"stop\": [-1,-1,1]\n"} {
+		"        \"stop\": [-2,1]\n"} {
 		if !strings.Contains(said, each) {
 			t.Errorf("the text has no %q:\n%s", each, said)
 		}
@@ -931,11 +933,10 @@ func TestARowOfVersion13StartsChangesStopsOrLeavesTheTimer(t *testing.T) {
 	if !stopped {
 		t.Errorf("row 2 reads as %#v", rows[2].Operations[ymxs.TimerA])
 	}
-	squeezed := func(said string) string {
-		return strings.Join(strings.Fields(said), "")
-	}
-	if written := text.Write(multi); squeezed(written) != squeezed(thirteen) {
-		t.Errorf("an emitter emits the columns some row sets:\n%s", written)
+	runs := strings.NewReplacer(",-1,-1]", ",-2]", "[-1,-1,1]", "[-2,1]")
+	if written := text.Write(multi); squeezed(written) != runs.Replace(squeezed(thirteen)) {
+		t.Errorf("an emitter emits the columns some row sets, a run of two cells of -1 as"+
+			" -2:\n%s", written)
 	}
 	if skipped, err := text.Read(strings.Replace(thirteen, `"stop"`,
 		`"shape":[7,"x",null],"stop"`, 1)); err != nil || text.Write(skipped) !=
@@ -959,7 +960,7 @@ func TestARowOfVersion13StartsChangesStopsOrLeavesTheTimer(t *testing.T) {
 	}
 	deferred, err := text.Read(strings.Replace(thirteen, `"stop"`,
 		`"deferred":[1,-1,-1],"stop"`, 1))
-	if err != nil || !strings.Contains(text.Write(deferred), `"deferred": [1,-1,-1],`) {
+	if err != nil || !strings.Contains(text.Write(deferred), `"deferred": [1,-2],`) {
 		t.Errorf("a deferred start reads as %v", err)
 	}
 	if strings.Contains(text.Write(multi), "deferred") {
@@ -1069,8 +1070,7 @@ func TestTheListsOfAFileOfVersion13AreTheListsOfTheTune(t *testing.T) {
 	for _, one := range []struct{ to, line string }{
 		{`"source":[3,-1,-1]`, "tune 1: row 0: Timer A: a start of source 3, and the tune" +
 			" has 2"},
-		{`"source":[-2,-1,-1]`, "tune 1: row 0: Timer A: a start of source -2, and the" +
-			" tune has 2"},
+		{`"source":[-2,-1,-1]`, "Timer A's source is 4 values long, and the tune has 3 rows"},
 	} {
 		if _, err := text.Read(strings.Replace(listed, `"source":[2,-1,-1]`, one.to,
 			1)); err == nil || err.Error() != one.line {
@@ -1096,7 +1096,7 @@ func TestAStartOfTarget1RunsOnTheTargetItsTimerKeeps(t *testing.T) {
 	if said := check.Tune(tune); len(said) != 0 {
 		t.Errorf("the timer keeps setR8, and the check reports %q", said)
 	}
-	if said := text.Write(multi); !strings.Contains(said, `"target": [8,-1,-1],`) {
+	if said := text.Write(multi); !strings.Contains(said, `"target": [8,-2],`) {
 		t.Errorf("the start of no target is written as\n%s", said)
 	}
 	line := "tune 1: row 0: Timer A: a start of no target, and this timer keeps none"
@@ -1172,8 +1172,8 @@ func TestTheMappingIsAnObjectOfAColumnARegister(t *testing.T) {
 			"timerA deferred at row 0 is 0, and deferred is 1 or -1"},
 		{[]string{"[-1,1,-1]", "[-1,2,-1]"}, "tune 1: row 1: Timer A: a mapping through" +
 			" transformation 2, and the tune has 1"},
-		{[]string{"[1,0,-1]", "[-2,0,-1]"}, "tune 1: row 0: Timer A: a mapping through" +
-			" transformation -2, and the tune has 1"},
+		{[]string{"[1,0,-1]", "[-2,0,-1]"},
+			"Timer A's mapping r8 is 4 values long, and the tune has 3 rows"},
 		{[]string{"[-1,1,-1]", "[-1,1,0]"},
 			"row 2 stops Timer A and sets mapping, and a stop sets no field"},
 	} {
@@ -1188,6 +1188,212 @@ func TestTheMappingIsAnObjectOfAColumnARegister(t *testing.T) {
 			t.Errorf("reports %v, and json.md 8.1 has %q", err, one.line)
 		}
 	}
+}
+
+// runs is a tune of version 13 of six rows with a run in every kind of
+// column of runs: a register, a sync length, each column of a timer object
+// and a column of its mapping. Timer A starts at row 0, changes its
+// prescaler and its count at row 2 and its mapping at row 3, starts again,
+// deferred, at row 4 and stops at row 5; the column of syncs is 0 and 1
+// without runs. The tune of the Java tree's TextTest.RUNS.
+const runs = `{"format":"ymxs","version":13,"tunes":[{"title":"runs","composer":"",
+	"writer":"TextTest","rate":50,"rows":6,"repeat":0,
+	"sources":[{"name":"square","repeat":0,"values":[13,0]}],
+	"transformations":[{"name":"half",
+	"entries":[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]}],
+	"registers":{"r7":[56,-4,62],"r8":[-5,12]},
+	"syncs":{"a":[1,0,0,0,0,1]},"syncSteps":{"a":[-2,4,-3]},
+	"timerA":{"source":[1,-3,1,-1],"target":[8,-5],"prescaler":[50,-1,100,-3],
+	"count":[60,-1,61,-1,62,-1],"timerReset":[1,-3,1,-1],"placeReset":[1,-5],
+	"deferred":[-4,1,-1],"mapping":{"r8":[1,-2,0,-2]},"first":[0,-5],
+	"last":[1,-5],"stop":[-5,1]}}]}`
+
+// readRuns is the multi of the text, which reads.
+func readRuns(t *testing.T, said string) ymxs.Multi {
+	t.Helper()
+	multi, err := text.Read(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return multi
+}
+
+// An element -n of a column of registers, of syncSteps, of a timer object
+// and of its mapping is n cells of -1, and an emitter emits each run of cells
+// of -1 as one element, so the tune read from its runs or from its cells
+// writes the one text (json.md 1.9).
+func TestARunIsReadAndWrittenInEveryColumnOfRuns(t *testing.T) {
+	read := readRuns(t, runs)
+	if !reflect.DeepEqual(read, readRuns(t, expanded(runs))) {
+		t.Error("the runs read as other than their cells")
+	}
+	said := text.Write(read)
+	if squeezed(said) != squeezed(runs) {
+		t.Errorf("each run writes as one element:\n%s", said)
+	}
+	if text.Write(readRuns(t, expanded(runs))) != said {
+		t.Error("the cells write as other than runs")
+	}
+	if text.Write(readRuns(t, said)) != said {
+		t.Error("the text writes back as another")
+	}
+	beside := strings.NewReplacer("[56,-4,62]", "[56,-2,-2,62]", "[8,-5]", "[8,-1,-3,-1]")
+	if !reflect.DeepEqual(read, readRuns(t, beside.Replace(runs))) {
+		t.Error("two runs side by side read as other than one run")
+	}
+	rows := read.Tunes[0].Table.Rows
+	if !maps.Equal(rows[5].Registers, map[ymxs.Register]int{ymxs.R7: 62, ymxs.R8: 12}) {
+		t.Errorf("row 5 sets %v", rows[5].Registers)
+	}
+	if !maps.Equal(rows[2].SyncSteps, map[ymxs.Voice]int{ymxs.VoiceA: 4}) {
+		t.Errorf("row 2 sets the sync lengths %v", rows[2].SyncSteps)
+	}
+	if change, ok := rows[2].Operations[ymxs.TimerA].(ymxs.Change); !ok ||
+		change.Prescaler == nil || *change.Prescaler != ymxs.By100 || change.Count == nil ||
+		*change.Count != 61 || len(change.Mapping) != 0 || change.Cut != nil ||
+		change.TimerReset || change.PlaceReset {
+		t.Errorf("row 2 reads as %#v", rows[2].Operations[ymxs.TimerA])
+	}
+	if change, ok := rows[3].Operations[ymxs.TimerA].(ymxs.Change); !ok ||
+		change.Prescaler != nil || change.Count != nil || !maps.Equal(change.Mapping,
+		map[ymxs.Register]int{ymxs.R8: 0}) || change.TimerReset || change.PlaceReset {
+		t.Errorf("row 3 reads as %#v", rows[3].Operations[ymxs.TimerA])
+	}
+	if start, ok := rows[4].Operations[ymxs.TimerA].(ymxs.Start); !ok || !start.Deferred ||
+		start.Target != nil {
+		t.Errorf("row 4 reads as %#v", rows[4].Operations[ymxs.TimerA])
+	}
+	if _, ok := rows[5].Operations[ymxs.TimerA].(ymxs.Stop); !ok {
+		t.Errorf("row 5 reads as %#v", rows[5].Operations[ymxs.TimerA])
+	}
+	if len(rows[1].Registers) != 0 || len(rows[1].Operations) != 0 ||
+		len(rows[1].SyncSteps) != 0 || rows[1].Syncs != [3]bool{} {
+		t.Errorf("row 1 reads as %#v", rows[1])
+	}
+}
+
+// A column of runs alone is a column of -1, as an absent column is, and an
+// emitter leaves it out (json.md 1.9, 5.2, 5.5, 6.1).
+func TestAColumnOfRunsAloneIsAnAbsentColumn(t *testing.T) {
+	alone := strings.NewReplacer(`"r8":[-5,12]`, `"r8":[-5,12],"r9":[-6]`,
+		`"syncSteps":{"a":[-2,4,-3]}`, `"syncSteps":{"a":[-2,4,-3],"b":[-6]}`,
+		`"r8":[1,-2,0,-2]}`, `"r8":[1,-2,0,-2],"r9":[-6]}`,
+		"}}]}", `},"timerB":{"source":[-6],"stop":[-6]}}]}`).Replace(runs)
+	if !reflect.DeepEqual(readRuns(t, runs), readRuns(t, alone)) {
+		t.Error("a column of runs alone reads as other than an absent column")
+	}
+	if text.Write(readRuns(t, alone)) != text.Write(readRuns(t, runs)) {
+		t.Error("a column of runs alone is written")
+	}
+}
+
+// The cells of a column, its runs read, are R in number: a run past the last
+// row, or a column of fewer cells, is the line of its length, L the cells
+// once its runs are read, and an element that is not a whole number is the
+// line of the row of its cell (json.md 1.9, 8.1). The lines are those of the
+// Java tree's TextTest.
+func TestARunPastTheLastRowIsTheLineOfItsLength(t *testing.T) {
+	for _, one := range []struct{ from, to, line string }{
+		{"[56,-4,62]", "[56,-5,62]", "r7 is 7 values long, and the tune has 6 rows"},
+		{"[-5,12]", "[-4,12]", "r8 is 5 values long, and the tune has 6 rows"},
+		{"[56,-4,62]", "[56,-2147483648]",
+			"r7 is 2147483649 values long, and the tune has 6 rows"},
+		{"[-2,4,-3]", "[-2,4,-4]", "syncSteps a is 7 values long, and the tune has 6 rows"},
+		{"[60,-1,61,-1,62,-1]", "[60,-1,61,-1,62,-2]",
+			"Timer A's count is 7 values long, and the tune has 6 rows"},
+		{"[-5,1]", "[-6,1]", "Timer A's stop is 7 values long, and the tune has 6 rows"},
+		{"[1,-2,0,-2]", "[1,-2,0,-3]",
+			"Timer A's mapping r8 is 7 values long, and the tune has 6 rows"},
+		{"[56,-4,62]", `[56,-4,"x"]`,
+			`r7 at row 5 is "x", and this form requires a whole number`},
+		{"[-2,4,-3]", "[-2,4,2.5,-2]",
+			"syncSteps a at row 3 is 2.5, and this form requires a whole number"},
+		{"[50,-1,100,-3]", `[50,-1,100,-2,"x"]`,
+			`Timer A's prescaler at row 5 is "x", and this form requires a whole number`},
+		{"[1,-2,0,-2]", "[1,-2,0,1.5,-1]",
+			"Timer A's mapping r8 at row 4 is 1.5, and this form requires a whole number"},
+		{"[56,-4,62]", "[56,3000000000,-3,62]",
+			"r7 at row 1 is 3000000000, and this form requires a whole number"},
+		{"[56,-4,62]", "[56,-4,-3000000000]",
+			"r7 at row 5 is -3000000000, and this form requires a whole number"},
+	} {
+		if !strings.Contains(runs, one.from) {
+			t.Fatalf("the tune has no %q", one.from)
+		}
+		if _, err := text.Read(strings.Replace(runs, one.from, one.to, 1)); err == nil ||
+			err.Error() != one.line {
+			t.Errorf("%s reports %v, and json.md 8.1 has %q", one.to, err, one.line)
+		}
+	}
+}
+
+// A column of syncs is 0 and 1 without runs, and a column of a file of
+// version 12 or before has an element a cell: there a value below -1 is read
+// as that version reads it (json.md 1.9, 5.3, 5.4).
+func TestARunIsOfAColumnOfRunsOfVersion13Alone(t *testing.T) {
+	for _, one := range []struct{ in, line string }{
+		{strings.Replace(runs, "[1,0,0,0,0,1]", "[1,0,-2,0,0,1]", 1),
+			"syncs a at row 2 is -2, and a sync is 0 or 1"},
+		{strings.Replace(runs, "[1,0,0,0,0,1]", "[1,-4,1]", 1),
+			"syncs a is 3 values long, and the tune has 6 rows"},
+		{strings.Replace(twelveSteps, "[56,-1,-1,-1]", "[56,-2,-1,-1]", 1),
+			"tune 1: row 1: R7 is 0 to 63, and this row sets it to -2"},
+		{strings.Replace(twelveSteps, "[56,-1,-1,-1]", "[56,-3]", 1),
+			"r7 is 2 values long, and the tune has 4 rows"},
+	} {
+		if _, err := text.Read(one.in); err == nil || err.Error() != one.line {
+			t.Errorf("reports %v, and json.md 8.1 has %q", err, one.line)
+		}
+	}
+}
+
+// A run is one element of the layout of json.md 9.6: a column wraps after
+// every twentieth element.
+func TestARunIsOneElementOfALine(t *testing.T) {
+	rows := make([]ymxs.Row, 33)
+	for at := range rows {
+		rows[at] = ymxs.NewRow(map[ymxs.Register]int{})
+		if at%3 == 0 {
+			rows[at] = ymxs.NewRow(map[ymxs.Register]int{ymxs.R0: at})
+		}
+	}
+	said := text.Write(ymxs.NewMulti(ymxs.Tune{Writer: "t", Rate: 50,
+		Table: ymxs.Repeating(rows, 0)}))
+	column := "\"r0\": [0,-2,3,-2,6,-2,9,-2,12,-2,15,-2,18,-2,21,-2,24,-2,27,-2,\n" +
+		"          30,-2]"
+	if !strings.Contains(said, column) {
+		t.Errorf("the text has no %q:\n%s", column, said)
+	}
+	if text.Write(readRuns(t, said)) != said {
+		t.Errorf("the text writes back as another")
+	}
+}
+
+// squeezed is the text without its white space.
+func squeezed(said string) string {
+	return strings.Join(strings.Fields(said), "")
+}
+
+// expanded is the text with each element -n below -1 of an array written as
+// n elements of -1, the cells of its runs (json.md 1.9).
+func expanded(said string) string {
+	var b strings.Builder
+	last := 0
+	for _, at := range regexp.MustCompile(`[\[,]\s*-(\d+)`).FindAllStringSubmatchIndex(said,
+		-1) {
+		if at[1] < len(said) && strings.ContainsRune(".eE", rune(said[at[1]])) {
+			continue
+		}
+		cells, _ := strconv.Atoi(said[at[2]:at[3]])
+		if cells < 2 {
+			continue
+		}
+		b.WriteString(said[last : at[2]-1])
+		b.WriteString(strings.TrimSuffix(strings.Repeat("-1,", cells), ","))
+		last = at[1]
+	}
+	b.WriteString(said[last:])
+	return b.String()
 }
 
 // before is the text before the first member named, or the whole text.
@@ -1214,9 +1420,9 @@ func TestASyncCrossesTheForm(t *testing.T) {
 	}
 	same := strings.Replace(string(said), `"version": 10,`,
 		fmt.Sprintf(`"version": %d,`, text.Version), 1)
-	if written := text.Write(read); before(written, "timerA") != before(same, "timerA") ||
-		!strings.Contains(written, "\"source\": [-1,0,-1,-1,-1,-1,-1,-1],\n"+
-			"        \"target\": [-1,25,-1,-1,-1,-1,-1,-1],") {
+	if written := text.Write(read); squeezed(expanded(before(written, "timerA"))) !=
+		squeezed(before(same, "timerA")) || !strings.Contains(written,
+		"\"source\": [-1,0,-6],\n        \"target\": [-1,25,-6],") {
 		t.Errorf("the kit's sync tune writes back as\n%s", written)
 	}
 	rows := read.Tunes[0].Table.Rows
@@ -1261,7 +1467,7 @@ func TestASyncLengthCrossesTheForm(t *testing.T) {
 	same := strings.Replace(strings.Replace(string(said), `"version": 12,`,
 		fmt.Sprintf(`"version": %d,`, text.Version), 1), twelve, thirteen, 1)
 	written := text.Write(read)
-	if before(written, "timerA") != before(same, "timerA") {
+	if squeezed(expanded(before(written, "timerA"))) != squeezed(before(same, "timerA")) {
 		t.Errorf("the kit's tune of sync lengths writes back as\n%s", written)
 	}
 	rows := read.Tunes[0].Table.Rows
@@ -1280,8 +1486,7 @@ func TestASyncLengthCrossesTheForm(t *testing.T) {
 	if err != nil || text.Write(back) != written {
 		t.Errorf("the text of this version reads back as %v", err)
 	}
-	one := strings.Replace(written, `"a": [-1,2,8,1,3,1,-1,-1],`,
-		`"a": [1,2,8,1,3,1,-1,-1],`, 1)
+	one := strings.Replace(written, `"a": [-1,2,8,1,3,1,-2],`, `"a": [1,2,8,1,3,1,-2],`, 1)
 	ones, err := text.Read(one)
 	if err != nil || ones.Tunes[0].Table.Rows[0].SyncSteps[ymxs.VoiceA] != 1 ||
 		text.Write(ones) != one {
@@ -1304,8 +1509,8 @@ func TestASyncLengthCrossesTheForm(t *testing.T) {
 			"tune 1: row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps" {
 		t.Errorf("sync lengths of 0 and 17 read as %v", err)
 	}
-	last := strings.Replace(written, `"a": [-1,2,8,1,3,1,-1,-1],`,
-		`"a": [-1,2,8,1,3,1,-1,17],`, 1)
+	last := strings.Replace(written, `"a": [-1,2,8,1,3,1,-2],`, `"a": [-1,2,8,1,3,1,-1,17],`,
+		1)
 	if _, err := text.Read(last); err == nil || err.Error() !=
 		"tune 1: row 7: a sync length of 17 for voice A: a sync is 1 to 16 steps" {
 		t.Errorf("a sync length of 17 at row 7 reads as %v", err)
@@ -1371,9 +1576,9 @@ func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	}
 	written := text.Write(read)
 	if !strings.Contains(written, "\"syncSteps\": {\n"+
-		"        \"a\": [-1,-1,2,-1,1,-1,-1,-1],\n"+
-		"        \"b\": [-1,-1,-1,-1,2,1,-1,-1],\n"+
-		"        \"c\": [-1,-1,-1,-1,-1,-1,2,1]\n") ||
+		"        \"a\": [-2,2,-1,1,-3],\n"+
+		"        \"b\": [-4,2,1,-2],\n"+
+		"        \"c\": [-6,2,1]\n") ||
 		strings.Contains(written, "evenSyncs") {
 		t.Errorf("the kit's tune of even syncs writes back as\n%s", written)
 	}
@@ -1426,7 +1631,7 @@ func syncVoice() ymxs.Tune {
 // and a file of version 12 or before reaches 0 to 27 (json.md 2.4, 6.6).
 func TestASyncVoiceTargetCrossesTheForm(t *testing.T) {
 	written := text.Write(ymxs.Multi{Tunes: []ymxs.Tune{syncVoice()}})
-	if !strings.Contains(written, `"target": [28,-1,-1],`) ||
+	if !strings.Contains(written, `"target": [28,-2],`) ||
 		!strings.Contains(written, `"a": [4,-1,1]`) {
 		t.Errorf("the tune on syncVoiceA writes as\n%s", written)
 	}

@@ -47,14 +47,15 @@ public interface YMXS {
      *  first map is one the row does not write; a timer absent from the
      *  second is one the row leaves running; a voice absent from the last
      *  has a sync length of 1. */
-    record Row(Map<Register, Integer> registers, Map<Timer, Effect> effects,
+    record Row(Map<Register, Integer> registers,
+               Map<Timer, Operation> operations,
                Set<Voice> syncs, Map<Voice, Integer> syncSteps) { }
 
     /** One row's operation on the effect of one timer. An effect is a
      *  source connected to a target on one timer through a mapping, under
      *  a cut, at the rate its prescaler and count come to, and a row
      *  performs one of five operations on it. */
-    sealed interface Effect permits Start, Retune, Stop, Remap, Recut { }
+    sealed interface Operation permits Start, Retune, Stop, Remap, Recut { }
 
     /**
      * Starts the connection with its timing, its mapping and its cut. A
@@ -69,7 +70,7 @@ public interface YMXS {
      * (SPEC.md 3.5).
      */
     record Start(Connection connection, Timing timing, boolean deferred,
-                 Mapping mapping, Cut cut) implements Effect { }
+                 Mapping mapping, Cut cut) implements Operation { }
 
     /** The target a start runs its source on, and that source. A
      *  connection is a shape a width: each pairs a target with a source of
@@ -107,11 +108,11 @@ public interface YMXS {
      * mapping. A bend changes the count; a retrigger can reset the
      * source place at the same rate.
      */
-    record Retune(Timing timing) implements Effect { }
+    record Retune(Timing timing) implements Operation { }
 
     /** The row stops the effect: its timer stops, and the effect is idle
      *  until a later row starts a source on it. */
-    record Stop() implements Effect { }
+    record Stop() implements Operation { }
 
     /**
      * Replaces the running effect's mapping for subsequent ticks. Its
@@ -121,7 +122,7 @@ public interface YMXS {
      * <p>Use successive volume transformations for a fade without
      * restarting the sample, or an empty mapping to restore identity.
      */
-    record Remap(Mapping mapping) implements Effect { }
+    record Remap(Mapping mapping) implements Operation { }
 
     /**
      * Replaces the running effect's cut for subsequent ticks. Its source,
@@ -133,7 +134,7 @@ public interface YMXS {
      * <p>A recut a frame moves a window over a wave table while the
      * source plays at its rate (SPEC.md 3.7).
      */
-    record Recut(Cut cut) implements Effect { }
+    record Recut(Cut cut) implements Operation { }
 
     /**
      * The rows of its source that an effect reads, {@code first} to

@@ -39,25 +39,25 @@ func song() ymxs.Tune {
 	rows := make([]ymxs.Row, 16384)
 	for at := range rows {
 		rows[at] = ymxs.Row{Registers: map[ymxs.Register]int{},
-			Effects: map[ymxs.Timer]ymxs.Effect{}}
+			Operations: map[ymxs.Timer]ymxs.Operation{}}
 	}
 	for block := 0; block < len(rows)/8; block++ {
 		at := block * 8
 		voices := [][]ymxs.Triple{{lead, pad}, {bass, lead}}
 		for i, timer := range []ymxs.Timer{ymxs.TimerA, ymxs.TimerB} {
-			rows[at].Effects[timer] = ymxs.WholeTable(ymxs.Start{Connection: ymxs.ThreeConnection{
+			rows[at].Operations[timer] = ymxs.WholeTable(ymxs.Start{Connection: ymxs.ThreeConnection{
 				Target: ymxs.SetVoice{Voice: ymxs.Voice(i)},
 				Source: voices[i][block%2]}, Timing: timing})
 		}
-		rows[at].Effects[ymxs.TimerD] = ymxs.WholeTable(ymxs.Start{Connection: ymxs.OneConnection{
+		rows[at].Operations[ymxs.TimerD] = ymxs.WholeTable(ymxs.Start{Connection: ymxs.OneConnection{
 			Target: ymxs.Setting(ymxs.R10), Source: drum}, Timing: timing})
 		for k, off := range []int{2, 4, 6} {
 			volume := volumes[(block*3+k)%len(volumes)]
 			voice := ymxs.Remap{Mapping: ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{},
 				volume)}
-			rows[at+off].Effects[ymxs.TimerA] = voice
-			rows[at+off].Effects[ymxs.TimerB] = voice
-			rows[at+off].Effects[ymxs.TimerD] = ymxs.Remap{Mapping: ymxs.Mapped(volume)}
+			rows[at+off].Operations[ymxs.TimerA] = voice
+			rows[at+off].Operations[ymxs.TimerB] = voice
+			rows[at+off].Operations[ymxs.TimerD] = ymxs.Remap{Mapping: ymxs.Mapped(volume)}
 		}
 	}
 	return ymxs.Tune{Rate: 50, Table: ymxs.Repeating(rows, 0)}
@@ -93,17 +93,17 @@ func distinct(remaps bool) ymxs.Tune {
 	rows := make([]ymxs.Row, 2*4096)
 	for at := range rows {
 		rows[at] = ymxs.Row{Registers: map[ymxs.Register]int{},
-			Effects: map[ymxs.Timer]ymxs.Effect{}}
+			Operations: map[ymxs.Timer]ymxs.Operation{}}
 	}
 	for i := 0; i < 4096; i++ {
 		values := make([]int, 64)
 		values[61], values[62], values[63] = i/256%16, i/16%16, i%16
-		rows[2*i].Effects[ymxs.TimerA] = ymxs.WholeTable(ymxs.Start{Connection: ymxs.OneConnection{
+		rows[2*i].Operations[ymxs.TimerA] = ymxs.WholeTable(ymxs.Start{Connection: ymxs.OneConnection{
 			Target: ymxs.Setting(ymxs.R8), Source: ymxs.RepeatingSource("s", values, 0)},
 			Timing: ymxs.Timing{Prescaler: ymxs.By50, Count: 60, TimerReset: true,
 				PlaceReset: true}})
 		if remaps && i%64 == 0 {
-			rows[2*i+1].Effects[ymxs.TimerA] = ymxs.Remap{}
+			rows[2*i+1].Operations[ymxs.TimerA] = ymxs.Remap{}
 		}
 	}
 	return ymxs.Tune{Rate: 50, Table: ymxs.Repeating(rows, 0)}

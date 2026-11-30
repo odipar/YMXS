@@ -14,7 +14,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.ToIntFunction;
 import org.ymxs.YMXS.Cut;
-import org.ymxs.YMXS.Effect;
+import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Pair;
@@ -337,7 +337,7 @@ public final class Json {
                               List<Source> sources, List<Transformation> transformations) {
         boolean any = false;
         for (Row row : rows) {
-            if (row.effects().containsKey(timer)) {
+            if (row.operations().containsKey(timer)) {
                 any = true;
                 break;
             }
@@ -358,7 +358,7 @@ public final class Json {
         ArrayNode first = into.putArray("first");
         ArrayNode last = into.putArray("last");
         for (Row row : rows) {
-            Effect effect = row.effects().get(timer);
+            Operation effect = row.operations().get(timer);
             if (effect == null) {
                 shape.add(NONE);
                 target.add(NONE);
@@ -562,10 +562,10 @@ public final class Json {
             }
         }
         List<Map<Register, Integer>> registers = new ArrayList<>();
-        List<Map<Timer, Effect>> effects = new ArrayList<>();
+        List<Map<Timer, Operation>> operations = new ArrayList<>();
         for (int at = 0; at < count; at++) {
             registers.add(new EnumMap<>(Register.class));
-            effects.add(new EnumMap<>(Timer.class));
+            operations.add(new EnumMap<>(Timer.class));
         }
         JsonNode sets = tree.get("registers");
         if (sets != null) {
@@ -627,16 +627,16 @@ public final class Json {
                         + " effect");
             }
             for (int at = 0; at < count; at++) {
-                Effect effect = effect(columns, at, sources, transformations, timer, count,
+                Operation effect = effect(columns, at, sources, transformations, timer, count,
                         version);
                 if (effect != null) {
-                    effects.get(at).put(timer, effect);
+                    operations.get(at).put(timer, effect);
                 }
             }
         }
         List<Row> built = new ArrayList<>();
         for (int at = 0; at < count; at++) {
-            built.add(new Row(registers.get(at), effects.get(at), syncs.get(at),
+            built.add(new Row(registers.get(at), operations.get(at), syncs.get(at),
                     steps.get(at)));
         }
         Tune tune = new Tune(text(tree, "title"), text(tree, "composer"),
@@ -690,7 +690,7 @@ public final class Json {
      *  them, each verified as it is read, and a start's source is verified
      *  to have the values a row its target reads as the start is built
      *  (8.1). */
-    private static @Nullable Effect effect(JsonNode columns, int at, List<Source> sources,
+    private static @Nullable Operation effect(JsonNode columns, int at, List<Source> sources,
                                            List<Transformation> transformations,
                                            Timer timer, int rows, int version) {
         int shape = column(columns, "shape", at, timer, rows);
@@ -890,8 +890,8 @@ public final class Json {
         rows.get(at).put(register, value);
     }
 
-    private static void put(List<Map<Timer, Effect>> rows, int count, int at, Timer timer,
-                            Effect effect) {
+    private static void put(List<Map<Timer, Operation>> rows, int count, int at, Timer timer,
+                            Operation effect) {
         if (at < 0 || at >= count) {
             throw new IllegalArgumentException("Timer " + timer + " acts on row "
                     + at + ", and the tune runs " + count + " rows");

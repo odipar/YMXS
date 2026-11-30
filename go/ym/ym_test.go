@@ -81,9 +81,9 @@ func TestADumpIsWrittenAsVersion8ThroughTheMappingOfNoParts(t *testing.T) {
 		t.Fatal(err)
 	}
 	tune := ym.Of(song, "ym-to-ymxs")
-	start, ok := tune.Table.Rows[0].Effects[ymxs.TimerA].(ymxs.Start)
+	start, ok := tune.Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start)
 	if !ok {
-		t.Fatalf("frame 0 reads as %#v", tune.Table.Rows[0].Effects)
+		t.Fatalf("frame 0 reads as %#v", tune.Table.Rows[0].Operations)
 	}
 	if parts := start.Mapping.Parts; len(parts) != 0 {
 		t.Errorf("the start maps through %d parts", len(parts))

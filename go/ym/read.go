@@ -100,10 +100,10 @@ func AtRow(song Song, writer string, repeat int, repeats bool) Reading {
 			}
 		}
 	}
-	registers, effects := r.run()
+	registers, operations := r.run()
 	rows := make([]ymxs.Row, song.Frames)
 	for f := 0; f < song.Frames; f++ {
-		rows[f] = ymxs.Row{Registers: registers[f], Effects: effects[f]}
+		rows[f] = ymxs.Row{Registers: registers[f], Operations: operations[f]}
 	}
 	table := ymxs.Once(rows)
 	if repeats {
@@ -115,10 +115,10 @@ func AtRow(song Song, writer string, repeat int, repeats bool) Reading {
 		Said: Said{Dropped: r.dropped, Preempted: r.preempted, CutAtRepeat: r.cutAtRepeat}}
 }
 
-func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Effect) {
+func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation) {
 	frames := r.song.Frames
 	var registers []map[ymxs.Register]int
-	var effects []map[ymxs.Timer]ymxs.Effect
+	var operations []map[ymxs.Timer]ymxs.Operation
 	var wrote [14]int
 	for i := range wrote {
 		wrote[i] = -1
@@ -177,7 +177,7 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Effect) {
 				slot[i] = Empty
 			}
 		}
-		here := map[ymxs.Timer]ymxs.Effect{}
+		here := map[ymxs.Timer]ymxs.Operation{}
 		owned := 0
 		for i := 0; i < 2; i++ {
 			drum := running[i].Kind == Recording
@@ -257,19 +257,19 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Effect) {
 			sets[ymxs.R13] = reg[13] // a write to it restarts the envelope
 		}
 		registers = append(registers, sets)
-		effects = append(effects, here)
+		operations = append(operations, here)
 	}
 	// The row the tune repeats to stops an effect that ran up to it or
 	// runs into the wrap. One that did neither is left alone.
 	if r.repeat < frames {
 		for i := 0; i < 2; i++ {
-			if _, stops := effects[r.repeat][timerOf[i]].(ymxs.Stop); stops &&
+			if _, stops := operations[r.repeat][timerOf[i]].(ymxs.Stop); stops &&
 				!stopAtRepeat[i] && !running[i].On() {
-				delete(effects[r.repeat], timerOf[i])
+				delete(operations[r.repeat], timerOf[i])
 			}
 		}
 	}
-	return registers, effects
+	return registers, operations
 }
 
 // registers is R0 to R13 of one frame with the dump's flag bits off, and

@@ -74,13 +74,14 @@ public interface YMXS {
 
     record Table<T>(List<T> rows, OptionalInt repeat) { }
 
-    record Row(Map<Register, Integer> registers, Map<Timer, Effect> effects,
+    record Row(Map<Register, Integer> registers,
+               Map<Timer, Operation> operations,
                Set<Voice> syncs, Map<Voice, Integer> syncSteps) { }
 
-    sealed interface Effect permits Start, Retune, Stop, Remap, Recut { }
+    sealed interface Operation permits Start, Retune, Stop, Remap, Recut { }
 
     record Start(Connection connection, Timing timing, boolean deferred,
-                 Mapping mapping, Cut cut) implements Effect { }
+                 Mapping mapping, Cut cut) implements Operation { }
 
     sealed interface Connection permits OneConnection, TwoConnection, ThreeConnection,
             CopyFromFrame { }
@@ -96,13 +97,13 @@ public interface YMXS {
     record Timing(Prescaler prescaler, int count, boolean timerReset,
                   boolean placeReset) { }
 
-    record Retune(Timing timing) implements Effect { }
+    record Retune(Timing timing) implements Operation { }
 
-    record Stop() implements Effect { }
+    record Stop() implements Operation { }
 
-    record Remap(Mapping mapping) implements Effect { }
+    record Remap(Mapping mapping) implements Operation { }
 
-    record Recut(Cut cut) implements Effect { }
+    record Recut(Cut cut) implements Operation { }
 
     record Cut(int first, int last) { }
 
@@ -182,7 +183,7 @@ is n + 1 for n below R - 1; for n = R - 1, the repeat row where present,
 and where absent the table has ended.
 
 **1.6 A row.** `registers` maps each register to the value the row sets;
-`effects` maps each timer to its operation; `syncs` is the voices whose
+`operations` maps each timer to its operation; `syncs` is the voices whose
 square the row syncs at step 4 of its frame (3.9); `syncSteps` maps a
 voice to its sync length, 1 to 16 steps (3.9.1), for the sync of its
 frame, the syncs of a sync target at the ticks 3.9.4 defines, and the sync
@@ -195,7 +196,7 @@ timer.
 source connected to a target on it through a mapping, under a cut, at the
 rate of its prescaler and count (3.3, 3.6, 3.7, 3.8). Four timers, each
 running one effect at most; the timer identifies the effect. An operation
-is a value of the type `Effect` (1.1): a `Start` connects the source of
+is a value of the type `Operation` (1.1): a `Start` connects the source of
 `connection` to its target through `mapping` under `cut` on the timer and
 sets `prescaler` and `count`; a `Retune` sets `prescaler` and `count` of
 the effect the timer runs; a `Stop` stops the timer; a `Remap` sets the

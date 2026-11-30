@@ -236,7 +236,7 @@ func (w *writer) timer(rows []ymxs.Row, sources []ymxs.Source,
 		timerReset[at], placeReset[at], deferred[at] = None, None, None
 		mapping[at] = cell{number: None}
 		first[at], last[at] = None, None
-		effect, on := row.Effects[timer]
+		effect, on := row.Operations[timer]
 		if !on {
 			continue
 		}
@@ -384,7 +384,7 @@ func voiceColumn(rows []ymxs.Row, voice ymxs.Voice, of func(ymxs.Row, ymxs.Voice
 
 func acts(rows []ymxs.Row, timer ymxs.Timer) bool {
 	for _, row := range rows {
-		if _, on := row.Effects[timer]; on {
+		if _, on := row.Operations[timer]; on {
 			return true
 		}
 	}

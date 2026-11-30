@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
-import org.ymxs.YMXS.Effect;
+import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Register;
@@ -87,18 +87,18 @@ final class Record {
                 steps.add('"' + voice.name() + "\":" + Tunes.steps(row, voice));
             }
         }
-        StringJoiner effects = new StringJoiner(",", "{", "}");
-        for (Map.Entry<Timer, Effect> one : Tunes.effects(row).entrySet()) {
-            effects.add('"' + one.getKey().name() + "\":" + operation(tune, one.getValue()));
+        StringJoiner operations = new StringJoiner(",", "{", "}");
+        for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
+            operations.add('"' + one.getKey().name() + "\":" + operation(tune, one.getValue()));
         }
         return "{\"result\":0,\"w\":" + writes
                 + (row.syncs().isEmpty() ? "" : ",\"s\":" + syncs)
                 + (steps.length() == 2 ? "" : ",\"lengths\":" + steps)
-                + ",\"e\":" + effects + "}";
+                + ",\"e\":" + operations + "}";
     }
 
     /** The object of an operation, as the table of 7.4 lists it. */
-    private static String operation(Tune tune, Effect effect) {
+    private static String operation(Tune tune, Operation effect) {
         return switch (effect) {
             case Start start -> "{\"start\":{\"target\":\""
                     + Tunes.name(Tunes.target(start.connection()))

@@ -559,10 +559,10 @@ final class CheckTest {
                 Tunes.NO_PARTS, Tunes.whole(source));
     }
 
-    /** A tune of these effects, one map a row, at 50 Hz, repeating to row
+    /** A tune of these operations, one map a row, at 50 Hz, repeating to row
      *  0. */
-    private static Tune effects(List<Map<Timer, YMXS.Effect>> effects) {
-        return of(effects.stream().map(one -> new Row(Map.of(), one, Set.of(), Map.of())).toArray(Row[]::new));
+    private static Tune operations(List<Map<Timer, YMXS.Operation>> operations) {
+        return of(operations.stream().map(one -> new Row(Map.of(), one, Set.of(), Map.of())).toArray(Row[]::new));
     }
 
     /** A tune of 12 rows with errors in remaps on Timers A, B and D: several
@@ -585,7 +585,7 @@ final class CheckTest {
                 Fade.volumes(15)));
         OneTarget r8 = Tunes.setting(Register.R8);
         OneTarget r10 = Tunes.setting(Register.R10);
-        Map<Timer, Map<Integer, YMXS.Effect>> plan = Map.of(
+        Map<Timer, Map<Integer, YMXS.Operation>> plan = Map.of(
                 Timer.A, Map.of(0, starting(r8, lo), 1, up,
                         2, starting(new YMXS.SetTone(YMXS.Voice.A), tone), 3, up, 5, up,
                         6, new Remap(Tunes.mapping(Tunes.IDENTITY, Fade.volumes(15))), 8, up),
@@ -594,13 +594,13 @@ final class CheckTest {
                 Timer.D, Map.of(0, starting(r10, lo), 1, starting(r8, lo),
                         2, new Remap(Tunes.NO_PARTS), 3, up, 4, starting(r10, lo), 5, v15,
                         6, starting(new YMXS.SetEnvelope(), envelope), 7, up, 10, v15));
-        List<Map<Timer, YMXS.Effect>> rows = new ArrayList<>();
+        List<Map<Timer, YMXS.Operation>> rows = new ArrayList<>();
         for (int at = 0; at < 12; at++) {
             rows.add(new EnumMap<>(Timer.class));
         }
         plan.forEach((timer, row) -> row.forEach((at, effect) -> rows.get(at).put(timer,
                 effect)));
-        return effects(rows);
+        return operations(rows);
     }
 
     /**
@@ -687,12 +687,12 @@ final class CheckTest {
         Single drum = Tunes.repeating("drum", levels, 0);
         List<Transformation> volumes = List.of(Fade.volumes(15), Fade.volumes(11),
                 Fade.volumes(7), Fade.volumes(3));
-        List<Map<Timer, YMXS.Effect>> rows = new ArrayList<>();
+        List<Map<Timer, YMXS.Operation>> rows = new ArrayList<>();
         for (int at = 0; at < 16384; at++) {
             rows.add(new EnumMap<>(Timer.class));
         }
         for (int block = 0; block < rows.size() / 8; block++) {
-            Map<Timer, YMXS.Effect> starts = rows.get(block * 8);
+            Map<Timer, YMXS.Operation> starts = rows.get(block * 8);
             starts.put(Timer.A, starting(new YMXS.SetVoice(YMXS.Voice.A),
                     voices.get(0).get(block % 2)));
             starts.put(Timer.B, starting(new YMXS.SetVoice(YMXS.Voice.B),
@@ -700,7 +700,7 @@ final class CheckTest {
             starts.put(Timer.D, starting(Tunes.setting(Register.R10), drum));
             for (int k = 0; k < 3; k++) {
                 Transformation volume = volumes.get((block * 3 + k) % volumes.size());
-                Map<Timer, YMXS.Effect> remaps = rows.get(block * 8 + 2 + 2 * k);
+                Map<Timer, YMXS.Operation> remaps = rows.get(block * 8 + 2 + 2 * k);
                 Remap voice = new Remap(Tunes.mapping(Tunes.IDENTITY, Tunes.IDENTITY,
                         volume));
                 remaps.put(Timer.A, voice);
@@ -708,7 +708,7 @@ final class CheckTest {
                 remaps.put(Timer.D, new Remap(Tunes.mapping(volume)));
             }
         }
-        return effects(rows);
+        return operations(rows);
     }
 
     /**
@@ -733,7 +733,7 @@ final class CheckTest {
      *  s and each of other rows, and a remap after every 64th start where
      *  {@code remaps} is set. */
     private static Tune distinct(boolean remaps) {
-        List<Map<Timer, YMXS.Effect>> rows = new ArrayList<>();
+        List<Map<Timer, YMXS.Operation>> rows = new ArrayList<>();
         for (int i = 0; i < 4096; i++) {
             List<Integer> values = new ArrayList<>(java.util.Collections.nCopies(61, 0));
             values.addAll(List.of(i / 256 % 16, i / 16 % 16, i % 16));
@@ -744,7 +744,7 @@ final class CheckTest {
                 rows.getLast().put(Timer.A, new Remap(Tunes.NO_PARTS));
             }
         }
-        return effects(rows);
+        return operations(rows);
     }
 
     /** Without a remap a tune check leaves the starts on a timer unread.
@@ -1227,7 +1227,7 @@ final class CheckTest {
     @Test
     void aStartOfCopyFromFrameBeforeARowSetsItsRegisterIsSaid() {
         Row voice = copies(Tunes.target(17), Tunes.NO_PARTS, new Cut(0, 0));
-        Row both = new Row(Map.of(Register.R0, 200), voice.effects(), Set.of(), Map.of());
+        Row both = new Row(Map.of(Register.R0, 200), voice.operations(), Set.of(), Map.of());
         String before = "row 0: Timer A starts copy from frame on setVoiceA before a row sets ";
         assertEquals(List.of(before + "R1: its frame value is 0",
                 before + "R8: its frame value is 0"), Check.writing(of(both)),
@@ -1301,7 +1301,7 @@ final class CheckTest {
         String left = ", and this row syncs voice A: the frame leaves the sync to the effect";
         assertEquals(List.of("row 2: Timer A runs on R0" + left),
                 Check.writing(of(sets, tone, syncA, syncB)), "copy from frame on setToneA");
-        Row both = new Row(Map.of(), tone.effects(), Set.of(Voice.A), Map.of());
+        Row both = new Row(Map.of(), tone.operations(), Set.of(Voice.A), Map.of());
         assertEquals(List.of("row 1: Timer A runs on R0" + left),
                 Check.writing(of(sets, both)), "the row that starts the effect");
         assertEquals(List.of(), Check.writing(of(sets, syncA, syncB)), "no effect on voice A");

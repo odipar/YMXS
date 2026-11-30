@@ -17,7 +17,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Single;
-import org.ymxs.YMXS.Effect;
+import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.OneConnection;
@@ -82,7 +82,7 @@ final class TextTest {
             for (Tune tune : Text.read(Files.readString(at)).tunes()) {
                 rows += Tunes.size(tune.table());
                 for (Row row : Tunes.rows(tune)) {
-                    for (Effect effect : row.effects().values()) {
+                    for (Operation effect : row.operations().values()) {
                         if (effect instanceof Start) {
                             starts++;
                         } else if (effect instanceof Retune) {
@@ -259,7 +259,7 @@ final class TextTest {
 
     /** The start on Timer A at row {@code at} of the tune. */
     private static Start start(Tune tune, int at) {
-        if (!(tune.table().rows().get(at).effects().get(Timer.A) instanceof Start start)) {
+        if (!(tune.table().rows().get(at).operations().get(Timer.A) instanceof Start start)) {
             throw new AssertionError("row " + at + " starts Timer A");
         }
         return start;
@@ -576,11 +576,11 @@ final class TextTest {
         Transformation half = Tunes.transformations(tune).get(0);
         assertEquals("half", half.name());
         assertEquals(Tunes.mapping(half), start(tune, 0).mapping());
-        assertEquals(new Remap(Tunes.NO_PARTS), Tunes.rows(tune).get(1).effects().get(Timer.A));
+        assertEquals(new Remap(Tunes.NO_PARTS), Tunes.rows(tune).get(1).operations().get(Timer.A));
         String timerB = SEVEN.replace("}}]}", "},\"timerB\":{\"shape\":[-1,3],"
                 + "\"mapping\":[-1,[1]]}}]}");
         assertEquals(new Remap(Tunes.mapping(half)),
-                Tunes.rows(Text.read(timerB).tunes().get(0)).get(1).effects().get(Timer.B),
+                Tunes.rows(Text.read(timerB).tunes().get(0)).get(1).operations().get(Timer.B),
                 "a remap reads its mapping column alone");
     }
 
@@ -905,7 +905,7 @@ final class TextTest {
         List<Row> rows = syncs().table().rows();
         return new Tune("sync lengths", "", "TextTest", 50, Tunes.repeating(List.of(
                 rows.get(0),
-                new Row(rows.get(1).registers(), rows.get(1).effects(), Set.of(),
+                new Row(rows.get(1).registers(), rows.get(1).operations(), Set.of(),
                         Map.of(Voice.A, 2)),
                 new Row(rows.get(2).registers(), Map.of(), Set.of(Voice.B, Voice.C),
                         Map.of(Voice.B, 3, Voice.C, 8))), 0));
@@ -927,7 +927,7 @@ final class TextTest {
                 "a tune whose rows have a sync length of 1 alone has no syncSteps");
         List<Row> rows = syncs().table().rows();
         Tune ones = new Tune("syncs", "", "TextTest", 50, Tunes.repeating(List.of(rows.get(0),
-                new Row(rows.get(1).registers(), rows.get(1).effects(), Set.of(),
+                new Row(rows.get(1).registers(), rows.get(1).operations(), Set.of(),
                         Map.of(Voice.A, 1)), rows.get(2)), 0));
         assertEquals(Tunes.multi(syncs()), Text.read(Text.write(Tunes.multi(ones))),
                 "a voice listed at a sync length of 1 reads back as one left out");
@@ -960,7 +960,7 @@ final class TextTest {
                 .replace("\"syncs\": {", "\"evenSyncs\": {\"a\": [0,1,0]}, \"syncs\": {");
         List<Row> rows = syncs().table().rows();
         Tune two = new Tune("syncs", "", "TextTest", 50, Tunes.repeating(List.of(rows.get(0),
-                new Row(rows.get(1).registers(), rows.get(1).effects(), Set.of(),
+                new Row(rows.get(1).registers(), rows.get(1).operations(), Set.of(),
                         Map.of(Voice.A, 2)), rows.get(2)), 0));
         assertEquals(Tunes.multi(two), Text.read(eleven), "an even sync is 2 steps");
         String twelve = eleven.replace("\"version\": 11", "\"version\": " + Json.VERSION);

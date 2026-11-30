@@ -167,7 +167,7 @@ func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row, sources []ymx
 	transformations []ymxs.Transformation) {
 	any := false
 	for _, row := range rows {
-		if _, on := row.Effects[timer]; on {
+		if _, on := row.Operations[timer]; on {
 			any = true
 			break
 		}
@@ -179,7 +179,7 @@ func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row, sources []ymx
 		"prescaler", "count", "timerReset", "placeReset", "deferred", "mapping",
 		"first", "last")
 	for line, one := range rows {
-		effect, on := one.Effects[timer]
+		effect, on := one.Operations[timer]
 		if !on {
 			continue
 		}
@@ -398,12 +398,12 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	// A count below 1 is a tune of no rows, an error of the structure
 	// (SPEC.md 1.11), and a line of the form reports the count as read.
 	registers := make([]map[ymxs.Register]int, max(count, 0))
-	effects := make([]map[ymxs.Timer]ymxs.Effect, max(count, 0))
+	operations := make([]map[ymxs.Timer]ymxs.Operation, max(count, 0))
 	syncs := make([][3]bool, max(count, 0))
 	lengths := make([]map[ymxs.Voice]int, max(count, 0))
 	for at := 0; at < count; at++ {
 		registers[at] = map[ymxs.Register]int{}
-		effects[at] = map[ymxs.Timer]ymxs.Effect{}
+		operations[at] = map[ymxs.Timer]ymxs.Operation{}
 		lengths[at] = map[ymxs.Voice]int{}
 	}
 	var acts []*block
@@ -579,16 +579,16 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
-			effect, err := effectOf(one, line, sources, transformations, at, version)
+			effect, err := operationOf(one, line, sources, transformations, at, version)
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
-			effects[at][timer] = effect
+			operations[at][timer] = effect
 		}
 	}
 	rows := make([]ymxs.Row, max(count, 0))
 	for at := 0; at < count; at++ {
-		rows[at] = ymxs.Row{Registers: registers[at], Effects: effects[at], Syncs: syncs[at],
+		rows[at] = ymxs.Row{Registers: registers[at], Operations: operations[at], Syncs: syncs[at],
 			SyncSteps: lengths[at]}
 	}
 	rate, err := whole(told.of(one, "rate"), "rate")
@@ -677,13 +677,13 @@ func timerOf(table string, tune int) (ymxs.Timer, error) {
 		tune, Table+table, ymxs.Timers[len(ymxs.Timers)-1])
 }
 
-// effectOf is one row's operation on the effect of one timer, its target,
+// operationOf is one row's operation on the effect of one timer, its target,
 // its deferral and its mapping read against the version (json.md 2.4), in
 // the order of csv.md 4.1 step 6. A start then has its source verified
 // against its target, for the values a row the target reads
 // (ymxs.Starting), an error of the form.
-func effectOf(acts *block, one []string, sources []ymxs.Source,
-	transformations []ymxs.Transformation, at int, version int) (ymxs.Effect, error) {
+func operationOf(acts *block, one []string, sources []ymxs.Source,
+	transformations []ymxs.Transformation, at int, version int) (ymxs.Operation, error) {
 	shape, err := whole(acts.of(one, "shape"), "shape")
 	if err != nil {
 		return nil, err

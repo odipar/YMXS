@@ -96,15 +96,15 @@ func fade() ymxs.Tune {
 		Timing: ymxs.Timing{Prescaler: ymxs.By50, Count: 60, TimerReset: true,
 			PlaceReset: true}})
 	remap := func(n int) ymxs.Row {
-		return ymxs.Row{Registers: map[ymxs.Register]int{}, Effects: map[ymxs.Timer]ymxs.Effect{
+		return ymxs.Row{Registers: map[ymxs.Register]int{}, Operations: map[ymxs.Timer]ymxs.Operation{
 			ymxs.TimerA: ymxs.Remap{Mapping: ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{},
 				volume(n))}}}
 	}
 	rows := []ymxs.Row{
 		{Registers: map[ymxs.Register]int{ymxs.R7: 56},
-			Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: start}},
+			Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: start}},
 		remap(5), remap(10),
-		{Registers: map[ymxs.Register]int{}, Effects: map[ymxs.Timer]ymxs.Effect{
+		{Registers: map[ymxs.Register]int{}, Operations: map[ymxs.Timer]ymxs.Operation{
 			ymxs.TimerA: ymxs.Stop{}}},
 	}
 	return ymxs.Tune{Title: "a fade", Writer: "by hand", Rate: 50,
@@ -138,10 +138,10 @@ func TestATuneThroughTransformationsIsWrittenAsTheFormDefines(t *testing.T) {
 	if back := text.Write(multi); back != said {
 		t.Errorf("the tune moved:\n%s", back)
 	}
-	remap, ok := multi.Tunes[0].Table.Rows[1].Effects[ymxs.TimerA].(ymxs.Remap)
+	remap, ok := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Remap)
 	if !ok || len(remap.Mapping.Parts) != 3 ||
 		!ymxs.TransformationEqual(remap.Mapping.Parts[2].(ymxs.Transformation), volume(5)) {
-		t.Errorf("row 1 reads as %#v", multi.Tunes[0].Table.Rows[1].Effects[ymxs.TimerA])
+		t.Errorf("row 1 reads as %#v", multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA])
 	}
 }
 
@@ -154,7 +154,7 @@ func TestTheEntriesOfATransformationAre20ValuesALine(t *testing.T) {
 	for k := range levels.Entries {
 		levels.Entries[k] = k / 16
 	}
-	tune.Table.Rows[1].Effects[ymxs.TimerA] = ymxs.Remap{Mapping: ymxs.Mapped(
+	tune.Table.Rows[1].Operations[ymxs.TimerA] = ymxs.Remap{Mapping: ymxs.Mapped(
 		ymxs.Identity{}, ymxs.Identity{}, levels)}
 	said := text.Write(ymxs.NewMulti(tune))
 	first := "        {\"name\": \"levels\", \"entries\": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0," +
@@ -184,13 +184,13 @@ func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	for _, e := range []int{0, 16, 256, 257} {
 		tune := fade()
 		zeros := ymxs.Transformation{Name: "zeros", Entries: make([]int, e)}
-		tune.Table.Rows[1].Effects[ymxs.TimerA] = ymxs.Remap{Mapping: ymxs.Mapped(
+		tune.Table.Rows[1].Operations[ymxs.TimerA] = ymxs.Remap{Mapping: ymxs.Mapped(
 			ymxs.Identity{}, ymxs.Identity{}, zeros)}
 		multi, err := text.Read(text.Write(ymxs.NewMulti(tune)))
 		if len(multi.Tunes) != 1 {
 			t.Fatalf("%d entries report %v", e, err)
 		}
-		remap := multi.Tunes[0].Table.Rows[1].Effects[ymxs.TimerA].(ymxs.Remap)
+		remap := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Remap)
 		if read := remap.Mapping.Parts[2].(ymxs.Transformation); !ymxs.TransformationEqual(read,
 			zeros) {
 			t.Errorf("%d entries read as %d", e, len(read.Entries))
@@ -240,7 +240,7 @@ func TestTheTransformationsOfAFileAreEmittedInTheOrderOfFirstUse(t *testing.T) {
 // the mapping of no parts (json.md 6.7).
 func TestAMappingOfTheIdentityInEveryPartIsWrittenAs0(t *testing.T) {
 	tune := fade()
-	tune.Table.Rows[1].Effects[ymxs.TimerA] = ymxs.Remap{Mapping: ymxs.Mapped(
+	tune.Table.Rows[1].Operations[ymxs.TimerA] = ymxs.Remap{Mapping: ymxs.Mapped(
 		ymxs.Identity{}, ymxs.Identity{}, ymxs.Identity{})}
 	said := text.Write(ymxs.NewMulti(tune))
 	if !strings.Contains(said, `"mapping": [0,0,[0,0,1],-1]`) {
@@ -250,7 +250,7 @@ func TestAMappingOfTheIdentityInEveryPartIsWrittenAs0(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parts := multi.Tunes[0].Table.Rows[1].Effects[ymxs.TimerA].(ymxs.Remap).Mapping.Parts; len(parts) != 0 {
+	if parts := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Remap).Mapping.Parts; len(parts) != 0 {
 		t.Errorf("0 reads as %d parts", len(parts))
 	}
 }
@@ -298,7 +298,7 @@ func TestAFileOfVersion6ReadsEveryStartWithTheMappingOfNoParts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a file of version 6 with a mapping column reads: %v", err)
 	}
-	start := multi.Tunes[0].Table.Rows[0].Effects[ymxs.TimerA].(ymxs.Start)
+	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start)
 	if parts := start.Mapping.Parts; len(parts) != 0 {
 		t.Errorf("the start reads with %d parts", len(parts))
 	}
@@ -489,13 +489,13 @@ func TestTheValueOfALineIsTheValueAsJSONText(t *testing.T) {
 func cuts() ymxs.Multi {
 	wave := ymxs.RepeatingSource("wave", []int{0, 5, 10, 15, 10, 5}, 0)
 	rows := []ymxs.Row{
-		{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Start{
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Start{
 			Connection: ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8), Source: wave},
 			Timing: ymxs.Timing{Prescaler: ymxs.By4, Count: 100, TimerReset: true,
 				PlaceReset: true}, Cut: ymxs.Cut{First: 1, Last: 3}}}},
-		{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Recut{
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Recut{
 			Cut: ymxs.Cut{First: 2, Last: 5}}}},
-		{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Stop{}}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}},
 	}
 	return ymxs.NewMulti(ymxs.Tune{Title: "cut", Writer: "a test", Rate: 50,
 		Table: ymxs.Once(rows)})
@@ -540,7 +540,7 @@ func TestAFileOfVersion7ReadsEveryStartUnderTheWholeTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := multi.Tunes[0].Table.Rows[0].Effects[ymxs.TimerA].(ymxs.Start)
+	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start)
 	if start.Cut != (ymxs.Cut{First: 0, Last: 1}) {
 		t.Errorf("the start of version 7 reads under %v", start.Cut)
 	}

@@ -309,9 +309,9 @@ func volume(n int) ymxs.Transformation {
 func fade() ymxs.Multi {
 	note := ymxs.Triple{Name: "a note", Table: ymxs.Repeating([]ymxs.Three{
 		{First: 163, Second: 2, Third: 15}, {First: 142, Second: 12, Third: 12}}, 0)}
-	effect := func(effect ymxs.Effect) ymxs.Row {
+	effect := func(effect ymxs.Operation) ymxs.Row {
 		return ymxs.Row{Registers: map[ymxs.Register]int{},
-			Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerB: effect}}
+			Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerB: effect}}
 	}
 	rows := []ymxs.Row{
 		effect(ymxs.WholeTable(ymxs.Start{
@@ -375,7 +375,7 @@ func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	for _, e := range []int{0, 16, 256, 257} {
 		multi := fade()
 		zeros := ymxs.Transformation{Name: "zeros", Entries: make([]int, e)}
-		multi.Tunes[0].Table.Rows[2].Effects[ymxs.TimerB] = ymxs.Remap{Mapping: ymxs.Mapped(
+		multi.Tunes[0].Table.Rows[2].Operations[ymxs.TimerB] = ymxs.Remap{Mapping: ymxs.Mapped(
 			ymxs.Identity{}, ymxs.Identity{}, zeros)}
 		written, err := csv.Write(multi)
 		if err != nil {
@@ -385,7 +385,7 @@ func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 		if len(multi.Tunes) != 1 {
 			t.Fatalf("%d entries report %v", e, err)
 		}
-		remap := multi.Tunes[0].Table.Rows[2].Effects[ymxs.TimerB].(ymxs.Remap)
+		remap := multi.Tunes[0].Table.Rows[2].Operations[ymxs.TimerB].(ymxs.Remap)
 		if read := remap.Mapping.Parts[2].(ymxs.Transformation); !ymxs.TransformationEqual(read,
 			zeros) {
 			t.Errorf("%d entries read as %d", e, len(read.Entries))
@@ -431,7 +431,7 @@ func TestAFileOfVersion6SkipsTheMappingAndHasNoTransformationBlock(t *testing.T)
 	if err != nil {
 		t.Fatalf("a file of version 6 reads: %v", err)
 	}
-	start := multi.Tunes[0].Table.Rows[0].Effects[ymxs.TimerB].(ymxs.Start)
+	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB].(ymxs.Start)
 	if parts := start.Mapping.Parts; len(parts) != 0 {
 		t.Errorf("the start reads with %d parts", len(parts))
 	}
@@ -515,11 +515,11 @@ func TestAnErrorOfTheFormOfAMappingIsItsLine(t *testing.T) {
 // writing, as a source name is (tools.md 7.4).
 func TestATransformationNameWithALineFeedIsAnErrorOfTheWriting(t *testing.T) {
 	multi := fade()
-	start := multi.Tunes[0].Table.Rows[0].Effects[ymxs.TimerB].(ymxs.Start)
+	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB].(ymxs.Start)
 	named := volume(15)
 	named.Name = "V\n15"
 	start.Mapping = ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, named)
-	multi.Tunes[0].Table.Rows[0].Effects[ymxs.TimerB] = start
+	multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB] = start
 	line := "a value with a line feed or a carriage return in it, which this form " +
 		`cannot write: V\n15`
 	if written, err := csv.Write(multi); err == nil || err.Error() != line || written != "" {
@@ -531,11 +531,11 @@ func TestATransformationNameWithALineFeedIsAnErrorOfTheWriting(t *testing.T) {
 // skips a blank line, and crosses back (csv.md 2.5, 6.4).
 func TestATransformationOfTheEmptyNameCrossesBack(t *testing.T) {
 	multi := fade()
-	start := multi.Tunes[0].Table.Rows[0].Effects[ymxs.TimerB].(ymxs.Start)
+	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB].(ymxs.Start)
 	nameless := volume(15)
 	nameless.Name = ""
 	start.Mapping = ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, nameless)
-	multi.Tunes[0].Table.Rows[0].Effects[ymxs.TimerB] = start
+	multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB] = start
 	written, err := csv.Write(multi)
 	if err != nil {
 		t.Fatal(err)
@@ -623,13 +623,13 @@ func TestWhiteSpaceIsThePropertyWhiteSpaceAndADigitIs0To9(t *testing.T) {
 func cuts() ymxs.Multi {
 	wave := ymxs.RepeatingSource("wave", []int{0, 5, 10, 15, 10, 5}, 0)
 	rows := []ymxs.Row{
-		{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Start{
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Start{
 			Connection: ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8), Source: wave},
 			Timing: ymxs.Timing{Prescaler: ymxs.By4, Count: 100, TimerReset: true,
 				PlaceReset: true}, Cut: ymxs.Cut{First: 1, Last: 3}}}},
-		{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Recut{
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Recut{
 			Cut: ymxs.Cut{First: 2, Last: 5}}}},
-		{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Stop{}}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}},
 	}
 	return ymxs.NewMulti(ymxs.Tune{Title: "cut", Writer: "a test", Rate: 50,
 		Table: ymxs.Once(rows)})
@@ -661,7 +661,7 @@ func TestACutAndARecutCrossTheTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := multi.Tunes[0].Table.Rows[0].Effects[ymxs.TimerA].(ymxs.Start)
+	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start)
 	if start.Cut != (ymxs.Cut{First: 0, Last: 1}) {
 		t.Errorf("the start of version 7 reads under %v", start.Cut)
 	}

@@ -92,7 +92,14 @@ class ConformanceTest {
                     "copy from frame on syncToneA at sync lengths of 2, 8, 1 and 3, syncs"
                             + " of voice B at a frame at 3 and at 16 and of voice C at 1, and a"
                             + " row that has a sync length of voice C without a sync, recorded"
-                            + " as lengths (3.9, 7.4)"));
+                            + " as lengths (3.9, 7.4)"),
+            new Source("kept", 1, 17,
+                    "a file of version 13: a start that leaves its target and its rate to the"
+                            + " values the timer keeps, a change on an idle timer, a change of the"
+                            + " part of R8 on a timer outside the tune, a source no row starts and"
+                            + " a transformation no part selects, copy from frame on syncVoiceA at"
+                            + " a sync length the voice keeps, and runs of -1 (1.7, 3.6.3, 3.9,"
+                            + " json.md 1.9, 7.4)"));
 
     /** The tune the source names, read out of the kit. */
     private static Tune tune(Source source) throws IOException {

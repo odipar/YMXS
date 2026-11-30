@@ -7,14 +7,12 @@ import java.util.Set;
 import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Remap;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.SetVoice;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Three;
 import org.ymxs.YMXS.ThreeConnection;
 import org.ymxs.YMXS.Timer;
-import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Triple;
 import org.ymxs.YMXS.Tune;
@@ -57,7 +55,7 @@ final class Fade {
      *  {@code mapping}, at 64 ticks a second, both resets set. */
     static Start voice(Triple source, Mapping mapping) {
         return Tunes.start(new ThreeConnection(new SetVoice(Voice.A), source),
-                new Timing(Prescaler.BY_200, 192, true, true), false, mapping);
+                Tunes.retune(Prescaler.BY_200, 192, true, true), false, mapping);
     }
 
     /** The mapping of {@code setVoiceA} that maps its volume alone,
@@ -80,7 +78,7 @@ final class Fade {
         rows.add(new Row(Map.of(Register.R7, 62),
                 Map.of(Timer.A, voice(NOTE, Tunes.NO_PARTS)), Set.of(), Map.of()));
         for (int n = 15; n >= 0; n--) {
-            rows.add(new Row(Map.of(), Map.of(Timer.A, new Remap(volume(n))), Set.of(), Map.of()));
+            rows.add(new Row(Map.of(), Map.of(Timer.A, Tunes.remap(volume(n))), Set.of(), Map.of()));
         }
         while (rows.size() < ROWS - 1) {
             rows.add(Tunes.EMPTY);

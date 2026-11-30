@@ -7,8 +7,11 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import org.ymxs.YMXS.Change;
+import org.ymxs.YMXS.CopyFromFrame;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Mapping;
@@ -16,10 +19,7 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Pair;
 import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Prescaler;
-import org.ymxs.YMXS.Recut;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Remap;
-import org.ymxs.YMXS.Retune;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Source;
@@ -29,12 +29,12 @@ import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Target;
 import org.ymxs.YMXS.Three;
 import org.ymxs.YMXS.Timer;
-import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Triple;
 import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Two;
 import org.ymxs.YMXS.Voice;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The other form: a tune as tables, for reading in a spreadsheet
@@ -180,9 +180,10 @@ public final class Csv {
         }
     }
 
-    /** One timer's table, written where some row acts on that timer. The
-     *  values are the ones {@link Json} writes, and a cell is empty where
-     *  that form writes {@code -1}. */
+    /** One timer's table, written where some row acts on that timer, with
+     *  every column of {@link Json#COLUMNS} after {@code row}. The values
+     *  are the ones {@link Json} writes, and a cell is empty where that
+     *  form writes {@code -1} (6.2, 6.3). */
     private static void timer(StringBuilder out, Timer timer, List<Row> rows,
                               List<Source> sources, List<Transformation> transformations) {
         boolean any = false;
@@ -195,35 +196,50 @@ public final class Csv {
         if (!any) {
             return;
         }
-        table(out, "timer" + timer.name(), "row", "shape", "target", "source",
-                "prescaler", "count", "timerReset", "placeReset", "deferred", "mapping",
-                "first", "last");
+        List<Object> named = new ArrayList<>(List.of("timer" + timer.name(), "row"));
+        named.addAll(Json.COLUMNS);
+        table(out, named.toArray());
         for (int line = 0; line < rows.size(); line++) {
             Operation effect = rows.get(line).operations().get(timer);
             if (effect == null) {
                 continue;
             }
-            switch (effect) {
-                case Start start -> row(out, line, Json.START,
-                        Tunes.number(Tunes.target(start.connection())),
-                        Tunes.number(sources, start.connection()),
-                        Chip.divides(start.timing().prescaler()), start.timing().count(),
-                        start.timing().timerReset() ? 1 : 0, start.timing().placeReset() ? 1 : 0,
-                        start.deferred() ? 1 : 0,
-                        mapping(start.mapping(), transformations),
-                        start.cut().first(), start.cut().last());
-                case Retune retune -> row(out, line, Json.RETUNE, "", "",
-                        Chip.divides(retune.timing().prescaler()), retune.timing().count(),
-                        retune.timing().timerReset() ? 1 : 0, retune.timing().placeReset() ? 1 : 0,
-                        "", "", "", "");
-                case Stop ignored -> row(out, line, Json.STOP, "", "", "", "", "", "", "", "",
-                        "", "");
-                case Remap remap -> row(out, line, Json.REMAP, "", "", "", "", "", "", "",
-                        mapping(remap.mapping(), transformations), "", "");
-                case Recut recut -> row(out, line, Json.RECUT, "", "", "", "", "", "", "", "",
-                        recut.cut().first(), recut.cut().last());
+            List<Object> cells = new ArrayList<>(List.of((Object) line));
+            for (int at = 0; at < Json.COLUMNS.size(); at++) {
+                cells.add("");
             }
+            Change change;
+            switch (effect) {
+                case Start start -> {
+                    cells.set(1, Tunes.number(sources, start.connection()));
+                    cells.set(2, Tunes.number(Tunes.target(start.connection())));
+                    cells.set(7, flag(start.deferred()));
+                    change = start.change();
+                }
+                case Change one -> change = one;
+                case Stop ignored -> {
+                    cells.set(11, flag(true));
+                    row(out, cells.toArray());
+                    continue;
+                }
+            }
+            change.prescaler().ifPresent(prescaler -> cells.set(3, Chip.divides(prescaler)));
+            change.count().ifPresent(count -> cells.set(4, count));
+            cells.set(5, flag(change.timerReset()));
+            cells.set(6, flag(change.placeReset()));
+            change.mapping().ifPresent(mapping -> cells.set(8, mapping(mapping,
+                    transformations)));
+            change.cut().ifPresent(cut -> {
+                cells.set(9, cut.first());
+                cells.set(10, cut.last());
+            });
+            row(out, cells.toArray());
         }
+    }
+
+    /** The cell of a field that is set or clear: 1, or empty (6.3). */
+    private static String flag(boolean set) {
+        return set ? "1" : "";
     }
 
     /**
@@ -538,8 +554,14 @@ public final class Csv {
             for (List<String> line : block.rows()) {
                 int at = row(count, block.of(line, "row"), "tune " + number
                         + " sets an effect");
-                operations.get(at).put(timer, effect(block, line, sources, transformations, at,
-                        version));
+                Operation effect = version >= Json.CHANGE
+                        ? operation(block, line, sources, transformations, at, timer)
+                        : effect(block, line, sources, transformations, at, version);
+                if (effect == null) {
+                    operations.get(at).remove(timer);
+                } else {
+                    operations.get(at).put(timer, effect);
+                }
             }
         }
         List<Row> rows = new ArrayList<>();
@@ -577,11 +599,13 @@ public final class Csv {
                 + Timer.values()[Timer.values().length - 1]);
     }
 
-    /** One row's operation on the effect of one timer, its target, its
-     *  deferral, its mapping and its cut read against the version (json.md
-     *  2.4),
-     *  and a start's source verified to have the values a row its target
-     *  reads as the start is built (5.1). */
+    /** One row's operation on the effect of one timer in a file of version
+     *  3 to 12, its target, its deferral, its mapping and its cut read
+     *  against the version (json.md 2.4), and a start's source verified to
+     *  have the values a row its target reads as the start is built (5.1).
+     *  A start sets every field, a retune is a change of the prescaler and
+     *  the count with its resets, and a remap and a recut a change of the
+     *  mapping and of the cut, both resets clear. */
     private static Operation effect(Block acts, List<String> one, List<Source> sources,
             List<Transformation> transformations, int at, int version) {
         int shape = number(acts.of(one, "shape"), "shape");
@@ -614,25 +638,122 @@ public final class Csv {
                                 ? cut(acts, one)
                                 : Tunes.whole(sources.get(number - 1)));
             }
-            case Json.RETUNE -> new Retune(new Timing(
+            case Json.RETUNE -> Tunes.retune(
                     Chip.prescaler(number(acts.of(one, "prescaler"), "prescaler")),
                     number(acts.of(one, "count"), "count"),
-                    flag(acts.of(one, "timerReset")), flag(acts.of(one, "placeReset"))));
+                    flag(acts.of(one, "timerReset")), flag(acts.of(one, "placeReset")));
             case Json.STOP -> Tunes.STOP;
             case Json.REMAP -> {
                 if (version < Json.MAPPED) {
                     throw shape(at, shape, version);
                 }
-                yield new Remap(mapping(acts.of(one, "mapping"), at, transformations));
+                yield Tunes.remap(mapping(acts.of(one, "mapping"), at, transformations));
             }
             case Json.RECUT -> {
                 if (version < Json.CUT) {
                     throw shape(at, shape, version);
                 }
-                yield new Recut(cut(acts, one));
+                yield Tunes.recut(cut(acts, one));
             }
             default -> throw shape(at, shape, version);
         };
+    }
+
+    /**
+     * One row's operation on the effect of one timer in a file of version
+     * 13, or null where every cell of the row line is empty (3.9). The
+     * cells are read in the order of {@link Json#COLUMNS}, each verified as
+     * it is read, an empty cell a field the row leaves; then the row line,
+     * as json.md 6.2 reads a row: a stop sets no other cell, a start alone
+     * sets a target or a deferral, and a cut is its first row and its last
+     * row together.
+     */
+    private static @Nullable Operation operation(Block acts, List<String> one,
+            List<Source> sources, List<Transformation> transformations, int at,
+            Timer timer) {
+        String said = acts.of(one, "source");
+        int source = said.isEmpty() ? Json.NONE : number(said, "source");
+        if (!said.isEmpty() && (source < 0 || source > sources.size())) {
+            throw new IllegalArgumentException("row " + at + " starts source " + source
+                    + ", and the tune runs " + sources.size());
+        }
+        String targetCell = acts.of(one, "target");
+        @Nullable Target target = targetCell.isEmpty() ? null
+                : Json.target(number(targetCell, "target"), Json.VERSION);
+        String divides = acts.of(one, "prescaler");
+        Optional<Prescaler> prescaler = divides.isEmpty() ? Optional.empty()
+                : Optional.of(Chip.prescaler(number(divides, "prescaler")));
+        String counted = acts.of(one, "count");
+        OptionalInt count = counted.isEmpty() ? OptionalInt.empty()
+                : OptionalInt.of(number(counted, "count"));
+        boolean timerReset = set(acts, one, "timerReset", at, timer);
+        boolean placeReset = set(acts, one, "placeReset", at, timer);
+        boolean deferred = set(acts, one, "deferred", at, timer);
+        String mapped = acts.of(one, "mapping");
+        Optional<Mapping> mapping = mapped.isEmpty() ? Optional.empty()
+                : Optional.of(mapping(mapped, at, transformations));
+        String first = acts.of(one, "first");
+        int from = first.isEmpty() ? Json.NONE : number(first, "first");
+        String last = acts.of(one, "last");
+        int to = last.isEmpty() ? Json.NONE : number(last, "last");
+        boolean stop = set(acts, one, "stop", at, timer);
+        List<Boolean> sets = List.of(!said.isEmpty(), target != null, prescaler.isPresent(),
+                count.isPresent(), timerReset, placeReset, deferred, mapping.isPresent(),
+                !first.isEmpty(), !last.isEmpty());
+        if (stop) {
+            int other = sets.indexOf(true);
+            if (other >= 0) {
+                throw new IllegalArgumentException("row " + at + " stops Timer " + timer
+                        + " and sets " + Json.COLUMNS.get(other)
+                        + ", and a stop sets no field");
+            }
+            return Tunes.STOP;
+        }
+        if (said.isEmpty()) {
+            for (int column : List.of(1, 6)) {
+                if (sets.get(column)) {
+                    throw new IllegalArgumentException("row " + at + " sets "
+                            + Json.COLUMNS.get(column) + " on Timer " + timer
+                            + " without a source, and " + Json.COLUMNS.get(column)
+                            + " is a field of a start");
+                }
+            }
+        }
+        if (first.isEmpty() != last.isEmpty()) {
+            throw new IllegalArgumentException(Json.half(at, timer, !first.isEmpty()));
+        }
+        if (!sets.contains(true)) {
+            return null;
+        }
+        Change change = new Change(prescaler, count, mapping,
+                first.isEmpty() ? Optional.empty() : Optional.of(new Cut(from, to)),
+                timerReset, placeReset);
+        if (said.isEmpty()) {
+            return change;
+        }
+        // a start reads its target cell as a whole number, so an empty one is
+        // the line of an empty cell (5.1)
+        Target on = target != null ? target
+                : Json.target(number(targetCell, "target"), Json.VERSION);
+        if (source == 0) {
+            return new Start(new CopyFromFrame(on), deferred, change);
+        }
+        return Tunes.starting(on, sources.get(source - 1), deferred, change);
+    }
+
+    /** A cell of a field that is set or clear in a file of version 13: 1
+     *  where it is set, and empty where it is clear (3.9). */
+    private static boolean set(Block acts, List<String> one, String named, int at,
+            Timer timer) {
+        String cell = acts.of(one, named);
+        if (cell.equals("1")) {
+            return true;
+        }
+        if (!cell.isEmpty()) {
+            throw new IllegalArgumentException("timer" + timer + " " + named + " at row " + at
+                    + " is " + cell + ", and " + named + " is 1 or empty");
+        }
+        return false;
     }
 
     /** The cut of a start or a recut: the {@code first} cell, then the

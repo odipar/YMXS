@@ -160,51 +160,66 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	}
 }
 
-// acts writes one timer's block, where some row acts on that timer. The
-// values are the ones the JSON form writes, and a cell is empty where that
-// form writes -1.
+// acts writes one timer's block, where some row acts on that timer, with
+// every column of text.Columns after row. The values are the ones the JSON
+// form writes, and a cell is empty where that form writes -1 (csv.md 6.2,
+// 6.3).
 func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row, sources []ymxs.Source,
 	transformations []ymxs.Transformation) {
-	any := false
+	acted := false
 	for _, row := range rows {
 		if _, on := row.Operations[timer]; on {
-			any = true
+			acted = true
 			break
 		}
 	}
-	if !any {
+	if !acted {
 		return
 	}
-	table(out, "timer"+timer.String(), "row", "shape", "target", "source",
-		"prescaler", "count", "timerReset", "placeReset", "deferred", "mapping",
-		"first", "last")
+	named := []any{"timer" + timer.String(), "row"}
+	for _, column := range text.Columns {
+		named = append(named, column)
+	}
+	table(out, named...)
 	for line, one := range rows {
 		effect, on := one.Operations[timer]
 		if !on {
 			continue
 		}
+		cells := make([]any, 1+len(text.Columns))
+		cells[0] = line
+		for at := 1; at < len(cells); at++ {
+			cells[at] = ""
+		}
+		var change ymxs.Change
 		switch e := effect.(type) {
 		case ymxs.Start:
-			row(out, line, text.Start,
-				ymxs.TargetNumber(ymxs.ConnectionTarget(e.Connection)),
-				ymxs.ConnectionNumber(sources, e.Connection),
-				ymxs.Divides(e.Timing.Prescaler),
-				e.Timing.Count, flagOf(e.Timing.TimerReset), flagOf(e.Timing.PlaceReset),
-				flagOf(e.Deferred), mappingCell(e.Mapping, transformations),
-				e.Cut.First, e.Cut.Last)
-		case ymxs.Retune:
-			row(out, line, text.Retune, "", "", ymxs.Divides(e.Timing.Prescaler),
-				e.Timing.Count, flagOf(e.Timing.TimerReset), flagOf(e.Timing.PlaceReset), "",
-				"", "", "")
+			cells[1] = ymxs.ConnectionNumber(sources, e.Connection)
+			cells[2] = ymxs.TargetNumber(ymxs.ConnectionTarget(e.Connection))
+			cells[7] = flagOf(e.Deferred)
+			change = e.Change
+		case ymxs.Change:
+			change = e
 		case ymxs.Stop:
-			row(out, line, text.Stop, "", "", "", "", "", "", "", "", "", "")
-		case ymxs.Remap:
-			row(out, line, text.Remap, "", "", "", "", "", "", "",
-				mappingCell(e.Mapping, transformations), "", "")
-		case ymxs.Recut:
-			row(out, line, text.Recut, "", "", "", "", "", "", "", "",
-				e.Cut.First, e.Cut.Last)
+			cells[11] = flagOf(true)
+			row(out, cells...)
+			continue
 		}
+		if change.Prescaler != nil {
+			cells[3] = ymxs.Divides(*change.Prescaler)
+		}
+		if change.Count != nil {
+			cells[4] = *change.Count
+		}
+		cells[5] = flagOf(change.TimerReset)
+		cells[6] = flagOf(change.PlaceReset)
+		if change.Mapping != nil {
+			cells[8] = mappingCell(*change.Mapping, transformations)
+		}
+		if change.Cut != nil {
+			cells[9], cells[10] = change.Cut.First, change.Cut.Last
+		}
+		row(out, cells...)
 	}
 }
 
@@ -295,11 +310,13 @@ func indexOf(sources []ymxs.Source, source ymxs.Source) int {
 	return -1
 }
 
-func flagOf(set bool) int {
+// flagOf is the cell of a field that is set or clear: 1, or empty (csv.md
+// 6.3).
+func flagOf(set bool) string {
 	if set {
-		return 1
+		return "1"
 	}
-	return 0
+	return ""
 }
 
 // ---------------------------------------------------------------- in
@@ -579,11 +596,24 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
-			effect, err := operationOf(one, line, sources, transformations, at, version)
+			// a file of version 12 or before has a timer block of a shape
+			// column (json.md 2.4)
+			var effect ymxs.Operation
+			if version >= text.Change {
+				effect, err = operationOf(one, line, sources, transformations, at, timer)
+			} else {
+				effect, err = shapedOf(one, line, sources, transformations, at, version)
+			}
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
-			operations[at][timer] = effect
+			// a row line of empty cells leaves the timer, and replaces an
+			// earlier row line of that row (csv.md 3.9)
+			if effect == nil {
+				delete(operations[at], timer)
+			} else {
+				operations[at][timer] = effect
+			}
 		}
 	}
 	rows := make([]ymxs.Row, max(count, 0))
@@ -677,12 +707,15 @@ func timerOf(table string, tune int) (ymxs.Timer, error) {
 		tune, Table+table, ymxs.Timers[len(ymxs.Timers)-1])
 }
 
-// operationOf is one row's operation on the effect of one timer, its target,
-// its deferral and its mapping read against the version (json.md 2.4), in
-// the order of csv.md 4.1 step 6. A start then has its source verified
-// against its target, for the values a row the target reads
-// (ymxs.Starting), an error of the form.
-func operationOf(acts *block, one []string, sources []ymxs.Source,
+// shapedOf is one row's operation on the effect of one timer in a file of
+// version 3 to 12, its target, its deferral and its mapping read against the
+// version (json.md 2.4), in the order of csv.md 4.1 step 6. A start then has
+// its source verified against its target, for the values a row the target
+// reads (ymxs.Starting), an error of the form. A start sets every field, a
+// retune is a change of the prescaler and the count with its resets, and a
+// remap and a recut a change of the mapping and of the cut, both resets
+// clear.
+func shapedOf(acts *block, one []string, sources []ymxs.Source,
 	transformations []ymxs.Transformation, at int, version int) (ymxs.Operation, error) {
 	shape, err := whole(acts.of(one, "shape"), "shape")
 	if err != nil {
@@ -708,15 +741,7 @@ func operationOf(acts *block, one []string, sources []ymxs.Source,
 		if err != nil {
 			return nil, err
 		}
-		by, err := prescaler(acts, one)
-		if err != nil {
-			return nil, err
-		}
-		count, err := whole(acts.of(one, "count"), "count")
-		if err != nil {
-			return nil, err
-		}
-		timing, err := timingOf(acts, one, by, count)
+		change, err := retuneOf(acts, one)
 		if err != nil {
 			return nil, err
 		}
@@ -743,24 +768,13 @@ func operationOf(acts *block, one []string, sources []ymxs.Source,
 		} else {
 			cut = ymxs.Whole(sources[number-1])
 		}
+		change.Mapping, change.Cut = &mapping, &cut
 		if copies {
-			return ymxs.Copying(run, timing, deferred, mapping, cut), nil
+			return ymxs.Copying(run, deferred, change), nil
 		}
-		return ymxs.Starting(run, sources[number-1], timing, deferred, mapping, cut)
+		return ymxs.Starting(run, sources[number-1], deferred, change)
 	case shape == text.Retune:
-		by, err := prescaler(acts, one)
-		if err != nil {
-			return nil, err
-		}
-		count, err := whole(acts.of(one, "count"), "count")
-		if err != nil {
-			return nil, err
-		}
-		timing, err := timingOf(acts, one, by, count)
-		if err != nil {
-			return nil, err
-		}
-		return ymxs.Retune{Timing: timing}, nil
+		return retuneOf(acts, one)
 	case shape == text.Stop:
 		return ymxs.Stop{}, nil
 	case shape == text.Remap && version >= text.Mapped:
@@ -768,16 +782,142 @@ func operationOf(acts *block, one []string, sources []ymxs.Source,
 		if err != nil {
 			return nil, err
 		}
-		return ymxs.Remap{Mapping: mapping}, nil
+		return ymxs.Remap(mapping), nil
 	case shape == text.Recut && version >= text.Cut:
 		cut, err := cutOf(acts, one)
 		if err != nil {
 			return nil, err
 		}
-		return ymxs.Recut{Cut: cut}, nil
+		return ymxs.Recut(cut), nil
 	}
 	return nil, fmt.Errorf("row %d sets shape %d of an effect, and a shape is %d, %d%s",
 		at, shape, text.Start, text.Retune, text.Shapes(version))
+}
+
+// operationOf is one row's operation on the effect of one timer in a file of
+// version 13, or nil where every cell of the row line is empty (csv.md 3.9).
+// The cells are read in the order of text.Columns, each verified as it is
+// read, an empty cell a field the row leaves; then the row line, as json.md
+// 6.2 reads a row (text.RowError). A start's source is verified against its
+// target as the start is built (ymxs.Starting), an error of the form.
+func operationOf(acts *block, one []string, sources []ymxs.Source,
+	transformations []ymxs.Transformation, at int, timer ymxs.Timer) (ymxs.Operation, error) {
+	said := acts.of(one, "source")
+	source := text.None
+	if said != "" {
+		number, err := whole(said, "source")
+		if err != nil {
+			return nil, err
+		}
+		if number < 0 || number > len(sources) {
+			return nil, fmt.Errorf("row %d starts source %d, and the tune runs %d", at,
+				number, len(sources))
+		}
+		source = number
+	}
+	targeted := acts.of(one, "target")
+	var run ymxs.Target
+	if targeted != "" {
+		number, err := whole(targeted, "target")
+		if err != nil {
+			return nil, err
+		}
+		if run, err = text.TargetOf(number, text.Version); err != nil {
+			return nil, err
+		}
+	}
+	var change ymxs.Change
+	if divides := acts.of(one, "prescaler"); divides != "" {
+		by, err := prescaler(acts, one)
+		if err != nil {
+			return nil, err
+		}
+		change.Prescaler = &by
+	}
+	if counted := acts.of(one, "count"); counted != "" {
+		count, err := whole(counted, "count")
+		if err != nil {
+			return nil, err
+		}
+		change.Count = &count
+	}
+	flags := make([]bool, 3)
+	for i, named := range []string{"timerReset", "placeReset", "deferred"} {
+		set, err := setOf(acts, one, named, at, timer)
+		if err != nil {
+			return nil, err
+		}
+		flags[i] = set
+	}
+	change.TimerReset, change.PlaceReset = flags[0], flags[1]
+	if mapped := acts.of(one, "mapping"); mapped != "" {
+		mapping, err := mappingOf(mapped, transformations, at)
+		if err != nil {
+			return nil, err
+		}
+		change.Mapping = &mapping
+	}
+	first, last := acts.of(one, "first"), acts.of(one, "last")
+	var cut ymxs.Cut
+	if first != "" {
+		from, err := whole(first, "first")
+		if err != nil {
+			return nil, err
+		}
+		cut.First = from
+	}
+	if last != "" {
+		to, err := whole(last, "last")
+		if err != nil {
+			return nil, err
+		}
+		cut.Last = to
+	}
+	stop, err := setOf(acts, one, "stop", at, timer)
+	if err != nil {
+		return nil, err
+	}
+	sets := []bool{said != "", run != nil, change.Prescaler != nil, change.Count != nil,
+		flags[0], flags[1], flags[2], change.Mapping != nil, first != "", last != ""}
+	if err := text.RowError(at, timer, sets, stop); err != nil {
+		return nil, err
+	}
+	if stop {
+		return ymxs.Stop{}, nil
+	}
+	if !slices.Contains(sets, true) {
+		return nil, nil
+	}
+	if first != "" {
+		change.Cut = &cut
+	}
+	if said == "" {
+		return change, nil
+	}
+	// a start reads its target cell as a whole number, so an empty one is the
+	// line of an empty cell (csv.md 5.1)
+	if run == nil {
+		_, err := whole(targeted, "target")
+		return nil, err
+	}
+	if source == 0 {
+		return ymxs.Copying(run, flags[2], change), nil
+	}
+	return ymxs.Starting(run, sources[source-1], flags[2], change)
+}
+
+// setOf is a cell of a field that is set or clear in a file of version 13: 1
+// where it is set, and empty where it is clear (csv.md 3.9).
+func setOf(acts *block, one []string, named string, at int, timer ymxs.Timer) (bool, error) {
+	cell := acts.of(one, named)
+	if cell == "1" {
+		return true, nil
+	}
+	if cell != "" {
+		return false, fmt.Errorf("timer%s %s at row %d is %s, and %s is 1 or empty", timer,
+			named, at, cell, named)
+	}
+	return false, nil
 }
 
 // cutOf is the cut of a start or a recut: the first cell, then the last
@@ -872,19 +1012,27 @@ func flag(said string) (bool, error) {
 	return at == 1, err
 }
 
-// timingOf is the timing of a start or a retune: the divisor and the count
-// read, then timerReset and placeReset in that order.
-func timingOf(acts *block, one []string, by ymxs.Prescaler, count int) (ymxs.Timing, error) {
+// retuneOf is the change of the prescaler and the count of a start or a
+// retune of a file of version 3 to 12: the divisor and the count read, then
+// timerReset and placeReset in that order.
+func retuneOf(acts *block, one []string) (ymxs.Change, error) {
+	by, err := prescaler(acts, one)
+	if err != nil {
+		return ymxs.Change{}, err
+	}
+	count, err := whole(acts.of(one, "count"), "count")
+	if err != nil {
+		return ymxs.Change{}, err
+	}
 	timerReset, err := flag(acts.of(one, "timerReset"))
 	if err != nil {
-		return ymxs.Timing{}, err
+		return ymxs.Change{}, err
 	}
 	placeReset, err := flag(acts.of(one, "placeReset"))
 	if err != nil {
-		return ymxs.Timing{}, err
+		return ymxs.Change{}, err
 	}
-	return ymxs.Timing{Prescaler: by, Count: count, TimerReset: timerReset,
-		PlaceReset: placeReset}, nil
+	return ymxs.Retune(by, count, timerReset, placeReset), nil
 }
 
 // sections is the tables in the text, in file order.

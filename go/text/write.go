@@ -1,9 +1,10 @@
 // Package text reads and writes YMXS JSON (doc/json.md).
 //
 // Tune data is encoded as columns: index i across the columns is tune
-// row i. Timer columns contain starts, retunes, stops or remaps. A
-// mapping cell is 0 for identity at every value, or an array of part
-// numbers when transformation lookups are used.
+// row i. A timer object has a column for each field some row sets on that
+// timer, and a row starts, changes, stops or leaves the timer. A mapping
+// cell is 0 for identity at every value, or an array of part numbers when
+// transformation lookups are used.
 //
 // Transformation numbers refer to the tune's transformation list.
 // Writers list transformations in order of first use; readers resolve
@@ -26,7 +27,13 @@ const Format = "ymxs"
 
 // Version is the version of the structure this maps, and the version a
 // writer writes.
-const Version = 12
+const Version = 13
+
+// Change is the first version with a start, a change and a stop, a timer
+// object with a column for each field (json.md 6.1): a file of a version
+// before it has a shape column, and a start, a retune, a stop, a remap or a
+// recut at a row (json.md 2.4).
+const Change = 13
 
 // Steps is the first version with a row's sync lengths: in a file of a
 // version before it syncSteps is an error of the form (json.md 2.4).
@@ -71,7 +78,7 @@ const Several = 4
 const Oldest = 3
 
 // Reads is the versions a reader reads, as its report lists them: Oldest
-// to Version, "3, 4, 5, 6, 7, 8, 9, 10, 11 or 12".
+// to Version, "3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13".
 var Reads = func() string {
 	var said []string
 	for version := Oldest; version < Version; version++ {
@@ -85,7 +92,7 @@ var Reads = func() string {
 // effect.
 const None = -1
 
-// The value each shape is written as.
+// The value of each shape in a file of version 3 to 12.
 const (
 	Start  = 0
 	Retune = 1
@@ -214,93 +221,96 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 	})
 }
 
-// timer writes one timer's columns: the operation on that effect at every
-// row, and None where the row leaves it alone or the shape selects
-// another column (json.md 6.2).
+// Columns is the columns of a timer object of this version, in the order an
+// emitter writes them and a reader reads them (json.md 6.1). The CSV form
+// writes them too.
+var Columns = []string{"source", "target", "prescaler", "count", "timerReset",
+	"placeReset", "deferred", "mapping", "first", "last", "stop"}
+
+// timer writes one timer's object: the operation on that effect at every
+// row, and None where the row leaves a field, with a column for each field
+// some row sets (json.md 6.1).
 func (w *writer) timer(rows []ymxs.Row, sources []ymxs.Source,
 	transformations []ymxs.Transformation, timer ymxs.Timer, depth int) {
-	shape := make([]int, len(rows))
-	target := make([]int, len(rows))
-	source := make([]int, len(rows))
-	prescaler := make([]int, len(rows))
-	count := make([]int, len(rows))
-	timerReset := make([]int, len(rows))
-	placeReset := make([]int, len(rows))
-	deferred := make([]int, len(rows))
-	mapping := make([]cell, len(rows))
-	first := make([]int, len(rows))
-	last := make([]int, len(rows))
+	columns := make([][]cell, len(Columns))
+	for column := range columns {
+		columns[column] = make([]cell, len(rows))
+	}
+	set := make([]bool, len(Columns))
 	for at, row := range rows {
-		shape[at], target[at], source[at] = None, None, None
-		prescaler[at], count[at] = None, None
-		timerReset[at], placeReset[at], deferred[at] = None, None, None
-		mapping[at] = cell{number: None}
-		first[at], last[at] = None, None
-		effect, on := row.Operations[timer]
-		if !on {
-			continue
-		}
-		// json.md 6.2: a start and a recut select the two rows of a cut
-		if cut, ok := ymxs.CutOf(effect); ok {
-			first[at], last[at] = cut.First, cut.Last
-		}
-		switch e := effect.(type) {
-		case ymxs.Start:
-			shape[at] = Start
-			target[at] = ymxs.TargetNumber(ymxs.ConnectionTarget(e.Connection))
-			source[at] = ymxs.ConnectionNumber(sources, e.Connection)
-			prescaler[at] = ymxs.Divides(e.Timing.Prescaler)
-			count[at] = e.Timing.Count
-			timerReset[at] = flag(e.Timing.TimerReset)
-			placeReset[at] = flag(e.Timing.PlaceReset)
-			deferred[at] = flag(e.Deferred)
-			mapping[at] = mappingCell(e.Mapping, transformations)
-		case ymxs.Retune:
-			shape[at] = Retune
-			prescaler[at] = ymxs.Divides(e.Timing.Prescaler)
-			count[at] = e.Timing.Count
-			timerReset[at] = flag(e.Timing.TimerReset)
-			placeReset[at] = flag(e.Timing.PlaceReset)
-		case ymxs.Stop:
-			shape[at] = Stop
-		case ymxs.Remap:
-			shape[at] = Remap
-			mapping[at] = mappingCell(e.Mapping, transformations)
-		case ymxs.Recut:
-			shape[at] = Recut
+		for column, one := range cellsOf(row.Operations[timer], sources, transformations) {
+			columns[column][at] = one
+			set[column] = set[column] || one.parts != nil || one.number != None
 		}
 	}
 	w.object(depth, func(o *entries) {
-		for _, one := range []struct {
-			named  string
-			column []int
-		}{
-			{"shape", shape}, {"target", target}, {"source", source},
-			{"prescaler", prescaler}, {"count", count},
-			{"timerReset", timerReset}, {"placeReset", placeReset},
-			{"deferred", deferred},
-		} {
-			o.field(one.named, func() {
-				w.values(depth+1, one.column)
-			})
+		for column, named := range Columns {
+			if set[column] {
+				o.field(named, func() {
+					w.mapping(depth+1, columns[column])
+				})
+			}
 		}
-		o.field("mapping", func() {
-			w.mapping(depth+1, mapping)
-		})
-		o.field("first", func() {
-			w.values(depth+1, first)
-		})
-		o.field("last", func() {
-			w.values(depth+1, last)
-		})
 	})
 }
 
-// cell is one value of a mapping column: a whole number, or an array of
-// the numbers of the parts where parts is set (json.md 6.7).
+// cell is one value of a column of a timer object: a whole number, or an
+// array of the numbers of the parts of a mapping where parts is set (json.md
+// 6.7).
 type cell struct {
 	number int
 	parts  []int
+}
+
+// cellsOf is the cells of one operation, in the order of Columns, None in
+// every cell of the nil operation, a row that leaves the timer: a start sets
+// its source, its target and its deferral, and the fields of its change; a
+// change sets the fields it has and its two resets; a stop sets stop
+// (json.md 6.2).
+func cellsOf(effect ymxs.Operation, sources []ymxs.Source,
+	transformations []ymxs.Transformation) []cell {
+	out := make([]cell, len(Columns))
+	for column := range out {
+		out[column] = cell{number: None}
+	}
+	var change ymxs.Change
+	switch e := effect.(type) {
+	case ymxs.Start:
+		out[0].number = ymxs.ConnectionNumber(sources, e.Connection)
+		out[1].number = ymxs.TargetNumber(ymxs.ConnectionTarget(e.Connection))
+		out[6].number = flagged(e.Deferred)
+		change = e.Change
+	case ymxs.Change:
+		change = e
+	case ymxs.Stop:
+		out[10].number = 1
+		return out
+	default:
+		return out
+	}
+	if change.Prescaler != nil {
+		out[2].number = ymxs.Divides(*change.Prescaler)
+	}
+	if change.Count != nil {
+		out[3].number = *change.Count
+	}
+	out[4].number = flagged(change.TimerReset)
+	out[5].number = flagged(change.PlaceReset)
+	if change.Mapping != nil {
+		out[7] = mappingCell(*change.Mapping, transformations)
+	}
+	if change.Cut != nil {
+		out[8].number, out[9].number = change.Cut.First, change.Cut.Last
+	}
+	return out
+}
+
+// flagged is the cell of a field that is set or clear: 1 or None.
+func flagged(set bool) int {
+	if set {
+		return 1
+	}
+	return None
 }
 
 // mappingCell encodes an mapping with only identity parts as 0.

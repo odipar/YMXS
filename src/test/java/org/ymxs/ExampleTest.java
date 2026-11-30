@@ -111,21 +111,24 @@ final class ExampleTest {
             JsonNode mapping = new ObjectMapper().readTree(mappings.group(1));
             if (operation.startsWith("start")) {
                 JsonNode timer = operation.contains("Timer B") ? b : a;
-                assertEquals(0, timer.get("shape").get(first).intValue());
+                assertTrue(timer.get("source").get(first).intValue() > 0,
+                        "a start sets a source: " + rows.group());
                 assertEquals(mapping, timer.get("mapping").get(first));
-            } else if (operation.startsWith("remap")) {
+            } else if (operation.startsWith("remap") || operation.startsWith("change")) {
                 assertTrue(mappings.find(), "the last mapping in " + rows.group());
                 int number = mapping.get(0).intValue();
                 int end = new ObjectMapper().readTree(mappings.group(1)).get(0).intValue();
                 assertEquals(end - number, last - first);
                 for (int row = first; row <= last; row++) {
-                    assertEquals(3, a.get("shape").get(row).intValue());
+                    assertEquals(-1, a.get("source").get(row).intValue(),
+                            "a change sets no source");
+                    assertEquals(-1, a.get("stop").get(row).intValue(), "and no stop");
                     assertEquals(number + row - first,
                             a.get("mapping").get(row).get(0).intValue());
                 }
             } else {
                 assertTrue(operation.startsWith("stop"), operation);
-                assertEquals(2, a.get("shape").get(first).intValue());
+                assertEquals(1, a.get("stop").get(first).intValue());
                 assertEquals(mapping, a.get("mapping").get(first));
             }
             read++;

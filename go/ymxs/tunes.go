@@ -571,15 +571,14 @@ func ConnectionWhole(connection Connection) Cut {
 
 // ----------------------------------------------------------- an effect
 
-// Starting is the start of the source on the target through the mapping
-// under the cut, on the connection of the width they share. A reader of a
-// form builds a start this way, where the two come off text; code that
-// names the connection builds the value. Where the source has other values
-// a row than the target reads, the error is the line of json.md 8.1 and
-// csv.md 5.1, an error of the form.
-func Starting(target Target, source Source, timing Timing, deferred bool,
-	mapping Mapping, cut Cut) (Start, error) {
-	start := Start{Timing: timing, Deferred: deferred, Mapping: mapping, Cut: cut}
+// Starting is the start of the source on the target with the fields of the
+// change, on the connection of the width they share. A reader of a form
+// builds a start this way, where the two come off text; code that names the
+// connection builds the value. Where the source has other values a row than
+// the target reads, the error is the line of json.md 8.1 and csv.md 5.1, an
+// error of the form.
+func Starting(target Target, source Source, deferred bool, change Change) (Start, error) {
+	start := Start{Deferred: deferred, Change: change}
 	one, okTarget := target.(OneTarget)
 	single, okSource := source.(Single)
 	if okTarget && okSource {
@@ -602,21 +601,61 @@ func Starting(target Target, source Source, timing Timing, deferred bool,
 		SourceColumns(source), TargetName(target), TargetColumns(target))
 }
 
-// Copying is the start of copy from frame on the target through the mapping
-// under the cut (SPEC.md 3.8). A reader of a form builds a start of source 0
+// Copying is the start of copy from frame on the target with the fields of
+// the change (SPEC.md 3.8). A reader of a form builds a start of source 0
 // this way.
-func Copying(target Target, timing Timing, deferred bool, mapping Mapping,
-	cut Cut) Start {
-	return Start{Connection: CopyFromFrame{Target: target}, Timing: timing,
-		Deferred: deferred, Mapping: mapping, Cut: cut}
+func Copying(target Target, deferred bool, change Change) Start {
+	return Start{Connection: CopyFromFrame{Target: target}, Deferred: deferred,
+		Change: change}
+}
+
+// Every is the change of every field: the prescaler, the count, the mapping
+// and the cut, with the two resets. A start of a file of version 12 or
+// before sets every field.
+func Every(prescaler Prescaler, count int, timerReset, placeReset bool, mapping Mapping,
+	cut Cut) Change {
+	return Change{Prescaler: &prescaler, Count: &count, Mapping: &mapping, Cut: &cut,
+		TimerReset: timerReset, PlaceReset: placeReset}
+}
+
+// NewStart is the start of the connection at the prescaler, the count and
+// the resets of rate, through the mapping, under the whole table of its
+// source (SPEC.md 3.7.1): a start that sets every field.
+func NewStart(connection Connection, rate Change, deferred bool, mapping Mapping) Start {
+	cut := ConnectionWhole(connection)
+	rate.Mapping, rate.Cut = &mapping, &cut
+	return Start{Connection: connection, Deferred: deferred, Change: rate}
 }
 
 // Struck is a struck note: the source from its first row, the timer from a
 // whole period, at the row, under the whole table.
 func Struck(target OneTarget, source Single, prescaler Prescaler, count int) Start {
-	return Start{Connection: OneConnection{Target: target, Source: source},
-		Timing: Timing{Prescaler: prescaler, Count: count, TimerReset: true,
-			PlaceReset: true}, Cut: Whole(source)}
+	return NewStart(OneConnection{Target: target, Source: source},
+		Retune(prescaler, count, true, true), false, Mapping{})
+}
+
+// Retune is a change of the prescaler and the count with its two resets, as
+// a retune of a file of version 12 reads.
+func Retune(prescaler Prescaler, count int, timerReset, placeReset bool) Change {
+	return Change{Prescaler: &prescaler, Count: &count, TimerReset: timerReset,
+		PlaceReset: placeReset}
+}
+
+// Remap is a change of the mapping, both resets clear, as a remap of a file
+// of version 12 reads.
+func Remap(mapping Mapping) Change {
+	return Change{Mapping: &mapping}
+}
+
+// Recut is a change of the cut, both resets clear, as a recut of a file of
+// version 12 reads.
+func Recut(cut Cut) Change {
+	return Change{Cut: &cut}
+}
+
+// Bend is a bend: the count changes and both resets stay clear.
+func Bend(prescaler Prescaler, count int) Change {
+	return Retune(prescaler, count, false, false)
 }
 
 // SourceSize is how many rows the source has.
@@ -637,44 +676,107 @@ func CutSize(cut Cut) int {
 	return cut.Last - cut.First + 1
 }
 
-// WholeTable is the start under the whole table of its source (SPEC.md
-// 3.7.1), the cut every start of a file of version 7 or before reads with.
-func WholeTable(start Start) Start {
-	start.Cut = ConnectionWhole(start.Connection)
-	return start
-}
-
-// CutOf returns the cut supplied by a start or a recut, with true. A
-// retune, a stop or a remap returns the zero Cut with false; each
-// preserves the running effect's cut.
+// CutOf returns the cut a start or a change has, with true. A stop returns
+// the zero Cut with false, and so does a start without one, which reads the
+// whole table of its source (StartCut), and a change without one, which
+// leaves the cut of the running effect.
 func CutOf(effect Operation) (Cut, bool) {
+	var cut *Cut
 	switch e := effect.(type) {
 	case Start:
-		return e.Cut, true
-	case Recut:
-		return e.Cut, true
+		cut = e.Change.Cut
+	case Change:
+		cut = e.Cut
 	}
-	return Cut{}, false
+	if cut == nil {
+		return Cut{}, false
+	}
+	return *cut, true
 }
 
-// Bend is a bend: the count changes and both resets stay clear.
-func Bend(prescaler Prescaler, count int) Retune {
-	return Retune{Timing: Timing{Prescaler: prescaler, Count: count}}
+// StartCut is the cut of a start: the cut it has, or the whole table of its
+// source where it has none (SPEC.md 1.7, 3.7.1).
+func StartCut(start Start) Cut {
+	if start.Change.Cut != nil {
+		return *start.Change.Cut
+	}
+	return ConnectionWhole(start.Connection)
+}
+
+// Kept is the values a timer keeps: a prescaler, a count and a mapping
+// (SPEC.md 1.7), a nil prescaler or count where the timer keeps none. Before
+// the first frame a timer keeps KeptNone. At its frame each start and each
+// change sets the fields it has, deferred or not, on a running timer or an
+// idle one; a stop and the wrap leave them as they are.
+type Kept struct {
+	Prescaler *Prescaler
+	Count     *int
+	Mapping   Mapping
+}
+
+// KeptNone is the values of a timer before the first frame: no prescaler, no
+// count, and the mapping of no parts.
+var KeptNone = Kept{}
+
+// After is the values the timer keeps after the operation on it.
+func (k Kept) After(operation Operation) Kept {
+	var change Change
+	switch o := operation.(type) {
+	case Start:
+		change = o.Change
+	case Change:
+		change = o
+	default:
+		return k
+	}
+	if change.Prescaler != nil {
+		k.Prescaler = change.Prescaler
+	}
+	if change.Count != nil {
+		k.Count = change.Count
+	}
+	if change.Mapping != nil {
+		k.Mapping = *change.Mapping
+	}
+	return k
+}
+
+// KeptAfter is the values each timer keeps after each row of the rows, in
+// row order from row 0, the first pass: entry N has the values of every
+// timer after the operations of row N (SPEC.md 1.7). A timer absent from an
+// entry keeps KeptNone.
+func KeptAfter(rows []Row) []map[Timer]Kept {
+	out := make([]map[Timer]Kept, len(rows))
+	now := map[Timer]Kept{}
+	for at, row := range rows {
+		for _, one := range Operations(row) {
+			now[one.Timer] = now[one.Timer].After(one.Operation)
+		}
+		out[at] = make(map[Timer]Kept, len(now))
+		for timer, kept := range now {
+			out[at][timer] = kept
+		}
+	}
+	return out
 }
 
 // ---------------------------------------------------------- a mapping
 
-// MappingOf returns the mapping supplied by a start or remap, with
-// true. A retune or stop returns the zero Mapping with false; a retune
-// preserves the running effect's mapping.
+// MappingOf returns the mapping a start or a change has, with true. A stop
+// returns the zero Mapping with false, and so does a start or a change
+// without one, which leaves the mapping the timer keeps (SPEC.md 1.7).
 func MappingOf(effect Operation) (Mapping, bool) {
+	var mapping *Mapping
 	switch e := effect.(type) {
 	case Start:
-		return e.Mapping, true
-	case Remap:
-		return e.Mapping, true
+		mapping = e.Change.Mapping
+	case Change:
+		mapping = e.Mapping
 	}
-	return Mapping{}, false
+	if mapping == nil {
+		return Mapping{}, false
+	}
+	return *mapping, true
 }
 
 // Mapped builds a mapping in source-value order. Without parts, every

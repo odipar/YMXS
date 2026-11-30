@@ -126,7 +126,7 @@ plays the row's period from the start, and the first tick restarts the
 square one period after that sync, as each tick does after the one before
 (figure 10, lower).
 
-The sync is step 5 of a `Start` or a `Retune` whose step 3 starts a whole
+The sync is step 5 of a `Start` or a `Change` whose step 3 starts a whole
 period. At step 4 of the frame the operations of later timers and the
 syncs of earlier voices would come between the start of the timer and the
 sync, a stretch that varies with the row, and the first tick would not be
@@ -282,7 +282,7 @@ for the time since its last sync and sets a length of 1 or 2 from it.
 - **RhYMe (sandord/rhyme#4270, open).** The square synchronization timer
   mode at song format 1.84, the editor's engine playing the sync of the
   chip, and the export of structure 12 with the lengths of the 3.9.4 note.
-- **odipar/YMXR#418.** A `Start` or a `Retune` that starts a whole period
+- **odipar/YMXR#418.** A `Start` or a `Change` that starts a whole period
   of a timer running a sync target syncs the voice at once (SPEC.md
   3.9.5); in YMXS 0.12.0 the voice kept the period it had before the start
   until the first tick.

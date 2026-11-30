@@ -10,9 +10,11 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.ToIntFunction;
+import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Mapping;
@@ -20,10 +22,7 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Pair;
 import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Prescaler;
-import org.ymxs.YMXS.Recut;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Remap;
-import org.ymxs.YMXS.Retune;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Source;
@@ -33,7 +32,6 @@ import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Target;
 import org.ymxs.YMXS.Three;
 import org.ymxs.YMXS.Timer;
-import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Triple;
 import org.ymxs.YMXS.Tune;
@@ -54,9 +52,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Each timer is a separate object, {@code timerA} to {@code timerD},
  * since one row may act on all four. A timer object appears when some
- * row acts on it. Its mapping column uses 0 for mappings with only
- * identity parts and arrays of part numbers when a transformation is
- * used, and its first and last columns are the rows of a cut.
+ * row acts on it, with a column for each field some row sets on it. Its
+ * mapping column uses 0 for mappings with only identity parts and arrays
+ * of part numbers when a transformation is used, and its first and last
+ * columns are the rows of a cut.
  *
  * <p>A source is written by its number, 1 upward into the sources a
  * tune's rows start ({@link Tunes#sources}). The name beside it appears
@@ -71,7 +70,13 @@ public final class Json {
 
     /** The version of the structure this maps, and the version a writer
      *  writes. */
-    public static final int VERSION = 12;
+    public static final int VERSION = 13;
+
+    /** The first version with a start, a change and a stop, a timer object
+     *  with a column for each field (6.1): a file of a version before it
+     *  has a {@code shape} column, and a start, a retune, a stop, a remap or
+     *  a recut at a row (2.4). */
+    public static final int CHANGE = 13;
 
     /** The first version with a row's sync lengths: in a file of a version
      *  before it {@code syncSteps} is an error of the form (2.4). */
@@ -117,7 +122,7 @@ public final class Json {
     public static final int OLDEST = 3;
 
     /** The versions a reader reads, as its report lists them: 3, 4, 5, 6,
-     *  7, 8, 9, 10, 11 or 12. */
+     *  7, 8, 9, 10, 11, 12 or 13. */
     static final String READS = reads();
 
     private static String reads() {
@@ -153,7 +158,7 @@ public final class Json {
      *  an effect. */
     public static final int NONE = -1;
 
-    /** The value each shape is written as. */
+    /** The value of each shape in a file of version 3 to 12. */
     public static final int START = 0;
     public static final int RETUNE = 1;
     public static final int STOP = 2;
@@ -330,9 +335,15 @@ public final class Json {
         }
     }
 
-    /** One timer's columns: the operation on that effect at every row,
-     *  and {@link #NONE} where the row leaves it alone. Only a timer some
-     *  row acts on has columns, the eleven of 6.1. */
+    /** The columns of a timer object of this version, in the order an
+     *  emitter writes them and a reader reads them (6.1). */
+    static final List<String> COLUMNS = List.of("source", "target", "prescaler", "count",
+            "timerReset", "placeReset", "deferred", "mapping", "first", "last", "stop");
+
+    /** One timer's columns: the operation on that effect at every row, and
+     *  {@link #NONE} where the row leaves a field. Only a timer some row
+     *  acts on has an object, with a column for each field some row sets
+     *  (6.1). */
     private static void timer(ObjectNode out, Timer timer, List<Row> rows,
                               List<Source> sources, List<Transformation> transformations) {
         boolean any = false;
@@ -345,96 +356,76 @@ public final class Json {
         if (!any) {
             return;
         }
-        ObjectNode into = out.putObject("timer" + timer.name());
-        ArrayNode shape = into.putArray("shape");
-        ArrayNode target = into.putArray("target");
-        ArrayNode source = into.putArray("source");
-        ArrayNode prescaler = into.putArray("prescaler");
-        ArrayNode count = into.putArray("count");
-        ArrayNode timerReset = into.putArray("timerReset");
-        ArrayNode placeReset = into.putArray("placeReset");
-        ArrayNode deferred = into.putArray("deferred");
-        ArrayNode mapping = into.putArray("mapping");
-        ArrayNode first = into.putArray("first");
-        ArrayNode last = into.putArray("last");
+        List<ArrayNode> columns = new ArrayList<>();
+        boolean[] set = new boolean[COLUMNS.size()];
+        for (int column = 0; column < COLUMNS.size(); column++) {
+            columns.add(MAKE.arrayNode());
+        }
         for (Row row : rows) {
             Operation effect = row.operations().get(timer);
-            if (effect == null) {
-                shape.add(NONE);
-                target.add(NONE);
-                source.add(NONE);
-                prescaler.add(NONE);
-                count.add(NONE);
-                timerReset.add(NONE);
-                placeReset.add(NONE);
-                deferred.add(NONE);
-                mapping.add(NONE);
-                first.add(NONE);
-                last.add(NONE);
-                continue;
-            }
-            // 6.2: a start and a recut select the two rows of a cut
-            Cut cut = Tunes.cut(effect);
-            first.add(cut == null ? NONE : cut.first());
-            last.add(cut == null ? NONE : cut.last());
-            switch (effect) {
-                case Start start -> {
-                    shape.add(START);
-                    target.add(Tunes.number(Tunes.target(start.connection())));
-                    source.add(Tunes.number(sources, start.connection()));
-                    prescaler.add(Chip.divides(start.timing().prescaler()));
-                    count.add(start.timing().count());
-                    timerReset.add(start.timing().timerReset() ? 1 : 0);
-                    placeReset.add(start.timing().placeReset() ? 1 : 0);
-                    deferred.add(start.deferred() ? 1 : 0);
-                    mapping.add(mapping(start.mapping(), transformations));
-                }
-                case Retune retune -> {
-                    shape.add(RETUNE);
-                    target.add(NONE);
-                    source.add(NONE);
-                    prescaler.add(Chip.divides(retune.timing().prescaler()));
-                    count.add(retune.timing().count());
-                    timerReset.add(retune.timing().timerReset() ? 1 : 0);
-                    placeReset.add(retune.timing().placeReset() ? 1 : 0);
-                    deferred.add(NONE);
-                    mapping.add(NONE);
-                }
-                case Stop ignored -> {
-                    shape.add(STOP);
-                    target.add(NONE);
-                    source.add(NONE);
-                    prescaler.add(NONE);
-                    count.add(NONE);
-                    timerReset.add(NONE);
-                    placeReset.add(NONE);
-                    deferred.add(NONE);
-                    mapping.add(NONE);
-                }
-                case Remap remap -> {
-                    shape.add(REMAP);
-                    target.add(NONE);
-                    source.add(NONE);
-                    prescaler.add(NONE);
-                    count.add(NONE);
-                    timerReset.add(NONE);
-                    placeReset.add(NONE);
-                    deferred.add(NONE);
-                    mapping.add(mapping(remap.mapping(), transformations));
-                }
-                case Recut ignored -> {
-                    shape.add(RECUT);
-                    target.add(NONE);
-                    source.add(NONE);
-                    prescaler.add(NONE);
-                    count.add(NONE);
-                    timerReset.add(NONE);
-                    placeReset.add(NONE);
-                    deferred.add(NONE);
-                    mapping.add(NONE);
-                }
+            List<JsonNode> cells = effect == null ? cells() : cells(effect, sources,
+                    transformations);
+            for (int column = 0; column < COLUMNS.size(); column++) {
+                JsonNode cell = cells.get(column);
+                columns.get(column).add(cell);
+                set[column] = set[column] || !(cell.isInt() && cell.intValue() == NONE);
             }
         }
+        ObjectNode into = out.putObject("timer" + timer.name());
+        for (int column = 0; column < COLUMNS.size(); column++) {
+            if (set[column]) {
+                into.set(COLUMNS.get(column), columns.get(column));
+            }
+        }
+    }
+
+    /** The cells of a row that leaves the timer alone, {@link #NONE} in
+     *  every column. */
+    private static List<JsonNode> cells() {
+        List<JsonNode> out = new ArrayList<>();
+        for (int column = 0; column < COLUMNS.size(); column++) {
+            out.add(MAKE.numberNode(NONE));
+        }
+        return out;
+    }
+
+    /** The cells of one operation, in the order of {@link #COLUMNS}: a start
+     *  sets its source, its target and its deferral, and the fields of its
+     *  change; a change sets the fields it has and its two resets; a stop
+     *  sets {@code stop} (6.2). */
+    private static List<JsonNode> cells(Operation effect, List<Source> sources,
+                                        List<Transformation> transformations) {
+        List<JsonNode> out = cells();
+        Change change;
+        switch (effect) {
+            case Start start -> {
+                out.set(0, MAKE.numberNode(Tunes.number(sources, start.connection())));
+                out.set(1, MAKE.numberNode(Tunes.number(Tunes.target(start.connection()))));
+                out.set(6, flag(start.deferred()));
+                change = start.change();
+            }
+            case Change one -> change = one;
+            case Stop ignored -> {
+                out.set(10, flag(true));
+                return out;
+            }
+        }
+        change.prescaler().ifPresent(prescaler ->
+                out.set(2, MAKE.numberNode(Chip.divides(prescaler))));
+        change.count().ifPresent(count -> out.set(3, MAKE.numberNode(count)));
+        out.set(4, flag(change.timerReset()));
+        out.set(5, flag(change.placeReset()));
+        change.mapping().ifPresent(mapping -> out.set(7, mapping(mapping, transformations)));
+        change.cut().ifPresent(cut -> {
+            out.set(8, MAKE.numberNode(cut.first()));
+            out.set(9, MAKE.numberNode(cut.last()));
+        });
+        return out;
+    }
+
+    /** The cell of a field that is set or clear: 1 or {@link #NONE}. */
+    private static JsonNode flag(boolean set) {
+        return MAKE.numberNode(set ? 1 : NONE);
     }
 
     // ----------------------------------------------------------------- in
@@ -548,7 +539,9 @@ public final class Json {
      *  and {@code mapping} are skipped; a file of version 7 or before has
      *  every start under the whole table of its source, and its
      *  {@code first} and {@code last} are skipped; a file of version 11
-     *  has each voice of a row's even syncs at a sync length of 2 (2.4). */
+     *  has each voice of a row's even syncs at a sync length of 2; a file of
+     *  version 12 or before has a timer object of a {@code shape} column
+     *  (2.4). */
     public static Tune tune(JsonNode tree, int version) {
         int count = number(tree, "rows");
         List<Source> sources = new ArrayList<>();
@@ -627,8 +620,9 @@ public final class Json {
                         + " effect");
             }
             for (int at = 0; at < count; at++) {
-                Operation effect = effect(columns, at, sources, transformations, timer, count,
-                        version);
+                Operation effect = version >= CHANGE
+                        ? operation(columns, at, sources, transformations, timer, count)
+                        : effect(columns, at, sources, transformations, timer, count, version);
                 if (effect != null) {
                     operations.get(at).put(timer, effect);
                 }
@@ -685,11 +679,14 @@ public final class Json {
         return Tunes.target(number);
     }
 
-    /** One row's operation on the effect of one timer, or null where the
-     *  row leaves it alone. The columns are read in the order 6.2 lists
-     *  them, each verified as it is read, and a start's source is verified
-     *  to have the values a row its target reads as the start is built
-     *  (8.1). */
+    /** One row's operation on the effect of one timer in a file of version
+     *  3 to 12, or null where the row leaves it alone. The columns are read
+     *  in the order the shape selects them, each verified as it is read,
+     *  and a start's source is verified to have the values a row its target
+     *  reads as the start is built (8.1). A start sets every field, a
+     *  retune is a change of the prescaler and the count with its resets,
+     *  and a remap and a recut are a change of the mapping and of the cut,
+     *  both resets clear (2.4). */
     private static @Nullable Operation effect(JsonNode columns, int at, List<Source> sources,
                                            List<Transformation> transformations,
                                            Timer timer, int rows, int version) {
@@ -727,26 +724,135 @@ public final class Json {
                                 ? cut(columns, at, timer, rows)
                                 : Tunes.whole(sources.get(source - 1)));
             }
-            case RETUNE -> new Retune(new Timing(
+            case RETUNE -> Tunes.retune(
                     Chip.prescaler(column(columns, "prescaler", at, timer, rows)),
                     column(columns, "count", at, timer, rows),
                     column(columns, "timerReset", at, timer, rows) == 1,
-                    column(columns, "placeReset", at, timer, rows) == 1));
+                    column(columns, "placeReset", at, timer, rows) == 1);
             case STOP -> Tunes.STOP;
             case REMAP -> {
                 if (version < MAPPED) {
                     throw shape(at, shape, timer, version);
                 }
-                yield new Remap(mapping(columns, at, timer, rows, transformations));
+                yield Tunes.remap(mapping(columns, at, timer, rows, transformations));
             }
             case RECUT -> {
                 if (version < CUT) {
                     throw shape(at, shape, timer, version);
                 }
-                yield new Recut(cut(columns, at, timer, rows));
+                yield Tunes.recut(cut(columns, at, timer, rows));
             }
             default -> throw shape(at, shape, timer, version);
         };
+    }
+
+    /**
+     * One row's operation on the effect of one timer in a file of this
+     * version, or null where the row leaves it alone (6.2). The columns are
+     * read in the order of {@link #COLUMNS}, each verified as it is read,
+     * an absent column a column of {@link #NONE}; then the row: a stop sets
+     * no other column, a start alone sets a target or a deferral, and a cut
+     * is its first row and its last row together. A start's source is
+     * verified to have the values a row its target reads as the start is
+     * built (8.1).
+     */
+    private static @Nullable Operation operation(JsonNode columns, int at,
+            List<Source> sources, List<Transformation> transformations, Timer timer,
+            int rows) {
+        int source = cell(columns, "source", at, timer, rows);
+        if (source != NONE && (source < 0 || source > sources.size())) {
+            throw new IllegalArgumentException("row " + at + " starts source " + source
+                    + ", and the tune runs " + sources.size());
+        }
+        int target = cell(columns, "target", at, timer, rows);
+        @Nullable Target targets = target == NONE ? null : target(target, VERSION);
+        int divides = cell(columns, "prescaler", at, timer, rows);
+        Optional<Prescaler> prescaler = divides == NONE ? Optional.empty()
+                : Optional.of(Chip.prescaler(divides));
+        int count = cell(columns, "count", at, timer, rows);
+        int timerReset = flag(columns, "timerReset", at, timer, rows);
+        int placeReset = flag(columns, "placeReset", at, timer, rows);
+        int deferred = flag(columns, "deferred", at, timer, rows);
+        Optional<Mapping> mapping = Optional.empty();
+        boolean mapped = false;
+        if (columns.get("mapping") != null) {
+            JsonNode value = node(columns, "mapping", at, timer, rows);
+            mapped = !(isWhole(value) && value.intValue() == NONE);
+            if (mapped) {
+                mapping = Optional.of(mapping(value, at, timer, transformations));
+            }
+        }
+        int first = cell(columns, "first", at, timer, rows);
+        int last = cell(columns, "last", at, timer, rows);
+        int stop = flag(columns, "stop", at, timer, rows);
+        List<Boolean> sets = List.of(source != NONE, target != NONE, divides != NONE,
+                count != NONE, timerReset != NONE, placeReset != NONE, deferred != NONE,
+                mapped, first != NONE, last != NONE);
+        if (stop != NONE) {
+            int other = sets.indexOf(true);
+            if (other >= 0) {
+                throw new IllegalArgumentException("row " + at + " stops Timer " + timer
+                        + " and sets " + COLUMNS.get(other) + ", and a stop sets no field");
+            }
+            return Tunes.STOP;
+        }
+        if (source == NONE) {
+            for (int column : List.of(1, 6)) {
+                if (sets.get(column)) {
+                    throw new IllegalArgumentException("row " + at + " sets "
+                            + COLUMNS.get(column) + " on Timer " + timer + " without a source,"
+                            + " and " + COLUMNS.get(column) + " is a field of a start");
+                }
+            }
+        }
+        if ((first == NONE) != (last == NONE)) {
+            throw new IllegalArgumentException(half(at, timer, first != NONE));
+        }
+        if (!sets.contains(true)) {
+            return null;
+        }
+        Change change = new Change(prescaler,
+                count == NONE ? OptionalInt.empty() : OptionalInt.of(count), mapping,
+                first == NONE ? Optional.empty() : Optional.of(new Cut(first, last)),
+                timerReset != NONE, placeReset != NONE);
+        if (source == NONE) {
+            return change;
+        }
+        Target on = targets != null ? targets : target(target, VERSION);
+        if (source == 0) {
+            return new Start(new YMXS.CopyFromFrame(on), deferred != NONE, change);
+        }
+        return Tunes.starting(on, sources.get(source - 1), deferred != NONE, change);
+    }
+
+    /** The line of a cut of a first row alone or of a last row alone at row
+     *  {@code at}, {@code first} where it is the first (6.2). The CSV reader
+     *  calls it too. */
+    static String half(int at, Timer timer, boolean first) {
+        String set = first ? "first" : "last";
+        String other = first ? "last" : "first";
+        return "row " + at + " sets " + set + " on Timer " + timer + " without " + other
+                + ", and a cut is the two together";
+    }
+
+    /** A cell of a column of a whole number of a timer object of this
+     *  version: {@link #NONE} where the column is absent. */
+    private static int cell(JsonNode columns, String named, int at, Timer timer, int rows) {
+        if (columns.get(named) == null) {
+            return NONE;
+        }
+        return column(columns, named, at, timer, rows);
+    }
+
+    /** A cell of a column of a field that is set or clear, 1 or {@link
+     *  #NONE} (6.1). */
+    private static int flag(JsonNode columns, String named, int at, Timer timer, int rows) {
+        int value = cell(columns, named, at, timer, rows);
+        if (value != 1 && value != NONE) {
+            throw new IllegalArgumentException("timer" + timer + " " + named + " at row " + at
+                    + " is " + value + ", and " + named + " is 1 or " + NONE);
+        }
+        return value;
     }
 
     /** The cut of a start or a recut: {@code first}, then {@code last}, each
@@ -788,13 +894,18 @@ public final class Json {
      */
     private static Mapping mapping(JsonNode columns, int at, Timer timer, int rows,
                                    List<Transformation> transformations) {
-        JsonNode column = columns.get("mapping");
-        if (column == null) {
+        if (columns.get("mapping") == null) {
             throw new IllegalArgumentException("Timer " + timer + " has no \"mapping\""
                     + " column");
         }
-        sized(column, rows, "Timer " + timer + "'s mapping");
-        JsonNode value = column.get(at);
+        return mapping(node(columns, "mapping", at, timer, rows), at, timer, transformations);
+    }
+
+    /** The mapping of a cell of the mapping column: 0, or an array of whole
+     *  numbers other than the identity in every part, each resolved
+     *  against the transformations (6.7). */
+    private static Mapping mapping(JsonNode value, int at, Timer timer,
+                                   List<Transformation> transformations) {
         if (isWhole(value) && value.intValue() == 0) {
             return Tunes.NO_PARTS;
         }
@@ -858,9 +969,17 @@ public final class Json {
             throw new IllegalArgumentException("Timer " + timer + " has no \"" + named
                     + "\" column");
         }
+        return whole(node(columns, named, at, timer, rows), "Timer " + timer + "'s " + named
+                + " at row " + at + " is " + column.get(at));
+    }
+
+    /** The value at row {@code at} of the column {@code named}, which is
+     *  present, verified to be a column as long as the tune. */
+    private static JsonNode node(JsonNode columns, String named, int at, Timer timer,
+                                 int rows) {
+        JsonNode column = columns.get(named);
         sized(column, rows, "Timer " + timer + "'s " + named);
-        return whole(column.get(at), "Timer " + timer + "'s " + named + " at row " + at
-                + " is " + column.get(at));
+        return column.get(at);
     }
 
     // -------------------------------------------------------------- both

@@ -12,21 +12,20 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.OneConnection;
 import org.ymxs.YMXS.Prescaler;
-import org.ymxs.YMXS.Recut;
+import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Remap;
-import org.ymxs.YMXS.Retune;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
@@ -44,7 +43,9 @@ import org.ymxs.YMXS.Voice;
 final class TextTest {
 
     /** What the tunes under {@code doc/tunes} come to, read back so that
-     *  a tune added or a form changed fails here. */
+     *  a tune added or a form changed fails here: the starts, the changes
+     *  of the prescaler and the count, of the mapping and of the cut, and
+     *  the stops. */
     private static final int STARTS = 185;
     private static final int RETUNES = 77;
     private static final int STOPS = 170;
@@ -83,16 +84,14 @@ final class TextTest {
                 rows += Tunes.size(tune.table());
                 for (Row row : Tunes.rows(tune)) {
                     for (Operation effect : row.operations().values()) {
-                        if (effect instanceof Start) {
-                            starts++;
-                        } else if (effect instanceof Retune) {
-                            retunes++;
-                        } else if (effect instanceof Remap) {
-                            remaps++;
-                        } else if (effect instanceof Recut) {
-                            recuts++;
-                        } else {
-                            stops++;
+                        switch (effect) {
+                            case Start ignored -> starts++;
+                            case Change change -> {
+                                retunes += change.count().isPresent() ? 1 : 0;
+                                remaps += change.mapping().isPresent() ? 1 : 0;
+                                recuts += change.cut().isPresent() ? 1 : 0;
+                            }
+                            case YMXS.Stop ignored -> stops++;
                         }
                     }
                 }
@@ -100,10 +99,10 @@ final class TextTest {
         }
         assertEquals(3336, rows, "the rows of the tunes under doc/tunes");
         assertEquals(STARTS, starts, "their starts");
-        assertEquals(RETUNES, retunes, "their retunes");
+        assertEquals(RETUNES, retunes, "their changes of the count");
         assertEquals(STOPS, stops, "their stops");
-        assertEquals(REMAPS, remaps, "their remaps");
-        assertEquals(RECUTS, recuts, "their recuts");
+        assertEquals(REMAPS, remaps, "their changes of the mapping");
+        assertEquals(RECUTS, recuts, "their changes of the cut");
     }
 
     /** A tune with all three shapes in it, written and read back. */
@@ -129,13 +128,13 @@ final class TextTest {
         rows.add(new Row(Map.of(Register.R8, 15), Map.of(
                 Timer.A, Tunes.struck(Tunes.setting(Register.R8), square,
                         Prescaler.BY_4, 122),
-                Timer.D, Tunes.start(new OneConnection(Tunes.setting(Register.R10), drum), new Timing(Prescaler.BY_200, 0, false, true), false, Tunes.NO_PARTS)), Set.of(), Map.of()));
+                Timer.D, Tunes.start(new OneConnection(Tunes.setting(Register.R10), drum), Tunes.retune(Prescaler.BY_200, 0, false, true), false, Tunes.NO_PARTS)), Set.of(), Map.of()));
         rows.add(new Row(Map.of(), Map.of(
-                Timer.B, Tunes.start(new OneConnection(Tunes.setting(Register.R13), buzzer), new Timing(Prescaler.BY_50, 1, true, false), true, Tunes.NO_PARTS),
-                Timer.C, Tunes.start(new OneConnection(Tunes.setting(Register.R9), square), new Timing(Prescaler.BY_10, 3, false, false), false, Tunes.NO_PARTS)), Set.of(), Map.of()));
+                Timer.B, Tunes.start(new OneConnection(Tunes.setting(Register.R13), buzzer), Tunes.retune(Prescaler.BY_50, 1, true, false), true, Tunes.NO_PARTS),
+                Timer.C, Tunes.start(new OneConnection(Tunes.setting(Register.R9), square), Tunes.retune(Prescaler.BY_10, 3, false, false), false, Tunes.NO_PARTS)), Set.of(), Map.of()));
         rows.add(new Row(Map.of(), Map.of(
                 Timer.A, Tunes.bend(Prescaler.BY_4, 118),
-                Timer.D, new Retune(new Timing(Prescaler.BY_100, 7, true, true))), Set.of(), Map.of()));
+                Timer.D, Tunes.retune(Prescaler.BY_100, 7, true, true)), Set.of(), Map.of()));
         rows.add(new Row(Map.of(Register.R8, 12), Map.of(
                 Timer.A, Tunes.STOP, Timer.B, Tunes.STOP,
                 Timer.C, Tunes.STOP, Timer.D, Tunes.STOP), Set.of(), Map.of()));
@@ -220,10 +219,10 @@ final class TextTest {
         String on = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(target)).getMessage());
         assertTrue(on.contains("target 14, and version 3 reaches 0 to 13"), on);
-        String later = three.replace("\"version\":3", "\"version\":13");
+        String later = three.replace("\"version\":3", "\"version\":14");
         String other = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(later)).getMessage());
-        assertEquals("version 13, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12", other);
+        assertEquals("version 14, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13", other);
     }
 
     /** A start's deferral is a column of version 5: a reader of a file of
@@ -331,7 +330,8 @@ final class TextTest {
         assertTrue(text.contains("\"timerA\""), "Timer A is timerA");
         assertTrue(text.contains("\"timerD\""), "Timer D is timerD");
         assertTrue(!text.contains("\"timerB\""), "a timer no row uses has no columns");
-        assertTrue(text.contains("\"shape\": [0,2]"), text);
+        assertTrue(text.contains("\"source\": [1,-1]"), text);
+        assertTrue(text.contains("\"stop\": [-1,1]"), text);
         assertEquals(Tunes.multi(tune), Text.read(text),
                 "and one row may act on more than one timer");
     }
@@ -370,14 +370,14 @@ final class TextTest {
         Tune tune = new Tune("", "", "t", 50, Tunes.repeating(List.of(
                 new Row(Map.of(), Map.of(
                         Timer.B, Tunes.start(new OneConnection(Tunes.setting(Register.R9), square),
-                                new Timing(Prescaler.BY_200, 192, true, true), false,
+                                Tunes.retune(Prescaler.BY_200, 192, true, true), false,
                                 Tunes.mapping(Fade.volumes(5))),
                         Timer.A, Fade.voice(Fade.NOTE, Fade.volume(10))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, new Remap(Tunes.mapping(Tunes.IDENTITY,
+                new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Tunes.mapping(Tunes.IDENTITY,
                         Fade.volumes(3), Fade.volumes(5)))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, new Remap(Tunes.mapping(Tunes.IDENTITY,
+                new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Tunes.mapping(Tunes.IDENTITY,
                         Tunes.IDENTITY, ten))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, new Remap(Fade.volume(10))), Set.of(), Map.of())), 0));
+                new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Fade.volume(10))), Set.of(), Map.of())), 0));
         assertEquals(List.of(Fade.volumes(10), Fade.volumes(5), Fade.volumes(3), ten),
                 Tunes.transformations(tune));
         assertEquals(0, Tunes.number(Tunes.transformations(tune), Tunes.IDENTITY),
@@ -411,17 +411,18 @@ final class TextTest {
         Tune tune = new Tune("", "", "t", 50, Tunes.repeating(List.of(
                 new Row(Map.of(), Map.of(Timer.A, Tunes.start(
                         new OneConnection(Tunes.setting(Register.R8), square),
-                        new Timing(Prescaler.BY_200, 192, true, true), false,
+                        Tunes.retune(Prescaler.BY_200, 192, true, true), false,
                         Tunes.mapping(short16))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, new Remap(Tunes.mapping(long256))), Set.of(), Map.of())), 0));
+                new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Tunes.mapping(long256))), Set.of(), Map.of())), 0));
         assertEquals(List.of(short16, long256), Tunes.transformations(tune));
         String text = Text.write(Tunes.multi(tune));
         assertTrue(text.replaceAll("\\s+", " ").contains("\"mapping\": [[1],[2]]"), text);
         assertEquals(Tunes.multi(tune), Text.read(text), "the two cross both ways");
     }
 
-    /** The fade of SPEC.md 3.6.5: sixteen remaps through V15 to V0, the
-     *  mapping column 20 values a line and its arrays values of it. */
+    /** The fade of SPEC.md 3.6.5: sixteen changes of the mapping through
+     *  V15 to V0, the mapping column 20 values a line and its arrays values
+     *  of it. */
     @Test
     void aFadeOfSixteenRemapsCrossesTheForm() {
         Tune fade = Fade.tune();
@@ -433,8 +434,8 @@ final class TextTest {
             listed.add(Fade.volumes(n));
         }
         assertEquals(listed, Tunes.transformations(fade), "V15 is 1, and V0 is 16");
-        assertTrue(text.contains("\"shape\": [0,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,-1,-1,-1,\n"
-                + "          -1,-1,2],"), text);
+        assertTrue(text.contains("\"stop\": [-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,"
+                + "-1,-1,-1,-1,\n          -1,-1,1]"), text);
         StringBuilder mapping = new StringBuilder("\"mapping\": [0");
         for (int n = 1; n <= 16; n++) {
             mapping.append(",[0,0,").append(n).append(']');
@@ -457,9 +458,10 @@ final class TextTest {
     }
 
     /** The layout of json.md 9 for a tune with a transformation, a start
-     *  through it and a remap: the entries 20 a line at the indent of
-     *  depth 6, the transformation one line, the mapping column 0 for the
-     *  mapping of no parts and an array otherwise, and shape 3. */
+     *  through it and a change of the mapping: the entries 20 a line at the
+     *  indent of depth 6, the transformation one line, the mapping column 0
+     *  for the mapping of no parts and an array otherwise, and a column a
+     *  field some row sets. */
     @Test
     void theEmitterLaysATransformationOutTwentyEntriesALine() {
         List<Integer> entries = new ArrayList<>();
@@ -471,14 +473,14 @@ final class TextTest {
                 new Row(Map.of(), Map.of(Timer.A, Tunes.start(
                         new OneConnection(Tunes.setting(Register.R8),
                                 Tunes.repeating("keys", List.of(0, 31), 0)),
-                        new Timing(Prescaler.BY_200, 192, true, true), false,
+                        Tunes.retune(Prescaler.BY_200, 192, true, true), false,
                         Tunes.mapping(levels))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, new Remap(Tunes.NO_PARTS)), Set.of(), Map.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Tunes.NO_PARTS)), Set.of(), Map.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()))));
         String expected = """
                 {
                   "format": "ymxs",
-                  "version": 12,
+                  "version": 13,
                   "tunes": [
                     {
                       "title": "keys",
@@ -507,17 +509,16 @@ final class TextTest {
                       ],
                       "registers": {},
                       "timerA": {
-                        "shape": [0,3,2],
-                        "target": [8,-1,-1],
                         "source": [1,-1,-1],
+                        "target": [8,-1,-1],
                         "prescaler": [200,-1,-1],
                         "count": [192,-1,-1],
                         "timerReset": [1,-1,-1],
                         "placeReset": [1,-1,-1],
-                        "deferred": [0,-1,-1],
                         "mapping": [[1],0,-1],
                         "first": [0,-1,-1],
-                        "last": [1,-1,-1]
+                        "last": [1,-1,-1],
+                        "stop": [-1,-1,1]
                       }
                     }
                   ]
@@ -534,12 +535,12 @@ final class TextTest {
         Single square = Tunes.repeating("square", List.of(15, 0), 0);
         Tune tune = new Tune("", "", "t", 50, Tunes.repeating(List.of(new Row(Map.of(),
                 Map.of(Timer.A, Tunes.start(new OneConnection(Tunes.setting(Register.R8), square),
-                        new Timing(Prescaler.BY_200, 192, true, true), false,
+                        Tunes.retune(Prescaler.BY_200, 192, true, true), false,
                         Tunes.mapping(Tunes.IDENTITY))), Set.of(), Map.of())), 0));
         String text = Text.write(Tunes.multi(tune));
         assertTrue(text.replaceAll("\\s+", " ").contains("\"mapping\": [0]"), text);
         assertTrue(text.contains("\"transformations\": []"), text);
-        assertEquals(Tunes.NO_PARTS, start(Text.read(text).tunes().get(0), 0).mapping());
+        assertEquals(Tunes.NO_PARTS, start(Text.read(text).tunes().get(0), 0).change().mapping().orElseThrow());
     }
 
     /** 256 entries of key divided by 2, as a JSON array. */
@@ -575,11 +576,11 @@ final class TextTest {
         Tune tune = Text.read(SEVEN).tunes().get(0);
         Transformation half = Tunes.transformations(tune).get(0);
         assertEquals("half", half.name());
-        assertEquals(Tunes.mapping(half), start(tune, 0).mapping());
-        assertEquals(new Remap(Tunes.NO_PARTS), Tunes.rows(tune).get(1).operations().get(Timer.A));
+        assertEquals(Tunes.mapping(half), start(tune, 0).change().mapping().orElseThrow());
+        assertEquals(Tunes.remap(Tunes.NO_PARTS), Tunes.rows(tune).get(1).operations().get(Timer.A));
         String timerB = SEVEN.replace("}}]}", "},\"timerB\":{\"shape\":[-1,3],"
                 + "\"mapping\":[-1,[1]]}}]}");
-        assertEquals(new Remap(Tunes.mapping(half)),
+        assertEquals(Tunes.remap(Tunes.mapping(half)),
                 Tunes.rows(Text.read(timerB).tunes().get(0)).get(1).operations().get(Timer.B),
                 "a remap reads its mapping column alone");
     }
@@ -758,7 +759,7 @@ final class TextTest {
         String six = SEVEN.replace("\"version\":7", "\"version\":6")
                 .replace("\"shape\":[0,3]", "\"shape\":[0,-1]");
         Tune tune = Text.read(six).tunes().get(0);
-        assertEquals(Tunes.NO_PARTS, start(tune, 0).mapping());
+        assertEquals(Tunes.NO_PARTS, start(tune, 0).change().mapping().orElseThrow());
         assertEquals(List.of(), Tunes.transformations(tune));
         String bare = six.replaceAll("\"transformations\":\\[.*?\\]}\\],", "")
                 .replace(",\"mapping\":[[1],0]", "");
@@ -777,11 +778,10 @@ final class TextTest {
     static Tune cuts() {
         Single wave = Tunes.repeating("wave", List.of(0, 5, 10, 15, 10, 5), 0);
         return new Tune("cut", "", "a test", 50, Tunes.once(List.of(
-                new Row(Map.of(), Map.of(Timer.A, new Start(
-                        new OneConnection(Tunes.setting(Register.R8), wave),
-                        new Timing(Prescaler.BY_4, 100, true, true), false, Tunes.NO_PARTS,
+                new Row(Map.of(), Map.of(Timer.A, Tunes.starting(Tunes.setting(Register.R8),
+                        wave, Prescaler.BY_4, 100, true, true, false, Tunes.NO_PARTS,
                         new Cut(1, 3))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, new Recut(new Cut(2, 5))), Set.of(), Map.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.recut(new Cut(2, 5))), Set.of(), Map.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()))));
     }
 
@@ -804,6 +804,24 @@ final class TextTest {
                 new Row(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.B, Tunes.STOP), Set.of(), Map.of()))));
     }
 
+    /** {@link #copies} in a file of version 9, the shape layout: the
+     *  first version with copy from frame. */
+    private static final String NINE = """
+            {"format":"ymxs","version":9,"tunes":[{"title":"copy","composer":"",
+            "writer":"a test","rate":50,"rows":3,"repeat":null,
+            "sources":[{"name":"square","repeat":0,"values":[12,0]}],
+            "transformations":[{"name":"half",
+            "entries":[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]}],
+            "registers":{"r2":[100,-1,-1],"r3":[1,-1,-1],"r9":[15,12,-1]},
+            "timerA":{"shape":[0,-1,2],"target":[18,-1,-1],"source":[0,-1,-1],
+            "prescaler":[4,-1,-1],"count":[100,-1,-1],"timerReset":[1,-1,-1],
+            "placeReset":[1,-1,-1],"deferred":[0,-1,-1],"mapping":[[0,0,1],-1,-1],
+            "first":[0,-1,-1],"last":[0,-1,-1]},
+            "timerB":{"shape":[0,-1,2],"target":[10,-1,-1],"source":[1,-1,-1],
+            "prescaler":[4,-1,-1],"count":[150,-1,-1],"timerReset":[1,-1,-1],
+            "placeReset":[1,-1,-1],"deferred":[0,-1,-1],"mapping":[0,-1,-1],
+            "first":[0,-1,-1],"last":[1,-1,-1]}}]}""";
+
     /** Copy from frame is source 0 of a start, and a file of version 8 or
      *  before has none (json.md 2.4, 6.1, 8.1). */
     @Test
@@ -812,50 +830,198 @@ final class TextTest {
         assertTrue(text.contains("\"source\": [0,-1,-1],"), text);
         assertTrue(text.contains("\"source\": [1,-1,-1],"), text);
         assertEquals(Tunes.multi(copies()), Text.read(text), "the text reads back");
-        String eight = text.replace("\"version\": " + Json.VERSION, "\"version\": 8");
+        assertEquals(Tunes.multi(copies()), Text.read(NINE),
+                "a file of version 9 reads into the same structure");
+        String eight = NINE.replace("\"version\":9", "\"version\":8");
         String said = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(eight)).getMessage());
         assertEquals("row 0 starts source 0, and the tune runs 1", said);
     }
 
-    /** A start's cut and a recut are the columns {@code first} and
-     *  {@code last}, -1 where the shape selects neither (json.md 6.1, 6.2). */
+    /** The cut of a start and of a change are the columns {@code first}
+     *  and {@code last}, -1 where the row leaves the cut, and a cut is the
+     *  two together (json.md 6.1, 6.2). */
     @Test
     void aCutAndARecutCrossTheForm() {
         String text = Text.write(Tunes.multi(cuts()));
-        assertTrue(text.contains("\"shape\": [0,4,2],"), text);
+        assertTrue(text.contains("\"timerReset\": [1,-1,-1],"), text);
         assertTrue(text.contains("\"mapping\": [0,-1,-1],\n        \"first\": [1,2,-1],\n"
-                + "        \"last\": [3,5,-1]\n"), text);
+                + "        \"last\": [3,5,-1],\n        \"stop\": [-1,-1,1]\n"), text);
         assertEquals(Tunes.multi(cuts()), Text.read(text), "the text reads back");
         String bare = text.replace(",\n        \"first\": [1,2,-1]", "");
-        String said = String.valueOf(assertThrows(IllegalArgumentException.class,
-                () -> Text.read(bare)).getMessage());
-        assertEquals("Timer A has no \"first\" column", said);
+        assertEquals("row 0 sets last on Timer A without first, and a cut is the two"
+                + " together", String.valueOf(assertThrows(IllegalArgumentException.class,
+                        () -> Text.read(bare)).getMessage()));
+        String half = text.replace("\"last\": [3,5,-1]", "\"last\": [3,-1,-1]");
+        assertEquals("row 1 sets first on Timer A without last, and a cut is the two"
+                + " together", String.valueOf(assertThrows(IllegalArgumentException.class,
+                        () -> Text.read(half)).getMessage()));
     }
 
+    /** {@code doc/tunes/example.json} in a file of version 7, the shape
+     *  layout without a cut: a start, a retune and a stop. */
+    private static final String EXAMPLE_SEVEN = """
+            {"format":"ymxs","version":7,"tunes":[{"title":"Four rows, one square",
+            "composer":"","writer":"by hand","rate":50,"rows":4,"repeat":0,
+            "sources":[{"name":"square 13","repeat":0,"values":[13,0]}],
+            "transformations":[],"registers":{"r0":[163,142,251,89],"r1":[2,12,4,2],
+            "r2":[238,-1,-1,-1],"r7":[56,49,-1,56],"r8":[-1,-1,-1,12]},
+            "timerA":{"shape":[0,1,-1,2],"target":[8,-1,-1,-1],"source":[1,-1,-1,-1],
+            "prescaler":[50,50,-1,-1],"count":[60,61,-1,-1],"timerReset":[1,0,-1,-1],
+            "placeReset":[1,0,-1,-1],"deferred":[0,-1,-1,-1],
+            "mapping":[0,-1,-1,-1]}}]}""";
+
     /** A file of version 7 has no cut: a reader reads every start under the
-     *  whole table of its source, and a shape of 4 is an error of the form
-     *  (json.md 2.4, 8.1). */
+     *  whole table of its source, a start sets every field, a retune is a
+     *  change of the prescaler and the count, and a shape of 4 is an error
+     *  of the form (json.md 2.4, 8.1). */
     @Test
     void aFileOfVersion7ReadsEveryStartUnderTheWholeTable() throws IOException {
-        String seven = Files.readString(Path.of("doc/tunes/example.json"))
-                .replace("\"version\": " + Json.VERSION, "\"version\": 7")
-                .replace(",\n        \"first\": [0,-1,-1,-1],\n        \"last\": [1,-1,-1,-1]",
-                        "");
-        assertFalse(seven.contains("first"), seven);
-        Tune tune = Text.read(seven).tunes().get(0);
-        assertEquals(new Cut(0, 1), start(tune, 0).cut(), "the whole table of square 13");
+        Tune tune = Text.read(EXAMPLE_SEVEN).tunes().get(0);
+        assertEquals(new Cut(0, 1), Tunes.cut(start(tune, 0)), "the whole table of square 13");
         assertEquals(Text.read(Files.readString(Path.of("doc/tunes/example.json"))),
-                Text.read(seven), "the tune of version 10 with the cut of its whole table");
-        String four = seven.replace("\"shape\": [0,1,-1,2]", "\"shape\": [0,4,-1,2]");
+                Text.read(EXAMPLE_SEVEN),
+                "the tune of version 13 with the cut of its whole table");
+        assertEquals(Tunes.retune(Prescaler.BY_50, 61, false, false),
+                Tunes.rows(tune).get(1).operations().get(Timer.A),
+                "a retune is a change of the prescaler and the count");
+        String four = EXAMPLE_SEVEN.replace("\"shape\":[0,1,-1,2]", "\"shape\":[0,4,-1,2]");
         String said = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(four)).getMessage());
         assertEquals("row 1 sets shape 4 on Timer A, and a shape is -1, 0, 1, 2 or 3", said);
-        String five = Files.readString(Path.of("doc/tunes/example.json"))
-                .replace("\"shape\": [0,1,-1,2]", "\"shape\": [0,5,-1,2]");
+        String five = EXAMPLE_SEVEN.replace("\"version\":7", "\"version\":12")
+                .replace("\"shape\":[0,1,-1,2]", "\"shape\":[0,5,-1,2]")
+                .replace("\"mapping\":[0,-1,-1,-1]",
+                        "\"mapping\":[0,-1,-1,-1],\"first\":[0,-1,-1,-1],\"last\":[1,-1,-1,-1]");
         String other = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(five)).getMessage());
         assertEquals("row 1 sets shape 5 on Timer A, and a shape is -1, 0, 1, 2, 3 or 4", other);
+    }
+
+    // ------------------------- a start, a change and a stop, version 13
+
+    /** A tune of version 13: a start of a square on R8 at row 0, a change of
+     *  the count at row 1, and a stop at row 2, each timer column a field. */
+    private static final String THIRTEEN = """
+            {"format":"ymxs","version":13,"tunes":[{"title":"","composer":"",
+            "writer":"t","rate":50,"rows":3,"repeat":0,
+            "sources":[{"name":"square","repeat":0,"values":[13,0]}],
+            "transformations":[],"registers":{"r7":[56,-1,-1]},
+            "timerA":{"source":[1,-1,-1],"target":[8,-1,-1],"prescaler":[50,-1,-1],
+            "count":[60,61,-1],"timerReset":[1,-1,-1],"placeReset":[1,-1,-1],
+            "stop":[-1,-1,1]}}]}""";
+
+    /** The tune of {@link #THIRTEEN}, with {@code change} at row 1, or a
+     *  row that leaves the timer where it is null. */
+    private static Tune thirteen(@Nullable Operation change) {
+        return new Tune("", "", "t", 50, Tunes.repeating(List.of(
+                new Row(Map.of(Register.R7, 56), Map.of(Timer.A, new Start(
+                        new OneConnection(Tunes.setting(Register.R8),
+                                Tunes.repeating("square", List.of(13, 0), 0)), false,
+                        new Change(Optional.of(Prescaler.BY_50), OptionalInt.of(60),
+                                Optional.empty(), Optional.empty(), true, true))),
+                        Set.of(), Map.of()),
+                new Row(Map.of(), change == null ? Map.of() : Map.of(Timer.A, change),
+                        Set.of(), Map.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of())), 0));
+    }
+
+    /** A row of version 13 starts where {@code source} is other than -1,
+     *  stops where {@code stop} is 1, changes where another column is other
+     *  than -1, and leaves the timer where every column is -1; an absent
+     *  column is -1 at every row, and {@code shape} is a key a reader skips
+     *  (json.md 2.2, 6.1, 6.2). */
+    @Test
+    void aRowOfVersion13StartsChangesStopsOrLeavesTheTimer() {
+        Change count = new Change(Optional.empty(), OptionalInt.of(61), Optional.empty(),
+                Optional.empty(), false, false);
+        assertEquals(Tunes.multi(thirteen(count)), Text.read(THIRTEEN));
+        assertEquals(THIRTEEN.replaceAll("\\s+", ""), Text.write(Text.read(THIRTEEN))
+                .replaceAll("\\s+", ""), "an emitter emits the columns some row sets");
+        assertEquals(Text.read(THIRTEEN), Text.read(THIRTEEN.replace("\"stop\"",
+                "\"shape\":[7,\"x\",null],\"stop\"")), "a reader skips shape");
+        assertEquals(Tunes.multi(thirteen(null)), Text.read(THIRTEEN.replace(
+                "[60,61,-1]", "[60,-1,-1]")), "a row of -1 in every column");
+        Change mapped = new Change(Optional.empty(), OptionalInt.empty(),
+                Optional.of(Tunes.NO_PARTS), Optional.empty(), false, true);
+        assertEquals(Tunes.multi(thirteen(mapped)), Text.read(THIRTEEN.replace(
+                "[60,61,-1]", "[60,-1,-1]").replace("\"placeReset\":[1,-1,-1]",
+                "\"placeReset\":[1,1,-1],\"mapping\":[-1,0,-1]")),
+                "a change of the mapping and the place's reset");
+        String said = Text.write(Text.read(THIRTEEN.replace("\"stop\"",
+                "\"deferred\":[1,-1,-1],\"stop\"")));
+        assertTrue(said.contains("\"deferred\": [1,-1,-1],"), said);
+        assertFalse(Text.write(Text.read(THIRTEEN)).contains("deferred"),
+                "a column no row sets is absent");
+    }
+
+    /** Each error of the form of a timer object of version 13 is its line,
+     *  the columns read in the order of json.md 6.1, then the row (json.md
+     *  6.2, 8.1). */
+    @Test
+    void eachErrorOfARowOfVersion13IsItsLine() {
+        assertEquals("timerA timerReset at row 1 is 0, and timerReset is 1 or -1",
+                wrong(THIRTEEN.replace("\"timerReset\":[1,-1,-1]",
+                        "\"timerReset\":[1,0,-1]")));
+        assertEquals("timerA deferred at row 0 is 0, and deferred is 1 or -1",
+                wrong(THIRTEEN.replace("\"stop\"", "\"deferred\":[0,-1,-1],\"stop\"")));
+        assertEquals("timerA stop at row 2 is 2, and stop is 1 or -1",
+                wrong(THIRTEEN.replace("[-1,-1,1]", "[-1,-1,2]")));
+        assertEquals("timerA placeReset at row 0 is 2, and placeReset is 1 or -1",
+                wrong(THIRTEEN.replace("\"placeReset\":[1,-1,-1]",
+                        "\"placeReset\":[2,-1,-1]").replace("[-1,-1,1]", "[-1,-1,2]")),
+                "the columns are read in order");
+        assertEquals("row 2 stops Timer A and sets count, and a stop sets no field",
+                wrong(THIRTEEN.replace("[60,61,-1]", "[60,61,5]")));
+        assertEquals("row 2 stops Timer A and sets prescaler, and a stop sets no field",
+                wrong(THIRTEEN.replace("[60,61,-1]", "[60,61,5]")
+                        .replace("[50,-1,-1]", "[50,-1,4]")), "the first in column order");
+        assertEquals("row 1 sets target on Timer A without a source, and target is a field"
+                + " of a start", wrong(THIRTEEN.replace("[8,-1,-1]", "[8,9,-1]")));
+        assertEquals("row 1 sets deferred on Timer A without a source, and deferred is a"
+                + " field of a start", wrong(THIRTEEN.replace("\"stop\"",
+                        "\"deferred\":[-1,1,-1],\"stop\"")));
+        assertEquals("row 0 sets first on Timer A without last, and a cut is the two"
+                + " together", wrong(THIRTEEN.replace("\"stop\"",
+                        "\"first\":[0,-1,-1],\"stop\"")));
+        assertEquals("row 0 sets last on Timer A without first, and a cut is the two"
+                + " together", wrong(THIRTEEN.replace("\"stop\"",
+                        "\"last\":[1,-1,-1],\"stop\"")));
+        assertEquals("no target -1: a tune reaches 0 to 27",
+                wrong(THIRTEEN.replace("[8,-1,-1]", "[-1,-1,-1]")),
+                "a start of no target");
+        assertEquals("row 0 starts source 2, and the tune runs 1",
+                wrong(THIRTEEN.replace("\"source\":[1,-1,-1]", "\"source\":[2,-1,-1]")));
+        assertEquals("no prescaler divides by 3: a timer's are 4, 10, 16, 50, 64, 100 and 200",
+                wrong(THIRTEEN.replace("[50,-1,-1]", "[50,3,-1]")));
+        assertEquals("Timer A's mapping at row 1 is 5, and this form requires 0 or an array"
+                + " of whole numbers", wrong(THIRTEEN.replace("\"stop\"",
+                        "\"mapping\":[-1,5,-1],\"stop\"")));
+        assertEquals("Timer A's count is 2 values long, and the tune has 3 rows",
+                wrong(THIRTEEN.replace("[60,61,-1]", "[60,61]")));
+        assertEquals("Timer A's stop at row 2 is \"x\", and this form requires a whole"
+                + " number", wrong(THIRTEEN.replace("[-1,-1,1]", "[-1,-1,\"x\"]")));
+    }
+
+    /** A start of no prescaler or no count reads the one its timer keeps,
+     *  and where it keeps none the start is an error of the structure, as is
+     *  a change of no field and no reset (SPEC.md 1.11, json.md 8.3). */
+    @Test
+    void aStartOfNoCountAndAChangeOfNoFieldAreErrorsOfTheStructure() {
+        assertEquals("tune 1: row 0: Timer A: a start of no count, and this timer keeps none",
+                wrong(THIRTEEN.replace("[60,61,-1]", "[-1,61,-1]")));
+        Tune none = Text.read(THIRTEEN.replace("\"timerReset\":[1,-1,-1]",
+                "\"timerReset\":[1,1,-1]").replace("[60,61,-1]", "[60,-1,-1]"))
+                .tunes().get(0);
+        assertEquals(new Change(Optional.empty(), OptionalInt.empty(), Optional.empty(),
+                Optional.empty(), true, false), Tunes.rows(none).get(1).operations()
+                .get(Timer.A), "a change of the timer's reset alone");
+        assertEquals("tune 1: row 1: Timer A: a change of no field and no reset: a change"
+                + " sets one at least", String.valueOf(assertThrows(
+                        IllegalArgumentException.class, () -> Check.must(Tunes.multi(
+                                thirteen(new Change(Optional.empty(), OptionalInt.empty(),
+                                        Optional.empty(), Optional.empty(), false, false)))))
+                        .getMessage()));
     }
 
     // ---------------------------------------------- a sync, SPEC.md 3.9
@@ -887,9 +1053,17 @@ final class TextTest {
         String nine = text.replace("\"version\": " + Json.VERSION, "\"version\": 9");
         assertEquals("syncs, and version 9 has no syncs", String.valueOf(assertThrows(
                 IllegalArgumentException.class, () -> Text.read(nine)).getMessage()));
-        String targets = Text.write(Tunes.multi(new Tune("t", "", "TextTest", 50,
-                Tunes.repeating(List.of(syncs().table().rows().get(1)), 0))))
-                .replace("\"version\": " + Json.VERSION, "\"version\": 9");
+        String targets = """
+                {"format":"ymxs","version":9,"tunes":[{"title":"t","composer":"",
+                "writer":"TextTest","rate":50,"rows":1,"repeat":0,"sources":[],
+                "transformations":[],"registers":{},
+                "timerA":{"shape":[0],"target":[25],"source":[0],"prescaler":[4],
+                "count":[100],"timerReset":[1],"placeReset":[1],"deferred":[0],
+                "mapping":[0],"first":[0],"last":[0]}}]}""";
+        assertEquals(Tunes.multi(new Tune("t", "", "TextTest", 50,
+                Tunes.repeating(List.of(syncs().table().rows().get(1)), 0))),
+                Text.read(targets.replace("\"version\":9", "\"version\":10")),
+                "a target of 25 in a file of version 10");
         assertEquals("target 25, and version 9 reaches 0 to 24", String.valueOf(assertThrows(
                 IllegalArgumentException.class, () -> Text.read(targets)).getMessage()));
         String two = text.replace("\"a\": [1,0,0],", "\"a\": [2,0,0],");
@@ -955,9 +1129,16 @@ final class TextTest {
      *  file of another version it is an error of the form (json.md 2.4). */
     @Test
     void anEvenSyncOfVersionElevenReadsAsTwoSteps() {
-        String text = Text.write(Tunes.multi(syncs()));
-        String eleven = text.replace("\"version\": " + Json.VERSION, "\"version\": 11")
-                .replace("\"syncs\": {", "\"evenSyncs\": {\"a\": [0,1,0]}, \"syncs\": {");
+        String eleven = """
+                {"format": "ymxs","version": 11,"tunes":[{"title":"syncs","composer":"",
+                "writer":"TextTest","rate":50,"rows":3,"repeat":0,"sources":[],
+                "transformations":[],"registers":{"r0":[100,-1,-1],"r1":[1,-1,-1],
+                "r2":[-1,-1,50],"r7":[56,-1,-1]},"evenSyncs": {"a": [0,1,0]},
+                "syncs":{"a":[1,0,0],"b":[0,0,1],"c":[0,0,1]},
+                "timerA":{"shape":[-1,0,-1],"target":[-1,25,-1],"source":[-1,0,-1],
+                "prescaler":[-1,4,-1],"count":[-1,100,-1],"timerReset":[-1,1,-1],
+                "placeReset":[-1,1,-1],"deferred":[-1,0,-1],"mapping":[-1,0,-1],
+                "first":[-1,0,-1],"last":[-1,0,-1]}}]}""";
         List<Row> rows = syncs().table().rows();
         Tune two = new Tune("syncs", "", "TextTest", 50, Tunes.repeating(List.of(rows.get(0),
                 new Row(rows.get(1).registers(), rows.get(1).operations(), Set.of(),

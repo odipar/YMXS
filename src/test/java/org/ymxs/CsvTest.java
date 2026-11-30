@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.OneConnection;
@@ -192,13 +191,13 @@ final class CsvTest {
                 .dropWhile(one -> !one.startsWith("### timerA"))
                 .skip(2).takeWhile(one -> !one.isBlank()).toList();
         assertEquals(List.of(
-                "0,0,8,1,4,100,1,1,0,0,0,1",
-                "1,1,,,4,90,0,0,,,,",
-                "2,2,,,,,,,,,,"),
+                "0,1,8,4,100,1,1,,0,0,1,",
+                "1,,,4,90,,,,,,,",
+                "2,,,,,,,,,,,1"),
                 rows,
-                "a shape, a target, the two resets, the deferral, the mapping and the cut"
-                        + " are the numbers JSON writes, and a cell is empty where that form"
-                        + " writes -1");
+                "a source, a target, the two resets, the deferral, the mapping, the cut and"
+                        + " the stop are the numbers JSON writes, and a cell is empty where"
+                        + " that form writes -1");
         assertEquals(Tunes.multi(tune), Csv.read(Csv.write(Tunes.multi(tune))));
     }
 
@@ -233,7 +232,7 @@ final class CsvTest {
         Tune tune = Csv.read(five).tunes().get(0);
         assertTrue(deferred(tune, 1), "a start of version 5 reads its deferral");
         String written = Csv.write(Csv.read(five));
-        assertTrue(written.contains("1,0,8,1,50,60,0,1,1,0,0,1\n"),
+        assertTrue(written.contains("1,1,8,50,60,,1,1,0,0,1,\n"),
                 "the form writes the cell back: " + written);
         assertEquals(Csv.read(five), Csv.read(written), "the form crosses both ways");
         Tune four = Csv.read(five.replace("ymxs,5,1", "ymxs,4,1")).tunes().get(0);
@@ -270,7 +269,7 @@ final class CsvTest {
                 new Row(Map.of(), Map.of(
                         Timer.A, Tunes.struck(Tunes.setting(Register.R8), square,
                                 Prescaler.BY_4, 122),
-                        Timer.D, Tunes.start(new OneConnection(Tunes.setting(Register.R10), drum), new Timing(Prescaler.BY_200, 0, false, true), false, Tunes.NO_PARTS)), Set.of(), Map.of()),
+                        Timer.D, Tunes.start(new OneConnection(Tunes.setting(Register.R10), drum), Tunes.retune(Prescaler.BY_200, 0, false, true), false, Tunes.NO_PARTS)), Set.of(), Map.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 118)), Set.of(), Map.of()),
                 new Row(Map.of(Register.R8, 12), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()),
                 Tunes.EMPTY), 1));
@@ -456,8 +455,8 @@ final class CsvTest {
 
     /** The fade of SPEC.md 3.6.5 in this form: a transformation block and
      *  an entry block of 16 row lines for each of V15 to V0 in number
-     *  order, after the source and before the registers, and a remap a
-     *  row line of shape 3 with its mapping cell alone (csv.md 3.1, 3.9,
+     *  order, after the source and before the registers, and a change of
+     *  the mapping a row line of its mapping cell alone (csv.md 3.1, 3.9,
      *  6.3). */
     @Test
     void aFadeOfSixteenRemapsCrossesTheForm() {
@@ -486,12 +485,12 @@ final class CsvTest {
         assertEquals("15,15", entries.get(17), "V15 writes each key as it is");
         List<String> rows = csv.lines().dropWhile(one -> !one.startsWith("### timerA"))
                 .skip(1).takeWhile(one -> !one.isBlank()).toList();
-        assertEquals("row,shape,target,source,prescaler,count,timerReset,placeReset,"
-                + "deferred,mapping,first,last", rows.get(0));
-        assertEquals("0,0,17,1,200,192,1,1,0,0,0,0", rows.get(1));
-        assertEquals("1,3,,,,,,,,0 0 1,,", rows.get(2));
-        assertEquals("16,3,,,,,,,,0 0 16,,", rows.get(17));
-        assertEquals("22,2,,,,,,,,,,", rows.get(18));
+        assertEquals("row,source,target,prescaler,count,timerReset,placeReset,deferred,"
+                + "mapping,first,last,stop", rows.get(0));
+        assertEquals("0,1,17,200,192,1,1,,0,0,0,", rows.get(1));
+        assertEquals("1,,,,,,,,0 0 1,,,", rows.get(2));
+        assertEquals("16,,,,,,,,0 0 16,,,", rows.get(17));
+        assertEquals("22,,,,,,,,,,,1", rows.get(18));
         assertEquals(19, rows.size());
         assertEquals(fade, Text.read(Text.write(Csv.read(csv))), "and crosses to JSON");
     }
@@ -554,8 +553,8 @@ final class CsvTest {
         YMXS.Transformation half = Tunes.transformations(tune).get(0);
         assertEquals("half", half.name());
         assertEquals(64, half.entries().get(128));
-        assertEquals(Tunes.mapping(half), start(tune, 0).mapping());
-        assertEquals(new YMXS.Remap(Tunes.NO_PARTS),
+        assertEquals(Tunes.mapping(half), start(tune, 0).change().mapping().orElseThrow());
+        assertEquals(Tunes.remap(Tunes.NO_PARTS),
                 Tunes.rows(tune).get(1).operations().get(Timer.A));
         assertEquals(Csv.read(SEVEN), Csv.read(SEVEN.replace("1,3,,,,,,,,0", "1,3,,,,,,,, 0 ")),
                 "white space around the one number is removed");
@@ -718,7 +717,7 @@ final class CsvTest {
         String six = SEVEN.replace("ymxs,7,1", "ymxs,6,1").replace("1,3,,,,,,,,0\n", "")
                 .replace(BLOCKS, "");
         Tune tune = Csv.read(six).tunes().get(0);
-        assertEquals(Tunes.NO_PARTS, start(tune, 0).mapping());
+        assertEquals(Tunes.NO_PARTS, start(tune, 0).change().mapping().orElseThrow());
         assertEquals(List.of(), Tunes.transformations(tune));
         assertEquals(Csv.read(six), Csv.read(six.replace("1,1,0,1\n", "1,1,0,x\n")),
                 "a malformed mapping cell is skipped");
@@ -821,24 +820,47 @@ final class CsvTest {
         String csv = Csv.write(Tunes.multi(TextTest.copies()));
         List<String> rows = csv.lines().dropWhile(one -> !one.startsWith("### timerA"))
                 .skip(2).takeWhile(one -> !one.isBlank()).toList();
-        assertEquals("0,0,18,0,4,100,1,1,0,0 0 1,0,0", rows.get(0), csv);
+        assertEquals("0,0,18,4,100,1,1,,0 0 1,0,0,", rows.get(0), csv);
         assertEquals(Tunes.multi(TextTest.copies()), Csv.read(csv), "the form reads back");
         assertEquals(Tunes.multi(TextTest.copies()), Text.read(Text.write(Csv.read(csv))),
                 "and crosses to JSON");
-        String eight = csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,8,1");
+        String nine = csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,9,1").replace("""
+                ### timerA
+                row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
+                0,0,18,4,100,1,1,,0 0 1,0,0,
+                2,,,,,,,,,,,1
+                """, """
+                ### timerA
+                row,shape,target,source,prescaler,count,timerReset,placeReset,deferred,mapping,first,last
+                0,0,18,0,4,100,1,1,0,0 0 1,0,0
+                2,2,,,,,,,,,,
+                """).replace("""
+                ### timerB
+                row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
+                0,1,10,4,150,1,1,,0,0,1,
+                2,,,,,,,,,,,1
+                """, """
+                ### timerB
+                row,shape,target,source,prescaler,count,timerReset,placeReset,deferred,mapping,first,last
+                0,0,10,1,4,150,1,1,0,0,0,1
+                2,2,,,,,,,,,,
+                """);
+        assertEquals(Tunes.multi(TextTest.copies()), Csv.read(nine),
+                "a file of version 9 reads into the same structure");
+        String eight = nine.replace("ymxs,9,1", "ymxs,8,1");
         String said = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Csv.read(eight)).getMessage());
         assertEquals("row 0 starts source 0, and the tune runs 1", said);
     }
 
-    /** A start's cut and a recut are the cells {@code first} and
-     *  {@code last}, empty where the shape selects neither (3.9). */
+    /** The cut of a start and of a change are the cells {@code first} and
+     *  {@code last}, empty where the row leaves the cut (3.9). */
     @Test
     void aCutAndARecutCrossTheForm() {
         String csv = Csv.write(Tunes.multi(TextTest.cuts()));
         List<String> rows = csv.lines().dropWhile(one -> !one.startsWith("### timerA"))
                 .skip(2).takeWhile(one -> !one.isBlank()).toList();
-        assertEquals(List.of("0,0,8,1,4,100,1,1,0,0,1,3", "1,4,,,,,,,,,2,5", "2,2,,,,,,,,,,"),
+        assertEquals(List.of("0,1,8,4,100,1,1,,0,1,3,", "1,,,,,,,,,2,5,", "2,,,,,,,,,,,1"),
                 rows);
         assertEquals(Tunes.multi(TextTest.cuts()), Csv.read(csv), "the form reads back");
         assertEquals(Tunes.multi(TextTest.cuts()), Text.read(Text.write(Csv.read(csv))),
@@ -851,17 +873,123 @@ final class CsvTest {
     @Test
     void aFileOfVersion7ReadsEveryStartUnderTheWholeTable() throws IOException {
         String seven = Files.readString(Path.of("doc/tunes/example.csv"))
-                .replace("ymxs," + Json.VERSION + ",1", "ymxs,7,1");
+                .replace("ymxs," + Json.VERSION + ",1", "ymxs,7,1")
+                .replace("""
+                        row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
+                        0,1,8,50,60,1,1,,0,0,1,
+                        1,,,50,61,,,,,,,
+                        3,,,,,,,,,,,1
+                        """, """
+                        row,shape,target,source,prescaler,count,timerReset,placeReset,deferred,mapping,first,last
+                        0,0,8,1,50,60,1,1,0,0,0,1
+                        1,1,,,50,61,0,0,,,,
+                        3,2,,,,,,,,,,
+                        """);
+        assertEquals(Csv.read(Files.readString(Path.of("doc/tunes/example.csv"))),
+                Csv.read(seven), "the tune of version 13 with the cut of its whole table");
         Tune tune = Csv.read(seven).tunes().get(0);
-        assertEquals(new Cut(0, 1), start(tune, 0).cut(), "the whole table of square 13");
+        assertEquals(new Cut(0, 1), Tunes.cut(start(tune, 0)), "the whole table of square 13");
         String eight = seven.replace("ymxs,7,1", "ymxs,8,1").replace("0,0,8,1,50,60,1,1,0,0,0,1",
                 "0,0,8,1,50,60,1,1,0,0,1,1");
-        assertEquals(new Cut(1, 1), start(Csv.read(eight).tunes().get(0), 0).cut(),
+        assertEquals(new Cut(1, 1), Tunes.cut(start(Csv.read(eight).tunes().get(0), 0)),
                 "a file of version 8 reads the cells");
         String four = seven.replace("1,1,,,50,61,0,0,,,,", "1,4,,,,,,,,,0,0");
         String said = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Csv.read(four)).getMessage());
         assertEquals("row 1 sets shape 4 of an effect, and a shape is 0, 1, 2 or 3", said);
+    }
+
+    /** A tune of version 13 in this form: a start of a square on R8 at row
+     *  0, a change of the count at row 1, and a stop at row 2. */
+    private static final String THIRTEEN = """
+            ### multi
+            format,version,tunes
+            ymxs,13,1
+
+            ### tune
+            title,composer,writer,rate,rows,repeat
+            ,,t,50,3,0
+
+            ### source
+            name,repeat
+            square,0
+
+            ### value
+            row,value
+            0,13
+            1,0
+
+            ### registers
+            row,r7
+            0,56
+
+            ### timerA
+            row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
+            0,1,8,50,60,1,1,,,,,
+            1,,,,61,,,,,,,
+            2,,,,,,,,,,,1
+            """;
+
+    /** A row line of version 13 starts where {@code source} is filled, stops
+     *  where {@code stop} is 1, changes where another cell is filled, and
+     *  leaves the timer where every cell is empty; an absent column is an
+     *  empty cell in every row line, and a {@code shape} column is one a
+     *  reader skips (3.9, 3.10). */
+    @Test
+    void aRowLineOfVersion13StartsChangesStopsOrLeavesTheTimer() {
+        Multi read = Csv.read(THIRTEEN);
+        assertEquals(new YMXS.Change(java.util.Optional.empty(), java.util.OptionalInt.of(61),
+                java.util.Optional.empty(), java.util.Optional.empty(), false, false),
+                read.tunes().get(0).table().rows().get(1).operations().get(Timer.A));
+        assertEquals(read, Text.read(Text.write(read)), "and crosses to JSON");
+        assertEquals(read, Csv.read(THIRTEEN.replace("row,source,", "row,shape,source,")
+                .replace("0,1,8,", "0,7,1,8,").replace("1,,,,61,", "1,x,,,,61,")
+                .replace("2,,,,,,,,,,,1", "2,,,,,,,,,,,,1")), "a reader skips shape");
+        assertEquals(read, Csv.read(THIRTEEN.replace(",mapping,first,last,stop", ",stop")
+                .replace("0,1,8,50,60,1,1,,,,,", "0,1,8,50,60,1,1,,")
+                .replace("1,,,,61,,,,,,,", "1,,,,61,,,,")
+                .replace("2,,,,,,,,,,,1", "2,,,,,,,,1")), "absent columns are empty cells");
+        Multi left = Csv.read(THIRTEEN.replace("1,,,,61,,,,,,,", "1,,,,,,,,,,,"));
+        assertTrue(left.tunes().get(0).table().rows().get(1).operations().isEmpty(),
+                "a row line of empty cells leaves the timer");
+        assertEquals(Csv.read(THIRTEEN), Csv.read(Csv.write(Csv.read(THIRTEEN))));
+        assertTrue(Csv.write(read).contains("0,1,8,50,60,1,1,,,,,\n1,,,,61,,,,,,,\n"
+                + "2,,,,,,,,,,,1\n"), Csv.write(read));
+    }
+
+    /** Each error of the form of a row line of version 13 is its line, the
+     *  cells read in the order of 3.9, then the row line (3.10, 5.1). */
+    @Test
+    void eachErrorOfARowLineOfVersion13IsItsLine() {
+        assertEquals("timerA timerReset at row 0 is 0, and timerReset is 1 or empty",
+                wrong(THIRTEEN.replace("0,1,8,50,60,1,1,", "0,1,8,50,60,0,1,")));
+        assertEquals("timerA deferred at row 0 is -1, and deferred is 1 or empty",
+                wrong(THIRTEEN.replace("0,1,8,50,60,1,1,,", "0,1,8,50,60,1,1,-1,")));
+        assertEquals("timerA stop at row 2 is 2, and stop is 1 or empty",
+                wrong(THIRTEEN.replace("2,,,,,,,,,,,1", "2,,,,,,,,,,,2")));
+        assertEquals("row 2 stops Timer A and sets count, and a stop sets no field",
+                wrong(THIRTEEN.replace("2,,,,,,,,,,,1", "2,,,,5,,,,,,,1")));
+        assertEquals("row 2 stops Timer A and sets placeReset, and a stop sets no field",
+                wrong(THIRTEEN.replace("2,,,,,,,,,,,1", "2,,,,,,1,,,,,1")));
+        assertEquals("row 1 sets target on Timer A without a source, and target is a field"
+                + " of a start", wrong(THIRTEEN.replace("1,,,,61,", "1,,9,,61,")));
+        assertEquals("row 1 sets deferred on Timer A without a source, and deferred is a"
+                + " field of a start", wrong(THIRTEEN.replace("1,,,,61,,,,,,,",
+                        "1,,,,61,,,1,,,,")));
+        assertEquals("row 1 sets first on Timer A without last, and a cut is the two"
+                + " together", wrong(THIRTEEN.replace("1,,,,61,,,,,,,", "1,,,,61,,,,,0,,")));
+        assertEquals("row 1 sets last on Timer A without first, and a cut is the two"
+                + " together", wrong(THIRTEEN.replace("1,,,,61,,,,,,,", "1,,,,61,,,,,,1,")));
+        assertEquals("target is \"\", and this form requires a whole number",
+                wrong(THIRTEEN.replace("0,1,8,", "0,1,,")), "a start reads its target");
+        assertEquals("row 0 starts source 2, and the tune runs 1",
+                wrong(THIRTEEN.replace("0,1,8,", "0,2,8,")));
+        assertEquals("count is \"x\", and this form requires a whole number",
+                wrong(THIRTEEN.replace("1,,,,61,", "1,,,,x,")));
+        assertEquals("mapping is \" \", and this form requires a whole number a part",
+                wrong(THIRTEEN.replace("1,,,,61,,,,,,,", "1,,,,61,,,, ,,,")));
+        assertEquals("tune 1: row 0: Timer A: a start of no count, and this timer keeps none",
+                wrong(THIRTEEN.replace("0,1,8,50,60,", "0,1,8,50,,")));
     }
 
     /** A row's syncs are the cells {@code syncA} to {@code syncC} of the
@@ -932,6 +1060,13 @@ final class CsvTest {
     void anEvenSyncOfVersionElevenReadsAsTwoSteps() {
         String csv = Csv.write(Tunes.multi(TextTest.syncSteps()))
                 .replace("ymxs," + Json.VERSION + ",1", "ymxs,11,1")
+                .replace("""
+                        row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
+                        1,0,25,4,100,1,1,,0,0,0,
+                        """, """
+                        row,shape,target,source,prescaler,count,timerReset,placeReset,deferred,mapping,first,last
+                        1,0,25,0,4,100,1,1,0,0,0,0
+                        """)
                 .replace("syncStepsA,syncStepsB,syncStepsC", "evenSyncA,evenSyncB,evenSyncC")
                 .replace("\n1,,,,,,,,,,,,,,,,,,2,,\n", "\n1,,,,,,,,,,,,,,,,,,1,,\n")
                 .replace("\n2,,,50,,,,,,,,,,,,,1,1,,3,8\n", "\n2,,,50,,,,,,,,,,,,,1,1,,1,\n");

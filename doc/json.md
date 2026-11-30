@@ -1,6 +1,6 @@
 # JSON
 
-JSON encodes version 12 of the structure in [SPEC.md](SPEC.md) 1.
+JSON encodes version 13 of the structure in [SPEC.md](SPEC.md) 1.
 [csv.md](csv.md) 7 maps its values to CSV cells. Every clause is
 normative except sentences beginning `Note:` and section 10.
 
@@ -29,9 +29,11 @@ its tune (3.1), each a whole number, except in `mapping`, where each is a
 whole number or an array of whole numbers (6.7); index i, from 0, is row i.
 
 **1.6** -1 in a register column marks a row that leaves the register
-unchanged (5.3); in a timer column, a column the row's shape does not
-select (6.2). Note: -1 is outside the range of every register and every
-field of an operation, so it is distinct from every value.
+unchanged (5.3); in a timer column, a row that leaves that field, or a
+reset or deferral clear (6.1), and in a file of version 12 or before a
+column the row's shape leaves out (6.8). Note: -1 is outside the range of
+every register and every field of an operation, so it is distinct from
+every value.
 
 **1.7** Rows are numbered from 0 in row order; tunes from 1 in `tunes`
 order; sources from 1 in `sources` order; the rows of a source from 0
@@ -61,27 +63,29 @@ emits only the listed keys, each once, in the order of its section.
 **2.3** An empty `tunes` array is an empty multi, an error of the structure
 (8.3).
 
-**2.4** A writer writes version 12. A reader reads version 12 and the nine
-versions before it. In a file of version 11 or before a `syncSteps` key
-(3.1) is an error of the form (8.1). In a file of version 11 a reader
-reads an `evenSyncs` key, an object of the shape of `syncs` (5.4): 1 at
-index i of the column of a voice is a sync length of 2 of the voice at row
-i, and 0 one of 1 (SPEC.md 1.6); in a file of another version an
-`evenSyncs` key is an error of the form (8.1). In a file of version 9 or
-before a `syncs` key (3.1) and a `target` of 25 to 27 (6.6) are errors of
-the form (8.1). In a file of version 8 or before a `source` of 0 is an
+**2.4** A writer writes version 13. A reader reads version 13 and the ten
+versions before it. In a file of version 12 or before a timer object is
+that of 6.8, and its starts, retunes, stops, remaps and recuts read as the
+starts, changes and stops 6.8 defines. In a file of version 11 or before a
+`syncSteps` key (3.1) is an error of the form (8.1). In a file of version
+11 a reader reads an `evenSyncs` key, an object of the shape of `syncs`
+(5.4): 1 at index i of the column of a voice is a sync length of 2 of the
+voice at row i, and 0 one of 1 (SPEC.md 1.6); in a file of another version
+an `evenSyncs` key is an error of the form (8.1). In a file of version 9
+or before a `syncs` key (3.1) and a `target` of 25 to 27 (6.6) are errors
+of the form (8.1). In a file of version 8 or before a `source` of 0 is an
 error of the form (6.6, 8.1). In a file of version 7 or before a reader
-skips the `first` and `last` columns (6.1) and reads every start under the
+skips the `first` and `last` columns (6.8) and reads every start under the
 whole table of its source, rows 0 to R - 1 of a source of R rows (SPEC.md
 3.7.1); `shape` 4 there is an error of the form (8.1). In a file of
-version 6 or before a reader skips a `mapping` column (6.1) and a
+version 6 or before a reader skips a `mapping` column (6.8) and a
 `transformations` key (3.1), and reads every start with the mapping of no
 parts, the identity in every part (SPEC.md 3.6.3); `shape` 3 there is an
 error of the form (8.1). A file of version 5 reads as version 6: the two
 differ in the row a deferred start with `placeReset` clear begins its
 source at (SPEC.md 3.5.3), which version 5 put at R - 1, the last row's
 number, modulo the row count of that source. In a file of version 4 or 3 a
-reader skips a `deferred` column (6.1) and reads every start with
+reader skips a `deferred` column (6.8) and reads every start with
 `deferred` clear. A file of version 3 has one value a row in every source
 and a `target` of 0 to 13, the shapes that version defines, and reads as
 the structure those make. A row of several values or a `target` above 13
@@ -110,15 +114,14 @@ version (SPEC.md 8).
 | `timerA`, `timerB`, `timerC`, `timerD` | an object each (section 6) | the operations the rows perform on the effect of that timer, a column a field |
 
 **3.2** Every tune requires `title`, `composer`, `writer`, `rate`, `rows`
-and `sources`, and in a file of version 7 to 12 `transformations`. An
+and `sources`, and in a file of version 7 to 13 `transformations`. An
 absent `repeat` reads as `null`; absent `registers`, `syncs` and
 `syncSteps` read as an empty object; an absent timer object leaves that
 timer unchanged on every row. `null` for `registers`, `syncs`,
 `syncSteps`, `evenSyncs` or `timerT` is an error (8.1). An emitter emits
 `registers` and `transformations` in every tune, `syncs` in a tune some
-row of which syncs a voice, `syncSteps` in a tune with a sync length
-other than 1 at some row, and a timer object for each timer a row acts
-on.
+row of which syncs a voice, `syncSteps` in a tune with a sync length other
+than 1 at some row, and a timer object for each timer a row acts on.
 
 **3.3** The empty text is a value of `title`, `composer` and `writer`.
 
@@ -179,8 +182,8 @@ setRn, which reads U` of 8.1, which ends the reading (7.1 step 8).
 **4.3** Validate source values through each start's mapping: identity
 values must fit the target register; transformation keys must fit the
 entry list, and the selected entries must fit the register. Repeat this
-for every remap on that timer (SPEC.md 3.6.5; ranges in 5.1). Failures are
-errors of the structure (8.3).
+for every change of the mapping on that timer (SPEC.md 3.6.5; ranges in
+5.1). Failures are errors of the structure (8.3).
 
 **4.4** Every source in `sources` is started by a row; an unstarted source
 is an error (8.1). Note: the structure reaches a source through the row that
@@ -236,51 +239,55 @@ reads back with the voice absent.
 
 ## 6. The effects
 
-**6.1** `timerA` to `timerD` are each an object of the eleven keys below,
-each a column; T is the timer's letter, S the length of `sources`, M the
-length of `transformations`, R the rows of the source of a start, 1 for
-copy from frame (SPEC.md 3.8), and of each start on Timer T for a recut.
-`shape` has a value at every row; each other column has a value where the
-shape selects it (6.2) and -1 elsewhere.
+**6.1** `timerA` to `timerD` are each an object of columns, a column for
+each field some row of the tune sets on the effect of that timer, in a
+file of version 13; 6.8 defines the object of version 12 or before. T is
+the timer's letter, S the length of `sources`, M the length of
+`transformations`, R the rows of the source of a start, 1 for copy from
+frame (SPEC.md 3.8), and of each start on Timer T for the cut of a change.
+A column has a value at a row that sets that field and -1 at a row that
+leaves it:
 
-| key | value where the shape selects it | meaning |
+| key | value at a row that sets it | meaning |
 |---|---|---|
-| `shape` | -1, 0, 1, 2, 3 or 4 | the operation the row performs on the effect of Timer T (6.2) |
-| `target` | 0 to 27 | the target of that number (SPEC.md 3.1.2): 0 to 13 is `setRn`, 14 to 24 the targets of two and three registers, and 25 to 27 the targets of a sync |
-| `source` | 0 to S | the number of the source (1.7), 0 for copy from frame (SPEC.md 3.8) |
-| `prescaler` | 4, 10, 16, 50, 64, 100 or 200 | the divisor of the prescaler |
-| `count` | 0 to 255 | the count, the value of the timer's data register |
-| `timerReset` | 1 or 0 | `timerReset` of the operation: 1 is true and 0 is false |
-| `placeReset` | 1 or 0 | `placeReset` of the operation: 1 is true and 0 is false |
-| `deferred` | 1 or 0 | `deferred` of a start (SPEC.md 3.5): 1 is true and 0 is false |
-| `mapping` | 0, or an array of one whole number or more from 0 to M, one a part of the mapping, an element other than 0 among them | the mapping of a start or a remap (6.7) |
-| `first` | 0 to R - 1 | the first row of the cut of a start or a recut (SPEC.md 3.7.1) |
+| `source` | 0 to S | the number of the source of a start (1.7), 0 for copy from frame (SPEC.md 3.8) |
+| `target` | 0 to 27 | the target of a start, of that number (SPEC.md 3.1.2): 0 to 13 is `setRn`, 14 to 24 the targets of two and three registers, and 25 to 27 the targets of a sync |
+| `prescaler` | 4, 10, 16, 50, 64, 100 or 200 | the divisor of the prescaler of a start or a change |
+| `count` | 0 to 255 | the count of a start or a change, the value of the timer's data register |
+| `timerReset` | 1 | `timerReset` of a start or a change set; -1 is clear |
+| `placeReset` | 1 | `placeReset` of a start or a change set; -1 is clear |
+| `deferred` | 1 | `deferred` of a start set (SPEC.md 3.5); -1 is clear |
+| `mapping` | 0, or an array of one whole number or more from 0 to M, one a part of the mapping, an element other than 0 among them | the mapping of a start or a change (6.7) |
+| `first` | 0 to R - 1 | the first row of the cut of a start or a change (SPEC.md 3.7.1) |
 | `last` | `first` to R - 1 | the last row of that cut |
+| `stop` | 1 | a stop |
 
-**6.2** `shape` at index i selects the operation of row i on Timer T,
-the columns with a value at index i, in read order, and the columns that
-are -1 there:
+**6.2** Index i of the columns is the operation of row i on Timer T: a
+stop where `stop` is 1; a start where `source` is other than -1, with
+each field whose column is other than -1 there; a change where another
+column is other than -1, with each such field; none where every column is
+-1 there. A start or a change has a reset clear, and a start `deferred`
+clear, where that column is -1.
 
-| `shape` | operation | the columns it selects, in read order | the columns that are -1 |
-|---|---|---|---|
-| -1 | none: the row leaves the effect of Timer T as it was | none | the other ten |
-| 0 | a start | `source`, `target`, `prescaler`, `count`, `timerReset`, `placeReset`, `deferred`, `mapping`, `first`, `last` | none |
-| 1 | a retune | `prescaler`, `count`, `timerReset`, `placeReset` | `source`, `target`, `deferred`, `mapping`, `first`, `last` |
-| 2 | a stop | none | the other ten |
-| 3 | a remap | `mapping` | `source`, `target`, `prescaler`, `count`, `timerReset`, `placeReset`, `deferred`, `first`, `last` |
-| 4 | a recut | `first`, `last` | `source`, `target`, `prescaler`, `count`, `timerReset`, `placeReset`, `deferred`, `mapping` |
+**6.3** At each row a reader reads the columns in the order of 6.1,
+verifying each as read (6.4, 6.6, 6.7), then the other conditions of 6.4
+in their order, then the target of a start (6.5). A reader reads an absent
+column as -1 at every row. An emitter emits a timer object for each timer
+some row acts on, and in it the column of each field some row sets, those
+alone, in the order of 6.1: for a start `source`, `target`, each of its
+prescaler, count, mapping and cut present, and each reset and `deferred`
+set; for a change each of its fields present and each reset set; for a
+stop `stop`. Note: a timer object whose every operation is a stop is the
+column `stop` alone.
 
-**6.3** At each row a reader reads `shape`, then the columns 6.2 lists in
-that order, verifying each as read (6.6, 6.7), those columns alone. An
-emitter emits -1 in every column 6.2 lists as -1.
+**6.4** Each of these is an error of the form (8.1), the first verified as
+its value is read: a value of `timerReset`, `placeReset`, `deferred` or
+`stop` other than 1 and -1; `stop` 1 at a row that sets another column;
+`target` or `deferred` other than -1 at a row whose `source` is -1;
+`first` other than -1 at a row whose `last` is -1, or the reverse.
 
-**6.4** A column absent where the shape of some row selects it is an
-error (8.1). Note: a timer object whose every `shape` is -1 or 2 needs
-`shape` alone.
-
-**6.5** `timerReset`, `placeReset` and `deferred`: an emitter emits 1 for
-true and 0 for false; a reader reads 1 as true and every other whole
-number as false.
+**6.5** A start of version 13 has a target: `target` -1 at a row whose
+`source` is other than -1 is outside 0 to 27 (6.6).
 
 **6.6** `target` outside 0 to 27, or outside 0 to 24 in a file of version 9
 or before, `source` outside 0 to S, or outside 1 to S in a file of version
@@ -290,8 +297,9 @@ whose rate (SPEC.md 3.3) exceeds 125,000 ticks a second, a `first` or a
 `last` outside 0 to R - 1, and a `last` below `first` are errors of the
 structure (SPEC.md 3.7.1, 8.3).
 
-**6.7 Mappings.** At a start (`shape` 0) or remap (`shape` 3), read
-`mapping` as follows, with M transformations in file order:
+**6.7 Mappings.** At a row that sets `mapping`, a start or a change, or
+a start or a remap of 6.8, read it as follows, with M transformations in
+file order:
 
 | value | meaning |
 |---|---|
@@ -309,6 +317,29 @@ mapping, and an array otherwise. Note: this removes explicit identity
 parts on reading back, including an incorrect part count. A recorder
 also writes `0` for both representations (SPEC.md 7.4).
 
+**6.8 A timer object of version 12 or before.** In a file of version 12
+or before, `timerA` to `timerD` are each an object of the keys of 6.1
+other than `stop`, and `shape`, each a column. `shape` has a value at
+every row; each other column has a value where the shape selects it and
+-1 elsewhere:
+
+| `shape` | operation | the columns it selects, in read order | the columns that are -1 |
+|---|---|---|---|
+| -1 | none: the row leaves the effect of Timer T as it was | none | the other ten |
+| 0 | a start that sets every field | `source`, `target`, `prescaler`, `count`, `timerReset`, `placeReset`, `deferred`, `mapping`, `first`, `last` | none |
+| 1 | a retune: a change of the prescaler and the count | `prescaler`, `count`, `timerReset`, `placeReset` | `source`, `target`, `deferred`, `mapping`, `first`, `last` |
+| 2 | a stop | none | the other ten |
+| 3 | a remap: a change of the mapping, both resets clear | `mapping` | `source`, `target`, `prescaler`, `count`, `timerReset`, `placeReset`, `deferred`, `first`, `last` |
+| 4 | a recut: a change of the cut, both resets clear | `first`, `last` | `source`, `target`, `prescaler`, `count`, `timerReset`, `placeReset`, `deferred`, `mapping` |
+
+At each row a reader reads `shape`, then the columns the shape selects in
+that order, verifying each as read (6.6, 6.7), those columns alone. A
+column absent where the shape of some row selects it is an error (8.1).
+`timerReset`, `placeReset` and `deferred` are 1 for true and every other
+whole number for false. Note: a retune on an idle timer started that
+timer with no source in version 12; as a change it leaves the timer idle
+(SPEC.md 4.3).
+
 ---
 
 ## 7. Reading
@@ -319,8 +350,8 @@ where every step passes.
 
 1. Parse the text as JSON; the first value is the file (1.3).
 2. Read `format`, a text equal to `ymxs`.
-3. Read `version`, a whole number equal to 3, 4, 5, 6, 7, 8, 9, 10, 11
-   or 12 (2.4).
+3. Read `version`, a whole number equal to 3, 4, 5, 6, 7, 8, 9, 10, 11,
+   12 or 13 (2.4).
 4. Read `tunes`, an array; for each element in order, tune n at index
    n - 1, steps 5 to 11.
 5. Read `rows`, a whole number R. An R below 1 is a tune of no rows, the
@@ -333,7 +364,7 @@ where every step passes.
    number; a row other than an array or a whole number. After the last
    row, a row whose count of values is other than row 0's is the shape
    line of 8.1, N the count of row 0 and K that of the first row that
-   differs. Then, in a file of version 7 to 12, read `transformations`, an
+   differs. Then, in a file of version 7 to 13, read `transformations`, an
    array; for each element read `entries` (an array), `name` (a text) and
    each entry in order (a whole number), in that order.
 7. Read `registers` where present, an object; for each key `r0` to `r13`
@@ -350,23 +381,30 @@ where every step passes.
    row. Then read `evenSyncs` where present, an error of the form in a file
    of a version other than 11, as `syncs`, each 1 a sync length of 2 of the
    voice at that row.
-8. Read `timerA` to `timerD` where present, in that order, an object each;
-   for each row i from 0 to R - 1 read `shape` at index i, one of -1, 0,
-   1, 2, 3 in a file of version 7 to 12, and 4 in a file of version 8 to
-   12, then for a start `source` (0 to S, 1 to S in a file of version 8 or
-   before), `target` (0 to 27, 0 to 24 in a file of version 9 or before),
-   `prescaler` (one of the seven divisors), `count`, `timerReset`,
-   `placeReset`, in a file of version 5 to 12 `deferred`, in a file of
-   version 7 to 12 `mapping`, and in a file of version 8 to 12 `first` and
-   `last`; for a retune `prescaler`, `count`, `timerReset` and
-   `placeReset`; for a remap `mapping`; and for a recut `first` and
-   `last`. A column is verified present, an array of length R and a whole
-   number at index i as it is read, before its value, except `mapping` at
-   index i (6.7), verified in this order, each a line of 8.1: 0 or an
-   array of whole numbers; of an array, an element other than 0 among
-   them; each element in order, 0 to M. After the columns of a start whose
-   `source` is 1 to S, verify that the source has the values a row its
-   target reads (SPEC.md 3.1.1, 3.2.1), a line of 8.1.
+8. Read `timerA` to `timerD` where present, in that order, an object each.
+   In a file of version 13, for each row i from 0 to R - 1 read index i of
+   each column present, in the order of 6.1: `source` (0 to S), `target`
+   (0 to 27), `prescaler` (one of the seven divisors), `count`,
+   `timerReset`, `placeReset` and `deferred` (1 or -1), `mapping` (6.7),
+   `first`, `last` and `stop` (1 or -1); then the other conditions of 6.4
+   in their order; then for a start whose `target` is -1 the target line
+   (6.5). In a file of version 12 or before, for each row i read `shape`
+   at index i, one of -1, 0, 1, 2, 3 in a file of version 7 to 12, and 4
+   in a file of version 8 to 12, then for a start `source` (0 to S, 1 to S
+   in a file of version 8 or before), `target` (0 to 27, 0 to 24 in a file
+   of version 9 or before), `prescaler` (one of the seven divisors),
+   `count`, `timerReset`, `placeReset`, in a file of version 5 to 12
+   `deferred`, in a file of version 7 to 12 `mapping`, and in a file of
+   version 8 to 12 `first` and `last`; for a retune `prescaler`, `count`,
+   `timerReset` and `placeReset`; for a remap `mapping`; and for a recut
+   `first` and `last`. A column is verified an array of length R and a
+   whole number at index i as it is read, before its value, and in a file
+   of version 12 or before present, except `mapping` at index i (6.7),
+   verified in this order, each a line of 8.1: 0 or an array of whole
+   numbers; of an array, an element other than 0 among them; each element
+   in order, 0 to M. After the columns of a start whose `source` is 1 to
+   S, verify that the source has the values a row its target reads
+   (SPEC.md 3.1.1, 3.2.1), a line of 8.1.
 9. Read `title`, `composer`, `writer` (a text each), `rate` (a whole
    number), `repeat` (a whole number, `null` or absent), in that order.
 10. Verify that every source is started by some row (4.4), and that every
@@ -406,16 +444,16 @@ marks removed in the `a tree of X` line.
 | `format` absent or not a text | `format is X, and this form requires a text` |
 | `format` a text other than `ymxs` | `a tree of X, and this reads ymxs` |
 | `version` absent or not a whole number | `version is X, and this form requires a whole number` |
-| `version` other than 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12` |
+| `version` other than 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and 13 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13` |
 | a row of `values` that is an array, in a file of version 3 | `source NAME has a row of several values, and version 3 has one value a row` |
 | `tunes`, `sources` or `values` absent or not an array | `KEY is X, and this form requires an array` |
-| `transformations` or `entries` absent or not an array, in a file of version 7 to 12 | `KEY is X, and this form requires an array` |
+| `transformations` or `entries` absent or not an array, in a file of version 7 to 13 | `KEY is X, and this form requires an array` |
 | `rows` or `rate` absent or not a whole number | `KEY is X, and this form requires a whole number` |
 | `title`, `composer`, `writer` or a source's `name` absent or not a text | `KEY is X, and this form requires a text` |
-| a transformation's `name` absent or not a text, in a file of version 7 to 12 | `KEY is X, and this form requires a text` |
+| a transformation's `name` absent or not a text, in a file of version 7 to 13 | `KEY is X, and this form requires a text` |
 | `repeat` present, not `null` and not a whole number | `repeat is X, and this form requires a row number or null` |
 | an element of `values`, or an element of an array in it, not a whole number | `NAME at row J is X, and this form requires a whole number`, X that element |
-| an element of `entries` not a whole number, in a file of version 7 to 12 | `NAME at entry K is X, and this form requires a whole number`, X that element |
+| an element of `entries` not a whole number, in a file of version 7 to 13 | `NAME at entry K is X, and this form requires a whole number`, X that element |
 | a row of `values` an array of N elements, N other than 2 and 3 | `a row of N values in source NAME, and a row is a number or two or three values` |
 | rows of one source of N values and of K, N other than K | `source NAME has rows of N and of K values, and a source has one shape` |
 | `registers` present and not an object | `registers is X, and this form requires a column a register` |
@@ -440,24 +478,28 @@ marks removed in the `a tree of X` line.
 | even sync column `V` of a length L other than R | `evenSyncs V is L values long, and the tune has R rows` |
 | a value of even sync column `V` not a whole number | `evenSyncs V at row I is X, and this form requires a whole number` |
 | a value of even sync column `V` other than 0 and 1 | `evenSyncs V at row I is N, and an even sync is 0 or 1` |
-| `shape` absent, or a timer column absent where a shape selects it | `Timer T has no "COL" column` |
+| `shape` absent, or a timer column absent where a shape selects it, in a file of version 12 or before | `Timer T has no "COL" column` |
 | a timer column not an array | `Timer T's COL is X, and this form requires a column` |
 | a timer column of a length L other than R | `Timer T's COL is L values long, and the tune has R rows` |
 | a value of a timer column other than `mapping` not a whole number | `Timer T's COL at row I is X, and this form requires a whole number` |
 | `shape` other than -1, 0, 1 and 2 in a file of version 6 or before | `row I sets shape N on Timer T, and a shape is -1, 0, 1 or 2` |
 | `shape` other than -1, 0, 1, 2 and 3 in a file of version 7 | `row I sets shape N on Timer T, and a shape is -1, 0, 1, 2 or 3` |
-| any other `shape` outside -1 to 4 | `row I sets shape N on Timer T, and a shape is -1, 0, 1, 2, 3 or 4` |
+| any other `shape` outside -1 to 4, in a file of version 8 to 12 | `row I sets shape N on Timer T, and a shape is -1, 0, 1, 2, 3 or 4` |
+| a value of `timerReset`, `placeReset`, `deferred` or `stop` other than 1 and -1, in a file of version 13 | `timerT COL at row I is N, and COL is 1 or -1` |
+| `stop` 1 at a row that sets another column, COL the first in the order of 6.1, in a file of version 13 | `row I stops Timer T and sets COL, and a stop sets no field` |
+| `target` or `deferred` other than -1 at a row whose `source` is -1, COL the first of the two, in a file of version 13 | `row I sets COL on Timer T without a source, and COL is a field of a start` |
+| `first` other than -1 at a row whose `last` is -1, or the reverse, COL the one other than -1 and OTHER the other, in a file of version 13 | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
 | `source` outside 0 to S, or outside 1 to S in a file of version 8 or before | `row I starts source N, and the tune runs S` |
-| `mapping` at a row of shape 0 or 3 other than 0 and an array of whole numbers, in a file of version 7 to 12 | `Timer T's mapping at row I is X, and this form requires 0 or an array of whole numbers` |
-| `mapping` at a row of shape 0 or 3 an array whose every element is 0, the empty array included, in a file of version 7 to 12 | `Timer T's mapping at row I is X, and a mapping of the identity in every part is 0` |
-| an element of `mapping` outside 0 to M, in a file of version 7 to 12 | `row I maps through transformation N, and the tune has M` |
+| `mapping` at a row that sets it other than 0 and an array of whole numbers, in a file of version 7 to 13 | `Timer T's mapping at row I is X, and this form requires 0 or an array of whole numbers` |
+| `mapping` at a row that sets it an array whose every element is 0, the empty array included, in a file of version 7 to 13 | `Timer T's mapping at row I is X, and a mapping of the identity in every part is 0` |
+| an element of `mapping` outside 0 to M, in a file of version 7 to 13 | `row I maps through transformation N, and the tune has M` |
 | `target` above 13 in a file of version 3 | `target N, and version 3 reaches 0 to 13` |
 | `target` above 24 in a file of version 4 to 9, L the version | `target N, and version L reaches 0 to 24` |
 | any other `target` outside 0 to 27 | `no target N: a tune reaches 0 to 27` |
 | `prescaler` other than the seven divisors | `no prescaler divides by N: a timer's are 4, 10, 16, 50, 64, 100 and 200` |
 | a start whose source has W values a row on a target that reads U, U other than W | `a source of W values a row on setRn, which reads U` |
 | a source of `sources` that no row starts | `source N, NAME, is started by no row, and a source a tune does not run is dropped where this form is read` |
-| a transformation of `transformations` that no row uses, in a file of version 7 to 12 | `transformation N, NAME, is used by no row, and a transformation a tune does not map through is dropped where this form is read` |
+| a transformation of `transformations` that no row uses, in a file of version 7 to 13 | `transformation N, NAME, is used by no row, and a transformation a tune does not map through is dropped where this form is read` |
 
 **8.2** A value other than an object where one is required reads as an empty
 object, so the line is that of the first key read from it: `format is null,
@@ -546,12 +588,12 @@ text.
 
 **10.1** `doc/tunes/example.json`, informative: four rows and one
 effect, a square wave on voice A's volume started on Timer A at row 0,
-retuned at row 1, stopped at row 3.
+changed at row 1, stopped at row 3.
 
 ```json
 {
   "format": "ymxs",
-  "version": 12,
+  "version": 13,
   "tunes": [
     {
       "title": "Four rows, one square",
@@ -572,31 +614,31 @@ retuned at row 1, stopped at row 3.
         "r8": [-1,-1,-1,12]
       },
       "timerA": {
-        "shape": [0,1,-1,2],
-        "target": [8,-1,-1,-1],
         "source": [1,-1,-1,-1],
+        "target": [8,-1,-1,-1],
         "prescaler": [50,50,-1,-1],
         "count": [60,61,-1,-1],
-        "timerReset": [1,0,-1,-1],
-        "placeReset": [1,0,-1,-1],
-        "deferred": [0,-1,-1,-1],
+        "timerReset": [1,-1,-1,-1],
+        "placeReset": [1,-1,-1,-1],
         "mapping": [0,-1,-1,-1],
         "first": [0,-1,-1,-1],
-        "last": [1,-1,-1,-1]
+        "last": [1,-1,-1,-1],
+        "stop": [-1,-1,-1,1]
       }
     }
   ]
 }
 ```
 
-**10.2** Five register columns of fourteen, one timer object of four. Row
-0 is a start with `deferred` clear, the mapping 0, the identity in every
-part, so `transformations` is empty, and the cut of rows 0 to 1, the whole
-table of `square 13`. Row 1 is a retune, so `target`, `source`,
-`deferred`, `mapping`, `first` and `last` are -1 there; row 2 leaves Timer
-A alone, so every column of `timerA` is -1 there; row 3 is a stop, so
-every column but `shape` is -1 there. `doc/tunes/example.csv` is the same
-tune in the CSV form (csv.md 8).
+**10.2** Five register columns of fourteen, one timer object of ten
+columns of eleven. Row 0 is a start that sets every field: the mapping 0,
+the identity in every part, so `transformations` is empty, the cut of
+rows 0 to 1, the whole table of `square 13`, and both resets; its
+`deferred` is clear, and no row sets it, so `timerA` has no `deferred`
+column (6.3). Row 1 is a change of the prescaler and the count, its resets
+clear; row 2 leaves Timer A alone, so every column of `timerA` is -1
+there; row 3 is a stop. `doc/tunes/example.csv` is the same tune in the
+CSV form (csv.md 8).
 
 **10.3 A fade.** `doc/tunes/fade.json`, informative, uses the `Vn` volume
 transformations of SPEC.md 3.6.5. Its `transformations` array begins with
@@ -605,10 +647,10 @@ transformations of SPEC.md 3.6.5. Its `transformations` array begins with
 | tune rows | operation | mapping |
 |---|---|---|
 | 0 | start `square 15` on `setR8`, Timer A | `[1]`, through `V15` |
-| 1 to 15 | remap Timer A, leaving the source running | `[2]` through `[16]`, selecting `V14` down to `V0` |
+| 1 to 15 | change the mapping of Timer A, leaving the source running | `[2]` through `[16]`, selecting `V14` down to `V0` |
 | 16 | stop Timer A | unused (`-1`) |
 | 16 | start `chord` on `setVoiceA`, Timer B | `[0,0,6]`: identity for tone fine and coarse, `V10` for volume |
 
-The chord uses another timer because every remap must fit every start
-on its timer. The fade's one-part mappings do not fit `setVoiceA`'s
-three registers (SPEC.md 3.6.5).
+The chord uses another timer because every change of the mapping must fit
+every start on its timer. The fade's one-part mappings do not fit
+`setVoiceA`'s three registers (SPEC.md 3.6.5).

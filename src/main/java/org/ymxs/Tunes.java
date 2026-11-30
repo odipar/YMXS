@@ -1,13 +1,16 @@
 package org.ymxs;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Connection;
 import org.ymxs.YMXS.CopyFromFrame;
 import org.ymxs.YMXS.Cut;
@@ -20,10 +23,7 @@ import org.ymxs.YMXS.OneTarget;
 import org.ymxs.YMXS.Pair;
 import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Prescaler;
-import org.ymxs.YMXS.Recut;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Remap;
-import org.ymxs.YMXS.Retune;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.SetBuzzer;
 import org.ymxs.YMXS.SetEnvelope;
@@ -41,7 +41,6 @@ import org.ymxs.YMXS.Target;
 import org.ymxs.YMXS.ThreeConnection;
 import org.ymxs.YMXS.ThreeTarget;
 import org.ymxs.YMXS.Timer;
-import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Triple;
 import org.ymxs.YMXS.Tune;
@@ -478,32 +477,78 @@ public final class Tunes {
 
     // ----------------------------------------------------------- an effect
 
-    /**
-     * The mapping supplied by a start or remap. A retune or stop
-     * returns null; a retune preserves the running effect's mapping.
-     */
+    /** The mapping a start or a change has, or null where it has none: a
+     *  stop has none, and a start or a change without one leaves the
+     *  mapping the timer keeps (SPEC.md 1.7). */
     public static @Nullable Mapping mapping(Operation effect) {
         return switch (effect) {
-            case Start start -> start.mapping();
-            case Remap remap -> remap.mapping();
-            case Retune ignored -> null;
+            case Start start -> start.change().mapping().orElse(null);
+            case Change change -> change.mapping().orElse(null);
             case Stop ignored -> null;
-            case Recut ignored -> null;
         };
     }
 
-    /**
-     * The cut supplied by a start or a recut. A retune, a stop or a remap
-     * returns null; each preserves the running effect's cut.
-     */
+    /** The cut a start or a change has, or null where it has none: a stop
+     *  has none, a start without one reads the whole table of its source,
+     *  and a change without one leaves the cut of the running effect. */
     public static @Nullable Cut cut(Operation effect) {
         return switch (effect) {
-            case Start start -> start.cut();
-            case Recut recut -> recut.cut();
-            case Retune ignored -> null;
+            case Start start -> start.change().cut().orElse(null);
+            case Change change -> change.cut().orElse(null);
             case Stop ignored -> null;
-            case Remap ignored -> null;
         };
+    }
+
+    /** The cut of a start: the cut it has, or the whole table of its
+     *  source where it has none (SPEC.md 1.7, 3.7.1). */
+    public static Cut cut(Start start) {
+        return start.change().cut().orElseGet(() -> whole(start.connection()));
+    }
+
+    /**
+     * The values a timer keeps: a prescaler, a count and a mapping (SPEC.md
+     * 1.7). Before the first frame a timer keeps {@link #NONE}. At its
+     * frame each start and each change sets the fields it has, deferred or
+     * not, on a running timer or an idle one; a stop and the wrap leave
+     * them as they are.
+     */
+    public record Kept(Optional<Prescaler> prescaler, OptionalInt count, Mapping mapping) {
+
+        /** The values of a timer before the first frame: no prescaler, no
+         *  count, and the mapping of no parts. */
+        public static final Kept NONE = new Kept(Optional.empty(), OptionalInt.empty(),
+                new Mapping(List.of()));
+
+        /** The values the timer keeps after {@code operation} on it. */
+        public Kept after(Operation operation) {
+            return switch (operation) {
+                case Start start -> after(start.change());
+                case Change change -> new Kept(
+                        change.prescaler().isPresent() ? change.prescaler() : prescaler,
+                        change.count().isPresent() ? change.count() : count,
+                        change.mapping().orElse(mapping));
+                case Stop ignored -> this;
+            };
+        }
+    }
+
+    /** The values each timer keeps after each row of {@code rows}, in row
+     *  order from row 0, the first pass: entry N has the values of every
+     *  timer after the operations of row N (SPEC.md 1.7). */
+    public static List<Map<Timer, Kept>> kept(List<Row> rows) {
+        List<Map<Timer, Kept>> out = new ArrayList<>();
+        Map<Timer, Kept> now = new EnumMap<>(Timer.class);
+        for (Timer timer : Timer.values()) {
+            now.put(timer, Kept.NONE);
+        }
+        for (Row row : rows) {
+            for (Map.Entry<Timer, Operation> one : row.operations().entrySet()) {
+                now.put(one.getKey(), now.getOrDefault(one.getKey(), Kept.NONE)
+                        .after(one.getValue()));
+            }
+            out.add(new EnumMap<>(now));
+        }
+        return out;
     }
 
     // ------------------------------------------------------- a connection
@@ -623,8 +668,9 @@ public final class Tunes {
 
     /** The start of {@code source} on {@code target} through
      *  {@code mapping} under {@code cut}, its connection the record of the
-     *  width they share. A reader of a form builds a start this way, where
-     *  the two come off text; code that names the shapes builds the record.
+     *  width they share, setting every field. A reader of a form builds a
+     *  start this way, where the two come off text; code that names the
+     *  shapes builds the record.
      *
      * @throws IllegalArgumentException where the source has other values
      *     a row than the target reads
@@ -632,25 +678,48 @@ public final class Tunes {
     public static Start starting(Target target, Source source, Prescaler prescaler,
             int count, boolean timerReset, boolean placeReset, boolean deferred,
             Mapping mapping, Cut cut) {
-        return new Start(connection(target, source),
-                new Timing(prescaler, count, timerReset, placeReset), deferred, mapping, cut);
+        return new Start(connection(target, source), deferred,
+                every(prescaler, count, timerReset, placeReset, mapping, cut));
+    }
+
+    /** The start of {@code source} on {@code target} with the fields of
+     *  {@code change}, its connection the record of the width they share. A
+     *  reader of a form of version 13 builds a start this way.
+     *
+     * @throws IllegalArgumentException where the source has other values
+     *     a row than the target reads
+     */
+    public static Start starting(Target target, Source source, boolean deferred,
+            Change change) {
+        return new Start(connection(target, source), deferred, change);
     }
 
     /** The start of copy from frame on {@code target} through {@code
-     *  mapping} under {@code cut} (SPEC.md 3.8). A reader of a form builds
-     *  a start of source 0 this way. */
+     *  mapping} under {@code cut} (SPEC.md 3.8), setting every field. A
+     *  reader of a form builds a start of source 0 this way. */
     public static Start copying(Target target, Prescaler prescaler, int count,
             boolean timerReset, boolean placeReset, boolean deferred, Mapping mapping,
             Cut cut) {
-        return new Start(new CopyFromFrame(target),
-                new Timing(prescaler, count, timerReset, placeReset), deferred, mapping, cut);
+        return new Start(new CopyFromFrame(target), deferred,
+                every(prescaler, count, timerReset, placeReset, mapping, cut));
     }
 
-    /** The start of a connection under the whole table of its source
-     *  (SPEC.md 3.7.1). */
-    public static Start start(Connection connection, Timing timing, boolean deferred,
+    /** The change of every field: the prescaler, the count, the mapping and
+     *  the cut, with the two resets. */
+    private static Change every(Prescaler prescaler, int count, boolean timerReset,
+            boolean placeReset, Mapping mapping, Cut cut) {
+        return new Change(Optional.of(prescaler), OptionalInt.of(count), Optional.of(mapping),
+                Optional.of(cut), timerReset, placeReset);
+    }
+
+    /** The start of a connection at the prescaler, the count and the resets
+     *  of {@code rate}, through {@code mapping}, under the whole table of its
+     *  source (SPEC.md 3.7.1): a start that sets every field. */
+    public static Start start(Connection connection, Change rate, boolean deferred,
             Mapping mapping) {
-        return new Start(connection, timing, deferred, mapping, whole(connection));
+        return new Start(connection, deferred, new Change(rate.prescaler(), rate.count(),
+                Optional.of(mapping), Optional.of(whole(connection)), rate.timerReset(),
+                rate.placeReset()));
     }
 
     /** A struck note: the source from its first row, the timer from a
@@ -659,11 +728,33 @@ public final class Tunes {
     public static Start struck(OneTarget target, Single source, Prescaler prescaler,
             int count) {
         return start(new OneConnection(target, source),
-                new Timing(prescaler, count, true, true), false, NO_PARTS);
+                retune(prescaler, count, true, true), false, NO_PARTS);
+    }
+
+    /** A change of the prescaler and the count with its two resets, as a
+     *  retune of a file of version 12 reads. */
+    public static Change retune(Prescaler prescaler, int count, boolean timerReset,
+            boolean placeReset) {
+        return new Change(Optional.of(prescaler), OptionalInt.of(count), Optional.empty(),
+                Optional.empty(), timerReset, placeReset);
+    }
+
+    /** A change of the mapping, both resets clear, as a remap of a file of
+     *  version 12 reads. */
+    public static Change remap(Mapping mapping) {
+        return new Change(Optional.empty(), OptionalInt.empty(), Optional.of(mapping),
+                Optional.empty(), false, false);
+    }
+
+    /** A change of the cut, both resets clear, as a recut of a file of
+     *  version 12 reads. */
+    public static Change recut(Cut cut) {
+        return new Change(Optional.empty(), OptionalInt.empty(), Optional.empty(),
+                Optional.of(cut), false, false);
     }
 
     /** A bend: the count changes and both resets stay clear. */
-    public static Retune bend(Prescaler prescaler, int count) {
-        return new Retune(new Timing(prescaler, count, false, false));
+    public static Change bend(Prescaler prescaler, int count) {
+        return retune(prescaler, count, false, false);
     }
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/odipar/ymxs/go/check"
@@ -277,7 +278,13 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 				" column a part of an effect", timer, other(written))
 		}
 		for row := 0; row < rows; row++ {
-			effect, on, err := read.operationOf(columns, row, timer)
+			// a file of version 12 or before has a timer object of a shape
+			// column (json.md 2.4)
+			operation := read.operationOf
+			if version < Change {
+				operation = read.shapedOf
+			}
+			effect, on, err := operation(columns, row, timer)
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
@@ -433,15 +440,18 @@ type reading struct {
 	version         int
 }
 
-// operationOf is one row's operation on the effect of one timer, and whether
-// the row acts on it. Each column is read and verified before the next, in
-// the order of json.md 7.1 step 8: for a start source, target, prescaler,
-// count, timerReset, placeReset, in a file of version 5 or later deferred,
-// in a file of version 7 or later mapping, and in a file of version 8 first
-// and last; for a remap mapping; for a recut first and last. A start then
-// has its source verified against its target, for the values a row the
-// target reads (ymxs.Starting), an error of the form.
-func (r reading) operationOf(columns *members, at int, timer ymxs.Timer) (ymxs.Operation, bool,
+// shapedOf is one row's operation on the effect of one timer in a file of
+// version 3 to 12, and whether the row acts on it. Each column is read and
+// verified before the next, in the order of json.md 7.1 step 8: for a start
+// source, target, prescaler, count, timerReset, placeReset, in a file of
+// version 5 or later deferred, in a file of version 7 or later mapping, and
+// in a file of version 8 first and last; for a remap mapping; for a recut
+// first and last. A start then has its source verified against its target,
+// for the values a row the target reads (ymxs.Starting), an error of the
+// form. A start sets every field, a retune is a change of the prescaler and
+// the count with its resets, and a remap and a recut are a change of the
+// mapping and of the cut, both resets clear (json.md 2.4).
+func (r reading) shapedOf(columns *members, at int, timer ymxs.Timer) (ymxs.Operation, bool,
 	error) {
 	shape, err := column(columns, "shape", at, timer, r.rows)
 	if err != nil || shape == None {
@@ -467,7 +477,7 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer) (ymxs.O
 		if err != nil {
 			return nil, false, err
 		}
-		timing, err := timingOf(columns, at, timer, r.rows)
+		change, err := retuneOf(columns, at, timer, r.rows)
 		if err != nil {
 			return nil, false, err
 		}
@@ -494,21 +504,21 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer) (ymxs.O
 		} else {
 			cut = ymxs.Whole(r.sources[source-1])
 		}
+		change.Mapping, change.Cut = &mapping, &cut
 		if copies {
-			return ymxs.Copying(run, timing, deferred == 1, mapping, cut), true, nil
+			return ymxs.Copying(run, deferred == 1, change), true, nil
 		}
-		made, err := ymxs.Starting(run, r.sources[source-1], timing, deferred == 1,
-			mapping, cut)
+		made, err := ymxs.Starting(run, r.sources[source-1], deferred == 1, change)
 		if err != nil {
 			return nil, false, err
 		}
 		return made, true, nil
 	case shape == Retune:
-		timing, err := timingOf(columns, at, timer, r.rows)
+		change, err := retuneOf(columns, at, timer, r.rows)
 		if err != nil {
 			return nil, false, err
 		}
-		return ymxs.Retune{Timing: timing}, true, nil
+		return change, true, nil
 	case shape == Stop:
 		return ymxs.Stop{}, true, nil
 	case shape == Remap && r.version >= Mapped:
@@ -516,16 +526,182 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer) (ymxs.O
 		if err != nil {
 			return nil, false, err
 		}
-		return ymxs.Remap{Mapping: mapping}, true, nil
+		return ymxs.Remap(mapping), true, nil
 	case shape == Recut && r.version >= Cut:
 		cut, err := cutOf(columns, at, timer, r.rows)
 		if err != nil {
 			return nil, false, err
 		}
-		return ymxs.Recut{Cut: cut}, true, nil
+		return ymxs.Recut(cut), true, nil
 	}
 	return nil, false, fmt.Errorf("row %d sets shape %d on Timer %s, and a shape is"+
 		" %d, %d, %d%s", at, shape, timer, None, Start, Retune, Shapes(r.version))
+}
+
+// operationOf is one row's operation on the effect of one timer in a file of
+// this version, and whether the row acts on it (json.md 6.2). The columns
+// are read in the order of Columns, each verified as it is read, an absent
+// column a column of None; then the row (RowError). A start's source is
+// verified against its target as the start is built (ymxs.Starting), an
+// error of the form.
+func (r reading) operationOf(columns *members, at int, timer ymxs.Timer) (ymxs.Operation,
+	bool, error) {
+	source, err := r.cell(columns, "source", at, timer)
+	if err != nil {
+		return nil, false, err
+	}
+	if source != None && (source < 0 || source > len(r.sources)) {
+		return nil, false, fmt.Errorf("row %d starts source %d, and the tune runs %d", at,
+			source, len(r.sources))
+	}
+	target, err := r.cell(columns, "target", at, timer)
+	if err != nil {
+		return nil, false, err
+	}
+	var run ymxs.Target
+	if target != None {
+		if run, err = TargetOf(target, Version); err != nil {
+			return nil, false, err
+		}
+	}
+	var change ymxs.Change
+	divides, err := r.cell(columns, "prescaler", at, timer)
+	if err != nil {
+		return nil, false, err
+	}
+	if divides != None {
+		by, err := ymxs.PrescalerBy(divides)
+		if err != nil {
+			return nil, false, err
+		}
+		change.Prescaler = &by
+	}
+	count, err := r.cell(columns, "count", at, timer)
+	if err != nil {
+		return nil, false, err
+	}
+	if count != None {
+		change.Count = &count
+	}
+	flags := make([]bool, 3)
+	for i, named := range []string{"timerReset", "placeReset", "deferred"} {
+		if flags[i], err = r.flag(columns, named, at, timer); err != nil {
+			return nil, false, err
+		}
+	}
+	change.TimerReset, change.PlaceReset = flags[0], flags[1]
+	if written, set := columns.get("mapping"); set {
+		values, err := sized(written, r.rows, fmt.Sprintf("Timer %s's mapping", timer))
+		if err != nil {
+			return nil, false, err
+		}
+		if number, ok := wholeOf(values[at]); !ok || number != None {
+			mapping, err := r.mappingAt(values[at], at, timer)
+			if err != nil {
+				return nil, false, err
+			}
+			change.Mapping = &mapping
+		}
+	}
+	first, err := r.cell(columns, "first", at, timer)
+	if err != nil {
+		return nil, false, err
+	}
+	last, err := r.cell(columns, "last", at, timer)
+	if err != nil {
+		return nil, false, err
+	}
+	stop, err := r.flag(columns, "stop", at, timer)
+	if err != nil {
+		return nil, false, err
+	}
+	sets := []bool{source != None, target != None, divides != None, count != None,
+		flags[0], flags[1], flags[2], change.Mapping != nil, first != None, last != None}
+	if err := RowError(at, timer, sets, stop); err != nil {
+		return nil, false, err
+	}
+	if stop {
+		return ymxs.Stop{}, true, nil
+	}
+	if !slices.Contains(sets, true) {
+		return nil, false, nil
+	}
+	if first != None {
+		change.Cut = &ymxs.Cut{First: first, Last: last}
+	}
+	if source == None {
+		return change, true, nil
+	}
+	// a start of no target reads it as -1, outside the targets
+	if run == nil {
+		if run, err = TargetOf(target, Version); err != nil {
+			return nil, false, err
+		}
+	}
+	if source == 0 {
+		return ymxs.Copying(run, flags[2], change), true, nil
+	}
+	made, err := ymxs.Starting(run, r.sources[source-1], flags[2], change)
+	if err != nil {
+		return nil, false, err
+	}
+	return made, true, nil
+}
+
+// RowError is the error of the form of a row of a timer of this version, or
+// nil (json.md 6.2, csv.md 3.9): a stop with another column set, the first
+// such in the order of Columns; a target, then a deferral, without a source;
+// a first row of a cut without the last, or the reverse. sets is whether the
+// row sets each column of Columns before stop. The CSV reader calls it too.
+func RowError(at int, timer ymxs.Timer, sets []bool, stop bool) error {
+	if stop {
+		if other := slices.Index(sets, true); other >= 0 {
+			return fmt.Errorf("row %d stops Timer %s and sets %s, and a stop sets no field",
+				at, timer, Columns[other])
+		}
+		return nil
+	}
+	if !sets[0] {
+		for _, column := range []int{1, 6} {
+			if sets[column] {
+				return fmt.Errorf("row %d sets %s on Timer %s without a source, and %s is a"+
+					" field of a start", at, Columns[column], timer, Columns[column])
+			}
+		}
+	}
+	if sets[8] != sets[9] {
+		set, other := Columns[8], Columns[9]
+		if sets[9] {
+			set, other = other, set
+		}
+		return fmt.Errorf("row %d sets %s on Timer %s without %s, and a cut is the two"+
+			" together", at, set, timer, other)
+	}
+	return nil
+}
+
+// cell is one value of a column of a whole number of a timer object of this
+// version: None where the column is absent.
+func (r reading) cell(columns *members, named string, at int, timer ymxs.Timer) (int, error) {
+	if _, set := columns.get(named); !set {
+		return None, nil
+	}
+	return column(columns, named, at, timer, r.rows)
+}
+
+// flag is one value of a column of a field that is set or clear, 1 or None
+// (json.md 6.1): whether it is 1.
+func (r reading) flag(columns *members, named string, at int, timer ymxs.Timer) (bool,
+	error) {
+	value, err := r.cell(columns, named, at, timer)
+	if err != nil {
+		return false, err
+	}
+	if value != 1 && value != None {
+		return false, fmt.Errorf("timer%s %s at row %d is %d, and %s is 1 or %d", timer,
+			named, at, value, named, None)
+	}
+	return value == 1, nil
 }
 
 // cutOf is the cut of a start or a recut: first, then last, each a whole
@@ -543,11 +719,9 @@ func cutOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Cut, erro
 	return ymxs.Cut{First: first, Last: last}, nil
 }
 
-// mappingOf reads the mapping for a start or remap. Verify the column
-// exists and has the tune's row count, then accept scalar 0 or an array
-// of whole numbers. Reject arrays of only identity parts, including an
-// empty array, before resolving each number against the transformation
-// list (json.md 6.7).
+// mappingOf reads the mapping for a start or remap of a file of version 7
+// to 12. Verify the column exists and has the tune's row count, then read
+// its value at the row (mappingAt).
 func (r reading) mappingOf(columns *members, at int, timer ymxs.Timer) (ymxs.Mapping,
 	error) {
 	written, set := columns.get("mapping")
@@ -558,7 +732,14 @@ func (r reading) mappingOf(columns *members, at int, timer ymxs.Timer) (ymxs.Map
 	if err != nil {
 		return ymxs.Mapping{}, err
 	}
-	value := values[at]
+	return r.mappingAt(values[at], at, timer)
+}
+
+// mappingAt is the mapping of a value of the mapping column: scalar 0 or an
+// array of whole numbers. Reject arrays of only identity parts, including an
+// empty array, before resolving each number against the transformation
+// list (json.md 6.7).
+func (r reading) mappingAt(value any, at int, timer ymxs.Timer) (ymxs.Mapping, error) {
 	if number, ok := wholeOf(value); ok && number == 0 {
 		return ymxs.Mapping{}, nil
 	}
@@ -608,32 +789,31 @@ func Resolved(numbers []int, transformations []ymxs.Transformation, at int) (ymx
 	return ymxs.Mapping{Parts: parts}, nil
 }
 
-// timingOf is the timing of a start or a retune: prescaler, count,
-// timerReset and placeReset, each read and verified before the next.
-func timingOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Timing,
-	error) {
+// retuneOf is the change of the prescaler and the count of a start or a
+// retune of a file of version 3 to 12: prescaler, count, timerReset and
+// placeReset, each read and verified before the next.
+func retuneOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Change, error) {
 	prescaler, err := column(columns, "prescaler", at, timer, rows)
 	if err != nil {
-		return ymxs.Timing{}, err
+		return ymxs.Change{}, err
 	}
 	by, err := ymxs.PrescalerBy(prescaler)
 	if err != nil {
-		return ymxs.Timing{}, err
+		return ymxs.Change{}, err
 	}
 	count, err := column(columns, "count", at, timer, rows)
 	if err != nil {
-		return ymxs.Timing{}, err
+		return ymxs.Change{}, err
 	}
 	timerReset, err := column(columns, "timerReset", at, timer, rows)
 	if err != nil {
-		return ymxs.Timing{}, err
+		return ymxs.Change{}, err
 	}
 	placeReset, err := column(columns, "placeReset", at, timer, rows)
 	if err != nil {
-		return ymxs.Timing{}, err
+		return ymxs.Change{}, err
 	}
-	return ymxs.Timing{Prescaler: by, Count: count, TimerReset: timerReset == 1,
-		PlaceReset: placeReset == 1}, nil
+	return ymxs.Retune(by, count, timerReset == 1, placeReset == 1), nil
 }
 
 // TargetOf is the target of a number, read against the version: a file of

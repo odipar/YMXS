@@ -2,8 +2,9 @@
  * Imports YM3!/YM3b/YM5!/YM6! register dumps into YMXS tunes.
  *
  * <p>Frame register values become tune rows. Effect slots become
- * starts, retunes and stops; distinct slot sounds become sources.
- * Imported starts use identity for every source value and introduce no
+ * starts, changes of the prescaler and the count, and stops; distinct slot
+ * sounds become sources. Each imported start sets every field and uses
+ * identity for every source value, and the import introduces no
  * transformations.
  *
  * <p>doc/ym.md defines the conversion and archive handling. This

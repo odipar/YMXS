@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -265,14 +266,14 @@ func example(t *testing.T, named, clause, fence string) string {
 }
 
 // The example of csv.md 8 is the tables this writes for the example of
-// json.md 10, of version 8, and they read back to that JSON.
+// json.md 10, of version 13, and they read back to that JSON.
 func TestTheExampleOfTheDocumentIsTheTablesThisWrites(t *testing.T) {
 	json := example(t, "json.md", "10.1", "```json")
 	tables := example(t, "csv.md", "8.1", "```")
-	if !strings.Contains(tables, "ymxs,12,1") || !strings.Contains(tables,
-		",deferred,mapping,first,last\n0,0,8,1,50,60,1,1,0,0,0,1\n1,1,,,50,61,0,0,,,,\n"+
-			"3,2,,,,,,,,,,\n") {
-		t.Fatalf("the example is of version 9 with a mapping cell and a cut:\n%s", tables)
+	if !strings.Contains(tables, "ymxs,13,1") || !strings.Contains(tables,
+		",deferred,mapping,first,last,stop\n0,1,8,50,60,1,1,,0,0,1,\n1,,,50,61,,,,,,,\n"+
+			"3,,,,,,,,,,,1\n") {
+		t.Fatalf("the example is of version 13 with a mapping cell and a cut:\n%s", tables)
 	}
 	multi, err := text.Read(json)
 	if err != nil {
@@ -304,8 +305,9 @@ func volume(n int) ymxs.Transformation {
 	return ymxs.Transformation{Name: fmt.Sprintf("V%02d", n), Entries: entries}
 }
 
-// fade is a note on setVoiceA through V15, then a retune, two remaps of
-// its volume, V05 then the identity in every part, then a stop.
+// fade is a deferred start of a note on setVoiceA through V15, then a bend,
+// two changes of the mapping of its volume, V05 then the identity in every
+// part, then a stop.
 func fade() ymxs.Multi {
 	note := ymxs.Triple{Name: "a note", Table: ymxs.Repeating([]ymxs.Three{
 		{First: 163, Second: 2, Third: 15}, {First: 142, Second: 12, Third: 12}}, 0)}
@@ -314,15 +316,12 @@ func fade() ymxs.Multi {
 			Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerB: effect}}
 	}
 	rows := []ymxs.Row{
-		effect(ymxs.WholeTable(ymxs.Start{
-			Connection: ymxs.ThreeConnection{Target: ymxs.SetVoice{Voice: ymxs.VoiceA},
-				Source: note},
-			Timing: ymxs.Timing{Prescaler: ymxs.By50, Count: 60, TimerReset: true,
-				PlaceReset: true}, Deferred: true,
-			Mapping: ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, volume(15))})),
+		effect(ymxs.NewStart(ymxs.ThreeConnection{Target: ymxs.SetVoice{Voice: ymxs.VoiceA},
+			Source: note}, ymxs.Retune(ymxs.By50, 60, true, true), true,
+			ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, volume(15)))),
 		effect(ymxs.Bend(ymxs.By50, 61)),
-		effect(ymxs.Remap{Mapping: ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, volume(5))}),
-		effect(ymxs.Remap{}),
+		effect(ymxs.Remap(ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, volume(5)))),
+		effect(ymxs.Remap(ymxs.Mapping{})),
 		effect(ymxs.Stop{}),
 	}
 	return ymxs.NewMulti(ymxs.Tune{Title: "a fade", Writer: "by hand", Rate: 50,
@@ -333,7 +332,8 @@ func fade() ymxs.Multi {
 // transformation block and an entry block of a row line an entry for each
 // transformation, 16 for each volume here, in number order after the
 // sources; the mapping cell 0 or the numbers of the parts separated by one
-// space, and empty at a retune and a stop (csv.md 3.1, 3.9, 6.3).
+// space, and empty at a change of the count and a stop (csv.md 3.1, 3.9,
+// 6.3).
 func TestATuneThroughTransformationsCrossesToTheTablesAndBack(t *testing.T) {
 	multi := fade()
 	written, err := csv.Write(multi)
@@ -345,9 +345,9 @@ func TestATuneThroughTransformationsCrossesToTheTablesAndBack(t *testing.T) {
 			"### transformation\nname\nV15\n\n### entry\nkey,entry\n0,0\n1,1\n",
 		"\n15,15\n\n### transformation\nname\nV05\n\n### entry\nkey,entry\n0,0\n",
 		"\n15,5\n\n### registers\n",
-		"### timerB\nrow,shape,target,source,prescaler,count,timerReset,placeReset," +
-			"deferred,mapping,first,last\n0,0,17,1,50,60,1,1,1,0 0 1,0,1\n" +
-			"1,1,,,50,61,0,0,,,,\n2,3,,,,,,,,0 0 2,,\n3,3,,,,,,,,0,,\n4,2,,,,,,,,,,\n",
+		"### timerB\nrow,source,target,prescaler,count,timerReset,placeReset,deferred," +
+			"mapping,first,last,stop\n0,1,17,50,60,1,1,1,0 0 1,0,1,\n" +
+			"1,,,50,61,,,,,,,\n2,,,,,,,,0 0 2,,,\n3,,,,,,,,0,,,\n4,,,,,,,,,,,1\n",
 	} {
 		if !strings.Contains(written, each) {
 			t.Errorf("the tables have no %q:\n%s", each, written)
@@ -375,8 +375,8 @@ func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	for _, e := range []int{0, 16, 256, 257} {
 		multi := fade()
 		zeros := ymxs.Transformation{Name: "zeros", Entries: make([]int, e)}
-		multi.Tunes[0].Table.Rows[2].Operations[ymxs.TimerB] = ymxs.Remap{Mapping: ymxs.Mapped(
-			ymxs.Identity{}, ymxs.Identity{}, zeros)}
+		multi.Tunes[0].Table.Rows[2].Operations[ymxs.TimerB] = ymxs.Remap(ymxs.Mapped(
+			ymxs.Identity{}, ymxs.Identity{}, zeros))
 		written, err := csv.Write(multi)
 		if err != nil {
 			t.Fatal(err)
@@ -385,8 +385,8 @@ func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 		if len(multi.Tunes) != 1 {
 			t.Fatalf("%d entries report %v", e, err)
 		}
-		remap := multi.Tunes[0].Table.Rows[2].Operations[ymxs.TimerB].(ymxs.Remap)
-		if read := remap.Mapping.Parts[2].(ymxs.Transformation); !ymxs.TransformationEqual(read,
+		change := multi.Tunes[0].Table.Rows[2].Operations[ymxs.TimerB].(ymxs.Change)
+		if read := change.Mapping.Parts[2].(ymxs.Transformation); !ymxs.TransformationEqual(read,
 			zeros) {
 			t.Errorf("%d entries read as %d", e, len(read.Entries))
 		}
@@ -414,7 +414,7 @@ func TestAFileOfVersion6SkipsTheMappingAndHasNoTransformationBlock(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	six := strings.Replace(written, "ymxs,12,1", "ymxs,6,1", 1)
+	six := shapes(written, 6)
 	from := strings.Index(six, "### transformation\n")
 	to := strings.Index(six, "### registers\n")
 	if from < 0 || to < from {
@@ -432,8 +432,8 @@ func TestAFileOfVersion6SkipsTheMappingAndHasNoTransformationBlock(t *testing.T)
 		t.Fatalf("a file of version 6 reads: %v", err)
 	}
 	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB].(ymxs.Start)
-	if parts := start.Mapping.Parts; len(parts) != 0 {
-		t.Errorf("the start reads with %d parts", len(parts))
+	if mapping := start.Change.Mapping; mapping == nil || len(mapping.Parts) != 0 {
+		t.Errorf("the start reads with the mapping %v", mapping)
 	}
 	for _, one := range []struct{ named, tables, line string }{
 		{"a transformation block", six, "tune 1 opens a \"### transformation\" table, which" +
@@ -453,12 +453,13 @@ func TestAFileOfVersion6SkipsTheMappingAndHasNoTransformationBlock(t *testing.T)
 // Each error of the form of a transformation and a mapping is its line of
 // csv.md 5.1: a mapping cell verified as whole numbers, one or more, then
 // of several a number other than 0 among them, then each 0 to M; CELL the
-// cell as read.
+// cell as read. The tables are of version 12, where a remap is shape 3.
 func TestAnErrorOfTheFormOfAMappingIsItsLine(t *testing.T) {
-	written, err := csv.Write(fade())
+	tables, err := csv.Write(fade())
 	if err != nil {
 		t.Fatal(err)
 	}
+	written := shapes(tables, 12)
 	remap := "2,3,,,,,,,,0 0 2,,\n"
 	whole := ", and this form requires a whole number a part"
 	identity := ", and a mapping of the identity in every part is 0"
@@ -518,7 +519,8 @@ func TestATransformationNameWithALineFeedIsAnErrorOfTheWriting(t *testing.T) {
 	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB].(ymxs.Start)
 	named := volume(15)
 	named.Name = "V\n15"
-	start.Mapping = ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, named)
+	mapping := ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, named)
+	start.Change.Mapping = &mapping
 	multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB] = start
 	line := "a value with a line feed or a carriage return in it, which this form " +
 		`cannot write: V\n15`
@@ -534,7 +536,8 @@ func TestATransformationOfTheEmptyNameCrossesBack(t *testing.T) {
 	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB].(ymxs.Start)
 	nameless := volume(15)
 	nameless.Name = ""
-	start.Mapping = ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, nameless)
+	mapping := ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, nameless)
+	start.Change.Mapping = &mapping
 	multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerB] = start
 	written, err := csv.Write(multi)
 	if err != nil {
@@ -618,33 +621,34 @@ func TestWhiteSpaceIsThePropertyWhiteSpaceAndADigitIs0To9(t *testing.T) {
 }
 
 // cuts is a tune of a start of a wave of six rows under the cut of rows 1
-// to 3, a recut to rows 2 to 5, and a stop: the tune of the Java tree's
-// TextTest.cuts.
+// to 3, a change of the cut to rows 2 to 5, and a stop: the tune of the Java
+// tree's TextTest.cuts.
 func cuts() ymxs.Multi {
 	wave := ymxs.RepeatingSource("wave", []int{0, 5, 10, 15, 10, 5}, 0)
 	rows := []ymxs.Row{
 		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Start{
 			Connection: ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8), Source: wave},
-			Timing: ymxs.Timing{Prescaler: ymxs.By4, Count: 100, TimerReset: true,
-				PlaceReset: true}, Cut: ymxs.Cut{First: 1, Last: 3}}}},
-		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Recut{
-			Cut: ymxs.Cut{First: 2, Last: 5}}}},
+			Change: ymxs.Every(ymxs.By4, 100, true, true, ymxs.Mapping{},
+				ymxs.Cut{First: 1, Last: 3})}}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Recut(
+			ymxs.Cut{First: 2, Last: 5})}},
 		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}},
 	}
 	return ymxs.NewMulti(ymxs.Tune{Title: "cut", Writer: "a test", Rate: 50,
 		Table: ymxs.Once(rows)})
 }
 
-// A start's cut and a recut are the cells first and last, empty where the
-// shape selects neither (csv.md 3.9); a file of version 7 has no cut, and
-// a reader reads every start under the whole table of its source and a
-// shape of 4 as an error of the form (csv.md 3.10, 5.1).
+// The cut of a start and of a change are the cells first and last, empty
+// where the row leaves the cut (csv.md 3.9); a file of version 7 has no cut,
+// and a reader reads every start under the whole table of its source and a
+// shape of 4 as an error of the form, where a file of version 8 reads the
+// cells (csv.md 3.10, 5.1).
 func TestACutAndARecutCrossTheTables(t *testing.T) {
 	written, err := csv.Write(cuts())
 	if err != nil {
 		t.Fatal(err)
 	}
-	cells := "first,last\n0,0,8,1,4,100,1,1,0,0,1,3\n1,4,,,,,,,,,2,5\n2,2,,,,,,,,,,\n"
+	cells := "first,last,stop\n0,1,8,4,100,1,1,,0,1,3,\n1,,,,,,,,,2,5,\n2,,,,,,,,,,,1\n"
 	if !strings.Contains(written, cells) {
 		t.Errorf("the tables have no %q:\n%s", cells, written)
 	}
@@ -655,21 +659,241 @@ func TestACutAndARecutCrossTheTables(t *testing.T) {
 	if text.Write(back) != text.Write(cuts()) {
 		t.Errorf("the tune moved crossing to the tables and back:\n%s", text.Write(back))
 	}
-	tables := example(t, "csv.md", "8.1", "```")
-	seven := strings.Replace(tables, "ymxs,12,1", "ymxs,7,1", 1)
+	example, err := os.ReadFile("../../doc/tunes/example.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seven := shapes(string(example), 7)
+	start := "0,0,8,1,50,60,1,1,0,0,0,1"
+	if !strings.Contains(seven, "ymxs,7,1") || !strings.Contains(seven, start) {
+		t.Fatalf("the example of version 7 is\n%s", seven)
+	}
 	multi, err := csv.Read(seven)
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start)
-	if start.Cut != (ymxs.Cut{First: 0, Last: 1}) {
-		t.Errorf("the start of version 7 reads under %v", start.Cut)
+	thirteen, err := csv.Read(string(example))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text.Write(multi) != text.Write(thirteen) {
+		t.Errorf("the tune of version 7 reads as\n%s", text.Write(multi))
+	}
+	of := func(multi ymxs.Multi) ymxs.Cut {
+		return ymxs.StartCut(multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start))
+	}
+	if cut := of(multi); cut != (ymxs.Cut{First: 0, Last: 1}) {
+		t.Errorf("the start of version 7 reads under %v", cut)
+	}
+	eight, err := csv.Read(strings.Replace(strings.Replace(seven, "ymxs,7,1", "ymxs,8,1", 1),
+		start, "0,0,8,1,50,60,1,1,0,0,1,1", 1))
+	if err != nil || of(eight) != (ymxs.Cut{First: 1, Last: 1}) {
+		t.Errorf("a file of version 8 reads the cells: %v", err)
 	}
 	line := "row 1 sets shape 4 of an effect, and a shape is 0, 1, 2 or 3"
 	four := strings.Replace(seven, "1,1,,,50,61,0,0,,,,", "1,4,,,,,,,,,0,0", 1)
 	if _, err := csv.Read(four); err == nil || err.Error() != line {
 		t.Errorf("shape 4 in version 7 reports %v, and csv.md 5.1 has %q", err, line)
 	}
+}
+
+// thirteen is a tune of version 13 in this form: a start of a square on R8 at
+// row 0, a change of the count at row 1, and a stop at row 2, the tune of the
+// Java tree's CsvTest.
+const thirteen = `### multi
+format,version,tunes
+ymxs,13,1
+
+### tune
+title,composer,writer,rate,rows,repeat
+,,t,50,3,0
+
+### source
+name,repeat
+square,0
+
+### value
+row,value
+0,13
+1,0
+
+### registers
+row,r7
+0,56
+
+### timerA
+row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
+0,1,8,50,60,1,1,,,,,
+1,,,,61,,,,,,,
+2,,,,,,,,,,,1
+`
+
+// A row line of version 13 starts where source is filled, stops where stop is
+// 1, changes where another cell is filled, and leaves the timer where every
+// cell is empty, replacing an earlier row line of that row; an absent column
+// is an empty cell in every row line, and a shape column is one a reader
+// skips (csv.md 3.9, 3.10). A timer block has every column.
+func TestARowLineOfVersion13StartsChangesStopsOrLeavesTheTimer(t *testing.T) {
+	read, err := csv.Read(thirteen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change, ok := read.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Change)
+	if !ok || change.Count == nil || *change.Count != 61 || change.Prescaler != nil ||
+		change.Mapping != nil || change.Cut != nil || change.TimerReset || change.PlaceReset {
+		t.Errorf("row 1 reads as %#v", read.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA])
+	}
+	json := text.Write(read)
+	if back, err := text.Read(json); err != nil || text.Write(back) != json {
+		t.Errorf("the tune crosses to JSON: %v", err)
+	}
+	for _, one := range []struct{ named, tables string }{
+		{"a reader skips shape", strings.NewReplacer("row,source,", "row,shape,source,",
+			"0,1,8,", "0,7,1,8,", "1,,,,61,", "1,x,,,,61,",
+			"2,,,,,,,,,,,1", "2,,,,,,,,,,,,1").Replace(thirteen)},
+		{"absent columns are empty cells", strings.NewReplacer(",mapping,first,last,stop",
+			",stop", "0,1,8,50,60,1,1,,,,,", "0,1,8,50,60,1,1,,",
+			"1,,,,61,,,,,,,", "1,,,,61,,,,", "2,,,,,,,,,,,1", "2,,,,,,,,1").Replace(thirteen)},
+		{"a later row line of a row replaces the one before it", strings.Replace(thirteen,
+			"1,,,,61,,,,,,,\n", "1,,,,62,,,,,,,\n1,,,,61,,,,,,,\n", 1)},
+	} {
+		same, err := csv.Read(one.tables)
+		if err != nil || text.Write(same) != json {
+			t.Errorf("%s: %v", one.named, err)
+		}
+	}
+	left, err := csv.Read(strings.Replace(thirteen, "1,,,,61,,,,,,,", "1,,,,,,,,,,,", 1))
+	if err != nil || len(left.Tunes[0].Table.Rows[1].Operations) != 0 {
+		t.Errorf("a row line of empty cells reads as %v, %v", left, err)
+	}
+	replaced, err := csv.Read(strings.Replace(thirteen, "1,,,,61,,,,,,,\n",
+		"1,,,,61,,,,,,,\n1,,,,,,,,,,,\n", 1))
+	if err != nil || len(replaced.Tunes[0].Table.Rows[1].Operations) != 0 {
+		t.Errorf("a row line of empty cells after another reads as %v, %v", replaced, err)
+	}
+	written, err := csv.Write(read)
+	if err != nil || !strings.Contains(written, "### timerA\nrow,source,target,prescaler,"+
+		"count,timerReset,placeReset,deferred,mapping,first,last,stop\n"+
+		"0,1,8,50,60,1,1,,,,,\n1,,,,61,,,,,,,\n2,,,,,,,,,,,1\n") {
+		t.Errorf("the tables are written as\n%s", written)
+	}
+}
+
+// Each error of the form of a row line of version 13 is its line, the cells
+// read in the order of csv.md 3.9, then the row line (csv.md 3.10, 5.1). The
+// lines are those of the Java tree's CsvTest.
+func TestEachErrorOfARowLineOfVersion13IsItsLine(t *testing.T) {
+	for _, one := range []struct{ from, to, line string }{
+		{"0,1,8,50,60,1,1,", "0,1,8,50,60,0,1,",
+			"timerA timerReset at row 0 is 0, and timerReset is 1 or empty"},
+		{"0,1,8,50,60,1,1,,", "0,1,8,50,60,1,1,-1,",
+			"timerA deferred at row 0 is -1, and deferred is 1 or empty"},
+		{"2,,,,,,,,,,,1", "2,,,,,,,,,,,2", "timerA stop at row 2 is 2, and stop is 1 or empty"},
+		{"2,,,,,,,,,,,1", "2,,,,5,,,,,,,1",
+			"row 2 stops Timer A and sets count, and a stop sets no field"},
+		{"2,,,,,,,,,,,1", "2,,,,,,1,,,,,1",
+			"row 2 stops Timer A and sets placeReset, and a stop sets no field"},
+		{"1,,,,61,", "1,,9,,61,", "row 1 sets target on Timer A without a source, and" +
+			" target is a field of a start"},
+		{"1,,,,61,,,,,,,", "1,,,,61,,,1,,,,", "row 1 sets deferred on Timer A without a" +
+			" source, and deferred is a field of a start"},
+		{"1,,,,61,,,,,,,", "1,,,,61,,,,,0,,", "row 1 sets first on Timer A without last," +
+			" and a cut is the two together"},
+		{"1,,,,61,,,,,,,", "1,,,,61,,,,,,1,", "row 1 sets last on Timer A without first," +
+			" and a cut is the two together"},
+		{"0,1,8,", "0,1,,", `target is "", and this form requires a whole number`},
+		{"0,1,8,", "0,2,8,", "row 0 starts source 2, and the tune runs 1"},
+		{"1,,,,61,", "1,,,,x,", `count is "x", and this form requires a whole number`},
+		{"1,,,,61,,,,,,,", "1,,,,61,,,, ,,,",
+			`mapping is " ", and this form requires a whole number a part`},
+		{"0,1,8,50,60,", "0,1,8,50,,",
+			"tune 1: row 0: Timer A: a start of no count, and this timer keeps none"},
+		{"0,1,8,50,60,1,1,", "0,1,8,50,60, 1,1,",
+			"timerA timerReset at row 0 is  1, and timerReset is 1 or empty"},
+	} {
+		in := strings.Replace(thirteen, one.from, one.to, 1)
+		if in == thirteen {
+			t.Fatalf("the replacement moved no text for %q", one.line)
+		}
+		if _, err := csv.Read(in); err == nil || err.Error() != one.line {
+			t.Errorf("%q reports %v, and csv.md 5.1 has %q", one.to, err, one.line)
+		}
+	}
+}
+
+// shaped is the columns of a timer block of version 12 and before, in the
+// order an emitter of version 12 wrote them (csv.md 3.10).
+var shaped = []string{"shape", "target", "source", "prescaler", "count", "timerReset",
+	"placeReset", "deferred", "mapping", "first", "last"}
+
+// shapes is tables of this version as tables of the version, each timer block
+// in the shape layout of version 12 and before, every column of shaped in it:
+// a row line that stops as shape 2, one that starts as shape 0 with every
+// cell, one of a prescaler or a count as shape 1 with the two and the resets,
+// one of a mapping as shape 3 with it alone, and one of a cut as shape 4
+// with its two rows (json.md 2.4). A reset or a deferral the shape selects
+// is 1 or 0.
+func shapes(tables string, version int) string {
+	this := fmt.Sprintf("ymxs,%d,", text.Version)
+	var out []string
+	var header []string
+	naming := false
+	for _, line := range strings.Split(tables, "\n") {
+		switch {
+		case strings.HasPrefix(line, csv.Table):
+			naming, header = strings.HasPrefix(line, csv.Table+"timer"), nil
+		case naming:
+			header, naming = csv.Cells(line), false
+			line = "row," + strings.Join(shaped, ",")
+		case header != nil && line != "":
+			cells := map[string]string{}
+			for at, one := range csv.Cells(line) {
+				cells[header[at]] = one
+			}
+			line = cells["row"] + "," + strings.Join(shapedCells(cells), ",")
+		case strings.HasPrefix(line, this):
+			line = fmt.Sprintf("ymxs,%d,", version) + strings.TrimPrefix(line, this)
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
+}
+
+// shapedCells is the cells of shaped of a row line of version 13, cells by
+// column name.
+func shapedCells(cells map[string]string) []string {
+	has := func(column string) bool {
+		return cells[column] != ""
+	}
+	shape, selected := "", []string{}
+	switch {
+	case has("stop"):
+		shape = "2"
+	case has("source"):
+		shape, selected = "0", shaped[1:]
+	case has("prescaler") || has("count"):
+		shape, selected = "1", []string{"prescaler", "count", "timerReset", "placeReset"}
+	case has("mapping"):
+		shape, selected = "3", []string{"mapping"}
+	case has("first"):
+		shape, selected = "4", []string{"first", "last"}
+	}
+	out := []string{shape}
+	for _, column := range shaped[1:] {
+		switch {
+		case !slices.Contains(selected, column):
+			out = append(out, "")
+		case column == "timerReset" || column == "placeReset" || column == "deferred":
+			if has(column) {
+				out = append(out, "1")
+			} else {
+				out = append(out, "0")
+			}
+		default:
+			out = append(out, cells[column])
+		}
+	}
+	return out
 }
 
 // A row's sync lengths are the cells syncStepsA to syncStepsC of the
@@ -699,7 +923,7 @@ func TestASyncLengthCrossesTheTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text.Write(back) != string(said) {
+	if text.Write(back) != text.Write(multi) {
 		t.Errorf("the tables read back as\n%s", text.Write(back))
 	}
 	one, err := csv.Read(strings.Replace(written, four, "4,,,,,,,,,,,,,,,1,1,3,1,\n", 1))
@@ -707,7 +931,7 @@ func TestASyncLengthCrossesTheTables(t *testing.T) {
 		map[ymxs.Voice]int{ymxs.VoiceA: 3}) {
 		t.Errorf("a cell of 1 reads as %v, %v", one, err)
 	}
-	eleven := strings.Replace(written, "ymxs,12,1", "ymxs,11,1", 1)
+	eleven := shapes(written, 11)
 	if _, err := csv.Read(eleven); err == nil ||
 		err.Error() != "syncStepsA, and version 11 has no sync lengths" {
 		t.Errorf("a file of version 11 with sync lengths reads as %v", err)
@@ -747,9 +971,8 @@ func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	}
 	// the lines of the registers block end in the three sync length cells,
 	// each 2 an even sync
-	lines := strings.Split(strings.Replace(strings.Replace(written, "ymxs,12,1",
-		"ymxs,11,1", 1), "syncStepsA,syncStepsB,syncStepsC", "evenSyncA,evenSyncB,evenSyncC",
-		1), "\n")
+	lines := strings.Split(strings.Replace(shapes(written, 11),
+		"syncStepsA,syncStepsB,syncStepsC", "evenSyncA,evenSyncB,evenSyncC", 1), "\n")
 	for at, in := false, 0; in < len(lines); in++ {
 		if at && lines[in] == "" {
 			break

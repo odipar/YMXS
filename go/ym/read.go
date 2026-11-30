@@ -211,15 +211,14 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 					unmoved := !keyframe && slot[i].Kind == Square &&
 						lastKind[i] == Square && lastRan[i] &&
 						lastTarget[i] == slot[i].Target
-					// Imported source values use identity (ym.md 7.4 step 4).
+					// Each start sets every field, and imported source values
+					// use identity (ym.md 7.4 step 4).
 					here[timerOf[i]] = ymxs.Start{
 						Connection: ymxs.OneConnection{
 							Target: ymxs.Setting(slot[i].Target),
 							Source: sounds.(ymxs.Single)},
-						Timing: ymxs.Timing{Prescaler: slot[i].Prescaler,
-							Count: slot[i].Count, TimerReset: stopped,
-							PlaceReset: !unmoved}, Mapping: ymxs.Mapping{},
-						Cut: ymxs.Whole(sounds)}
+						Change: ymxs.Every(slot[i].Prescaler, slot[i].Count, stopped,
+							!unmoved, ymxs.Mapping{}, ymxs.Whole(sounds))}
 					running[i] = slot[i]
 					runs[i] = sounds
 					lastKind[i] = slot[i].Kind
@@ -231,8 +230,8 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 					}
 				} else if slot[i].Prescaler != prescalerNow[i] ||
 					slot[i].Count != countNow[i] {
-					here[timerOf[i]] = ymxs.Retune{Timing: ymxs.Timing{
-						Prescaler: slot[i].Prescaler, Count: slot[i].Count}}
+					here[timerOf[i]] = ymxs.Retune(slot[i].Prescaler, slot[i].Count,
+						false, false)
 				}
 				prescalerNow[i] = slot[i].Prescaler
 				countNow[i] = slot[i].Count

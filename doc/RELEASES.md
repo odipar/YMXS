@@ -18,14 +18,21 @@ The version names every file. It is read out of `pom.xml`, or is
 the script's one argument.
 
 The Go tree is a separate module, `github.com/odipar/ymxs/go`, and a
-version of it is a tag of that directory: `go/v0.13.0` beside `v0.13.0`.
+version of it is a tag of that directory: `go/v0.13.1` beside `v0.13.1`.
 
 A player pins a version of this format: the structure's version is 13, a
 writer writes 13 and a reader reads 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and
 3,
 and a release's number names the tools rather than the format.
 
-## Unreleased
+## Published
+
+### 0.13.1, 2026-11-30
+
+<https://github.com/odipar/YMXS/releases/tag/v0.13.1>, built from the
+commit tagged `v0.13.1`.
+
+The structure's version is 13, as in 0.13.0.
 
 `ym-to-ymxs` writes each start and change without the fields its timer
 keeps already (ym.md 8.4; SPEC.md 1.7): a target, a prescaler or a count
@@ -41,8 +48,19 @@ cut of the whole table of the source. `Tunes.lean` in the Java tree and
   exits the same, and YMXR 0.24.0's `ymxs-to-ymxr` writes the same tune
   file from 550 and, from 5, a tune file up to 4 bytes shorter with the same
   record under `ymxr-trace`, frame for frame.
+- **`doc/cuts.md`** describes a change of the cut in place of the separate
+  operation of versions 8 to 12 (#129).
 
-## Published
+Against the Go tools of 0.13.0: `ym-to-ymxs` reads the eleven dumps of
+YMXR's `ym/test` and `src/test/resources/packed.ym` with the same report
+and exit, and `ymxs-check` reports the same on the output of both; five
+files come out the same bytes and the other seven smaller, `DBA 2` 146,179
+bytes against 228,431 and `DBA 5` 207,836 against 307,553. `ymxs-check`
+reports the same on the 27 tunes of the kit and the examples of 0.13.0,
+and `ymxs-csv-to-json` reads its two CSV examples into the tunes under
+`doc/tunes`.
+
+Checks: `bin/suite` green, 283 tests and 0 skipped.
 
 ### 0.13.0, 2026-11-30
 

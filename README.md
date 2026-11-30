@@ -92,10 +92,10 @@ flowchart TD
     reader --> data[(Tune rows, sources, transformations)]
     host[Host] -->|frame at tune rate| frame[Player: read tune row]
     data -.-> frame
-    frame --> operations[Start / Retune / Stop / Remap / Recut]
+    frame --> operations[Start / Change / Stop]
     operations --> registers[Write row registers]
     registers --> ym[YM2149]
-    operations -->|source, target, mapping, timing| effect[Effect on each timer]
+    operations -->|source, target, mapping, rate| effect[Effect on each timer]
     effect -->|prescaler and count| mfp[MFP timers]
     mfp -->|tick at effect rate| tick[Read source row at place]
     data -.-> tick
@@ -119,14 +119,14 @@ later version.
 For transformations, begin with [SPEC.md 3.6](doc/SPEC.md#36-transformations-and-mappings):
 lookup tables, per-effect mappings, tick processing and validation. It
 also covers sample volume control, fades and volume independent of pitch.
-`Remap` changes subsequent ticks without restarting the source; a pending
-start retains its separate mapping.
+A `Change` of the mapping changes subsequent ticks without restarting
+the source; a pending start keeps the mapping of its row.
 
 For cuts, begin with [SPEC.md 3.7](doc/SPEC.md#37-cuts): the rows of a
 source an effect reads, the row after the last of them, and the place
-kept within them. `Recut` sets the cut of a running effect, which moves a
-window over a wave table; [`cut.json`](doc/tunes/cut.json) moves one two
-rows a frame.
+kept within them. A `Change` of the cut sets the cut of a running
+effect, which moves a window over a wave table;
+[`cut.json`](doc/tunes/cut.json) moves one two rows a frame.
 
 For copy from frame, begin with [SPEC.md 3.8](doc/SPEC.md#38-copy-from-frame):
 a source of one row whose values are the registers' values as the rows
@@ -145,10 +145,10 @@ binary layout is defined by that player.
 
 [`example.json`](doc/tunes/example.json) appears in both form documents
 and as recorder output in SPEC.md 7. [`fade.json`](doc/tunes/fade.json)
-fades voice A through sixteen transformations, a `Remap` a frame, and
-then maps the volume of a chord alone (SPEC.md 3.6.5, json.md 10.3).
-[tools.md](doc/tools.md) covers conversion, checking and merging;
-[ym.md](doc/ym.md) defines YM import.
+fades voice A through sixteen transformations, a `Change` of the mapping
+a frame, and then maps the volume of a chord alone (SPEC.md 3.6.5,
+json.md 10.3). [tools.md](doc/tools.md) covers conversion, checking and
+merging; [ym.md](doc/ym.md) defines YM import.
 [doc/conformance](doc/conformance) is the kit an independent recorder is
 written against, and the runs against it.
 

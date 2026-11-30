@@ -9,8 +9,8 @@ import (
 
 // song is a tune of 16,384 rows, 128 patterns of 128 rows. Timers A, B and
 // D start a source every 8 rows, A and B on a voice and D on R10, and each
-// remaps it three times in each 8 rows through one of four transformations,
-// 18,432 remaps. The tune has no fault.
+// changes its mapping three times in each 8 rows through one of four
+// transformations, 18,432 changes. The tune has no fault.
 func song() ymxs.Tune {
 	note := func(named string, rows, step int) ymxs.Triple {
 		values := make([]ymxs.Three, rows)
@@ -34,8 +34,7 @@ func song() ymxs.Tune {
 		volumes = append(volumes, ymxs.Transformation{Name: "V" + strconv.Itoa(n),
 			Entries: entries})
 	}
-	timing := ymxs.Timing{Prescaler: ymxs.By50, Count: 60, TimerReset: true,
-		PlaceReset: true}
+	rate := ymxs.Retune(ymxs.By50, 60, true, true)
 	rows := make([]ymxs.Row, 16384)
 	for at := range rows {
 		rows[at] = ymxs.Row{Registers: map[ymxs.Register]int{},
@@ -45,34 +44,34 @@ func song() ymxs.Tune {
 		at := block * 8
 		voices := [][]ymxs.Triple{{lead, pad}, {bass, lead}}
 		for i, timer := range []ymxs.Timer{ymxs.TimerA, ymxs.TimerB} {
-			rows[at].Operations[timer] = ymxs.WholeTable(ymxs.Start{Connection: ymxs.ThreeConnection{
+			rows[at].Operations[timer] = ymxs.NewStart(ymxs.ThreeConnection{
 				Target: ymxs.SetVoice{Voice: ymxs.Voice(i)},
-				Source: voices[i][block%2]}, Timing: timing})
+				Source: voices[i][block%2]}, rate, false, ymxs.Mapping{})
 		}
-		rows[at].Operations[ymxs.TimerD] = ymxs.WholeTable(ymxs.Start{Connection: ymxs.OneConnection{
-			Target: ymxs.Setting(ymxs.R10), Source: drum}, Timing: timing})
+		rows[at].Operations[ymxs.TimerD] = ymxs.NewStart(ymxs.OneConnection{
+			Target: ymxs.Setting(ymxs.R10), Source: drum}, rate, false, ymxs.Mapping{})
 		for k, off := range []int{2, 4, 6} {
 			volume := volumes[(block*3+k)%len(volumes)]
-			voice := ymxs.Remap{Mapping: ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{},
-				volume)}
+			voice := ymxs.Remap(ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, volume))
 			rows[at+off].Operations[ymxs.TimerA] = voice
 			rows[at+off].Operations[ymxs.TimerB] = voice
-			rows[at+off].Operations[ymxs.TimerD] = ymxs.Remap{Mapping: ymxs.Mapped(volume)}
+			rows[at+off].Operations[ymxs.TimerD] = ymxs.Remap(ymxs.Mapped(volume))
 		}
 	}
 	return ymxs.Tune{Rate: 50, Table: ymxs.Repeating(rows, 0)}
 }
 
 // A tune check reads the rows of the tune for starts once a timer with a
-// remap, and each start on it once. It reads every row of a source started
-// for the key of its connection, and compares a start with the connection
-// before it of one key: lead and pad on Timer A, bass and lead on Timer B
-// and drum on Timer D are five connections over 6,144 starts. It reads each
-// mapping of the remaps on a timer once against the connections of the
-// timer: four mappings, each over lead and pad on Timer A, 896 rows, over
-// bass and lead on Timer B, 1,152 rows, and over drum on Timer D, 256 rows.
-// A check that read the starts at every remap would read 18,432 × 16,384
-// rows of the tune, 18,432 × 2,048 starts and 6,144 × 2,304 source rows.
+// change of the mapping, and each start on it once. It reads every row of a
+// source started for the key of its connection, and compares a start with
+// the connection before it of one key: lead and pad on Timer A, bass and
+// lead on Timer B and drum on Timer D are five connections over 6,144
+// starts. It reads each mapping of the changes on a timer once against the
+// connections of the timer: four mappings, each over lead and pad on Timer
+// A, 896 rows, over bass and lead on Timer B, 1,152 rows, and over drum on
+// Timer D, 256 rows. A check that read the starts at every change would
+// read 18,432 × 16,384 rows of the tune, 18,432 × 2,048 starts and 6,144 ×
+// 2,304 source rows.
 func TestATuneCheckReadsEachStartOnceAndEachMappingOnceATimer(t *testing.T) {
 	w := &work{}
 	if said := tuneOf(song(), w); len(said) != 0 {
@@ -87,8 +86,8 @@ func TestATuneCheckReadsEachStartOnceAndEachMappingOnceATimer(t *testing.T) {
 }
 
 // distinct is a tune of 4,096 starts on Timer A of 64-row sources on R8, all
-// named s and each of other rows, and a remap after every 64th start where
-// remaps is set.
+// named s and each of other rows, and a change of the mapping after every
+// 64th start where remaps is set.
 func distinct(remaps bool) ymxs.Tune {
 	rows := make([]ymxs.Row, 2*4096)
 	for at := range rows {
@@ -98,26 +97,25 @@ func distinct(remaps bool) ymxs.Tune {
 	for i := 0; i < 4096; i++ {
 		values := make([]int, 64)
 		values[61], values[62], values[63] = i/256%16, i/16%16, i%16
-		rows[2*i].Operations[ymxs.TimerA] = ymxs.WholeTable(ymxs.Start{Connection: ymxs.OneConnection{
+		rows[2*i].Operations[ymxs.TimerA] = ymxs.NewStart(ymxs.OneConnection{
 			Target: ymxs.Setting(ymxs.R8), Source: ymxs.RepeatingSource("s", values, 0)},
-			Timing: ymxs.Timing{Prescaler: ymxs.By50, Count: 60, TimerReset: true,
-				PlaceReset: true}})
+			ymxs.Retune(ymxs.By50, 60, true, true), false, ymxs.Mapping{})
 		if remaps && i%64 == 0 {
-			rows[2*i+1].Operations[ymxs.TimerA] = ymxs.Remap{}
+			rows[2*i+1].Operations[ymxs.TimerA] = ymxs.Remap(ymxs.Mapping{})
 		}
 	}
 	return ymxs.Tune{Rate: 50, Table: ymxs.Repeating(rows, 0)}
 }
 
-// Without a remap a tune check leaves the starts on a timer unread. With
-// one, each of 4,096 sources of one name and one row count has a separate
-// key, so a start is compared with no connection before it, and the
-// mapping of no parts is read once over the 4,096 connections.
+// Without a change of the mapping a tune check leaves the starts on a timer
+// unread. With one, each of 4,096 sources of one name and one row count has
+// a separate key, so a start is compared with no connection before it, and
+// the mapping of no parts is read once over the 4,096 connections.
 func TestDistinctSourcesOfOneNameAndRowCountAreKeyedApart(t *testing.T) {
 	w := &work{}
 	tuneOf(distinct(false), w)
 	if *w != (work{}) {
-		t.Errorf("the check reads %+v of a tune without a remap", *w)
+		t.Errorf("the check reads %+v of a tune without a change of the mapping", *w)
 	}
 	w = &work{}
 	if said := tuneOf(distinct(true), w); len(said) != 0 {

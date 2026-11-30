@@ -85,11 +85,11 @@ func TestADumpIsWrittenAsVersion8ThroughTheMappingOfNoParts(t *testing.T) {
 	if !ok {
 		t.Fatalf("frame 0 reads as %#v", tune.Table.Rows[0].Operations)
 	}
-	if parts := start.Mapping.Parts; len(parts) != 0 {
-		t.Errorf("the start maps through %d parts", len(parts))
+	if mapping := start.Change.Mapping; mapping == nil || len(mapping.Parts) != 0 {
+		t.Errorf("the start maps through %v", mapping)
 	}
 	written := text.Write(ymxs.NewMulti(tune))
-	for _, each := range []string{`"version": 12,`, `"transformations": [],`,
+	for _, each := range []string{`"version": 13,`, `"transformations": [],`,
 		`"mapping": [0,-1]`} {
 		if !strings.Contains(written, each) {
 			t.Errorf("the tune has no %s:\n%s", each, written)

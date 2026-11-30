@@ -27,13 +27,13 @@ what each reaches and is left out of a run against this kit, since the
 record of a tune beside it has the lines a recorder produces.
 `four-timers.json`, `registers.json`, `several.json`,
 `transformations.json` and `sync.json` break a rule of `SPEC.md` 6, which
-a checker reports as a warning, and every other tune satisfies every
-rule: `registers.json` sets a register an effect runs on, and the frame's
-line records the write (7.4); `four-timers.json` and `several.json` wrap
-with timers running; `transformations.json` wraps with a timer running
-that its repeat row remaps, and remaps a timer outside the tune;
-`sync.json` syncs a voice an effect runs on, and the frame's line records
-the sync (7.4).
+a checker reports as a warning, and every other tune satisfies every rule:
+`registers.json` sets a register an effect runs on, and the frame's line
+records the write (7.4); `four-timers.json` and `several.json` wrap with
+timers running; `transformations.json` wraps with a timer running whose
+mapping its repeat row changes, and changes the mapping of a timer outside
+the tune; `sync.json` syncs a voice an effect runs on, and the frame's
+line records the sync (7.4).
 
 | file | the tune of it | lines |
 |---|---|---:|

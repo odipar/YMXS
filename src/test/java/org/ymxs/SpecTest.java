@@ -304,15 +304,21 @@ final class SpecTest {
         String java = quoted();
         assertTrue(java.startsWith("package org.ymxs;"), "the block opens with the package");
         for (String needed : List.of("import java.util.List;", "import java.util.Map;",
-                "import java.util.OptionalInt;")) {
+                "import java.util.Optional;", "import java.util.OptionalInt;")) {
             assertTrue(java.contains(needed), "the block imports what it names: " + needed);
         }
         assertTrue(!java.contains("..."), "an ellipsis is not Java: write the constants out");
-        for (String line : java.lines().toList()) {
-            String said = line.strip();
+        List<String> lines = java.lines().map(String::strip).toList();
+        for (int at = 0; at < lines.size(); at++) {
+            String said = lines.get(at);
             if (said.startsWith("record ") || said.startsWith("sealed interface ")) {
+                // a declaration whose parameters close on its line and whose
+                // implements clause is on the next has its body there
+                boolean next = said.endsWith(")") && at + 1 < lines.size()
+                        && lines.get(at + 1).startsWith("implements ")
+                        && lines.get(at + 1).endsWith("{ }");
                 assertTrue(said.endsWith("{ }") || said.endsWith("(")
-                        || said.endsWith(",") || said.contains("{ }"),
+                        || said.endsWith(",") || said.contains("{ }") || next,
                         "a declaration on one line has a body: " + said);
             }
         }

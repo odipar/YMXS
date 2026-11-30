@@ -12,7 +12,7 @@
  * Tune           metadata, frame rate and a Table of Rows
  * Table          rows and an optional repeat row
  * Row            register writes and timer operations
- * Operation      Start, Retune, Stop, Remap or Recut
+ * Operation      Start, Change or Stop
  * Connection     source and target of matching width, or copy from frame
  * Source         Single, Pair or Triple: values or lookup keys
  * Mapping        identity or transformation for each value
@@ -21,12 +21,14 @@
  * Transformation name and lookup entries
  * </pre>
  *
- * <p>A {@link org.ymxs.YMXS.Start} supplies a connection, timing, mapping
- * and cut. A {@link org.ymxs.YMXS.Remap} changes the running effect's
- * mapping without restarting its source, and a
- * {@link org.ymxs.YMXS.Recut} its cut. A deferred start retains its
- * separate mapping and cut while pending. Volume transformations can scale
- * a sample or fade it while playback continues from the current place.
+ * <p>A {@link org.ymxs.YMXS.Start} supplies a connection and a change: a
+ * prescaler, a count, a mapping and a cut, each optional, and the two
+ * resets. A field the start leaves has the value its timer keeps. A
+ * {@link org.ymxs.YMXS.Change} sets the fields it has on the running
+ * effect without restarting its source, and as the values the timer
+ * keeps. A deferred start retains the values of its row while pending.
+ * Volume transformations can scale a sample or fade it while playback
+ * continues from the current place.
  *
  * <p>{@link org.ymxs.Tunes} provides constructors and access functions.
  * It lists sources and transformations in the order their operations
@@ -34,9 +36,9 @@
  * with equal entries under different names are separate values.
  *
  * <p>{@link org.ymxs.Check} validates lookup sizes, keys, mapped values
- * and mapping widths. A remap must fit every start on its timer,
- * including starts before and after it, and the cut of a recut every
- * source a start on its timer connects. Writer-rule warnings are
+ * and mapping widths. The mapping of a change must fit every start on its
+ * timer, including starts before and after it, and the cut of a change
+ * every source a start on its timer connects. Writer-rule warnings are
  * checked separately from errors of the structure.
  *
  * <p>JSON, CSV and player binary layouts encode the same structure.

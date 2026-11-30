@@ -28,19 +28,20 @@ plays once, every register column, R7's six bits, a row that sets a
 register an effect runs on, a tune that wraps, a tune that plays once, a
 multi whose second tune runs at another rate, the targets of two and three
 registers with the sources of two and three values a row they run, a
-deferred start, cuts and recuts (SPEC.md 3.7), copy from frame (SPEC.md
-3.8), syncs at a frame and through the three targets of a sync at sync
-lengths of 1, 2, 3 and 8 (SPEC.md 3.9), a file of version 11 whose even
-syncs read as sync lengths of 2 (json.md 2.4), and transformation cases:
+deferred start, cuts and changes of the cut (SPEC.md 3.7), copy from frame
+(SPEC.md 3.8), syncs at a frame and through the three targets of a sync at
+sync lengths of 1, 2, 3 and 8 (SPEC.md 3.9), a file of version 11 whose
+even syncs read as sync lengths of 2 (json.md 2.4), and transformation
+cases:
 
 - Identity defaults and starts through lookup tables.
-- Fades by remapping, including a remap at the repeat row.
+- Fades by changes of the mapping, including one at the repeat row.
 - Separate mapping parts for a target of several registers.
 - Lookup transformations of 16 entries and of 256, with keys above
   register limits.
 - Equal names with different entries and equal entries under different
   names.
-- Remaps on timers outside the tune.
+- Changes of the mapping on timers outside the tune.
 - File numbering different from recorder numbering (SPEC.md 1.9).
 
 The record contains frame operations and transformation entries; it

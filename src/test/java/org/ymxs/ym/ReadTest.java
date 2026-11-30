@@ -75,11 +75,11 @@ final class ReadTest {
         Start start = assertInstanceOf(Start.class,
                 Tunes.rows(tune).get(2).operations().get(Timer.A));
         assertEquals(Tunes.setting(Register.R8), Tunes.target(start.connection()));
-        assertEquals(Prescaler.BY_4, start.timing().prescaler());
-        assertEquals(100, start.timing().count());
-        assertTrue(start.timing().timerReset(), "the timer was stopped, so it runs a whole"
+        assertEquals(Prescaler.BY_4, start.change().prescaler().orElseThrow());
+        assertEquals(100, start.change().count().orElseThrow());
+        assertTrue(start.change().timerReset(), "the timer was stopped, so it runs a whole"
                 + " period");
-        assertTrue(start.timing().placeReset(), "no wave ran before it, so the place goes to"
+        assertTrue(start.change().placeReset(), "no wave ran before it, so the place goes to"
                 + " row 0");
 
         for (int f = 3; f <= 5; f++) {
@@ -140,7 +140,7 @@ final class ReadTest {
         for (var row : Tunes.rows(tune)) {
             for (var effect : row.operations().values()) {
                 if (effect instanceof Start start) {
-                    assertEquals(Tunes.NO_PARTS, start.mapping());
+                    assertEquals(Tunes.NO_PARTS, start.change().mapping().orElseThrow());
                     starts++;
                 }
             }

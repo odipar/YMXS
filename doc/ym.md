@@ -263,7 +263,7 @@ left it):
    end frame is f plus the frames of its source at its prescaler, its count
    and H (SPEC.md 6.4).
 5. Where i is on, step 4 is false, and its prescaler or count differs from
-   the one last written: a `Retune` of its prescaler and count with both
+   the one last written: a `Change` of its prescaler and count with both
    resets clear.
 6. Where i is on, its prescaler and count are the ones last written.
 

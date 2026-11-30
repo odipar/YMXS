@@ -1,6 +1,6 @@
 {
   "format": "ymxs",
-  "version": 12,
+  "version": 13,
   "tunes": [
     {
       "title": "Four rows, one square",
@@ -21,17 +21,16 @@
         "r8": [-1,-1,-1,12]
       },
       "timerA": {
-        "shape": [0,1,-1,2],
-        "target": [8,-1,-1,-1],
         "source": [1,-1,-1,-1],
+        "target": [8,-1,-1,-1],
         "prescaler": [50,50,-1,-1],
         "count": [60,61,-1,-1],
-        "timerReset": [1,0,-1,-1],
-        "placeReset": [1,0,-1,-1],
-        "deferred": [0,-1,-1,-1],
+        "timerReset": [1,-1,-1,-1],
+        "placeReset": [1,-1,-1,-1],
         "mapping": [0,-1,-1,-1],
         "first": [0,-1,-1,-1],
-        "last": [1,-1,-1,-1]
+        "last": [1,-1,-1,-1],
+        "stop": [-1,-1,-1,1]
       }
     }
   ]

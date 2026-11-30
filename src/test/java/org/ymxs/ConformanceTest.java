@@ -37,13 +37,13 @@ class ConformanceTest {
 
     private static final List<Source> KIT = List.of(
             new Source("four-rows", 1, 9,
-                    "the example of SPEC.md 7.6: a square on Timer A started, retuned"
+                    "the example of SPEC.md 7.6: a square on Timer A started, changed"
                             + " and stopped"),
             new Source("one-row", 1, 3, "one row, and the register columns it sets"),
             new Source("plays-once", 1, 6,
                     "a tune that plays once: the record ends with its -1 line (7.5)"),
             new Source("four-timers", 1, 13,
-                    "the four timers, each started, one retuned and one stopped; two run"
+                    "the four timers, each started, one changed and one stopped; two run"
                             + " through the wrap"),
             new Source("sources", 1, 11,
                     "three sources: one repeating to row 0, one to a row above it, one"
@@ -61,20 +61,21 @@ class ConformanceTest {
             new Source("deferred", 1, 17,
                     "a deferred start, recorded at the frame of its row (3.5, 7.4)"),
             new Source("transformations", 1, 12,
-                    "a start through a transformation, a fade of remaps, a remap at the"
-                            + " repeat row, a target of three registers through a mapping,"
+                    "a start through a transformation, a fade of changes of the mapping,"
+                            + " one at the repeat row, a target of three registers through a mapping,"
                             + " transformations of 16 entries and of 256, keys above the most"
                             + " of a register, two transformations of one name, equal entries"
-                            + " under two names (3.6.2), and a remap on a timer outside the"
+                            + " under two names (3.6.2), and a change on a timer outside the"
                             + " tune (4.3); the file lists the transformations in another"
                             + " order than 1.9 numbers them (3.6, 7.4)"),
             new Source("cuts", 1, 11,
-                    "a start under a cut, recuts of a running effect, a deferred start under"
+                    "a start under a cut, changes of the cut of a running effect, a deferred"
+                            + " start under"
                             + " a cut of another source, and one source under two cuts on two"
                             + " timers (3.7, 7.4)"),
             new Source("copy-from-frame", 1, 11,
                     "copy from frame on setR13, then on setBuzzer, and on setVoiceB through a"
-                            + " mapping, remapped and recut, recorded as source 0 beside a"
+                            + " mapping, its mapping and its cut changed, recorded as source 0 beside a"
                             + " source of the tune (3.8, 7.4)"),
             new Source("sync", 1, 17,
                     "a row that syncs the three voices, copy from frame on syncToneA and on"

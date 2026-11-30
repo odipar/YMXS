@@ -11,11 +11,9 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.Chip;
 import org.ymxs.Tunes;
-import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Retune;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
@@ -217,7 +215,8 @@ public final class Read {
                         }
                     } else if (slot[i].prescaler() != prescalerNow[i]
                             || slot[i].count() != countNow[i]) {
-                        here.put(TIMER_OF[i], new Retune(new Timing(slot[i].prescaler(), slot[i].count(), false, false)));
+                        here.put(TIMER_OF[i], Tunes.retune(slot[i].prescaler(),
+                                slot[i].count(), false, false));
                     }
                     prescalerNow[i] = slot[i].prescaler();
                     countNow[i] = slot[i].count();

@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Connection;
 import org.ymxs.YMXS.CopyFromFrame;
 import org.ymxs.YMXS.Cut;
@@ -21,10 +22,7 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Pair;
 import org.ymxs.YMXS.Part;
 import org.ymxs.YMXS.Prescaler;
-import org.ymxs.YMXS.Recut;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Remap;
-import org.ymxs.YMXS.Retune;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Source;
@@ -37,6 +35,7 @@ import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Triple;
 import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
+import org.ymxs.Tunes.Kept;
 
 /**
  * The rules a structure must satisfy for a player to play it, read off the
@@ -86,7 +85,7 @@ public final class Check {
     /** What a tune check reads, counted for a test of its cost: the rows of
      *  the tune read for starts, the starts read into the targets, the
      *  connections and the sources of their timers, and the source rows read
-     *  through the mapping of a remap. */
+     *  through the mapping of a change. */
     static final class Work {
         int rows;
         int starts;
@@ -94,8 +93,8 @@ public final class Check {
     }
 
     /** {@link #of(Tune)}, counting what it reads in {@code work}. The starts
-     *  on a timer are read once, at the first remap or recut on it, and each
-     *  mapping and each cut once a timer. */
+     *  on a timer are read once, at the first change on it with a mapping
+     *  or a cut, and each mapping and each cut once a timer. */
     static List<String> of(Tune tune, Work work) {
         List<String> said = new ArrayList<>();
         if (tune.rate() < 1) {
@@ -110,12 +109,14 @@ public final class Check {
                         + named(transformations.get(at).name()) + ": " + one);
             }
         }
-        // a remap and a recut are read against every start on its timer, at
-        // any row
+        // the mapping and the cut of a change are read against every start on
+        // its timer, at any row; the values a timer keeps are read in row
+        // order from row 0 (SPEC.md 1.11)
         List<Row> rows = tune.table().rows();
-        Remapping starts = new Remapping(rows);
+        Changes starts = new Changes(rows);
+        List<Map<Timer, Kept>> kept = Tunes.kept(rows);
         for (int at = 0; at < rows.size(); at++) {
-            for (String one : of(starts, rows.get(at), work)) {
+            for (String one : of(starts, rows.get(at), kept.get(at), work)) {
                 said.add("row " + at + ": " + one);
             }
         }
@@ -124,8 +125,10 @@ public final class Check {
 
     /** What is wrong with one row, or an empty list: its registers, its
      *  operation on each timer, {@code starts} the starts of the tune on
-     *  each timer, then its sync lengths. */
-    private static List<String> of(Remapping starts, Row row, Work work) {
+     *  each timer and {@code kept} the values each timer keeps after the
+     *  row, then its sync lengths. */
+    private static List<String> of(Changes starts, Row row, Map<Timer, Kept> kept,
+                                   Work work) {
         List<String> said = new ArrayList<>();
         for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
             int most = Chip.most(one.getKey());
@@ -135,7 +138,8 @@ public final class Check {
             }
         }
         for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
-            for (String wrong : of(starts, one.getKey(), one.getValue(), work)) {
+            for (String wrong : of(starts, one.getKey(), one.getValue(),
+                    kept.getOrDefault(one.getKey(), Kept.NONE), work)) {
                 said.add("Timer " + one.getKey() + ": " + wrong);
             }
         }
@@ -150,27 +154,62 @@ public final class Check {
     }
 
     /** What is wrong with one row's operation on the effect of a timer, or
-     *  an empty list. A remap and a recut are read against the starts on its
+     *  an empty list, in the order of SPEC.md 1.12 item 2.4.2. {@code kept}
+     *  is the values the timer keeps after the row: their prescaler and
+     *  their count are the rate of a start, and of a change with a
+     *  prescaler or a count, and their mapping the mapping of a start. The
+     *  mapping and the cut of a change are read against the starts on its
      *  timer in {@code starts}. */
-    private static List<String> of(Remapping starts, Timer timer, Operation effect,
-                                   Work work) {
+    private static List<String> of(Changes starts, Timer timer, Operation effect,
+                                   Kept kept, Work work) {
         return switch (effect) {
             case Start start -> {
-                List<String> said = new ArrayList<>(count(start.timing().count()));
-                said.addAll(rate(start.timing().prescaler(), start.timing().count()));
-                said.addAll(runs(start, starts.rows));
-                said.addAll(cut(start.cut(), start.connection()));
+                List<String> said = new ArrayList<>();
+                if (kept.prescaler().isEmpty()) {
+                    said.add("a start of no prescaler, and this timer keeps none");
+                }
+                if (kept.count().isEmpty()) {
+                    said.add("a start of no count, and this timer keeps none");
+                }
+                said.addAll(rated(start.change(), kept));
+                said.addAll(runs(start, kept.mapping(), starts.rows));
+                said.addAll(cut(Tunes.cut(start), start.connection()));
                 yield said;
             }
-            case Retune retune -> {
-                List<String> said = new ArrayList<>(count(retune.timing().count()));
-                said.addAll(rate(retune.timing().prescaler(), retune.timing().count()));
+            case Change change -> {
+                List<String> said = new ArrayList<>();
+                if (change.prescaler().isEmpty() && change.count().isEmpty()
+                        && change.mapping().isEmpty() && change.cut().isEmpty()
+                        && !change.timerReset() && !change.placeReset()) {
+                    said.add("a change of no field and no reset: a change sets one at least");
+                }
+                // a change of the mapping or the cut alone leaves the rate as
+                // it was, and its line is the line of the row that set it
+                if (change.prescaler().isPresent() || change.count().isPresent()) {
+                    said.addAll(rated(change, kept));
+                }
+                if (change.mapping().isPresent()) {
+                    said.addAll(starts.on(timer, work).ofMapping(change.mapping().get(), work));
+                }
+                if (change.cut().isPresent()) {
+                    said.addAll(starts.on(timer, work).ofCut(change.cut().get()));
+                }
                 yield said;
             }
             case Stop ignored -> List.of();
-            case Remap remap -> starts.on(timer, work).remapped(remap.mapping(), work);
-            case Recut recut -> starts.on(timer, work).recut(recut.cut());
         };
+    }
+
+    /** The count of {@code change} where it has one, then the rate of the
+     *  prescaler and the count {@code kept}, where the timer keeps both
+     *  (SPEC.md 1.11). */
+    private static List<String> rated(Change change, Kept kept) {
+        List<String> said = new ArrayList<>();
+        change.count().ifPresent(count -> said.addAll(count(count)));
+        if (kept.prescaler().isPresent() && kept.count().isPresent()) {
+            said.addAll(rate(kept.prescaler().get(), kept.count().getAsInt()));
+        }
+        return said;
     }
 
     /** What is wrong with the cut of a start against its source, or an
@@ -331,12 +370,11 @@ public final class Check {
      * entries against register limits. Invalid transformation lengths
      * and entries are reported separately (SPEC.md 1.12).
      */
-    private static List<String> runs(Start start, List<Row> tune) {
+    private static List<String> runs(Start start, Mapping mapping, List<Row> tune) {
         Target target = Tunes.target(start.connection());
         Source source = Tunes.source(start.connection());
         boolean copy = start.connection() instanceof CopyFromFrame;
         List<String> said = new ArrayList<>(source == null ? List.of() : of(source));
-        Mapping mapping = start.mapping();
         if (!parted(mapping, target)) {
             said.add(parts(mapping, target));
             return said;
@@ -384,12 +422,12 @@ public final class Check {
      * source-row and value order. Skip lookups with an invalid entry
      * count, key or selected entry (SPEC.md 1.12).
      *
-     * <p>For a remap, also check identity values and report keys
-     * outside the lookup table here. A start checks those before this
-     * pass.
+     * <p>For the mapping of a change, also check identity values and
+     * report keys outside the lookup table here. A start checks those
+     * before this pass.
      */
     private static List<String> mapped(Target target, boolean copy, List<Read> rows,
-                                       Mapping mapping, boolean remap) {
+                                       Mapping mapping, boolean change) {
         List<String> said = new ArrayList<>();
         List<Integer> mosts = Tunes.mosts(target);
         List<Part> through = Tunes.parts(mapping, Tunes.columns(target));
@@ -405,7 +443,7 @@ public final class Check {
                         continue;
                     }
                     if (read > lastKey(transformation)) {
-                        if (remap) {
+                        if (change) {
                             said.add(key(target, copy, row.at(), value, read, transformation));
                         }
                         continue;
@@ -414,7 +452,7 @@ public final class Check {
                     if (written < 0 || written > MOST_ENTRY) {
                         continue;
                     }
-                } else if (remap) {
+                } else if (change) {
                     written = read;
                 } else {
                     continue;
@@ -437,15 +475,16 @@ public final class Check {
         return said;
     }
 
-    /** The starts of a tune that its remaps and recuts are read against, the
-     *  starts on a timer read at the first remap or recut on it. A timer
-     *  without either has its starts left unread. */
-    private static final class Remapping {
+    /** The starts of a tune that the mappings and the cuts of its changes
+     *  are read against, the starts on a timer read at the first change on
+     *  it with a mapping or a cut. A timer without one has its starts left
+     *  unread. */
+    private static final class Changes {
 
         final List<Row> rows;
         private final Map<Timer, Starts> timers = new EnumMap<>(Timer.class);
 
-        Remapping(List<Row> rows) {
+        Changes(List<Row> rows) {
             this.rows = rows;
         }
 
@@ -469,11 +508,11 @@ public final class Check {
     }
 
     /**
-     * The starts on one timer of a tune, read once for every remap and
-     * every recut on it: each target once, in first-start order, each
+     * The starts on one timer of a tune, read once for every change on it
+     * with a mapping or a cut: each target once, in first-start order, each
      * connection once and each source once, in first-start order with the
-     * row of its first start. {@code remaps} maps each mapping read against
-     * them to its lines, and {@code recuts} each cut.
+     * row of its first start. {@code mappings} maps each mapping read
+     * against them to its lines, and {@code cuts} each cut.
      */
     private static final class Starts {
 
@@ -482,8 +521,8 @@ public final class Check {
         private final Map<Connection, Integer> connected = new LinkedHashMap<>();
         // each source once, copy from frame as the empty one
         private final Map<Optional<Source>, Integer> sources = new LinkedHashMap<>();
-        private final Map<Mapping, List<String>> remaps = new HashMap<>();
-        private final Map<Cut, List<String>> recuts = new HashMap<>();
+        private final Map<Mapping, List<String>> mappings = new HashMap<>();
+        private final Map<Cut, List<String>> cuts = new HashMap<>();
 
         /** The starts of a tune of the rows {@code tune}, whose rows copy
          *  from frame reads (SPEC.md 3.8.4). */
@@ -499,15 +538,15 @@ public final class Check {
         }
 
         /**
-         * What is wrong with a recut to {@code cut} on this timer: a last row
-         * below the first, then for each source a start on the timer connects,
-         * in first-start order, the first row and the last row outside its
-         * rows, prefixed {@code start of row S: } (SPEC.md 1.12). A source of
-         * no rows has those lines left out. Equal cuts have equal lines, so
-         * each is read once.
+         * What is wrong with a change of the cut to {@code cut} on this
+         * timer: a last row below the first, then for each source a start on
+         * the timer connects, in first-start order, the first row and the
+         * last row outside its rows, prefixed {@code start of row S: }
+         * (SPEC.md 1.12). A source of no rows has those lines left out.
+         * Equal cuts have equal lines, so each is read once.
          */
-        List<String> recut(Cut cut) {
-            List<String> said = recuts.get(cut);
+        List<String> ofCut(Cut cut) {
+            List<String> said = cuts.get(cut);
             if (said == null) {
                 said = new ArrayList<>(ordered(cut));
                 for (Map.Entry<Optional<Source>, Integer> one : sources.entrySet()) {
@@ -521,18 +560,19 @@ public final class Check {
                     }
                 }
                 said = List.copyOf(said);
-                recuts.put(cut, said);
+                cuts.put(cut, said);
             }
             return said;
         }
 
-        /** What is wrong with a remap through {@code mapping} on this timer.
-         *  Equal mappings have equal lines, so each is read once. */
-        List<String> remapped(Mapping mapping, Work work) {
-            List<String> said = remaps.get(mapping);
+        /** What is wrong with a change of the mapping to {@code mapping} on
+         *  this timer. Equal mappings have equal lines, so each is read
+         *  once. */
+        List<String> ofMapping(Mapping mapping, Work work) {
+            List<String> said = mappings.get(mapping);
             if (said == null) {
                 said = read(mapping, work);
-                remaps.put(mapping, said);
+                mappings.put(mapping, said);
             }
             return said;
         }
@@ -569,7 +609,7 @@ public final class Check {
 
     /**
      * Reports unused declarations: unstarted sources in declared order,
-     * then transformations unused by any start or remap in declared
+     * then transformations unused by any start or change in declared
      * order. Names are escaped through {@link #named}.
      *
      * <p>The structure includes sources and transformations only
@@ -667,12 +707,23 @@ public final class Check {
         return new Writing(tune).run();
     }
 
-    /** What one timer runs: the start, the row its effect begins on, the
-     *  row its source ends on, and the rows that set the target's register
-     *  while it ran. */
+    /** The effect of a start: the start, with the values the timer keeps
+     *  after its row and the cut of the start, fixed at its row (SPEC.md
+     *  1.7). A pending start keeps these while a change sets the running
+     *  effect. */
+    private record Effect(Start start, Kept kept, Cut cut) {
+
+        Target target() {
+            return Tunes.target(start.connection());
+        }
+    }
+
+    /** What one timer runs: the effect, the row it begins on, the row its
+     *  source ends on, and the rows that set the target's register while it
+     *  ran. */
     private static final class Running {
 
-        private final Start start;
+        private final Effect effect;
         private final int from;
         private int until;
         private final boolean begun;
@@ -682,15 +733,19 @@ public final class Check {
 
         /** {@code begun} is set where the effect begins at a row reckoned
          *  for the end of the one before it, a deferred start's. */
-        Running(Start start, int from, int until, boolean begun) {
-            this.start = start;
+        Running(Effect effect, int from, int until, boolean begun) {
+            this.effect = effect;
             this.from = from;
             this.until = until;
             this.begun = begun;
         }
 
         Target target() {
-            return Tunes.target(start.connection());
+            return effect.target();
+        }
+
+        Connection connection() {
+            return effect.start().connection();
         }
 
         /** Whether a reading of this run rests on the reckoning: its end is
@@ -714,14 +769,15 @@ public final class Check {
             + " once runs, reckoned from its rate";
 
     /** A walk over a tune's rows, with what each timer runs at every
-     *  row. */
+     *  row and the values each timer keeps. */
     private static final class Writing {
 
         private final Tune tune;
         private final List<String> said = new ArrayList<>();
         private final Map<Timer, Running> running = new EnumMap<>(Timer.class);
-        private final Map<Timer, Start> pending = new EnumMap<>(Timer.class);
-        // the registers the rows before this one set, which rule 7 reads
+        private final Map<Timer, Effect> pending = new EnumMap<>(Timer.class);
+        private final Map<Timer, Kept> kept = new EnumMap<>(Timer.class);
+        // the registers the rows before this one set, which rule 4 reads
         private final Set<Register> set = EnumSet.noneOf(Register.class);
 
         Writing(Tune tune) {
@@ -734,6 +790,8 @@ public final class Check {
                 begin(at);
                 Map<Timer, Operation> here = Tunes.operations(rows.get(at));
                 for (Map.Entry<Timer, Operation> one : here.entrySet()) {
+                    kept.put(one.getKey(), kept.getOrDefault(one.getKey(), Kept.NONE)
+                            .after(one.getValue()));
                     effect(at, one.getKey(), one.getValue(), rows.get(at));
                 }
                 registers(at, rows.get(at));
@@ -751,7 +809,7 @@ public final class Check {
          *  out by, ahead of the row's operations (6.3 step 1). */
         private void begin(int at) {
             for (Timer timer : Timer.values()) {
-                Start start = pending.get(timer);
+                Effect start = pending.get(timer);
                 if (start == null || runs(timer, at) != null) {
                     continue;
                 }
@@ -760,55 +818,33 @@ public final class Check {
             }
         }
 
-        /** The operations come first, in the order a frame performs them. */
-        private void effect(int at, Timer timer, Operation effect, Row row) {
-            switch (effect) {
+        /** The operations come first, in the order a frame performs them. A
+         *  change leaves the effect, its run and a pending start as they
+         *  were (6.3 step 2). */
+        private void effect(int at, Timer timer, Operation operation, Row row) {
+            switch (operation) {
                 case Start start -> {
                     frame(at, timer, start, row);
+                    Effect effect = new Effect(start, kept.getOrDefault(timer, Kept.NONE),
+                            Tunes.cut(start));
                     Running runs = runs(timer, at);
                     if (start.deferred() && runs != null) {
                         // the effect plays its source once from here, and
                         // the start follows it
-                        runs.until = Math.min(runs.until, at + frames(runs.start));
-                        pending.put(timer, start);
+                        runs.until = Math.min(runs.until, until(at, runs.effect, false));
+                        pending.put(timer, effect);
                         return;
                     }
                     pending.remove(timer);
-                    starts(at, timer, start, false);
+                    starts(at, timer, effect, false);
                 }
-                case Retune ignored -> {
-                    Running runs = runs(timer, at);
-                    if (runs == null) {
-                        say(at, timer, "retunes an effect that is idle: a rate written"
-                                + " to a timer with no source on it starts that timer"
-                                + " with no source to run", reckoned(timer, at));
-                    }
-                }
-                case Remap ignored -> {
-                    // the effect, its run and a pending start are as they
-                    // were (6.3 step 2(d))
-                    Running runs = runs(timer, at);
-                    if (runs == null) {
-                        say(at, timer, "remaps an effect that is idle: a mapping is set on"
-                                + " a running effect, and this row leaves the timer as it"
-                                + " is", reckoned(timer, at));
-                    }
-                }
-                case Recut ignored -> {
-                    // as a remap: the effect, its run and a pending start are
-                    // as they were (6.3 step 2(d))
-                    Running runs = runs(timer, at);
-                    if (runs == null) {
-                        say(at, timer, "recuts an effect that is idle: a cut is set on a"
-                                + " running effect, and this row leaves the timer as it is",
-                                reckoned(timer, at));
-                    }
+                case Change ignored -> {
                 }
                 case Stop ignored -> {
                     pending.remove(timer);
                     Running runs = running.remove(timer);
                     // A stop of a source that has run out by the reckoning
-                    // is within rule 6 (6(b)), and the row a tune repeats
+                    // is within rule 3 (3(b)), and the row a tune repeats
                     // to stops every effect so that the wrap resumes from
                     // a known setting. Neither is a slip. A stop where
                     // this timer has run no source is one.
@@ -826,13 +862,13 @@ public final class Check {
         /** The effect of a start in the model from this row, replacing the
          *  one before it; {@code begun} where a pending start begins at a
          *  reckoned row. */
-        private void starts(int at, Timer timer, Start start, boolean begun) {
-            shared(at, timer, Tunes.target(start.connection()), begun);
+        private void starts(int at, Timer timer, Effect effect, boolean begun) {
+            shared(at, timer, effect.target(), begun);
             Running before = running.get(timer);
             if (before != null) {
                 collided(timer, before);
             }
-            running.put(timer, new Running(start, at, until(at, start), begun));
+            running.put(timer, new Running(effect, at, until(at, effect, true), begun));
         }
 
         /** Whether this is the row the tune repeats to, where a writer
@@ -875,13 +911,15 @@ public final class Check {
             int to = tune.table().repeat().getAsInt();
             int last = rows.size() - 1;
             for (Map.Entry<Timer, Running> one : running.entrySet()) {
-                // a remap or a recut at the repeat row leaves the effect
-                // running from the pass before, as a row that leaves the
-                // timer alone does
+                // a change at the repeat row with no prescaler, no count and
+                // timerReset clear leaves the effect running from the pass
+                // before, as a row that leaves the timer alone does; one with
+                // any of them writes the timer, as a start and a stop do (1(d))
                 Operation there = rows.get(to).operations().get(one.getKey());
-                if (last >= one.getValue().until || there != null
-                        && !(there instanceof Remap || there instanceof Recut)
-                        || one.getValue().start.connection() instanceof CopyFromFrame) {
+                if (last >= one.getValue().until || there != null && !(there instanceof Change
+                        change && change.prescaler().isEmpty() && change.count().isEmpty()
+                        && !change.timerReset())
+                        || one.getValue().connection() instanceof CopyFromFrame) {
                     continue;
                 }
                 said.add("the tune repeats to row " + to + ", and Timer " + one.getKey()
@@ -912,7 +950,7 @@ public final class Check {
             runs.collisions = 0;
         }
 
-        /** Rule 7: a start of copy from frame follows a row that sets each
+        /** Rule 4: a start of copy from frame follows a row that sets each
          *  register its target writes, this row or one before it. Before
          *  the first such row the frame value of a register is 0 (SPEC.md
          *  3.8.1). */
@@ -937,7 +975,7 @@ public final class Check {
         private void registers(int at, Row row) {
             for (Map.Entry<Timer, Running> one : running.entrySet()) {
                 Running runs = one.getValue();
-                if (at >= runs.until || runs.start.connection() instanceof CopyFromFrame) {
+                if (at >= runs.until || runs.connection() instanceof CopyFromFrame) {
                     continue;
                 }
                 if (written(runs.target()).stream().noneMatch(written ->
@@ -979,27 +1017,20 @@ public final class Check {
             return runs != null && at < runs.until ? runs : null;
         }
 
-        /** Whether a reading of this timer at this row rests on the
-         *  reckoning of a source that plays once. */
-        private boolean reckoned(Timer timer, int at) {
-            Running runs = running.get(timer);
-            return runs != null && runs.until != Integer.MAX_VALUE && at >= runs.until;
-        }
-
-        /** The row a start's source ends on, or no row where it
-         *  repeats, as copy from frame does. */
-        private int until(int at, Start start) {
-            if (Tunes.repeats(start.connection())) {
+        /** The row the source of {@code effect} ends on from row {@code at},
+         *  or no row where it repeats, as copy from frame does, and where
+         *  {@code repeating} is set; a source that plays once is reckoned at
+         *  the prescaler and the count of the effect (6.4). A structure
+         *  without either is outside the check, and its source runs on. */
+        private int until(int at, Effect effect, boolean repeating) {
+            if (repeating && Tunes.repeats(effect.start().connection())
+                    || effect.kept().prescaler().isEmpty()
+                    || effect.kept().count().isEmpty()) {
                 return Integer.MAX_VALUE;
             }
-            return at + frames(start);
-        }
-
-        /** The frames a start's source runs for, the rows of its cut played
-         *  once at its rate (6.4). */
-        private int frames(Start start) {
-            return Chip.frames(Tunes.size(start.cut()), start.timing().prescaler(),
-                    start.timing().count(), tune.rate());
+            return at + Chip.frames(Tunes.size(effect.cut()),
+                    effect.kept().prescaler().get(), effect.kept().count().getAsInt(),
+                    tune.rate());
         }
 
         private List<Register> written(Target target) {

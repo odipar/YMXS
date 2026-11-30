@@ -6,12 +6,13 @@
 // through its target. Transformation lookups are optional: the zero
 // Mapping uses identity for every value.
 //
-// Start supplies a connection, timing, mapping and cut. Remap changes the
-// running effect's mapping without restarting its source; a pending
-// Start retains its separate mapping. Volume transformations can scale
-// a sample or fade it while playback continues from its current place.
-// Recut changes the rows of the source the running effect reads, which
-// moves a window over a wave table.
+// Start supplies a connection and a change: a prescaler, a count, a mapping
+// and a cut, each optional, and the two resets. A field the start leaves has
+// the value its timer keeps. Change sets the fields it has on the running
+// effect without restarting its source, and as the values the timer keeps.
+// A deferred start retains the values of its row while pending. Volume
+// transformations can scale a sample or fade it while playback continues
+// from its current place.
 //
 // Sources and Transformations collect data in order of first use. The
 // check package validates lookup sizes, keys, mapped values and mapping
@@ -26,8 +27,8 @@ type Multi struct {
 }
 
 // Tune contains metadata, a frame rate and tune rows. Sources are
-// collected from its starts (Sources), and transformations from its
-// starts and remaps (Transformations). A tune with only identity
+// collected from its starts (Sources), and transformations from the
+// mappings of its starts and changes (Transformations). A tune with only identity
 // mappings uses no transformations.
 type Tune struct {
 	Title    string
@@ -83,40 +84,28 @@ type Row struct {
 	SyncSteps  map[Voice]int
 }
 
-// Operation is one row's operation on the effect of one timer. An effect is a
-// source connected to a target on one timer through a mapping, under a
-// cut, at the rate its prescaler and count come to, and a row performs one
-// of five operations on it.
+// Operation is one row's operation on the effect of one timer: a Start, a
+// Change or a Stop. An effect is a source connected to a target on one timer
+// through a mapping, under a cut, at the rate its prescaler and count come
+// to (SPEC.md 1.7).
 type Operation interface {
 	operation()
 }
 
-// Timing is the rate a row writes the timer, and the two resets it
-// performs with it: the prescaler and the count are the rate (SPEC.md
-// 3.3), and a start and a retune each record one of these.
-type Timing struct {
-	Prescaler  Prescaler
-	Count      int
-	TimerReset bool
-	PlaceReset bool
-}
-
-// Start connects a source and target with the supplied timing, mapping
-// and cut. The zero Mapping uses identity for every source value;
-// transformation lookups are optional. The cut is the rows of the source
-// the effect reads; Whole is the cut of every row, and the zero Cut is
-// the cut of row 0 alone.
+// Start starts the connection: its source on its target, with the fields of
+// Change. Each field the change leaves has the value the timer keeps, and a
+// cut it leaves is the whole table of the source (SPEC.md 1.7). The zero
+// Mapping uses identity for every source value; transformation lookups are
+// optional.
 //
-// With Deferred set on a running effect, the start remains pending
-// until the last row of the cut of the running effect. It keeps its
-// mapping and its cut while pending, even if a Remap or a Recut changes
-// the running effect (SPEC.md 3.5).
+// With Deferred set on a running effect, the start remains pending until
+// the last row of the cut of the running effect. It keeps the values of its
+// row while pending, even if a Change changes the running effect (SPEC.md
+// 3.5).
 type Start struct {
 	Connection Connection
-	Timing     Timing
 	Deferred   bool
-	Mapping    Mapping
-	Cut        Cut
+	Change     Change
 }
 
 // Connection is the target a start runs its source on, and that source. A
@@ -154,54 +143,39 @@ type CopyFromFrame struct {
 	Target Target
 }
 
-// Retune changes timing and resets while preserving the source, target
-// and mapping. A bend changes the count; a retrigger can reset the
-// source place at the same rate.
-type Retune struct {
-	Timing Timing
+// Change sets each of the prescaler, the count, the mapping and the cut it
+// has: on the effect the timer runs, and as the values the timer keeps for a
+// later start. A nil field is one the change leaves. The two resets are
+// those of a start (SPEC.md 3.4). A change of the count bends a note; a
+// change with the place's reset set and no field restarts the source at the
+// same rate.
+type Change struct {
+	Prescaler  *Prescaler
+	Count      *int
+	Mapping    *Mapping
+	Cut        *Cut
+	TimerReset bool
+	PlaceReset bool
 }
 
 // Stop stops the effect: its timer stops, and the effect is idle until a
 // later row starts a source on it.
 type Stop struct{}
 
-// Remap replaces the running effect's mapping for subsequent ticks. Its
-// source, target, timing and place are unchanged. A pending Start
-// retains its separate mapping; an idle timer stays idle.
-//
-// Use successive volume transformations for a fade without restarting
-// the sample, or the zero Mapping to restore identity.
-type Remap struct {
-	Mapping Mapping
-}
-
-// Recut replaces the running effect's cut for subsequent ticks. Its
-// source, target, timing and mapping are unchanged, and its place where
-// the new cut includes it; a place outside the new cut moves to the cut's
-// first row. A pending Start retains its separate cut; an idle timer stays
-// idle.
-//
-// A recut a frame moves a window over a wave table while the source plays
-// at its rate (SPEC.md 3.7).
-type Recut struct {
-	Cut Cut
-}
-
 // Cut is the rows of its source that an effect reads, First to Last, each
 // 0 to R - 1 of a source of R rows. After the last row, the next tick of a
 // source that repeats reads its repeat row where the cut includes it, and
 // the first row of the cut where it does not; a source that plays once ends
-// at the last row (SPEC.md 3.7).
+// at the last row (SPEC.md 3.7). Whole is the cut of every row, and the zero
+// Cut is the cut of row 0 alone.
 type Cut struct {
 	First int
 	Last  int
 }
 
 func (Start) operation()  {}
-func (Retune) operation() {}
+func (Change) operation() {}
 func (Stop) operation()   {}
-func (Remap) operation()  {}
-func (Recut) operation()  {}
 
 func (OneConnection) connection()   {}
 func (TwoConnection) connection()   {}

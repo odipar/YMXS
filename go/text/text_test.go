@@ -55,13 +55,14 @@ func example(t *testing.T) string {
 	return found[1]
 }
 
-// The example of json.md 10 is the text this writes for it: version 8, an
-// empty transformations array, the mapping column after deferred, and the
-// cut of the whole table of its source after the mapping.
+// The example of json.md 10 is the text this writes for it: version 13, an
+// empty transformations array, a column a field some row sets, the cut of
+// the whole table of its source after the mapping, and the stop last.
 func TestTheExampleOfTheDocumentIsTheTextThisWrites(t *testing.T) {
 	said := example(t)
-	for _, each := range []string{`"version": 12,`, `"transformations": [],`,
-		`"mapping": [0,-1,-1,-1],`, `"first": [0,-1,-1,-1],`, `"last": [1,-1,-1,-1]`} {
+	for _, each := range []string{`"version": 13,`, `"transformations": [],`,
+		`"mapping": [0,-1,-1,-1],`, `"first": [0,-1,-1,-1],`, `"last": [1,-1,-1,-1],`,
+		`"stop": [-1,-1,-1,1]`} {
 		if !strings.Contains(said, each) {
 			t.Fatalf("the example has no %s", each)
 		}
@@ -85,20 +86,18 @@ func volume(n int) ymxs.Transformation {
 	return ymxs.Transformation{Name: fmt.Sprintf("V%02d", n), Entries: entries}
 }
 
-// fade is a note on setVoiceA through the identity, then two remaps of its
-// volume, V5 then V10, then a stop: the fade of SPEC.md 3.6.5.
+// fade is a note on setVoiceA through the identity, then two changes of the
+// mapping of its volume, V5 then V10, then a stop: the fade of SPEC.md
+// 3.6.5.
 func fade() ymxs.Tune {
 	note := ymxs.Triple{Name: "a note", Table: ymxs.Repeating([]ymxs.Three{
 		{First: 163, Second: 2, Third: 15}, {First: 142, Second: 12, Third: 12}}, 0)}
-	start := ymxs.WholeTable(ymxs.Start{
-		Connection: ymxs.ThreeConnection{Target: ymxs.SetVoice{Voice: ymxs.VoiceA},
-			Source: note},
-		Timing: ymxs.Timing{Prescaler: ymxs.By50, Count: 60, TimerReset: true,
-			PlaceReset: true}})
+	start := ymxs.NewStart(ymxs.ThreeConnection{Target: ymxs.SetVoice{Voice: ymxs.VoiceA},
+		Source: note}, ymxs.Retune(ymxs.By50, 60, true, true), false, ymxs.Mapping{})
 	remap := func(n int) ymxs.Row {
 		return ymxs.Row{Registers: map[ymxs.Register]int{}, Operations: map[ymxs.Timer]ymxs.Operation{
-			ymxs.TimerA: ymxs.Remap{Mapping: ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{},
-				volume(n))}}}
+			ymxs.TimerA: ymxs.Remap(ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{},
+				volume(n)))}}
 	}
 	rows := []ymxs.Row{
 		{Registers: map[ymxs.Register]int{ymxs.R7: 56},
@@ -114,7 +113,8 @@ func fade() ymxs.Tune {
 // A tune through transformations is written as json.md 3.7 and 6.7 define:
 // the transformations in the order the rows first map through them, name
 // then entries; the mapping 0 at the start, an array of a number a part at
-// each remap, and -1 at the stop. It reads back to the text it was.
+// each change of the mapping, and -1 at the stop. It reads back to the text
+// it was.
 func TestATuneThroughTransformationsIsWrittenAsTheFormDefines(t *testing.T) {
 	said := text.Write(ymxs.NewMulti(fade()))
 	for _, each := range []string{
@@ -122,9 +122,10 @@ func TestATuneThroughTransformationsIsWrittenAsTheFormDefines(t *testing.T) {
 			"[0,0,0,1,1,1,2,2,2,3,3,3,4,4,4,5]},\n",
 		"        {\"name\": \"V10\", \"entries\": [0,0,1,2,2,3,4,4,5,6,6,7,8,8,9,10]}\n" +
 			"      ],\n      \"registers\": {",
-		"        \"deferred\": [0,-1,-1,-1],\n        \"mapping\": [0,[0,0,1],[0,0,2],-1],\n" +
-			"        \"first\": [0,-1,-1,-1],\n        \"last\": [1,-1,-1,-1]\n",
-		"        \"shape\": [0,3,3,2],\n        \"target\": [17,-1,-1,-1],\n",
+		"        \"placeReset\": [1,-1,-1,-1],\n        \"mapping\": [0,[0,0,1],[0,0,2],-1],\n" +
+			"        \"first\": [0,-1,-1,-1],\n        \"last\": [1,-1,-1,-1],\n" +
+			"        \"stop\": [-1,-1,-1,1]\n",
+		"        \"source\": [1,-1,-1,-1],\n        \"target\": [17,-1,-1,-1],\n",
 		"        \"prescaler\": [50,-1,-1,-1],\n",
 	} {
 		if !strings.Contains(said, each) {
@@ -138,9 +139,9 @@ func TestATuneThroughTransformationsIsWrittenAsTheFormDefines(t *testing.T) {
 	if back := text.Write(multi); back != said {
 		t.Errorf("the tune moved:\n%s", back)
 	}
-	remap, ok := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Remap)
-	if !ok || len(remap.Mapping.Parts) != 3 ||
-		!ymxs.TransformationEqual(remap.Mapping.Parts[2].(ymxs.Transformation), volume(5)) {
+	change, ok := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Change)
+	if !ok || change.Mapping == nil || len(change.Mapping.Parts) != 3 ||
+		!ymxs.TransformationEqual(change.Mapping.Parts[2].(ymxs.Transformation), volume(5)) {
 		t.Errorf("row 1 reads as %#v", multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA])
 	}
 }
@@ -154,8 +155,8 @@ func TestTheEntriesOfATransformationAre20ValuesALine(t *testing.T) {
 	for k := range levels.Entries {
 		levels.Entries[k] = k / 16
 	}
-	tune.Table.Rows[1].Operations[ymxs.TimerA] = ymxs.Remap{Mapping: ymxs.Mapped(
-		ymxs.Identity{}, ymxs.Identity{}, levels)}
+	tune.Table.Rows[1].Operations[ymxs.TimerA] = ymxs.Remap(ymxs.Mapped(
+		ymxs.Identity{}, ymxs.Identity{}, levels))
 	said := text.Write(ymxs.NewMulti(tune))
 	first := "        {\"name\": \"levels\", \"entries\": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0," +
 		"1,1,1,1,\n            1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,\n"
@@ -184,14 +185,14 @@ func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	for _, e := range []int{0, 16, 256, 257} {
 		tune := fade()
 		zeros := ymxs.Transformation{Name: "zeros", Entries: make([]int, e)}
-		tune.Table.Rows[1].Operations[ymxs.TimerA] = ymxs.Remap{Mapping: ymxs.Mapped(
-			ymxs.Identity{}, ymxs.Identity{}, zeros)}
+		tune.Table.Rows[1].Operations[ymxs.TimerA] = ymxs.Remap(ymxs.Mapped(
+			ymxs.Identity{}, ymxs.Identity{}, zeros))
 		multi, err := text.Read(text.Write(ymxs.NewMulti(tune)))
 		if len(multi.Tunes) != 1 {
 			t.Fatalf("%d entries report %v", e, err)
 		}
-		remap := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Remap)
-		if read := remap.Mapping.Parts[2].(ymxs.Transformation); !ymxs.TransformationEqual(read,
+		change := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Change)
+		if read := change.Mapping.Parts[2].(ymxs.Transformation); !ymxs.TransformationEqual(read,
 			zeros) {
 			t.Errorf("%d entries read as %d", e, len(read.Entries))
 		}
@@ -240,8 +241,8 @@ func TestTheTransformationsOfAFileAreEmittedInTheOrderOfFirstUse(t *testing.T) {
 // the mapping of no parts (json.md 6.7).
 func TestAMappingOfTheIdentityInEveryPartIsWrittenAs0(t *testing.T) {
 	tune := fade()
-	tune.Table.Rows[1].Operations[ymxs.TimerA] = ymxs.Remap{Mapping: ymxs.Mapped(
-		ymxs.Identity{}, ymxs.Identity{}, ymxs.Identity{})}
+	tune.Table.Rows[1].Operations[ymxs.TimerA] = ymxs.Remap(ymxs.Mapped(
+		ymxs.Identity{}, ymxs.Identity{}, ymxs.Identity{}))
 	said := text.Write(ymxs.NewMulti(tune))
 	if !strings.Contains(said, `"mapping": [0,0,[0,0,1],-1]`) {
 		t.Fatalf("the identity in every part is not 0:\n%s", said)
@@ -250,7 +251,7 @@ func TestAMappingOfTheIdentityInEveryPartIsWrittenAs0(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parts := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Remap).Mapping.Parts; len(parts) != 0 {
+	if parts := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Change).Mapping.Parts; len(parts) != 0 {
 		t.Errorf("0 reads as %d parts", len(parts))
 	}
 }
@@ -299,13 +300,13 @@ func TestAFileOfVersion6ReadsEveryStartWithTheMappingOfNoParts(t *testing.T) {
 		t.Fatalf("a file of version 6 with a mapping column reads: %v", err)
 	}
 	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start)
-	if parts := start.Mapping.Parts; len(parts) != 0 {
-		t.Errorf("the start reads with %d parts", len(parts))
+	if mapping := start.Change.Mapping; mapping == nil || len(mapping.Parts) != 0 {
+		t.Errorf("the start reads with the mapping %v", mapping)
 	}
 	written := text.Write(multi)
-	if !strings.Contains(written, `"version": 12,`) || !strings.Contains(written,
+	if !strings.Contains(written, `"version": 13,`) || !strings.Contains(written,
 		`"mapping": [0,-1],`) {
-		t.Errorf("a file of version 6 is written as version 9:\n%s", written)
+		t.Errorf("a file of version 6 is written as version 13:\n%s", written)
 	}
 	line := "row 1 sets shape 3 on Timer A, and a shape is -1, 0, 1 or 2"
 	_, err = text.Read(strings.Replace(skipped, `"shape":[0,-1]`, `"shape":[0,3]`, 1))
@@ -314,10 +315,53 @@ func TestAFileOfVersion6ReadsEveryStartWithTheMappingOfNoParts(t *testing.T) {
 	}
 }
 
-// seven is the fade as a file of version 7.
+// seven is the fade as a file of this version.
 func seven(t *testing.T) string {
 	t.Helper()
 	return text.Write(ymxs.NewMulti(fade()))
+}
+
+// twelve is the fade as a file of version 12, the shape layout: a start, two
+// remaps and a stop.
+const twelve = `{"format":"ymxs","version":12,"tunes":[{"title":"a fade","composer":"",
+	"writer":"by hand","rate":50,"rows":4,"repeat":0,
+	"sources":[{"name":"a note","repeat":0,"values":[[163,2,15],[142,12,12]]}],
+	"transformations":[{"name":"V05","entries":[0,0,0,1,1,1,2,2,2,3,3,3,4,4,4,5]},
+	{"name":"V10","entries":[0,0,1,2,2,3,4,4,5,6,6,7,8,8,9,10]}],
+	"registers":{"r7":[56,-1,-1,-1]},
+	"timerA":{"shape":[0,3,3,2],"target":[17,-1,-1,-1],"source":[1,-1,-1,-1],
+	"prescaler":[50,-1,-1,-1],"count":[60,-1,-1,-1],"timerReset":[1,-1,-1,-1],
+	"placeReset":[1,-1,-1,-1],"deferred":[0,-1,-1,-1],
+	"mapping":[0,[0,0,1],[0,0,2],-1],"first":[0,-1,-1,-1],"last":[1,-1,-1,-1]}}]}`
+
+// A file of version 12 reads into the structure of this version: a start
+// sets every field, and a remap is a change of the mapping, both resets clear
+// (json.md 2.4). Its errors of a shape are its lines: a mapping of -1 at a
+// remap, a remap without a mapping column, and a shape outside 0 to 4.
+func TestAFileOfVersion12ReadsItsShapes(t *testing.T) {
+	multi, err := text.Read(twelve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if written := text.Write(multi); written != seven(t) {
+		t.Errorf("the fade of version 12 is written as\n%s", written)
+	}
+	requires := ", and this form requires 0 or an array of whole numbers"
+	for _, one := range []struct{ from, to, line string }{
+		{`"mapping":[0,[0,0,1],`, `"mapping":[0,-1,`, "Timer A's mapping at row 1 is -1" +
+			requires},
+		{`"mapping":[0,[0,0,1],[0,0,2],-1],`, ``, `Timer A has no "mapping" column`},
+		{`"shape":[0,3,3,2]`, `"shape":[0,3,5,2]`, "row 2 sets shape 5 on Timer A, and a" +
+			" shape is -1, 0, 1, 2, 3 or 4"},
+	} {
+		if !strings.Contains(twelve, one.from) {
+			t.Fatalf("the fade of version 12 has no %q", one.from)
+		}
+		_, err := text.Read(strings.Replace(twelve, one.from, one.to, 1))
+		if err == nil || err.Error() != one.line {
+			t.Errorf("%q reports %v, and json.md 8.1 has %q", one.to, err, one.line)
+		}
+	}
 }
 
 // Each error of the form of a transformation and a mapping is its line of
@@ -340,7 +384,7 @@ func TestAnErrorOfTheFormOfAMappingIsItsLine(t *testing.T) {
 	identity := ", and a mapping of the identity in every part is 0"
 	for _, one := range []struct{ in, line string }{
 		{with(`[0,5,[0,0,2],-1]`), "Timer A's mapping at row 1 is 5" + requires},
-		{with(`[0,-1,[0,0,2],-1]`), "Timer A's mapping at row 1 is -1" + requires},
+		{with(`[0,-2,[0,0,2],-1]`), "Timer A's mapping at row 1 is -2" + requires},
 		{with(`[0,"x",[0,0,2],-1]`), `Timer A's mapping at row 1 is "x"` + requires},
 		{with(`[0, [0, 1.50, 1], [0,0,2], -1]`),
 			"Timer A's mapping at row 1 is [0,1.50,1]" + requires},
@@ -359,10 +403,6 @@ func TestAnErrorOfTheFormOfAMappingIsItsLine(t *testing.T) {
 		{with(`[0,[0,0,1],[0,0,2]]`), "Timer A's mapping is 3 values long, and the tune" +
 			" has 4 rows"},
 		{with(`{"a": 1}`), `Timer A's mapping is {"a":1}, and this form requires a column`},
-		{strings.Replace(said, ",\n        "+column, "", 1),
-			`Timer A has no "mapping" column`},
-		{strings.Replace(said, `"shape": [0,3,3,2]`, `"shape": [0,3,5,2]`, 1),
-			"row 2 sets shape 5 on Timer A, and a shape is -1, 0, 1, 2, 3 or 4"},
 		{strings.Replace(said, entries, `"name": "V05", "entries": [0, "z"]`, 1),
 			`V05 at entry 1 is "z", and this form requires a whole number`},
 		{strings.Replace(said, entries, `"name": "V05", "entries": [0, [1]]`, 1),
@@ -484,30 +524,31 @@ func TestTheValueOfALineIsTheValueAsJSONText(t *testing.T) {
 }
 
 // cuts is a tune of a start of a wave of six rows under the cut of rows 1
-// to 3, a recut to rows 2 to 5, and a stop: the tune of the Java tree's
-// TextTest.cuts.
+// to 3, a change of the cut to rows 2 to 5, and a stop: the tune of the Java
+// tree's TextTest.cuts.
 func cuts() ymxs.Multi {
 	wave := ymxs.RepeatingSource("wave", []int{0, 5, 10, 15, 10, 5}, 0)
 	rows := []ymxs.Row{
 		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Start{
 			Connection: ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8), Source: wave},
-			Timing: ymxs.Timing{Prescaler: ymxs.By4, Count: 100, TimerReset: true,
-				PlaceReset: true}, Cut: ymxs.Cut{First: 1, Last: 3}}}},
-		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Recut{
-			Cut: ymxs.Cut{First: 2, Last: 5}}}},
+			Change: ymxs.Every(ymxs.By4, 100, true, true, ymxs.Mapping{},
+				ymxs.Cut{First: 1, Last: 3})}}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Recut(
+			ymxs.Cut{First: 2, Last: 5})}},
 		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}},
 	}
 	return ymxs.NewMulti(ymxs.Tune{Title: "cut", Writer: "a test", Rate: 50,
 		Table: ymxs.Once(rows)})
 }
 
-// A start's cut and a recut are the columns first and last, -1 where the
-// shape selects neither (json.md 6.1, 6.2), and a start without them is an
-// error of the form.
+// The cut of a start and of a change are the columns first and last, -1
+// where the row leaves the cut, and a cut is the two together (json.md 6.1,
+// 6.2).
 func TestACutAndARecutCrossTheForm(t *testing.T) {
 	said := text.Write(cuts())
-	for _, each := range []string{"\"shape\": [0,4,2],", "\"mapping\": [0,-1,-1],\n" +
-		"        \"first\": [1,2,-1],\n        \"last\": [3,5,-1]\n"} {
+	for _, each := range []string{"\"timerReset\": [1,-1,-1],", "\"mapping\": [0,-1,-1],\n" +
+		"        \"first\": [1,2,-1],\n        \"last\": [3,5,-1],\n" +
+		"        \"stop\": [-1,-1,1]\n"} {
 		if !strings.Contains(said, each) {
 			t.Errorf("the text has no %q:\n%s", each, said)
 		}
@@ -519,45 +560,220 @@ func TestACutAndARecutCrossTheForm(t *testing.T) {
 	if text.Write(back) != said {
 		t.Errorf("the text moved reading back:\n%s", text.Write(back))
 	}
-	bare := strings.Replace(said, ",\n        \"first\": [1,2,-1]", "", 1)
-	line := `Timer A has no "first" column`
-	if _, err := text.Read(bare); err == nil || err.Error() != line {
-		t.Errorf("a start without first reports %v, and json.md 8.1 has %q", err, line)
+	for _, one := range []struct{ from, to, line string }{
+		{",\n        \"first\": [1,2,-1]", "", "row 0 sets last on Timer A without first," +
+			" and a cut is the two together"},
+		{"\"last\": [3,5,-1]", "\"last\": [3,-1,-1]", "row 1 sets first on Timer A" +
+			" without last, and a cut is the two together"},
+	} {
+		if _, err := text.Read(strings.Replace(said, one.from, one.to, 1)); err == nil ||
+			err.Error() != one.line {
+			t.Errorf("%q reports %v, and json.md 8.1 has %q", one.to, err, one.line)
+		}
 	}
 }
 
+// exampleSeven is doc/tunes/example.json in a file of version 7, the shape
+// layout without a cut: a start, a retune and a stop.
+const exampleSeven = `{"format":"ymxs","version":7,"tunes":[{"title":"Four rows, one square",
+	"composer":"","writer":"by hand","rate":50,"rows":4,"repeat":0,
+	"sources":[{"name":"square 13","repeat":0,"values":[13,0]}],
+	"transformations":[],"registers":{"r0":[163,142,251,89],"r1":[2,12,4,2],
+	"r2":[238,-1,-1,-1],"r7":[56,49,-1,56],"r8":[-1,-1,-1,12]},
+	"timerA":{"shape":[0,1,-1,2],"target":[8,-1,-1,-1],"source":[1,-1,-1,-1],
+	"prescaler":[50,50,-1,-1],"count":[60,61,-1,-1],"timerReset":[1,0,-1,-1],
+	"placeReset":[1,0,-1,-1],"deferred":[0,-1,-1,-1],
+	"mapping":[0,-1,-1,-1]}}]}`
+
 // A file of version 7 has no cut: a reader reads every start under the
-// whole table of its source, and a shape of 4 is an error of the form
+// whole table of its source, a start sets every field, a retune is a change
+// of the prescaler and the count, and a shape of 4 is an error of the form
 // (json.md 2.4, 8.1).
 func TestAFileOfVersion7ReadsEveryStartUnderTheWholeTable(t *testing.T) {
-	said := example(t)
-	seven := strings.Replace(strings.Replace(said, `"version": 12`, `"version": 7`, 1),
-		",\n        \"first\": [0,-1,-1,-1],\n        \"last\": [1,-1,-1,-1]", "", 1)
-	if strings.Contains(seven, "first") {
-		t.Fatalf("the example of version 7 has a cut:\n%s", seven)
-	}
-	multi, err := text.Read(seven)
+	multi, err := text.Read(exampleSeven)
 	if err != nil {
 		t.Fatal(err)
 	}
 	start := multi.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start)
-	if start.Cut != (ymxs.Cut{First: 0, Last: 1}) {
-		t.Errorf("the start of version 7 reads under %v", start.Cut)
+	if cut := ymxs.StartCut(start); cut != (ymxs.Cut{First: 0, Last: 1}) {
+		t.Errorf("the start of version 7 reads under %v", cut)
 	}
-	if text.Write(multi) != said {
+	change, ok := multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Change)
+	if !ok || change.Prescaler == nil || *change.Prescaler != ymxs.By50 ||
+		change.Count == nil || *change.Count != 61 || change.Mapping != nil ||
+		change.Cut != nil || change.TimerReset || change.PlaceReset {
+		t.Errorf("the retune of version 7 reads as %#v",
+			multi.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA])
+	}
+	if text.Write(multi) != read(t, "example") {
 		t.Errorf("the tune of version 7 is written as\n%s", text.Write(multi))
 	}
 	line := "row 1 sets shape 4 on Timer A, and a shape is -1, 0, 1, 2 or 3"
-	four := strings.Replace(seven, `"shape": [0,1,-1,2]`, `"shape": [0,4,-1,2]`, 1)
+	four := strings.Replace(exampleSeven, `"shape":[0,1,-1,2]`, `"shape":[0,4,-1,2]`, 1)
 	if _, err := text.Read(four); err == nil || err.Error() != line {
 		t.Errorf("shape 4 in version 7 reports %v, and json.md 8.1 has %q", err, line)
 	}
+	line = "row 1 sets shape 5 on Timer A, and a shape is -1, 0, 1, 2, 3 or 4"
+	five := strings.Replace(strings.Replace(strings.Replace(exampleSeven, `"version":7`,
+		`"version":12`, 1), `"shape":[0,1,-1,2]`, `"shape":[0,5,-1,2]`, 1),
+		`"mapping":[0,-1,-1,-1]`,
+		`"mapping":[0,-1,-1,-1],"first":[0,-1,-1,-1],"last":[1,-1,-1,-1]`, 1)
+	if _, err := text.Read(five); err == nil || err.Error() != line {
+		t.Errorf("shape 5 in version 12 reports %v, and json.md 8.1 has %q", err, line)
+	}
+}
+
+// thirteen is a tune of version 13: a start of a square on R8 at row 0, a
+// change of the count at row 1, and a stop at row 2, each timer column a
+// field: the tune of the Java tree's TextTest.
+const thirteen = `{"format":"ymxs","version":13,"tunes":[{"title":"","composer":"",
+	"writer":"t","rate":50,"rows":3,"repeat":0,
+	"sources":[{"name":"square","repeat":0,"values":[13,0]}],
+	"transformations":[],"registers":{"r7":[56,-1,-1]},
+	"timerA":{"source":[1,-1,-1],"target":[8,-1,-1],"prescaler":[50,-1,-1],
+	"count":[60,61,-1],"timerReset":[1,-1,-1],"placeReset":[1,-1,-1],
+	"stop":[-1,-1,1]}}]}`
+
+// A row of version 13 starts where source is other than -1, stops where stop
+// is 1, changes where another column is other than -1, and leaves the timer
+// where every column is -1; an absent column is -1 at every row, and shape
+// is a key a reader skips (json.md 2.2, 6.1, 6.2).
+func TestARowOfVersion13StartsChangesStopsOrLeavesTheTimer(t *testing.T) {
+	multi, err := text.Read(thirteen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := multi.Tunes[0].Table.Rows
+	start, started := rows[0].Operations[ymxs.TimerA].(ymxs.Start)
+	change, changed := rows[1].Operations[ymxs.TimerA].(ymxs.Change)
+	_, stopped := rows[2].Operations[ymxs.TimerA].(ymxs.Stop)
+	if !started || start.Change.Prescaler == nil || *start.Change.Prescaler != ymxs.By50 ||
+		start.Change.Count == nil || *start.Change.Count != 60 ||
+		start.Change.Mapping != nil || start.Change.Cut != nil || start.Deferred ||
+		!start.Change.TimerReset || !start.Change.PlaceReset {
+		t.Errorf("row 0 reads as %#v", rows[0].Operations[ymxs.TimerA])
+	}
+	if !changed || change.Prescaler != nil || change.Count == nil || *change.Count != 61 ||
+		change.Mapping != nil || change.Cut != nil || change.TimerReset ||
+		change.PlaceReset {
+		t.Errorf("row 1 reads as %#v", rows[1].Operations[ymxs.TimerA])
+	}
+	if !stopped {
+		t.Errorf("row 2 reads as %#v", rows[2].Operations[ymxs.TimerA])
+	}
+	squeezed := func(said string) string {
+		return strings.Join(strings.Fields(said), "")
+	}
+	if written := text.Write(multi); squeezed(written) != squeezed(thirteen) {
+		t.Errorf("an emitter emits the columns some row sets:\n%s", written)
+	}
+	if skipped, err := text.Read(strings.Replace(thirteen, `"stop"`,
+		`"shape":[7,"x",null],"stop"`, 1)); err != nil || text.Write(skipped) !=
+		text.Write(multi) {
+		t.Errorf("a reader skips shape: %v", err)
+	}
+	left, err := text.Read(strings.Replace(thirteen, "[60,61,-1]", "[60,-1,-1]", 1))
+	if err != nil || len(left.Tunes[0].Table.Rows[1].Operations) != 0 {
+		t.Errorf("a row of -1 in every column reads as %v, %v", left, err)
+	}
+	mapped, err := text.Read(strings.Replace(strings.Replace(thirteen, "[60,61,-1]",
+		"[60,-1,-1]", 1), `"placeReset":[1,-1,-1]`,
+		`"placeReset":[1,1,-1],"mapping":[-1,0,-1]`, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	change, changed = mapped.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Change)
+	if !changed || change.Mapping == nil || len(change.Mapping.Parts) != 0 ||
+		!change.PlaceReset || change.TimerReset || change.Count != nil {
+		t.Errorf("a change of the mapping and the place's reset reads as %#v", change)
+	}
+	deferred, err := text.Read(strings.Replace(thirteen, `"stop"`,
+		`"deferred":[1,-1,-1],"stop"`, 1))
+	if err != nil || !strings.Contains(text.Write(deferred), `"deferred": [1,-1,-1],`) {
+		t.Errorf("a deferred start reads as %v", err)
+	}
+	if strings.Contains(text.Write(multi), "deferred") {
+		t.Error("a column no row sets is absent")
+	}
+}
+
+// Each error of the form of a timer object of version 13 is its line, the
+// columns read in the order of json.md 6.1, then the row (json.md 6.2, 8.1).
+// The lines are those of the Java tree's TextTest.
+func TestEachErrorOfARowOfVersion13IsItsLine(t *testing.T) {
+	with := func(pairs ...string) string {
+		said := thirteen
+		for at := 0; at < len(pairs); at += 2 {
+			if !strings.Contains(said, pairs[at]) {
+				t.Fatalf("the tune has no %q", pairs[at])
+			}
+			said = strings.Replace(said, pairs[at], pairs[at+1], 1)
+		}
+		return said
+	}
+	for _, one := range []struct{ in, line string }{
+		{with(`"timerReset":[1,-1,-1]`, `"timerReset":[1,0,-1]`),
+			"timerA timerReset at row 1 is 0, and timerReset is 1 or -1"},
+		{with(`"stop"`, `"deferred":[0,-1,-1],"stop"`),
+			"timerA deferred at row 0 is 0, and deferred is 1 or -1"},
+		{with("[-1,-1,1]", "[-1,-1,2]"), "timerA stop at row 2 is 2, and stop is 1 or -1"},
+		{with(`"placeReset":[1,-1,-1]`, `"placeReset":[2,-1,-1]`, "[-1,-1,1]", "[-1,-1,2]"),
+			"timerA placeReset at row 0 is 2, and placeReset is 1 or -1"},
+		{with("[60,61,-1]", "[60,61,5]"),
+			"row 2 stops Timer A and sets count, and a stop sets no field"},
+		{with("[60,61,-1]", "[60,61,5]", "[50,-1,-1]", "[50,-1,4]"),
+			"row 2 stops Timer A and sets prescaler, and a stop sets no field"},
+		{with("[8,-1,-1]", "[8,9,-1]"), "row 1 sets target on Timer A without a source, and" +
+			" target is a field of a start"},
+		{with(`"stop"`, `"deferred":[-1,1,-1],"stop"`), "row 1 sets deferred on Timer A" +
+			" without a source, and deferred is a field of a start"},
+		{with(`"stop"`, `"first":[0,-1,-1],"stop"`), "row 0 sets first on Timer A without" +
+			" last, and a cut is the two together"},
+		{with(`"stop"`, `"last":[1,-1,-1],"stop"`), "row 0 sets last on Timer A without" +
+			" first, and a cut is the two together"},
+		{with("[8,-1,-1]", "[-1,-1,-1]"), "no target -1: a tune reaches 0 to 27"},
+		{with(`"source":[1,-1,-1]`, `"source":[2,-1,-1]`),
+			"row 0 starts source 2, and the tune runs 1"},
+		{with("[50,-1,-1]", "[50,3,-1]"),
+			"no prescaler divides by 3: a timer's are 4, 10, 16, 50, 64, 100 and 200"},
+		{with(`"stop"`, `"mapping":[-1,5,-1],"stop"`), "Timer A's mapping at row 1 is 5, and" +
+			" this form requires 0 or an array of whole numbers"},
+		{with("[60,61,-1]", "[60,61]"),
+			"Timer A's count is 2 values long, and the tune has 3 rows"},
+		{with("[-1,-1,1]", `[-1,-1,"x"]`), `Timer A's stop at row 2 is "x", and this form` +
+			" requires a whole number"},
+		{with("[60,61,-1]", "[-1,61,-1]"),
+			"tune 1: row 0: Timer A: a start of no count, and this timer keeps none"},
+	} {
+		if _, err := text.Read(one.in); err == nil || err.Error() != one.line {
+			t.Errorf("reports %v, and json.md 8.1 has %q", err, one.line)
+		}
+	}
+	none, err := text.Read(strings.Replace(strings.Replace(thirteen, `"timerReset":[1,-1,-1]`,
+		`"timerReset":[1,1,-1]`, 1), "[60,61,-1]", "[60,-1,-1]", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := none.Tunes[0].Table.Rows[1].Operations[ymxs.TimerA].(ymxs.Change)
+	if change.Prescaler != nil || change.Count != nil || change.Mapping != nil ||
+		change.Cut != nil || !change.TimerReset || change.PlaceReset {
+		t.Errorf("a change of the timer's reset alone reads as %#v", change)
+	}
+}
+
+// before is the text before the first member named, or the whole text.
+func before(said, named string) string {
+	if at := strings.Index(said, `"`+named+`"`); at >= 0 {
+		return said[:at]
+	}
+	return said
 }
 
 // A row's syncs are syncs, a column of 0 and 1 for each voice some row
 // syncs, and the targets of a sync are 25 to 27; in a file of version 9 or
 // before syncs is an error of the form (json.md 2.4, 5.4). The kit's tune
-// of them, of version 10, writes back as it reads at this writer's version.
+// of them, of version 10, writes back as it reads at this writer's version,
+// its timer objects of a column a field.
 func TestASyncCrossesTheForm(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/sync.json")
 	if err != nil {
@@ -569,7 +785,9 @@ func TestASyncCrossesTheForm(t *testing.T) {
 	}
 	same := strings.Replace(string(said), `"version": 10,`,
 		fmt.Sprintf(`"version": %d,`, text.Version), 1)
-	if written := text.Write(read); written != same {
+	if written := text.Write(read); before(written, "timerA") != before(same, "timerA") ||
+		!strings.Contains(written, "\"source\": [-1,0,-1,-1,-1,-1,-1,-1],\n"+
+			"        \"target\": [-1,25,-1,-1,-1,-1,-1,-1],") {
 		t.Errorf("the kit's sync tune writes back as\n%s", written)
 	}
 	rows := read.Tunes[0].Table.Rows
@@ -589,7 +807,7 @@ func TestASyncCrossesTheForm(t *testing.T) {
 // sync length other than 1 at some row; in a file of version 11 or before it
 // is an error of the form, and a value outside 1 to 16 an error of the
 // structure (json.md 2.4, 5.5). The kit's tune of them writes back as it
-// reads.
+// reads at this writer's version, up to its timer objects.
 func TestASyncLengthCrossesTheForm(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/sync-steps.json")
 	if err != nil {
@@ -599,7 +817,9 @@ func TestASyncLengthCrossesTheForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if written := text.Write(read); written != string(said) {
+	same := strings.Replace(string(said), `"version": 12,`,
+		fmt.Sprintf(`"version": %d,`, text.Version), 1)
+	if written := text.Write(read); before(written, "timerA") != before(same, "timerA") {
 		t.Errorf("the kit's tune of sync lengths writes back as\n%s", written)
 	}
 	rows := read.Tunes[0].Table.Rows

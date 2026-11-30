@@ -18,13 +18,94 @@ The version names every file. It is read out of `pom.xml`, or is
 the script's one argument.
 
 The Go tree is a separate module, `github.com/odipar/ymxs/go`, and a
-version of it is a tag of that directory: `go/v0.12.0` beside `v0.12.0`.
+version of it is a tag of that directory: `go/v0.13.0` beside `v0.13.0`.
 
-A player pins a version of this format: the structure's version is 12, a
-writer writes 12 and a reader reads 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3,
+A player pins a version of this format: the structure's version is 13, a
+writer writes 13 and a reader reads 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and
+3,
 and a release's number names the tools rather than the format.
 
 ## Published
+
+### 0.13.0, 2026-11-30
+
+<https://github.com/odipar/YMXS/releases/tag/v0.13.0>, built from the
+commit tagged `v0.13.0`.
+
+The structure's version is 13, every proposal of the review of version 12
+(odipar/YMXS#122, #127): an operation is a start, a change or a stop, each
+timer keeps the values a row leaves, a tune lists its sources and
+transformations and selects them by number, a mapping is a part a
+register, a sync is a field of a target, a voice keeps its sync length,
+and JSON writes a run of -1 as one element. A writer writes 13, and a
+reader reads 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3.
+
+- **The operations.** `Start`, `Change` and `Stop` in place of `Start`,
+  `Retune`, `Stop`, `Remap` and `Recut` (SPEC.md 1.7, 4.3). A `Change`
+  has a prescaler, a count, a mapping and a cut, each present or absent,
+  and the two resets; a `Start` has a source number, a target present or
+  absent, `deferred` and a `Change`. Each timer keeps a target, a
+  prescaler, a count and a part a register, which a start and a change set
+  at their frame, and a start runs with those it keeps after its row, its
+  cut the whole table where it has none. A change on an idle timer sets
+  them and leaves the timer idle, so every tick has a source connected.
+  Rules 3, 4 and 5 go, every place is row 0 before the first frame, and
+  rules 6 and 7 are rules 3 and 4.
+- **Sources, transformations and mappings.** A tune lists its sources and
+  its transformations, started or not and selected or not; a start
+  selects a source by number, 0 copy from frame, and a part a
+  transformation, 0 the identity (1.9). A source is rows of one to three
+  values, and a mapping maps a register to its part (3.6.3). The
+  connections, the width types, `Mapping`, `Part` and `Identity` go, and
+  so do the first-start order and the equality of sources. New errors of
+  the structure: a source or a part outside its list, a start of no
+  target, no prescaler or no count where the timer keeps none, a change of
+  no field and no reset, and the shape and width of a source (1.11).
+- **Syncs.** `SyncTone` goes: `SetTone` and `SetVoice` have `sync`, and
+  targets 25 to 27 are `syncToneA` to `syncToneC` and 28 to 30
+  `syncVoiceA` to `syncVoiceC`, the period through a sync, then the volume
+  (3.1, 3.9). A voice keeps its sync length until a row sets another
+  (1.6).
+- **The forms.** A JSON timer object has a column a field some row sets,
+  `stop` among them, and no `shape`; `mapping` is an object of columns
+  `r0` to `r13`; `syncSteps` is -1 where a row leaves a length; and in a
+  column of registers, timers, mappings and sync lengths n cells of -1
+  are the one element -n (json.md 1.9, 5.5, 6.1, 6.7). A CSV timer block
+  has twelve columns, and a mapping cell is pairs `rN:k` (csv.md 3.9,
+  3.10). A file of version 3 to 12 reads into version 13: a start sets
+  every field, the part of every register of its target included; a
+  retune, a remap and a recut are changes; the lists are the first-start
+  and first-use lists of version 12 (json.md 6.8, 6.9). Two readings
+  differ from version 12: a retune on an idle timer leaves it idle, and a
+  remap on a timer no row starts reads as a row that leaves that timer
+  alone.
+- **The record.** A start has every field, the kept values resolved; a
+  `change` replaces a `retune`, a `remap` and a `recut`, with the fields
+  it has; and `lengths` are the kept lengths (SPEC.md 7.4).
+- **The Go module.** `ymxs.Operation` is a `Start`, a `Change` or a
+  `Stop`; `ymxs.Change` has a pointer for each field that may be absent
+  and a map of parts; `ymxs.Tune` has `Sources` and `Transformations`;
+  `ymxs.Kept` and `ymxs.KeptAfter` are the values a timer keeps;
+  `ymxs.SetTone` and `ymxs.SetVoice` have `Sync`. `text.Version` is 13,
+  `text.Change` 13, and `text.Version12` reads the layout of version 12
+  or before.
+- **The examples.** The kit has a seventeenth tune, `kept`, a file of
+  version 13 whose record shows the values kept across the wrap, and
+  every file under `doc/tunes` is version 13: their JSON is 83,939 bytes,
+  317,780 at 0.12.0.
+
+Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release
+writes in 12 dumps of 12 the tune that `ym-to-ymxs` of 0.12.0 writes, read
+and written again by this release, but for the identity part of every
+register of each start's target, which a start of version 12 sets and this
+release leaves to the timer; it reports the same. `ymxs-check` exits,
+writes and reports the same on 25 of the 26 tunes of the kit and the
+examples of 0.12.0, and on `transformations` reports one warning fewer,
+the rule 5 line of a remap on an idle timer. `ymxs-csv-to-json` reads the
+two CSV examples of 0.12.0, and `ymxs-merge` its ten JSON examples, into
+the tunes of version 13 under `doc/tunes`.
+
+Checks: `bin/suite` green, 278 tests and 0 skipped.
 
 ### 0.12.0, 2026-11-28
 

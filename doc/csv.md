@@ -153,26 +153,27 @@ target of two or three registers its line is `a source of 1 values a row
 on setRn, which reads U` of 5.1, which ends the reading (4.1 step 6).
 
 **3.7** A `registers` block has a column a register, a column a voice some
-row syncs, a column a voice of a sync length other than 1 at some row, and
-a row line a row of the tune; an emitter emits one row line for each row
-that sets a register, syncs a voice or has a sync length other than 1
-(6.2). The ranges are those of json.md 5.1:
+row syncs, a column a voice some row sets a sync length of, and a row line
+a row of the tune; an emitter emits one row line for each row that sets a
+register, syncs a voice or sets a sync length (6.2). The ranges are those
+of json.md 5.1:
 
 | column | cell | meaning |
 |---|---|---|
 | `row` | a whole number from 0 to R minus 1 | the row of the tune |
 | `r0` to `r13` | empty, or a whole number in the range of the register | empty: the row leaves that register unchanged; a number: the value the row sets that register to |
 | `syncA`, `syncB`, `syncC` | empty, or 1 | empty: the row leaves the square of voice A, B or C as it is; 1: the row syncs that voice (SPEC.md 3.9) |
-| `syncStepsA`, `syncStepsB`, `syncStepsC` | empty, or a whole number from 1 to 16 | empty or 1: the sync length of voice A, B or C at the row is 1; another number: the sync length (SPEC.md 1.6, 3.9.1) |
+| `syncStepsA`, `syncStepsB`, `syncStepsC` | empty, or a whole number from 1 to 16 | empty: the row leaves the sync length of voice A, B or C; a number: the sync length the row sets (SPEC.md 1.6, 3.9.1); in a file of version 12, empty or 1 is a length of 1 at the row, read as json.md 5.5 reads a file of version 12 |
 
 **3.8** A reader reads each row line of a `registers` block in file order;
 a row line sets, for the row its `row` cell names, each register whose
 cell is filled, syncs each voice whose sync cell is 1, and sets the sync
-length of each voice whose sync length cell is filled: a cell of 1 leaves
-the voice out of the row's `syncSteps`, and every other whole number is
-its sync length, so one outside 1 to 16 is an error of the structure (5.3).
-Where two row lines of the `registers` blocks of one tune name one row,
-the later in file order sets a register or a sync length both fill.
+length of each voice whose sync length cell is filled, a whole number, so
+one outside 1 to 16 is an error of the structure (5.3); in a file of
+version 12 a cell of 1 or empty is a length of 1 at the row, read as
+json.md 5.5 reads a file of version 12. Where two row lines of the
+`registers` blocks of one tune name one row, the later in file order sets
+a register or a sync length both fill.
 
 **3.9** A `timerA`, `timerB`, `timerC` or `timerD` block has a row line a
 row of the tune that acts on that timer, T the timer's letter, S the
@@ -186,7 +187,7 @@ empty cell is a field the row leaves:
 |---|---|---|
 | `row` | a whole number from 0 to R minus 1 | the row of the tune |
 | `source` | a whole number from 0 to S | the number of the source of a start, 0 for copy from frame (SPEC.md 3.8) |
-| `target` | a whole number from 0 to 27 | the target of a start (SPEC.md 3.1.2): 0 to 13 is `setRn`, 14 to 24 the targets of two and three registers, and 25 to 27 the targets of a sync |
+| `target` | a whole number from 0 to 30 | the target of a start (SPEC.md 3.1.2): 0 to 13 is `setRn`, 14 to 24 the targets of two and three registers, and 25 to 30 the targets of a sync |
 | `prescaler` | 4, 10, 16, 50, 64, 100 or 200 | the divisor of the prescaler of a start or a change |
 | `count` | a whole number from 0 to 255 | the count of a start or a change, the value of the timer's data register |
 | `timerReset` | `1` | `timerReset` of a start or a change set; an empty cell is clear |
@@ -235,21 +236,23 @@ There, read `shape`, then only its selected cells, in the order of the
 table; for `timerReset`, `placeReset` and `deferred`, 1 is true and every
 other whole number is false.
 
-In version 11 or before, a `syncStepsA`, `syncStepsB` or `syncStepsC`
-column of a `registers` block is an error (5.1). In version 11 an
-`evenSyncA`, `evenSyncB` or `evenSyncC` column of a `registers` block is a
-column of 1 or empty cells, each 1 a sync length of 2 of voice A, B or C
-at the row (json.md 2.4), and in another version such a column is an error
-(5.1). In version 9 or before, a `syncA`, `syncB` or `syncC` column of a
-`registers` block and a `target` of 25 to 27 are errors (5.1). In version
-8 or before, a `source` of 0 is an error (5.1). In version 7 or before,
-skip `first` and `last` columns and read each start under the whole table
-of its source (json.md 2.4); a `shape` of 4 is an error (5.1). In version
-6 or before, also skip `mapping` columns and read each start with no
-mapping parts; reject `transformation` and `entry` as unknown blocks (4.1
-step 5). In version 4 or 3, also skip `deferred` and read it as clear
-(json.md 2.4). For repeated row numbers in one timer's blocks, the later
-row line replaces the earlier.
+In version 12 or before, a `target` of 28 to 30 is an error (5.1). In
+version 11 or before, a `syncStepsA`, `syncStepsB` or `syncStepsC` column
+of a `registers` block is an error (5.1). In version 11 an `evenSyncA`,
+`evenSyncB` or `evenSyncC` column of a `registers` block is a column of 1
+or empty cells, each 1 a sync length of 2 of voice A, B or C at the row,
+read as json.md 5.5 reads a file of version 12 (json.md 2.4), and in
+another version such a column is an error (5.1). In version 9 or before, a
+`syncA`, `syncB` or `syncC` column of a `registers` block and a `target`
+of 25 to 27 are errors (5.1). In version 8 or before, a `source` of 0 is
+an error (5.1). In version 7 or before, skip `first` and `last` columns
+and read each start under the whole table of its source (json.md 2.4); a
+`shape` of 4 is an error (5.1). In version 6 or before, also skip
+`mapping` columns and read each start with no mapping parts; reject
+`transformation` and `entry` as unknown blocks (4.1 step 5). In version 4
+or 3, also skip `deferred` and read it as clear (json.md 2.4). For
+repeated row numbers in one timer's blocks, the later row line replaces
+the earlier.
 
 **3.11** A `transformation` block has one row line and opens a
 transformation, the n-th `transformation` block of a tune opening
@@ -320,13 +323,13 @@ where every step passes.
    whole number 0 to R - 1; in a file of version 13 the cells in the order
    of 3.9, each filled cell a whole number as read but `mapping` and the
    `timerReset`, `placeReset`, `deferred` and `stop` cells, which are `1`
-   or empty, `target` 0 to 27 and `prescaler` one of the seven divisors,
+   or empty, `target` 0 to 30 and `prescaler` one of the seven divisors,
    the `mapping` cell pairs (3.10), then the other conditions of json.md
-   6.4 in their order; in a file of version 12 or before `shape` 0, 1, 2, 3
-   in a file of version 7 to 12, and 4 in a file of version 8 to 12, then
-   the cells the shape selects, each but `mapping` a whole number as read:
-   for a start `source` (0 to S, 1 to S in a file of version 8 or before),
-   `target` (0 to 27, 0 to 24 in a file of version 9 or before),
+   6.4 in their order; in a file of version 12 or before `shape` 0, 1, 2,
+   3 in a file of version 7 to 12, and 4 in a file of version 8 to 12,
+   then the cells the shape selects, each but `mapping` a whole number as
+   read: for a start `source` (0 to S, 1 to S in a file of version 8 or
+   before), `target` (0 to 27, 0 to 24 in a file of version 9 or before),
    `prescaler` (one of the seven divisors), `count`, `timerReset`,
    `placeReset`, in a file of version 5 to 12 `deferred`, in a file of
    version 7 to 12 `mapping`, and in a file of version 8 to 12 `first` and
@@ -412,7 +415,8 @@ target's name (SPEC.md 3.1.2).
 | a part of a `mapping` cell outside 0 to M, in a file of version 7 to 12 | `row I maps through transformation N, and the tune has M` |
 | a `target` cell above 13 in a file of version 3 | `target N, and version 3 reaches 0 to 13` |
 | a `target` cell above 24 in a file of version 4 to 9, K the version | `target N, and version K reaches 0 to 24` |
-| any other `target` cell outside 0 to 27 | `no target N: a tune reaches 0 to 27` |
+| a `target` cell above 27 in a file of version 10 to 12, K the version | `target N, and version K reaches 0 to 27` |
+| any other `target` cell outside 0 to 30 | `no target N: a tune reaches 0 to 30` |
 | a `prescaler` cell other than the seven divisors | `no prescaler divides by N: a timer's are 4, 10, 16, 50, 64, 100 and 200` |
 | a start whose source has W values a row on a target that reads U, U other than W, in a file of version 12 or before | `a source of W values a row on setRn, which reads U` |
 | a cell read as a whole number that is not one | `WHAT is "CELL", and this form requires a whole number` |
@@ -437,16 +441,16 @@ selects but `mapping`, which 3.10 reads. An empty cell read as a whole
 number is such an error, so an empty `value` and an empty `value1` report
 WHAT `value1`; an empty `repeat` is a table that plays once, an empty `r0`
 to `r13` a register the row leaves unchanged, and an empty `syncStepsA` to
-`syncStepsC` a sync length of 1. A `version`, `rows` or `rate` column
-absent from its block (2.4) is such an error at the block's one row line;
-a `row`, `shape` or `entry` column absent, or a `value` block with neither
-a `value` nor a `value1` column, at the first row line; in a file of
-version 12 or before a `source`, `target`, `prescaler`, `count`,
-`timerReset`, `placeReset` or `deferred` column absent from a timer block,
-at the first row line whose shape selects it, and a `mapping` column
-absent reads as an empty cell, the line `mapping is "", and this form
-requires a whole number a part` at the first row line whose shape selects
-it.
+`syncStepsC` a sync length the row leaves, in a file of version 12 a sync
+length of 1. A `version`, `rows` or `rate` column absent from its block
+(2.4) is such an error at the block's one row line; a `row`, `shape` or
+`entry` column absent, or a `value` block with neither a `value` nor a
+`value1` column, at the first row line; in a file of version 12 or before
+a `source`, `target`, `prescaler`, `count`, `timerReset`, `placeReset` or
+`deferred` column absent from a timer block, at the first row line whose
+shape selects it, and a `mapping` column absent reads as an empty cell,
+the line `mapping is "", and this form requires a whole number a part` at
+the first row line whose shape selects it.
 
 **5.3** An error of the structure is a condition of SPEC.md 1.11. A reader
 reports every one present after step 9 of 4.1, one line each, the lines of
@@ -477,21 +481,20 @@ the first. Every line ends with a line feed, U+000A, the last of the file
 included, and the last row line is the last line of the file.
 
 **6.2** An emitter emits a `registers` block in every tune, with a row
-line for each row that sets a register, syncs a voice or has a sync length
-other than 1, a sync column for each voice some row syncs and a sync
-length column for each voice of a sync length other than 1 at some row, a
-tune whose rows leave every register alone, sync no voice and have a sync
-length of 1 alone having a `registers` block of its column line alone, and
-a timer block, with every column of 3.9 and a row line for each row that
+line for each row that sets a register, syncs a voice or sets a sync
+length, a sync column for each voice some row syncs and a sync length
+column for each voice some row sets a length of, a tune whose rows act on
+timers alone having a `registers` block of its column line alone, and a
+timer block, with every column of 3.9 and a row line for each row that
 acts on the timer, where some row acts on it.
 
 **6.3** An emitter emits a number in decimal, `-` before one below 0 and
 the one sign; an empty cell for the `repeat` of a table that plays once,
-for a register the row leaves unchanged, for a sync length of 1, and for a
-field the row leaves (3.9); `1` for a reset, `deferred` or `stop` set and
-an empty cell for one clear; and in `mapping` a pair `rN:k` for each part
-the row sets, in register order, separated by one space, and an empty cell
-where it sets none. A cell is quoted as 2.5 defines.
+for a register the row leaves unchanged, for a sync length the row leaves,
+and for a field the row leaves (3.9); `1` for a reset, `deferred` or
+`stop` set and an empty cell for one clear; and in `mapping` a pair `rN:k`
+for each part the row sets, in register order, separated by one space, and
+an empty cell where it sets none. A cell is quoted as 2.5 defines.
 
 **6.4** A file an emitter emits from a structure free of the conditions of
 SPEC.md 1.11 reads into a structure that is emitted again as identical
@@ -522,10 +525,10 @@ is the same number or text in both:
 | -1 at index i of register column `rn` | an empty cell `rn` of the row line with `row` i, or no row line with `row` i where every register column is -1 at i |
 | a register column absent from `registers` | an empty cell `rn` in every row line |
 | 1 at index i of sync column `v` of `syncs` | the cell `syncV` of the row line of `registers` with `row` i, `1`, V the voice of `v` |
-| 0 at index i of sync column `v` of `syncs` | an empty cell `syncV` of the row line with `row` i, or no row line with `row` i where the row sets no register, syncs no voice and has a sync length of 1 alone |
+| 0 at index i of sync column `v` of `syncs` | an empty cell `syncV` of the row line with `row` i, or no row line with `row` i where the row sets no register, syncs no voice and sets no sync length |
 | a sync column absent from `syncs` | no `syncV` column in the `registers` block |
-| the value n at index i of sync length column `v` of `syncSteps`, n other than 1 | the cell `syncStepsV` of the row line of `registers` with `row` i, n, V the voice of `v` |
-| 1 at index i of sync length column `v` of `syncSteps` | an empty cell `syncStepsV` of the row line with `row` i, or no row line with `row` i where the row sets no register, syncs no voice and has a sync length of 1 alone |
+| the value n at index i of sync length column `v` of `syncSteps`, n other than -1 | the cell `syncStepsV` of the row line of `registers` with `row` i, n, V the voice of `v` |
+| -1 at index i of sync length column `v` of `syncSteps` | an empty cell `syncStepsV` of the row line with `row` i, or no row line with `row` i where the row sets no register, syncs no voice and sets no sync length |
 | a sync length column absent from `syncSteps` | no `syncStepsV` column in the `registers` block |
 | the value v at index i of a column of `timerT`, v other than -1 | the cell of that column of the row line of the `timerT` block with `row` i |
 | -1 at index i of a column of `timerT`, another column other than -1 at i | an empty cell of that column of the row line with `row` i |

@@ -29,8 +29,8 @@ register an effect runs on, a tune that wraps, a tune that plays once, a
 multi whose second tune runs at another rate, the targets of two and three
 registers with the sources of two and three values a row they run, a
 deferred start, cuts and changes of the cut (SPEC.md 3.7), copy from frame
-(SPEC.md 3.8), syncs at a frame and through the three targets of a sync at
-sync lengths of 1, 2, 3 and 8 (SPEC.md 3.9), a file of version 11 whose
+(SPEC.md 3.8), syncs at a frame and through the three `syncTone` targets
+at sync lengths of 1, 2, 3 and 8 (SPEC.md 3.9), a file of version 11 whose
 even syncs read as sync lengths of 2 (json.md 2.4), and transformation
 cases:
 

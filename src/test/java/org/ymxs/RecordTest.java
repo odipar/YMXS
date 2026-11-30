@@ -193,17 +193,54 @@ final class RecordTest {
         assertTrue(!lines.get(2).contains("\"s\""), lines.get(2));
     }
 
-    /** A frame's line lists each voice of a sync length other than 1 at
-     *  the row as {@code lengths}, after {@code w} and {@code s}, keyed by its
-     *  letter with the length (SPEC.md 7.4). */
+    /** A frame's line lists each voice whose sync length after the row is
+     *  other than 1 as {@code lengths}, after {@code w} and {@code s}, keyed
+     *  by its letter with the length: the line of a row that leaves a
+     *  voice's length lists the length the voice keeps, through the wrap
+     *  (SPEC.md 1.6, 7.4). */
     @Test
     void aFrameListsTheSyncLengthsOfItsRow() {
-        List<String> lines = Record.record(TextTest.syncSteps());
+        List<String> lines = Record.record(TextTest.syncSteps(), 5);
         assertTrue(lines.get(2).startsWith("{\"result\":0,\"w\":{},\"lengths\":{\"A\":2},"
                 + "\"e\":{\"A\":{\"start\":"), lines.get(2));
         assertEquals("{\"result\":0,\"w\":{\"2\":50},\"s\":[\"B\",\"C\"],"
-                + "\"lengths\":{\"B\":3,\"C\":8},\"e\":{}}", lines.get(3));
+                + "\"lengths\":{\"A\":2,\"B\":3,\"C\":8},\"e\":{}}", lines.get(3),
+                "voice A keeps the length of row 1");
         assertTrue(!lines.get(1).contains("\"lengths\""), lines.get(1));
+        assertEquals("{\"result\":0,\"w\":{\"0\":100,\"1\":1,\"7\":56},\"s\":[\"A\"],"
+                + "\"lengths\":{\"A\":2,\"B\":3,\"C\":8},\"e\":{}}", lines.get(4),
+                "row 0 after the wrap");
+    }
+
+    /** The record of a tune of version 12 has the sync length of each voice
+     *  at each row in every pass, as the lengths its rows set (json.md 5.5):
+     *  voice A at 2, 2, 2 and 3, and voice C at 5 on row 3 alone, the repeat
+     *  row 1 setting it back to 1. */
+    @Test
+    void aTuneOfVersionTwelveRecordsTheSyncLengthOfItsRows() {
+        List<String> lines = Record.record(TextTest.twelveSteps(), 8);
+        List<String> lengths = new ArrayList<>();
+        for (String line : lines.subList(1, lines.size())) {
+            int at = line.indexOf("\"lengths\":");
+            lengths.add(at < 0 ? "" : line.substring(at, line.indexOf('}', at) + 1));
+        }
+        String a = "\"lengths\":{\"A\":2}";
+        String three = "\"lengths\":{\"A\":3,\"C\":5}";
+        assertEquals(List.of(a, a, a, three, a, a, three), lengths);
+    }
+
+    /** The line of a start on {@code syncVoiceA} has that target name, and
+     *  the writes of a sync at a start are outside the record (SPEC.md 7.1,
+     *  7.4). */
+    @Test
+    void aStartOnASyncVoiceTargetRecordsItsName() {
+        List<String> lines = Record.record(TextTest.syncVoice());
+        assertEquals("{\"result\":0,\"w\":{\"7\":62},\"lengths\":{\"A\":4},\"e\":{\"A\":"
+                + "{\"start\":{\"target\":\"syncVoiceA\",\"source\":1,\"prescaler\":4,"
+                + "\"count\":100,\"timerReset\":true,\"placeReset\":true,\"deferred\":false,"
+                + "\"mapping\":0,\"first\":0,\"last\":1}}}}", lines.get(1));
+        assertTrue(lines.get(2).contains("\"lengths\":{\"A\":4}"), lines.get(2));
+        assertTrue(!lines.get(3).contains("\"lengths\""), lines.get(3));
     }
 
 }

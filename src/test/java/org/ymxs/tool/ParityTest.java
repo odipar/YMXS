@@ -345,9 +345,10 @@ final class ParityTest {
         }
     }
 
-    /** A target outside 0 to 24 in a file of version 4, and outside 0 to 27
-     *  in a file of version 10, is one error of the form, the same line in
-     *  both trees and both forms (json.md 8.1, csv.md 5.1). */
+    /** A target outside 0 to 24 in a file of version 4, outside 0 to 27 in
+     *  a file of version 10, and outside 0 to 30 in a file of this version,
+     *  is one error of the form, the same line in both trees and both forms
+     *  (json.md 8.1, csv.md 5.1). */
     @Test
     void aTargetOutside0To24IsOneLineInBothTrees() throws Exception {
         String four = "target 30, and version 4 reaches 0 to 24";
@@ -359,10 +360,17 @@ final class ParityTest {
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", THREE_CSV
                 .replace("ymxs,3,1", "ymxs,4,1").replace("0,0,1,8,", "0,0,1,25,"),
                 "target 25, and version 4 reaches 0 to 24"));
-        String ten = new String(both("ymxs-json-to-csv", file("doc/conformance/tunes/sync.json")),
-                StandardCharsets.UTF_8).replace("\n1,0,25,4,", "\n1,0,30,4,");
-        wrongInBothTrees(new Wrong("ymxs-csv-to-json", ten,
-                "no target 30: a tune reaches 0 to 27"));
+        String kit = new String(file("doc/conformance/tunes/sync.json"), StandardCharsets.UTF_8);
+        wrongInBothTrees(new Wrong("ymxs-check", kit.replace(
+                "\"target\": [-1,25,-1,-1,-1,-1,-1,-1],",
+                "\"target\": [-1,28,-1,-1,-1,-1,-1,-1],"),
+                "target 28, and version 10 reaches 0 to 27"));
+        String thirteen = new String(both("ymxs-json-to-csv", kit.getBytes()),
+                StandardCharsets.UTF_8);
+        wrongInBothTrees(new Wrong("ymxs-csv-to-json", thirteen.replace("\n1,0,25,4,",
+                "\n1,0,31,4,"), "no target 31: a tune reaches 0 to 30"));
+        wrongInBothTrees(new Wrong("ymxs-csv-to-json", tables(thirteen, 12).replace(
+                "\n1,0,25,", "\n1,0,30,"), "target 30, and version 12 reaches 0 to 27"));
     }
 
     /**
@@ -523,10 +531,11 @@ final class ParityTest {
                 "syncC at row 0 is 3, and a sync is 1 or empty"));
     }
 
-    /** A row's sync lengths, the kit's tune of them: the two trees cross the
-     *  forms and check it to the same bytes, and report the same line for
-     *  each error of the forms and of a sync length outside 1 to 16 (json.md
-     *  2.4, 5.5, csv.md 3.7, SPEC.md 1.11). */
+    /** A row's sync lengths, the kit's tune of them at version 12: the two
+     *  trees read it as the lengths its rows set, cross the forms and check
+     *  it to the same bytes, and report the same line for each error of the
+     *  forms and of a sync length outside 1 to 16 (json.md 2.4, 5.5, csv.md
+     *  3.7, SPEC.md 1.11). */
     @Test
     void aSyncLengthReadsTheSameInBothTrees() throws Exception {
         byte[] kit = file("doc/conformance/tunes/sync-steps.json");
@@ -536,7 +545,7 @@ final class ParityTest {
         both("ymxs-check", kit);
         assertEquals(new String(both("ymxs-merge", kit), StandardCharsets.UTF_8), json,
                 "the kit's tune crosses the forms and back as the JSON of this version");
-        String a = "\"a\": [1,2,8,1,3,1,1,1],";
+        String a = "\"a\": [-1,2,8,1,3,1,-1,-1],";
         String four = "4,,,,,,,,,,,,,,,1,1,3,16,\n";
         assertTrue(json.contains("\"syncSteps\": {") && json.contains(a), json);
         assertTrue(csv.contains(",r13,syncB,syncC,syncStepsA,syncStepsB,syncStepsC\n") &&
@@ -547,11 +556,17 @@ final class ParityTest {
                 csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,11,1"),
                 "syncStepsA, and version 11 has no sync lengths"));
         wrongInBothTrees(new Wrong("ymxs-check", json.replace(a,
-                "\"a\": [1,2,8,1,3,1,1,17],"),
+                "\"a\": [-1,2,8,1,3,1,-1,17],"),
                 "tune 1: row 7: a sync length of 17 for voice A: a sync is 1 to 16 steps"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", csv.replace(four,
                 "4,,,,,,,,,,,,,,,1,1,x,8,\n"),
                 "syncStepsA is \"x\", and this form requires a whole number"));
+        // the repeat row sets the length where it differs from the last
+        // row's, so the loop syncs as the first pass does (json.md 5.5)
+        String looped = new String(both("ymxs-merge", new String(kit, StandardCharsets.UTF_8)
+                .replace("\"a\": [1,2,8,1,3,1,1,1],", "\"a\": [1,2,8,1,3,1,1,5],")
+                .getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        assertTrue(looped.contains("\"a\": [1,2,8,1,3,1,-1,5],"), looped);
     }
 
     /** A file of version 11, the kit's tune of even syncs: the two trees read
@@ -566,14 +581,16 @@ final class ParityTest {
         String json = new String(both("ymxs-csv-to-json", csv.getBytes(StandardCharsets.UTF_8)),
                 StandardCharsets.UTF_8);
         both("ymxs-check", kit);
-        assertTrue(json.contains("\"a\": [1,1,2,2,1,1,1,1],") && !json.contains("evenSyncs"),
-                json);
+        assertTrue(json.contains("\"a\": [-1,-1,2,-1,1,-1,-1,-1],")
+                && !json.contains("evenSyncs"), json);
         String tables = tables(csv, 11)
                 .replace("syncStepsA,syncStepsB,syncStepsC", "evenSyncA,evenSyncB,evenSyncC")
                 .replace("\n2,,,,,,,,,,,,,,,,,2,,\n", "\n2,,,,,,,,,,,,,,,,,1,,\n")
-                .replace("\n3,190,,,,,,,,,,,,,,,,2,,\n", "\n3,190,,,,,,,,,,,,,,,,1,,\n")
-                .replace("\n4,,,,,,,,,,,,,,,1,,,2,\n", "\n4,,,,,,,,,,,,,,,1,,,1,\n")
-                .replace("\n6,,,,,,,,,,,,,,,,,,,2\n", "\n6,,,,,,,,,,,,,,,,,,,1\n");
+                .replace("\n3,190,,,,,,,,,,,,,,,,,,\n", "\n3,190,,,,,,,,,,,,,,,,1,,\n")
+                .replace("\n4,,,,,,,,,,,,,,,1,,1,2,\n", "\n4,,,,,,,,,,,,,,,1,,,1,\n")
+                .replace("\n5,,,,,,,,,,,,,,,,1,,1,\n", "\n5,,,,,,,,,,,,,,,,1,,,\n")
+                .replace("\n6,,,,,,,,,,,,,,,,,,,2\n", "\n6,,,,,,,,,,,,,,,,,,,1\n")
+                .replace("\n7,,,,,,,,,,,,,,,,,,,1\n", "\n");
         assertEquals(json, new String(both("ymxs-csv-to-json",
                 tables.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8),
                 "the tables of version 11 read as the file of version 11");

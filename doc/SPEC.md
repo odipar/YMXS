@@ -94,20 +94,18 @@ public interface YMXS {
 
     record Cut(int first, int last) { }
 
-    sealed interface Target permits SetRegister, SetTone, SyncTone, SetNoise,
+    sealed interface Target permits SetRegister, SetTone, SetNoise,
             SetEnvelope, SetVoice, SetBuzzer { }
 
     record SetRegister(Register register) implements Target { }
 
-    record SetTone(Voice voice) implements Target { }
-
-    record SyncTone(Voice voice) implements Target { }
+    record SetTone(Voice voice, boolean sync) implements Target { }
 
     record SetNoise(Voice voice) implements Target { }
 
     record SetEnvelope() implements Target { }
 
-    record SetVoice(Voice voice) implements Target { }
+    record SetVoice(Voice voice, boolean sync) implements Target { }
 
     record SetBuzzer() implements Target { }
 
@@ -151,12 +149,15 @@ and where absent the table has ended.
 **1.6 A row.** `registers` maps each register to the value the row sets;
 `operations` maps each timer to its operation; `syncs` is the voices whose
 square the row syncs at step 4 of its frame (3.9); `syncSteps` maps a
-voice to its sync length, 1 to 16 steps (3.9.1), for the sync of its
-frame, the syncs of a sync target at the ticks 3.9.4 defines, and the sync
-at a start (3.9.5). An absent register keeps its value; an absent timer
-continues unchanged; an absent voice has a sync length of 1. A row sets
-each register at most once and performs at most one operation on each
-timer.
+voice to the sync length the row sets, 1 to 16 steps (3.9.1). Each voice
+keeps a sync length, 1 before the first row that sets it, and the wrap
+leaves it. The length of a voice *after row N* is the length row N sets
+for it, and where row N leaves it the length after the row before, 1
+before row 0; it is the length for the sync of the frame of row N, the
+syncs of a sync target at the ticks 3.9.4 defines, and the sync at a start
+(3.9.5). An absent register keeps its value; an absent timer continues
+unchanged; an absent voice keeps its sync length. A row sets each register
+at most once and performs at most one operation on each timer.
 
 **1.7 An effect and the three operations.** The effect of a timer is the
 source connected to a target on it through a mapping, under a cut, at the
@@ -186,9 +187,10 @@ the count and the parts the timer keeps after its row, and with its cut,
 or the whole table of its source where it has none (3.7.1).
 
 **1.8 Targets, sources and mappings.** A target writes one, two or three
-registers (3.1): `SetRegister` writes one; `SetTone`, `SyncTone`,
-`SetNoise` and `SetEnvelope` write two; `SetVoice` and `SetBuzzer` write
-three. A source is a name and a table of rows of one, two or three values,
+registers (3.1): `SetRegister` writes one; `SetTone`, `SetNoise` and
+`SetEnvelope` write two; `SetVoice` and `SetBuzzer` write three. `SetTone`
+and `SetVoice` with `sync` set write the period as a sync of the voice
+(3.9). A source is a name and a table of rows of one, two or three values,
 every row of one length (3.2), and a start runs it on a target that reads
 as many values a row (1.11). Source 0 is copy from frame, a source of one
 row whose values are the frame values of the registers the target writes
@@ -257,7 +259,7 @@ the register of the target it reaches.
 | the last row L of the cut of a `Change` is below its first row F | `a cut of rows F to L: a cut ends at or after the row it begins at` |
 | the first row of the cut of a `Change` is F, outside 0 to R - 1, R the rows, 1 or more, of the source of a `Start` on its timer | `the source has R rows and the cut begins at row F` |
 | the last row of the cut of a `Change` is L, outside 0 to R - 1, R the rows, 1 or more, of the source of a `Start` on its timer | `the source has R rows and the cut ends at row L` |
-| a row's sync length of voice V is D, outside 1 to 16 | `a sync length of D for voice V: a sync is 1 to 16 steps` |
+| a row sets the sync length of voice V to D, outside 1 to 16 | `a sync length of D for voice V: a sync is 1 to 16 steps` |
 
 A `Change` with a mapping is read against each `Start` on its timer at any
 row of the tune, before or after the `Change`, with the source of that
@@ -413,7 +415,8 @@ reaching register i (3.6). Source width must match target width (3.2.1).
 | `setEnvelope` | R11 R12 | 2 |
 | `setBuzzer` | R11 R12 R13 | 3 |
 | `setNoiseA`, `setNoiseB`, `setNoiseC` | R6 R8, R6 R9, R6 R10 | 2 |
-| `syncToneA`, `syncToneB`, `syncToneC` | R0 R1, R2 R3, R4 R5, through a sync of the voice (3.9) | 2 |
+| `syncToneA`, `syncToneB`, `syncToneC` | R0 R1, R2 R3, R4 R5, through a sync of the voice (3.9): `SetTone` with `sync` set | 2 |
+| `syncVoiceA`, `syncVoiceB`, `syncVoiceC` | R0 R1 R8, R2 R3 R9, R4 R5 R10, the period through a sync of the voice (3.9), then the volume: `SetVoice` with `sync` set | 3 |
 
 `setR7` writes bits 5 to 0 of the value written (3.6.4) and leaves 7 and 6
 (2.4). A tone target writes the twelve bits of a voice's period, fine then
@@ -421,10 +424,11 @@ coarse (2.2); a voice target writes those and the volume, whose bit 4
 selects the envelope (2.3); an envelope target writes the sixteen bits of
 the envelope period (2.2), and a buzzer target those and the shape, which
 every write restarts (2.5). A noise target writes the noise period and one
-voice's volume; R6 is one register for the three voices (2.1), so two noise
-targets running at once write one period and the later tick's write
-remains. A sync target writes the two values of a tone target as the
-writes of a sync of its voice (3.9.1).
+voice's volume; R6 is one register for the three voices (2.1), so two
+noise targets running at once write one period and the later tick's write
+remains. A *sync target*, `SetTone` or `SetVoice` with `sync` set, writes
+the two values of the period as the writes of a sync of its voice (3.9.1),
+and `SetVoice` then the volume.
 
 The order of the writes is the player's, except the writes of a sync
 (3.9.1), with the two the sound depends on fixed here: a voice's fine byte
@@ -433,13 +437,14 @@ is the new fine with the old coarse rather than the other way round; and a
 buzzer's shape after its period, since writing the shape restarts the
 generator on the period in effect.
 
-**3.1.2** A target of one register is numbered by its register, 0 to 13, and
-named `set` followed by the register's name. The targets of several
-registers are numbered 14 to 27, in the order of the table above:
+**3.1.2** A target of one register is numbered by its register, 0 to 13,
+and named `set` followed by the register's name. The targets of several
+registers are numbered 14 to 30, in the order of the table above:
 `setToneA` 14, `setToneB` 15, `setToneC` 16, `setVoiceA` 17, `setVoiceB`
 18, `setVoiceC` 19, `setEnvelope` 20, `setBuzzer` 21, `setNoiseA` 22,
-`setNoiseB` 23, `setNoiseC` 24, `syncToneA` 25, `syncToneB` 26 and
-`syncToneC` 27. A later version numbers further targets 28 to 127 (8.2).
+`setNoiseB` 23, `setNoiseC` 24, `syncToneA` 25, `syncToneB` 26,
+`syncToneC` 27, `syncVoiceA` 28, `syncVoiceB` 29 and `syncVoiceC` 30. A
+later version numbers further targets 31 to 127 (8.2).
 
 ### 3.2 The sources
 
@@ -802,7 +807,7 @@ step misses a step now and then: about one in 95 by Tattersall's count.
 
 **3.9.3 At a frame.** Before step 1 of 4.4, for each voice of the row's
 `syncs` on whose period no effect runs at step 4 (6.2 d): a sync at the
-row's sync length of the voice (1.6) to its frame values (3.8.1), the
+length of the voice after the row (1.6) to its frame values (3.8.1), the
 row's value where the row sets the register, which step 1 then leaves
 written, and the value it last had where the row leaves it. The syncs of a
 frame begin in the order A, B, C, and a tick due during them occurs after
@@ -812,16 +817,17 @@ voice is the effect's, through a sync target (3.9.4, 3.9.5), and the row
 breaks rule 1(f).
 
 **3.9.4 At a tick.** A sync target syncs its voice at each tick to the
-source row's two values through the mapping (3.1.1), at the sync length of
-the voice in a row of the tune (1.6): at the first tick after step 4 of a
-frame, the row the frame before it read; at each later tick until the next
-frame, the row the latest frame read. Where the frame's row starts the
-effect (6.2 e), an operation of the frame syncs the voice at a start
-(3.9.5), or a `Start` is pending on the timer at step 4 of the frame
-(3.5), the first tick after it syncs at the sync length of the frame's
-row. The writes of a sync at a tick are step 2 of the tick (5.2): a tick
-of another timer due during them occurs after them. Every source of two
-values a row runs on a sync target, copy from frame among them (3.8.2).
+values of the period in the source row through the mapping (3.1.1), at the
+length of the voice after a row of the tune (1.6): at the first tick after
+step 4 of a frame, the row the frame before it read; at each later tick
+until the next frame, the row the latest frame read. Where the frame's row
+starts the effect (6.2 e), an operation of the frame syncs the voice at a
+start (3.9.5), or a `Start` is pending on the timer at step 4 of the frame
+(3.5), the first tick after it syncs at the length after the frame's row.
+The writes of a sync at a tick are step 2 of the tick (5.2): a tick of
+another timer due during them occurs after them. A source of two values a
+row runs on `syncToneV`, and one of three on `syncVoiceV`, copy from frame
+among them (3.8.2).
 
 Note: under copy from frame the voice has the period of the row before
 until the first tick after a frame, which writes the new one (3.8.3), so
@@ -836,33 +842,34 @@ Between two syncs the square flips at each count that reaches the period:
 the rows' period after the sync before, the two fine values of 3.9.2 for a
 step each, and 0 for the n steps between them, a flip a step. Where the
 flips from one sync to the next are even in number, the square restarts at
-the level it had after the sync before. The sync length of a row applies
-to the ticks after the first until the next frame and to the first tick
-after the next frame, each the end of a stretch at the row's period. The
-flips of a stretch are counted from the sync before it, whose length is
-the row before's at the second tick after a frame. A writer sets on each
-row the sync length that restarts the square at that level at those ticks,
-after a sync at the row's length, and after one at the row before's except
-where the timer starts a whole period on the row: the first tick then
-follows the sync at a start (3.9.5), at the row's length. A row's length
-is then part of the next row's condition, and a writer chooses the lengths
-of all rows together. The steps between two ticks are a fraction, and the
-whole steps between two syncs are its floor or its ceiling; a writer
-allows up to 5 steps either way of that fraction, the widest margin a
-length meets on the row, for the latency of the timer's interrupt: a 68000
-serves an interrupt after the instruction it is running, and its longest
-instructions run about 5 steps.
+the level it had after the sync before. The length after a row applies to
+the ticks after the first until the next frame and to the first tick after
+the next frame, each the end of a stretch at the row's period. The flips
+of a stretch are counted from the sync before it, whose length is the
+length after the row before at the second tick after a frame. A writer
+sets the length after each row to one that restarts the square at that
+level at those ticks, after a sync at the length after the row, and after
+one at the length after the row before except where the timer starts a
+whole period on the row: the first tick then follows the sync at a start
+(3.9.5), at the length after the row. The length after a row is then part
+of the condition of the next, and a writer chooses the lengths of all rows
+together. The steps between two ticks are a fraction, and the whole steps
+between two syncs are its floor or its ceiling; a writer allows up to 5
+steps either way of that fraction, the widest margin a length meets on the
+row, for the latency of the timer's interrupt: a 68000 serves an interrupt
+after the instruction it is running, and its longest instructions run
+about 5 steps.
 
 **3.9.5 At a start.** Step 5 of a `Start` or a `Change` (4.3) syncs the
-voice of the sync target: a sync at the voice's sync length in the row the
-latest frame read (1.6) to the values the next tick writes, the row of the
-source at the place through the mapping (3.1.1, 3.6.4). At a frame, under
-copy from frame, the value of each register is the row's where the row
-sets it and its frame value where the row leaves it (3.8.1), as at the
-syncs of 3.9.3. The sync is timed as a tick's sync at the start of the
-period, so the first tick syncs one period after it, as each tick syncs
-one period after the one before. The place is left as it is, and a tick
-due during its writes occurs after them.
+voice of the sync target: a sync at the length of the voice after the row
+the latest frame read (1.6) to the values of the period the next tick
+writes, the row of the source at the place through the mapping (3.1.1,
+3.6.4). At a frame, under copy from frame, the value of each register is
+the row's where the row sets it and its frame value where the row leaves
+it (3.8.1), as at the syncs of 3.9.3. The sync is timed as a tick's sync
+at the start of the period, so the first tick syncs one period after it,
+as each tick syncs one period after the one before. The place is left as
+it is, and a tick due during its writes occurs after them.
 
 Note: without it the voice keeps the period it had before the start
 until the first tick, one period later.
@@ -1254,16 +1261,16 @@ each the list of its entries in key order, `[]` where the tune has none.
 
 **7.4 A frame's line.** For a frame that reads a row,
 `{"result":0,"w":{...},"e":{...}}`, with `"s":[...]` after `w` where the
-row syncs a voice and `"lengths":{...}` after `w` and `s` where the sync
-length of a voice at the row is other than 1: `w` the registers the row
-sets (4.4), keyed by number as text, `"0"` to `"13"`, in ascending numeric
+row syncs a voice and `"lengths":{...}` after `w` and `s` where the length
+of a voice after the row is other than 1: `w` the registers the row sets
+(4.4), keyed by number as text, `"0"` to `"13"`, in ascending numeric
 order, `"2"` before `"10"`, each with the row's value, R7's its six bits
 (2.4), `{}` where empty, a register an effect runs on included (6.1), and
 a register the frame leaves to the ticks of copy from frame, whose frame
 value the row sets (3.8.3); `s` the voices the row syncs (1.6), each as
 its letter `"A"` to `"C"`, in that order, a voice whose sync the frame
-leaves out among them (3.9.3); `lengths` each voice of a sync length other
-than 1 at the row (1.6), keyed by its letter, in that order, with its sync
+leaves out among them (3.9.3); `lengths` each voice whose length after the
+row is other than 1 (1.6), keyed by its letter, in that order, with that
 length; `e` the timers the row acts on, as the row has them, whether or
 not the timer is one of the tune (4.3), keyed by letter `"A"` to `"D"`, in
 that order, each with the operation as one object of the table, `{}` where
@@ -1330,10 +1337,9 @@ A player of this version is unconstrained in each item below.
 **8.1** What a reader does with a file whose version is other than 3 to 13,
 beyond reporting the error of the form (json.md 8.1, csv.md 5.1).
 
-**8.2** Targets past the twenty-eight: a procedure writing a register of
-the MC68901, one writing other registers of the YM2149 together, a voice's
-period and its volume after a sync among them, and one reading a row wider
-than a byte, numbered 28 to 127 (3.1.2).
+**8.2** Targets past the thirty-one: a procedure writing a register of
+the MC68901, one writing other registers of the YM2149 together, and one
+reading a row wider than a byte, numbered 31 to 127 (3.1.2).
 
 **8.3** Sources of more than three values a row (3.2.1).
 

@@ -179,8 +179,9 @@ func multiOf(tree any) (ymxs.Multi, error) {
 // has every start under the whole table of its source, and its first and
 // last are skipped; a file of version 11 has each voice of a row's even
 // syncs at a sync length of 2; a file of version 12 or before has a timer
-// object of a shape column, and the lists of its tune are built as
-// Version12 builds them (json.md 2.4).
+// object of a shape column and a sync length of each voice at each row, and
+// the lists and the sync lengths of its tune are built as Version12 builds
+// them (json.md 2.4, 5.5).
 func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	at := object(tree)
 	rows, err := number(at, "rows")
@@ -252,11 +253,17 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	if err != nil {
 		return ymxs.Tune{}, err
 	}
-	// json.md 5.5: 1 is the voice left out, and every other whole number its
-	// sync length, so one outside 1 to 16 is an error of the structure
+	// json.md 5.5: -1 is the length the row leaves, and every other whole
+	// number the length it sets, so one outside 1 to 16 is an error of the
+	// structure; in a file of version 12, 1 is the voice left out and every
+	// other whole number its sync length at the row
+	left := 1
+	if version >= Change {
+		left = None
+	}
 	err = voices(at, "syncSteps", rows, version, version >= Steps, "sync lengths",
 		func(voice ymxs.Voice, row, value int) error {
-			if value != 1 {
+			if value != left {
 				steps[row][voice] = value
 			}
 			return nil
@@ -855,7 +862,8 @@ func retuneOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Change
 }
 
 // TargetOf is the target of a number, read against the version: a file of
-// version 3 reaches 0 to 13 (json.md 2.4). The CSV reader calls it too.
+// version 3 reaches 0 to 13, of version 4 to 9 0 to 24, and of version 10 to
+// 12 0 to 27 (json.md 2.4). The CSV reader calls it too.
 func TargetOf(number, version int) (ymxs.Target, error) {
 	if version < Several && number > 13 {
 		return nil, fmt.Errorf("target %d, and version %d reaches 0 to 13", number,
@@ -863,6 +871,10 @@ func TargetOf(number, version int) (ymxs.Target, error) {
 	}
 	if version < Sync && number > 24 {
 		return nil, fmt.Errorf("target %d, and version %d reaches 0 to 24", number,
+			version)
+	}
+	if version < Change && number > 27 {
+		return nil, fmt.Errorf("target %d, and version %d reaches 0 to 27", number,
 			version)
 	}
 	return ymxs.TargetAt(number)

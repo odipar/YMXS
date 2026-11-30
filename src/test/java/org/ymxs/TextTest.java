@@ -370,10 +370,10 @@ final class TextTest {
                                 Lists.through(Register.R9, Fade.volumes(5))),
                         Timer.A, Fade.voice(Fade.NOTE, Fade.volume(10))), Set.of(), Map.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.on(
-                        new YMXS.SetVoice(Voice.A), null, Fade.volumes(3), Fade.volumes(5)))),
-                        Set.of(), Map.of()),
+                        new YMXS.SetVoice(Voice.A, false), null, Fade.volumes(3),
+                        Fade.volumes(5)))), Set.of(), Map.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.on(
-                        new YMXS.SetVoice(Voice.A), null, null, ten))), Set.of(), Map.of()),
+                        new YMXS.SetVoice(Voice.A, false), null, null, ten))), Set.of(), Map.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Fade.volume(10))), Set.of(),
                         Map.of())), 0));
         assertEquals(List.of(Fade.volumes(10), Fade.volumes(5), Fade.volumes(3), ten),
@@ -1008,8 +1008,11 @@ final class TextTest {
         assertEquals("row 0 sets last on Timer A without first, and a cut is the two"
                 + " together", wrong(THIRTEEN.replace("\"stop\"",
                         "\"last\":[1,-1,-1],\"stop\"")));
-        assertEquals("no target 28: a tune reaches 0 to 27",
-                wrong(THIRTEEN.replace("[8,-1,-1]", "[28,-1,-1]")));
+        assertEquals("no target 31: a tune reaches 0 to 30",
+                wrong(THIRTEEN.replace("[8,-1,-1]", "[31,-1,-1]")));
+        assertEquals("tune 1: row 0: Timer A: a source of 1 values a row on syncVoiceA, which"
+                + " reads 3", wrong(THIRTEEN.replace("[8,-1,-1]", "[28,-1,-1]")),
+                "a target of 28 in a file of this version");
         assertEquals("no prescaler divides by 3: a timer's are 4, 10, 16, 50, 64, 100 and 200",
                 wrong(THIRTEEN.replace("[50,-1,-1]", "[50,3,-1]")));
         assertEquals("Timer A's mapping is an array, and this form requires a column a"
@@ -1152,9 +1155,9 @@ final class TextTest {
     }
 
     /** A row's syncs are {@code syncs}, a column of 0 and 1 for each voice
-     *  some row syncs, and the targets of a sync are 25 to 27; in a file
-     *  of version 9 or before each is an error of the form (json.md 2.4,
-     *  5.4, 6.2). */
+     *  some row syncs, and the targets {@code syncToneA} to {@code
+     *  syncToneC} are 25 to 27; in a file of version 9 or before each is an
+     *  error of the form (json.md 2.4, 5.4, 6.2). */
     @Test
     void aSyncCrossesTheForm() {
         String text = Text.write(Tunes.multi(syncs()));
@@ -1184,9 +1187,10 @@ final class TextTest {
                         .getMessage()));
     }
 
-    /** {@link #syncs} with its rows' sync lengths: 2 steps of voice A on
-     *  row 1, where copy from frame on syncToneA starts, and 3 of voice B
-     *  and 8 of voice C on row 2, which syncs them at its frame. */
+    /** {@link #syncs} with the sync lengths its rows set: 2 steps of voice
+     *  A on row 1, where copy from frame on syncToneA starts, which voice A
+     *  keeps after it, and 3 of voice B and 8 of voice C on row 2, which
+     *  syncs them at its frame. */
     static Tune syncSteps() {
         List<Row> rows = syncs().table().rows();
         return Lists.tune("sync lengths", "", "TextTest", 50, Tunes.repeating(List.of(
@@ -1197,35 +1201,38 @@ final class TextTest {
                         Map.of(Voice.B, 3, Voice.C, 8))), 0));
     }
 
-    /** A row's sync lengths are {@code syncSteps}, a column of 1 to 16 for
-     *  each voice of a sync length other than 1 at some row; in a file of
-     *  version 11 or before it is an error of the form, and a value outside
-     *  1 to 16 an error of the structure (json.md 2.4, 5.5). */
+    /** The sync lengths a row sets are {@code syncSteps}, a column for each
+     *  voice some row sets a length of, -1 where the row leaves it; a row
+     *  that sets a length of 1 has 1. In a file of version 11 or before it is
+     *  an error of the form, and a value outside 1 to 16 an error of the
+     *  structure (json.md 2.4, 5.5). */
     @Test
     void aSyncLengthCrossesTheForm() {
         String text = Text.write(Tunes.multi(syncSteps()));
         assertTrue(text.contains("\"syncSteps\": {"), text);
-        assertTrue(text.contains("\"a\": [1,2,1],"), text);
-        assertTrue(text.contains("\"c\": [1,1,8]"), text);
+        assertTrue(text.contains("\"a\": [-1,2,-1],"), text);
+        assertTrue(text.contains("\"c\": [-1,-1,8]"), text);
         assertTrue(text.indexOf("\"syncs\": {") < text.indexOf("\"syncSteps\": {"), text);
         assertEquals(Tunes.multi(syncSteps()), Text.read(text), "the text reads back");
         assertFalse(Text.write(Tunes.multi(syncs())).contains("syncSteps"),
-                "a tune whose rows have a sync length of 1 alone has no syncSteps");
+                "a tune whose rows set no sync length has no syncSteps");
         List<Row> rows = syncs().table().rows();
         Tune ones = Lists.tune("syncs", "", "TextTest", 50, Tunes.repeating(List.of(rows.get(0),
                 new Row(rows.get(1).registers(), rows.get(1).operations(), Set.of(),
                         Map.of(Voice.A, 1)), rows.get(2)), 0));
-        assertEquals(Tunes.multi(syncs()), Text.read(Text.write(Tunes.multi(ones))),
-                "a voice listed at a sync length of 1 reads back as one left out");
+        String one = Text.write(Tunes.multi(ones));
+        assertTrue(one.contains("\"a\": [-1,1,-1]"), one);
+        assertEquals(Tunes.multi(ones), Text.read(one),
+                "a row that sets a sync length of 1 reads back as one that sets it");
         String eleven = text.replace("\"version\": " + Json.VERSION, "\"version\": 11");
         assertEquals("syncSteps, and version 11 has no sync lengths", String.valueOf(
                 assertThrows(IllegalArgumentException.class, () -> Text.read(eleven))
                         .getMessage()));
-        String half = text.replace("\"a\": [1,2,1],", "\"a\": [1,2.5,1],");
+        String half = text.replace("\"a\": [-1,2,-1],", "\"a\": [-1,2.5,-1],");
         assertEquals("syncSteps a at row 1 is 2.5, and this form requires a whole number",
                 String.valueOf(assertThrows(IllegalArgumentException.class,
                         () -> Text.read(half)).getMessage()));
-        String outside = text.replace("\"a\": [1,2,1],", "\"a\": [0,17,1],");
+        String outside = text.replace("\"a\": [-1,2,-1],", "\"a\": [0,17,-1],");
         assertEquals("tune 1: row 0: a sync length of 0 for voice A: a sync is 1 to 16 steps\n"
                 + "tune 1: row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps",
                 String.valueOf(assertThrows(IllegalArgumentException.class,
@@ -1236,9 +1243,48 @@ final class TextTest {
                         () -> Text.read(flat)).getMessage()));
     }
 
+    /** A tune of version 12 of four rows repeating to row 1, with the sync
+     *  lengths of voice A at its rows 2, 2, 2 and 3 and of voice C 1, 1, 1
+     *  and 5 (json.md 5.5). */
+    static final String TWELVE_STEPS = """
+            {"format":"ymxs","version":12,"tunes":[{"title":"t","composer":"",
+            "writer":"TextTest","rate":50,"rows":4,"repeat":1,"sources":[],
+            "transformations":[],"registers":{"r7":[56,-1,-1,-1]},
+            "syncSteps":{"a":[2,2,2,3],"c":[1,1,1,5]}}]}""";
+
+    /** The tune of {@link #TWELVE_STEPS}: each row sets the length of a voice
+     *  where it differs from its length at the row before, row 0 from 1, and
+     *  the repeat row also where it differs from its length at the last row,
+     *  voice C's 1 there. */
+    static Tune twelveSteps() {
+        return new Tune("t", "", "TextTest", 50, List.of(), List.of(), Tunes.repeating(List.of(
+                new Row(Map.of(Register.R7, 56), Map.of(), Set.of(), Map.of(Voice.A, 2)),
+                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 2, Voice.C, 1)),
+                Tunes.EMPTY,
+                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 3, Voice.C, 5))), 1));
+    }
+
+    /** A file of version 12 has the sync length of each voice at each row,
+     *  and reads as the lengths the rows set, so each frame has the length of
+     *  its row in every pass; the repeat row sets the length of a voice that
+     *  differs at the last row (json.md 5.5). */
+    @Test
+    void aSyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet() {
+        assertEquals(Tunes.multi(twelveSteps()), Text.read(TWELVE_STEPS));
+        String text = Text.write(Text.read(TWELVE_STEPS));
+        assertTrue(text.contains("\"a\": [2,2,-1,3],"), text);
+        assertTrue(text.contains("\"c\": [-1,1,-1,5]"), text);
+        assertEquals("tune 1: row 0: a sync length of 17 for voice A: a sync is 1 to 16 steps\n"
+                + "tune 1: row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps",
+                wrong(TWELVE_STEPS.replace("[2,2,2,3]", "[17,17,17,3]")),
+                "a length outside 1 to 16 is the line of each row that sets it, row 0 and"
+                        + " the repeat row");
+    }
+
     /** A file of version 11 has a row's even syncs as {@code evenSyncs}, a
-     *  column of 0 and 1 for each voice, each 1 a sync length of 2; in a
-     *  file of another version it is an error of the form (json.md 2.4). */
+     *  column of 0 and 1 for each voice, each 1 a sync length of 2 at the
+     *  row, read as a file of version 12 is; in a file of another version
+     *  it is an error of the form (json.md 2.4, 5.5). */
     @Test
     void anEvenSyncOfVersionElevenReadsAsTwoSteps() {
         String eleven = """
@@ -1254,8 +1300,11 @@ final class TextTest {
         List<Row> rows = syncs().table().rows();
         Tune two = Lists.tune("syncs", "", "TextTest", 50, Tunes.repeating(List.of(rows.get(0),
                 new Row(rows.get(1).registers(), rows.get(1).operations(), Set.of(),
-                        Map.of(Voice.A, 2)), rows.get(2)), 0));
-        assertEquals(Tunes.multi(two), Text.read(eleven), "an even sync is 2 steps");
+                        Map.of(Voice.A, 2)),
+                new Row(rows.get(2).registers(), rows.get(2).operations(), rows.get(2).syncs(),
+                        Map.of(Voice.A, 1))), 0));
+        assertEquals(Tunes.multi(two), Text.read(eleven),
+                "an even sync is 2 steps, and the row after it sets 1");
         String twelve = eleven.replace("\"version\": 11", "\"version\": " + Json.VERSION);
         assertEquals("evenSyncs, and version " + Json.VERSION + " has no even syncs",
                 String.valueOf(assertThrows(IllegalArgumentException.class,
@@ -1267,6 +1316,54 @@ final class TextTest {
         assertEquals("evenSyncs a at row 1 is 2, and an even sync is 0 or 1", String.valueOf(
                 assertThrows(IllegalArgumentException.class, () -> Text.read(two2))
                         .getMessage()));
+    }
+
+    /** A start of a whole period on {@code syncVoiceA}: a source of three
+     *  values a row on Timer A from row 0 with {@code timerReset} set, so
+     *  step 3 starts a whole period and step 5 syncs voice A, at the length 4
+     *  row 0 sets (SPEC.md 3.9.5, 4.3); row 1 changes the count and leaves
+     *  the length, and row 2 sets it to 1 and stops the timer. */
+    static Tune syncVoice() {
+        Source notes = new Source("notes", Tunes.repeating(List.of(List.of(100, 1, 15),
+                List.of(90, 1, 12)), 0));
+        return Lists.tune("sync voice", "", "TextTest", 50, Tunes.repeating(List.of(
+                new Row(Map.of(Register.R7, 62), Map.of(Timer.A, Lists.start(Tunes.target(28),
+                        notes, Tunes.retune(Prescaler.BY_4, 100, true, true), false,
+                        Map.of())), Set.of(), Map.of(Voice.A, 4)),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 90)), Set.of(),
+                        Map.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(Voice.A, 1))),
+                0));
+    }
+
+    /** The targets of a voice's period and its volume after a sync are 28
+     *  to 30, and a file of version 12 or before reaches 0 to 27 (json.md
+     *  2.4, 6.6). */
+    @Test
+    void aSyncVoiceTargetCrossesTheForm() {
+        String text = Text.write(Tunes.multi(syncVoice()));
+        assertTrue(text.contains("\"target\": [28,-1,-1],"), text);
+        assertTrue(text.contains("\"a\": [4,-1,1]"), text);
+        assertEquals(Tunes.multi(syncVoice()), Text.read(text), "the text reads back");
+        assertEquals(List.of(), Check.writing(syncVoice()));
+        String twelve = """
+                {"format":"ymxs","version":12,"tunes":[{"title":"t","composer":"",
+                "writer":"TextTest","rate":50,"rows":1,"repeat":0,"sources":[],
+                "transformations":[],"registers":{},
+                "timerA":{"shape":[0],"target":[28],"source":[0],"prescaler":[4],
+                "count":[100],"timerReset":[1],"placeReset":[1],"deferred":[0],
+                "mapping":[0],"first":[0],"last":[0]}}]}""";
+        for (int version : List.of(10, 11, 12)) {
+            for (int target : List.of(28, 30)) {
+                assertEquals("target " + target + ", and version " + version
+                        + " reaches 0 to 27", wrong(twelve.replace("\"version\":12",
+                                "\"version\":" + version).replace("[28]", "[" + target + "]")));
+            }
+        }
+        Tune tone = Tunes.tune(Text.read(twelve.replace("[28]", "[27]")), 1);
+        assertEquals(Optional.of(Tunes.target(27)), Tunes.rows(tone).get(0).operations()
+                .get(Timer.A) instanceof Start start ? start.target() : Optional.empty(),
+                "a target of 27 in a file of version 12");
     }
 
     /** A sync target reads the row of a tone target: a source of one value

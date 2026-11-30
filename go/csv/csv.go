@@ -97,8 +97,7 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 
 	rows := ymxs.Rows(tune)
 	// a voice's sync cell where some row syncs that voice, and its sync
-	// length cell where its sync length at some row is other than 1 (csv.md
-	// 3.8)
+	// length cell where some row sets its sync length (csv.md 3.8)
 	var synced, stepped []ymxs.Voice
 	for _, voice := range ymxs.Voices {
 		for _, one := range rows {
@@ -108,7 +107,7 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 			}
 		}
 		for _, one := range rows {
-			if ymxs.Steps(one, voice) != 1 {
+			if _, set := one.SyncSteps[voice]; set {
 				stepped = append(stepped, voice)
 				break
 			}
@@ -126,7 +125,7 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	}
 	table(out, named...)
 	for line, one := range rows {
-		if len(one.Registers) == 0 && one.Syncs == [3]bool{} && !lengthened(one, stepped) {
+		if len(one.Registers) == 0 && one.Syncs == [3]bool{} && len(one.SyncSteps) == 0 {
 			continue
 		}
 		said := []any{line}
@@ -145,7 +144,7 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 			}
 		}
 		for _, voice := range stepped {
-			if steps := ymxs.Steps(one, voice); steps != 1 {
+			if steps, set := one.SyncSteps[voice]; set {
 				said = append(said, steps)
 			} else {
 				said = append(said, "")
@@ -525,14 +524,15 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 						return ymxs.Tune{}, fmt.Errorf("%s at row %d is %s, and a sync is 1"+
 							" or empty", SyncName(voice), at, said)
 					}
-					// csv.md 3.8: 1 is the voice left out, and every other
-					// whole number its sync length
+					// csv.md 3.8: a whole number is the sync length the row
+					// sets; in a file of version 12, 1 is the voice left out
+					// and every other whole number its sync length at the row
 					if said := one.of(line, StepsName(voice)); said != "" {
 						length, err := whole(said, StepsName(voice))
 						if err != nil {
 							return ymxs.Tune{}, err
 						}
-						if length == 1 {
+						if length == 1 && version < text.Change {
 							delete(lengths[at], voice)
 						} else {
 							lengths[at][voice] = length
@@ -644,17 +644,6 @@ func StepsName(voice ymxs.Voice) string {
 // file of version 11, evenSyncA to evenSyncC (csv.md 3.10).
 func EvenName(voice ymxs.Voice) string {
 	return "evenSync" + voice.String()
-}
-
-// lengthened is whether one of the voices has a sync length other than 1 at
-// the row.
-func lengthened(row ymxs.Row, voices []ymxs.Voice) bool {
-	for _, voice := range voices {
-		if ymxs.Steps(row, voice) != 1 {
-			return true
-		}
-	}
-	return false
 }
 
 // foreign is the error of a block of tune number, its name outside those

@@ -104,10 +104,11 @@ func Transformation(transformation ymxs.Transformation) []string {
 }
 
 // rowOf lists what is wrong with a row of the tune: the registers, each
-// timer with a start or a change, A to D, then the sync lengths, A to C.
-// kept is the values each timer keeps after the row, and the mapping and the
-// cut of a change are read against the starts on its timer in the tune of
-// starts.
+// timer with a start or a change, A to D, then the sync lengths it sets, A
+// to C. kept is the values each timer keeps after the row, and the mapping
+// and the cut of a change are read against the starts on its timer in the
+// tune of starts. A voice keeps the length a row sets, so a length outside 1
+// to 16 is the line of the row that sets it.
 func rowOf(starts *changes, row ymxs.Row, kept map[ymxs.Timer]ymxs.Kept,
 	w *work) []string {
 	var said []string
@@ -125,7 +126,7 @@ func rowOf(starts *changes, row ymxs.Row, kept map[ymxs.Timer]ymxs.Kept,
 		}
 	}
 	for _, voice := range ymxs.Voices {
-		if steps := ymxs.Steps(row, voice); steps < 1 || steps > ymxs.MostSteps {
+		if steps, set := row.SyncSteps[voice]; set && (steps < 1 || steps > ymxs.MostSteps) {
 			said = append(said, fmt.Sprintf("a sync length of %d for voice %s: a sync is 1"+
 				" to %d steps", steps, voice, ymxs.MostSteps))
 		}
@@ -1011,7 +1012,9 @@ func (w *writing) registers(at int, row ymxs.Row) {
 
 // syncs reads rule 1(f): a row that syncs a voice while an effect runs on
 // a register of the voice's period at step 4, copy from frame included,
-// leaves that sync to the effect (SPEC.md 3.9).
+// leaves that sync to the effect (SPEC.md 3.9.3). The effect runs on a
+// target of any kind that writes the period, a tone target and a voice
+// target with Sync set among them.
 func (w *writing) syncs(at int, row ymxs.Row) {
 	for _, voice := range ymxs.Voices {
 		if !row.Syncs[voice] {

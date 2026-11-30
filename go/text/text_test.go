@@ -1001,7 +1001,9 @@ func TestEachErrorOfARowOfVersion13IsItsLine(t *testing.T) {
 			" last, and a cut is the two together"},
 		{with(`"stop"`, `"last":[1,-1,-1],"stop"`), "row 0 sets last on Timer A without" +
 			" first, and a cut is the two together"},
-		{with("[8,-1,-1]", "[28,-1,-1]"), "no target 28: a tune reaches 0 to 27"},
+		{with("[8,-1,-1]", "[31,-1,-1]"), "no target 31: a tune reaches 0 to 30"},
+		{with("[8,-1,-1]", "[28,-1,-1]"), "tune 1: row 0: Timer A: a source of 1 values a" +
+			" row on syncVoiceA, which reads 3"},
 		{with("[50,-1,-1]", "[50,3,-1]"),
 			"no prescaler divides by 3: a timer's are 4, 10, 16, 50, 64, 100 and 200"},
 		{with(`"stop"`, `"mapping":[-1,5,-1],"stop"`), "Timer A's mapping is an array, and" +
@@ -1197,10 +1199,10 @@ func before(said, named string) string {
 }
 
 // A row's syncs are syncs, a column of 0 and 1 for each voice some row
-// syncs, and the targets of a sync are 25 to 27; in a file of version 9 or
-// before syncs is an error of the form (json.md 2.4, 5.4). The kit's tune
-// of them, of version 10, writes back as it reads at this writer's version,
-// its timer objects of a column a field.
+// syncs, and the targets syncToneA to syncToneC are 25 to 27; in a file of
+// version 9 or before syncs is an error of the form (json.md 2.4, 5.4). The
+// kit's tune of them, of version 10, writes back as it reads at this
+// writer's version, its timer objects of a column a field.
 func TestASyncCrossesTheForm(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/sync.json")
 	if err != nil {
@@ -1230,11 +1232,12 @@ func TestASyncCrossesTheForm(t *testing.T) {
 	}
 }
 
-// A row's sync lengths are syncSteps, a column of 1 to 16 for each voice of a
-// sync length other than 1 at some row; in a file of version 11 or before it
-// is an error of the form, and a value outside 1 to 16 an error of the
-// structure (json.md 2.4, 5.5). The kit's tune of them writes back as it
-// reads at this writer's version, up to its timer objects.
+// The sync lengths a row sets are syncSteps, a column for each voice some row
+// sets a length of, -1 where the row leaves it; a row that sets a length of 1
+// has 1. In a file of version 11 or before it is an error of the form, and a
+// value outside 1 to 16 an error of the structure (json.md 2.4, 5.5). The
+// kit's tune of them, of version 12, reads as the lengths its rows set and
+// writes back at this writer's version.
 func TestASyncLengthCrossesTheForm(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/sync-steps.json")
 	if err != nil {
@@ -1244,18 +1247,45 @@ func TestASyncLengthCrossesTheForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same := strings.Replace(string(said), `"version": 12,`,
-		fmt.Sprintf(`"version": %d,`, text.Version), 1)
-	if written := text.Write(read); before(written, "timerA") != before(same, "timerA") {
+	twelve := "\"syncSteps\": {\n" +
+		"        \"a\": [1,2,8,1,3,1,1,1],\n" +
+		"        \"b\": [3,1,1,1,16,1,1,1],\n" +
+		"        \"c\": [1,1,1,1,1,2,1,1]\n"
+	thirteen := "\"syncSteps\": {\n" +
+		"        \"a\": [-1,2,8,1,3,1,-1,-1],\n" +
+		"        \"b\": [3,1,-1,-1,16,1,-1,-1],\n" +
+		"        \"c\": [-1,-1,-1,-1,-1,2,1,-1]\n"
+	if !strings.Contains(string(said), twelve) {
+		t.Fatalf("the kit's tune has no %s", twelve)
+	}
+	same := strings.Replace(strings.Replace(string(said), `"version": 12,`,
+		fmt.Sprintf(`"version": %d,`, text.Version), 1), twelve, thirteen, 1)
+	written := text.Write(read)
+	if before(written, "timerA") != before(same, "timerA") {
 		t.Errorf("the kit's tune of sync lengths writes back as\n%s", written)
 	}
 	rows := read.Tunes[0].Table.Rows
-	if !maps.Equal(rows[0].SyncSteps, map[ymxs.Voice]int{ymxs.VoiceB: 3}) ||
-		!maps.Equal(rows[2].SyncSteps, map[ymxs.Voice]int{ymxs.VoiceA: 8}) ||
-		!maps.Equal(rows[4].SyncSteps, map[ymxs.Voice]int{ymxs.VoiceA: 3, ymxs.VoiceB: 16}) ||
-		len(rows[3].SyncSteps) != 0 || ymxs.Steps(rows[3], ymxs.VoiceA) != 1 {
-		t.Errorf("the sync lengths read as %v, %v, %v and %v", rows[0].SyncSteps,
-			rows[2].SyncSteps, rows[4].SyncSteps, rows[3].SyncSteps)
+	for at, sets := range []map[ymxs.Voice]int{{ymxs.VoiceB: 3},
+		{ymxs.VoiceA: 2, ymxs.VoiceB: 1}, {ymxs.VoiceA: 8}, {ymxs.VoiceA: 1},
+		{ymxs.VoiceA: 3, ymxs.VoiceB: 16}, {ymxs.VoiceA: 1, ymxs.VoiceB: 1, ymxs.VoiceC: 2},
+		{ymxs.VoiceC: 1}, {}} {
+		if !maps.Equal(rows[at].SyncSteps, sets) {
+			t.Errorf("row %d sets the sync lengths %v", at, rows[at].SyncSteps)
+		}
+	}
+	if steps := ymxs.Steps(rows[7], ymxs.VoiceA, 1); steps != 1 {
+		t.Errorf("a voice the row leaves has a sync length of %d", steps)
+	}
+	back, err := text.Read(written)
+	if err != nil || text.Write(back) != written {
+		t.Errorf("the text of this version reads back as %v", err)
+	}
+	one := strings.Replace(written, `"a": [-1,2,8,1,3,1,-1,-1],`,
+		`"a": [1,2,8,1,3,1,-1,-1],`, 1)
+	ones, err := text.Read(one)
+	if err != nil || ones.Tunes[0].Table.Rows[0].SyncSteps[ymxs.VoiceA] != 1 ||
+		text.Write(ones) != one {
+		t.Errorf("a row that sets a sync length of 1 reads as %v", err)
 	}
 	eleven := strings.Replace(string(said), `"version": 12`, `"version": 11`, 1)
 	if _, err := text.Read(eleven); err == nil ||
@@ -1274,12 +1304,62 @@ func TestASyncLengthCrossesTheForm(t *testing.T) {
 			"tune 1: row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps" {
 		t.Errorf("sync lengths of 0 and 17 read as %v", err)
 	}
+	last := strings.Replace(written, `"a": [-1,2,8,1,3,1,-1,-1],`,
+		`"a": [-1,2,8,1,3,1,-1,17],`, 1)
+	if _, err := text.Read(last); err == nil || err.Error() !=
+		"tune 1: row 7: a sync length of 17 for voice A: a sync is 1 to 16 steps" {
+		t.Errorf("a sync length of 17 at row 7 reads as %v", err)
+	}
+}
+
+// twelveSteps is a tune of version 12 of four rows repeating to row 1, with
+// the sync lengths of voice A at its rows 2, 2, 2 and 3 and of voice C 1, 1,
+// 1 and 5 (json.md 5.5).
+const twelveSteps = `{"format":"ymxs","version":12,"tunes":[{"title":"t","composer":"",
+	"writer":"TextTest","rate":50,"rows":4,"repeat":1,"sources":[],
+	"transformations":[],"registers":{"r7":[56,-1,-1,-1]},
+	"syncSteps":{"a":[2,2,2,3],"c":[1,1,1,5]}}]}`
+
+// A file of version 12 has the sync length of each voice at each row, and
+// reads as the lengths the rows set, so each frame has the length of its row
+// in every pass: each row sets the length of a voice where it differs from
+// its length at the row before, row 0 from 1, and the repeat row also where
+// it differs from its length at the last row, voice C's 1 there (json.md
+// 5.5).
+func TestASyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet(t *testing.T) {
+	read, err := text.Read(twelveSteps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := read.Tunes[0].Table.Rows
+	for at, sets := range []map[ymxs.Voice]int{{ymxs.VoiceA: 2},
+		{ymxs.VoiceA: 2, ymxs.VoiceC: 1}, {}, {ymxs.VoiceA: 3, ymxs.VoiceC: 5}} {
+		if !maps.Equal(rows[at].SyncSteps, sets) {
+			t.Errorf("row %d sets the sync lengths %v", at, rows[at].SyncSteps)
+		}
+	}
+	if repeat, repeats := read.Tunes[0].Table.Repeat(); !repeats || repeat != 1 {
+		t.Errorf("the tune repeats to %d, %v", repeat, repeats)
+	}
+	written := text.Write(read)
+	if !strings.Contains(written, `"a": [2,2,-1,3],`) ||
+		!strings.Contains(written, `"c": [-1,1,-1,5]`) {
+		t.Errorf("the tune of version 12 writes as\n%s", written)
+	}
+	wrong := strings.Replace(twelveSteps, "[2,2,2,3]", "[17,17,17,3]", 1)
+	if _, err := text.Read(wrong); err == nil || err.Error() !=
+		"tune 1: row 0: a sync length of 17 for voice A: a sync is 1 to 16 steps\n"+
+			"tune 1: row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps" {
+		t.Errorf("a length outside 1 to 16 is the line of each row that sets it, row 0"+
+			" and the repeat row, and reads as %v", err)
+	}
 }
 
 // A file of version 11 has a row's even syncs as evenSyncs, a column of 0
-// and 1 for each voice, each 1 a sync length of 2; in a file of another
-// version it is an error of the form (json.md 2.4). The kit's tune of them
-// writes back at this writer's version with its sync lengths.
+// and 1 for each voice, each 1 a sync length of 2 at the row, read as a file
+// of version 12 is; in a file of another version it is an error of the form
+// (json.md 2.4, 5.5). The kit's tune of them writes back at this writer's
+// version with the sync lengths its rows set.
 func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/even-syncs.json")
 	if err != nil {
@@ -1290,17 +1370,20 @@ func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	written := text.Write(read)
-	if !strings.Contains(written, "\"syncSteps\": {\n        \"a\": [1,1,2,2,1,1,1,1],") ||
+	if !strings.Contains(written, "\"syncSteps\": {\n"+
+		"        \"a\": [-1,-1,2,-1,1,-1,-1,-1],\n"+
+		"        \"b\": [-1,-1,-1,-1,2,1,-1,-1],\n"+
+		"        \"c\": [-1,-1,-1,-1,-1,-1,2,1]\n") ||
 		strings.Contains(written, "evenSyncs") {
 		t.Errorf("the kit's tune of even syncs writes back as\n%s", written)
 	}
 	rows := read.Tunes[0].Table.Rows
-	if !maps.Equal(rows[2].SyncSteps, map[ymxs.Voice]int{ymxs.VoiceA: 2}) ||
-		!maps.Equal(rows[4].SyncSteps, map[ymxs.Voice]int{ymxs.VoiceB: 2}) ||
-		!maps.Equal(rows[6].SyncSteps, map[ymxs.Voice]int{ymxs.VoiceC: 2}) ||
-		len(rows[5].SyncSteps) != 0 {
-		t.Errorf("the even syncs read as %v, %v, %v and %v", rows[2].SyncSteps,
-			rows[4].SyncSteps, rows[6].SyncSteps, rows[5].SyncSteps)
+	for at, sets := range []map[ymxs.Voice]int{{}, {}, {ymxs.VoiceA: 2}, {},
+		{ymxs.VoiceA: 1, ymxs.VoiceB: 2}, {ymxs.VoiceB: 1}, {ymxs.VoiceC: 2},
+		{ymxs.VoiceC: 1}} {
+		if !maps.Equal(rows[at].SyncSteps, sets) {
+			t.Errorf("row %d sets the sync lengths %v", at, rows[at].SyncSteps)
+		}
 	}
 	for _, version := range []int{10, text.Version} {
 		other := strings.Replace(string(said), `"version": 11`,
@@ -1314,5 +1397,73 @@ func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	if _, err := text.Read(two); err == nil ||
 		err.Error() != "evenSyncs a at row 2 is 2, and an even sync is 0 or 1" {
 		t.Errorf("an even sync of 2 reads as %v", err)
+	}
+}
+
+// syncVoice is a start of a whole period on syncVoiceA: a source of three
+// values a row on Timer A from row 0 with timerReset set, so step 3 starts a
+// whole period and step 5 syncs voice A, at the length 4 row 0 sets (SPEC.md
+// 3.9.5, 4.3); row 1 changes the count and leaves the length, and row 2 sets
+// it to 1 and stops the timer.
+func syncVoice() ymxs.Tune {
+	notes := ymxs.Source{Name: "notes", Table: ymxs.Repeating([][]int{{100, 1, 15},
+		{90, 1, 12}}, 0)}
+	start := ymxs.Starting(1, ymxs.SetVoice{Voice: ymxs.VoiceA, Sync: true}, ymxs.By4, 100,
+		true, true, false, nil, ymxs.Whole(notes))
+	rows := []ymxs.Row{
+		{Registers: map[ymxs.Register]int{ymxs.R7: 62},
+			Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: start},
+			SyncSteps:  map[ymxs.Voice]int{ymxs.VoiceA: 4}},
+		on(ymxs.Bend(ymxs.By4, 90)),
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}},
+			SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 1}},
+	}
+	return ymxs.Tune{Title: "sync voice", Writer: "TextTest", Rate: 50,
+		Sources: []ymxs.Source{notes}, Table: ymxs.Repeating(rows, 0)}
+}
+
+// The targets of a voice's period and its volume after a sync are 28 to 30,
+// and a file of version 12 or before reaches 0 to 27 (json.md 2.4, 6.6).
+func TestASyncVoiceTargetCrossesTheForm(t *testing.T) {
+	written := text.Write(ymxs.Multi{Tunes: []ymxs.Tune{syncVoice()}})
+	if !strings.Contains(written, `"target": [28,-1,-1],`) ||
+		!strings.Contains(written, `"a": [4,-1,1]`) {
+		t.Errorf("the tune on syncVoiceA writes as\n%s", written)
+	}
+	back, err := text.Read(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := back.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start)
+	if text.Write(back) != written ||
+		start.Target != (ymxs.SetVoice{Voice: ymxs.VoiceA, Sync: true}) {
+		t.Errorf("the text reads back as\n%s", text.Write(back))
+	}
+	if said := check.Writing(syncVoice()); len(said) != 0 {
+		t.Errorf("a start of a whole period on syncVoiceA reports %q", said)
+	}
+	twelve := `{"format":"ymxs","version":12,"tunes":[{"title":"t","composer":"",
+		"writer":"TextTest","rate":50,"rows":1,"repeat":0,"sources":[],
+		"transformations":[],"registers":{},
+		"timerA":{"shape":[0],"target":[28],"source":[0],"prescaler":[4],
+		"count":[100],"timerReset":[1],"placeReset":[1],"deferred":[0],
+		"mapping":[0],"first":[0],"last":[0]}}]}`
+	for _, version := range []int{10, 11, 12} {
+		for _, target := range []int{28, 30} {
+			in := strings.Replace(strings.Replace(twelve, `"version":12`,
+				fmt.Sprintf(`"version":%d`, version), 1), "[28]", fmt.Sprintf("[%d]", target), 1)
+			line := fmt.Sprintf("target %d, and version %d reaches 0 to 27", target, version)
+			if _, err := text.Read(in); err == nil || err.Error() != line {
+				t.Errorf("reports %v, and json.md 8.1 has %q", err, line)
+			}
+		}
+	}
+	tone, err := text.Read(strings.Replace(twelve, "[28]", "[27]", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if start := tone.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start); start.Target !=
+		(ymxs.SetTone{Voice: ymxs.VoiceC, Sync: true}) {
+		t.Errorf("a target of 27 in a file of version 12 reads as %v", start.Target)
 	}
 }

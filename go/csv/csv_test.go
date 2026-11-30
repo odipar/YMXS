@@ -1104,11 +1104,12 @@ func shapedCells(cells map[string]string) []string {
 	return out
 }
 
-// A row's sync lengths are the cells syncStepsA to syncStepsC of the
-// registers block, empty or a whole number, after the sync cells; in a file
-// of version 11 or before such a column is an error of the form, and a
-// length outside 1 to 16 an error of the structure (csv.md 3.7, 5.1). The
-// kit's tune of them crosses to the tables and back.
+// The sync lengths a row sets are the cells syncStepsA to syncStepsC of the
+// registers block, after the sync cells: a whole number where the row sets
+// the length, 1 among them, and empty where it leaves it; in a file of
+// version 11 or before such a column is an error of the form, and a length
+// outside 1 to 16 an error of the structure (csv.md 3.7, 5.1). The kit's tune
+// of them crosses to the tables and back.
 func TestASyncLengthCrossesTheTables(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/sync-steps.json")
 	if err != nil {
@@ -1124,7 +1125,9 @@ func TestASyncLengthCrossesTheTables(t *testing.T) {
 	}
 	four := "4,,,,,,,,,,,,,,,1,1,3,16,\n"
 	if !strings.Contains(written, ",r13,syncB,syncC,syncStepsA,syncStepsB,syncStepsC\n") ||
-		!strings.Contains(written, four) {
+		!strings.Contains(written, four) ||
+		!strings.Contains(written, "\n1,,,,,,,,,,,,,,,,,2,1,\n") ||
+		!strings.Contains(written, "\n6,,,,,,,,,,,,,,,,,,,1\n") {
 		t.Fatalf("the tables are\n%s", written)
 	}
 	back, err := csv.Read(written)
@@ -1134,10 +1137,17 @@ func TestASyncLengthCrossesTheTables(t *testing.T) {
 	if text.Write(back) != text.Write(multi) {
 		t.Errorf("the tables read back as\n%s", text.Write(back))
 	}
-	one, err := csv.Read(strings.Replace(written, four, "4,,,,,,,,,,,,,,,1,1,3,1,\n", 1))
+	if len(back.Tunes[0].Table.Rows[7].SyncSteps) != 0 {
+		t.Errorf("an empty cell sets the sync lengths %v", back.Tunes[0].Table.Rows[7].SyncSteps)
+	}
+	ones := strings.Replace(written, four, "4,,,,,,,,,,,,,,,1,1,1,1,\n", 1)
+	one, err := csv.Read(ones)
 	if err != nil || !maps.Equal(one.Tunes[0].Table.Rows[4].SyncSteps,
-		map[ymxs.Voice]int{ymxs.VoiceA: 3}) {
+		map[ymxs.Voice]int{ymxs.VoiceA: 1, ymxs.VoiceB: 1}) {
 		t.Errorf("a cell of 1 reads as %v, %v", one, err)
+	}
+	if again, err := csv.Write(one); err != nil || again != ones {
+		t.Errorf("a length of 1 is written as\n%s", again)
 	}
 	eleven := shapes(written, 11)
 	if _, err := csv.Read(eleven); err == nil ||
@@ -1156,9 +1166,128 @@ func TestASyncLengthCrossesTheTables(t *testing.T) {
 	}
 }
 
+// A file of version 12 has the sync length of each voice at each row, a cell
+// of 1 or empty a length of 1, and reads as the lengths the rows set: a row
+// sets the length of a voice where it differs from its length at the row
+// before, row 0 from 1, and the repeat row also where it differs from its
+// length at the last row (csv.md 3.7).
+func TestASyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet(t *testing.T) {
+	twelve := `### multi
+format,version,tunes
+ymxs,12,1
+
+### tune
+title,composer,writer,rate,rows,repeat
+t,,TextTest,50,4,1
+
+### registers
+row,r7,syncStepsA,syncStepsC
+0,56,2,
+1,,2,1
+2,,2,
+3,,3,5
+`
+	read, err := csv.Read(twelve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := read.Tunes[0].Table.Rows
+	for at, sets := range []map[ymxs.Voice]int{{ymxs.VoiceA: 2},
+		{ymxs.VoiceA: 2, ymxs.VoiceC: 1}, {}, {ymxs.VoiceA: 3, ymxs.VoiceC: 5}} {
+		if !maps.Equal(rows[at].SyncSteps, sets) {
+			t.Errorf("row %d sets the sync lengths %v", at, rows[at].SyncSteps)
+		}
+	}
+	json, err := text.Read(`{"format":"ymxs","version":12,"tunes":[{"title":"t",
+		"composer":"","writer":"TextTest","rate":50,"rows":4,"repeat":1,"sources":[],
+		"transformations":[],"registers":{"r7":[56,-1,-1,-1]},
+		"syncSteps":{"a":[2,2,2,3],"c":[1,1,1,5]}}]}`)
+	if err != nil || text.Write(json) != text.Write(read) {
+		t.Errorf("the two forms of version 12 read as\n%s\nand\n%s, %v", text.Write(read),
+			text.Write(json), err)
+	}
+}
+
+// syncVoice is a start of a whole period on syncVoiceA at the length 4 row 0
+// sets, a change of the count on row 1, which leaves the length, and a stop on
+// row 2, which sets it to 1 (SPEC.md 3.9.5).
+func syncVoice() ymxs.Multi {
+	notes := ymxs.Source{Name: "notes", Table: ymxs.Repeating([][]int{{100, 1, 15},
+		{90, 1, 12}}, 0)}
+	rows := []ymxs.Row{
+		{Registers: map[ymxs.Register]int{ymxs.R7: 62},
+			Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Starting(1,
+				ymxs.SetVoice{Voice: ymxs.VoiceA, Sync: true}, ymxs.By4, 100, true, true,
+				false, nil, ymxs.Whole(notes))},
+			SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 4}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Bend(ymxs.By4, 90)}},
+		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}},
+			SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 1}},
+	}
+	return ymxs.NewMulti(ymxs.Tune{Title: "sync voice", Writer: "TextTest", Rate: 50,
+		Sources: []ymxs.Source{notes}, Table: ymxs.Repeating(rows, 0)})
+}
+
+// A target of 28 to 30 is a start's target cell in a file of this version,
+// and an error of the form in a file of version 12 or before, which reaches 0
+// to 27 (csv.md 3.9, 5.1).
+func TestASyncVoiceTargetCrossesTheTables(t *testing.T) {
+	written, err := csv.Write(syncVoice())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(written, "\n0,1,28,4,100,1,1,,,0,1,\n") || !strings.Contains(written,
+		",r13,syncStepsA\n0,,,,,,,,62,,,,,,,4\n2,,,,,,,,,,,,,,,1\n") {
+		t.Fatalf("the tables are\n%s", written)
+	}
+	back, err := csv.Read(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text.Write(back) != text.Write(syncVoice()) {
+		t.Errorf("the tables read back as\n%s", text.Write(back))
+	}
+	if _, err := csv.Read(strings.Replace(written, "\n0,1,28,", "\n0,1,31,", 1)); err == nil ||
+		err.Error() != "no target 31: a tune reaches 0 to 30" {
+		t.Errorf("a target of 31 reads as %v", err)
+	}
+	said, err := os.ReadFile("../../doc/conformance/tunes/sync.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	multi, err := text.Read(string(said))
+	if err != nil {
+		t.Fatal(err)
+	}
+	thirteen, err := csv.Write(multi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	twelve := shapes(thirteen, 12)
+	if !strings.Contains(twelve, "\n1,0,25,") {
+		t.Fatalf("the tables of version 12 are\n%s", twelve)
+	}
+	if read, err := csv.Read(twelve); err != nil || text.Write(read) != text.Write(multi) {
+		t.Errorf("a target of 25 in a file of version 12 reads as %v", err)
+	}
+	for _, one := range []struct {
+		version, target int
+	}{{12, 28}, {10, 30}} {
+		in := strings.Replace(strings.Replace(twelve, "ymxs,12,1",
+			fmt.Sprintf("ymxs,%d,1", one.version), 1), "\n1,0,25,",
+			fmt.Sprintf("\n1,0,%d,", one.target), 1)
+		line := fmt.Sprintf("target %d, and version %d reaches 0 to 27", one.target,
+			one.version)
+		if _, err := csv.Read(in); err == nil || err.Error() != line {
+			t.Errorf("reports %v, and csv.md 5.1 has %q", err, line)
+		}
+	}
+}
+
 // A file of version 11 has a row's even syncs as the cells evenSyncA to
-// evenSyncC, 1 or empty, each 1 a sync length of 2; in a file of another
-// version such a column is an error of the form (csv.md 3.10, 5.1).
+// evenSyncC, 1 or empty, each 1 a sync length of 2 at the row, read as a file
+// of version 12 is; in a file of another version such a column is an error of
+// the form (csv.md 3.10, 5.1).
 func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/even-syncs.json")
 	if err != nil {
@@ -1172,29 +1301,28 @@ func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	four := "4,,,,,,,,,,,,,,,1,,,2,\n"
+	four := "\n4,,,,,,,,,,,,,,,1,,1,2,\n"
 	if !strings.Contains(written, ",r13,syncB,syncC,syncStepsA,syncStepsB,syncStepsC\n") ||
 		!strings.Contains(written, four) {
 		t.Fatalf("the tables are\n%s", written)
 	}
-	// the lines of the registers block end in the three sync length cells,
-	// each 2 an even sync
-	lines := strings.Split(strings.Replace(shapes(written, 11),
-		"syncStepsA,syncStepsB,syncStepsC", "evenSyncA,evenSyncB,evenSyncC", 1), "\n")
-	for at, in := false, 0; in < len(lines); in++ {
-		if at && lines[in] == "" {
-			break
+	// the lines of the registers block of version 11 end in the three even
+	// sync cells, 1 where the voice's sync length at the row is 2
+	eleven := strings.Replace(shapes(written, 11), "syncStepsA,syncStepsB,syncStepsC",
+		"evenSyncA,evenSyncB,evenSyncC", 1)
+	for _, pair := range [][2]string{
+		{"\n2,,,,,,,,,,,,,,,,,2,,\n", "\n2,,,,,,,,,,,,,,,,,1,,\n"},
+		{"\n3,190,,,,,,,,,,,,,,,,,,\n", "\n3,190,,,,,,,,,,,,,,,,1,,\n"},
+		{four, "\n4,,,,,,,,,,,,,,,1,,,1,\n"},
+		{"\n5,,,,,,,,,,,,,,,,1,,1,\n", "\n5,,,,,,,,,,,,,,,,1,,,\n"},
+		{"\n6,,,,,,,,,,,,,,,,,,,2\n", "\n6,,,,,,,,,,,,,,,,,,,1\n"},
+		{"\n7,,,,,,,,,,,,,,,,,,,1\n", "\n"},
+	} {
+		if !strings.Contains(eleven, pair[0]) {
+			t.Fatalf("the tables have no %q:\n%s", pair[0], eleven)
 		}
-		if at {
-			cells := strings.Split(lines[in], ",")
-			for cell := len(cells) - 3; cell < len(cells); cell++ {
-				cells[cell] = strings.Replace(cells[cell], "2", "1", 1)
-			}
-			lines[in] = strings.Join(cells, ",")
-		}
-		at = at || strings.HasSuffix(lines[in], "evenSyncA,evenSyncB,evenSyncC")
+		eleven = strings.Replace(eleven, pair[0], pair[1], 1)
 	}
-	eleven := strings.Join(lines, "\n")
 	back, err := csv.Read(eleven)
 	if err != nil {
 		t.Fatal(err)

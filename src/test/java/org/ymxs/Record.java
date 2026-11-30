@@ -24,9 +24,10 @@ import org.ymxs.YMXS.Voice;
  * the registers of a frame's line are those the row sets (7.4).
  *
  * <p>The recorder performs the frames and keeps the values each timer
- * keeps through every pass, so a start records the target, the prescaler,
- * the count and the parts its timer keeps after its row (SPEC.md 1.7,
- * 7.4).
+ * keeps and the sync length of each voice through every pass, so a start
+ * records the target, the prescaler, the count and the parts its timer
+ * keeps after its row, and a frame the length of each voice after its row
+ * (SPEC.md 1.6, 1.7, 7.4).
  *
  * <p>{@link RecordTest} reads the example of 7.6 against it and the
  * conformance kit is written by it, so the clause, the example and the kit
@@ -72,23 +73,27 @@ final class Record {
     }
 
     /** The line of a frame that reads {@code row} (7.4), {@code kept} the
-     *  values each timer keeps before it, which the frame sets. */
-    private static String frame(Tune tune, Row row, Map<Timer, Kept> kept) {
+     *  values each timer keeps before it and {@code steps} the sync length
+     *  of each voice before it, which the frame sets. */
+    private static String frame(Tune tune, Row row, Map<Timer, Kept> kept,
+                                Map<Voice, Integer> steps) {
         StringJoiner writes = new StringJoiner(",", "{", "}");
         for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
             writes.add("\"" + Chip.number(one.getKey()) + "\":" + one.getValue());
         }
         // the voices the row syncs in voice order, where it syncs one, and
-        // the voices of a sync length other than 1 with the length, where
-        // the row has one (7.4)
+        // the voices whose sync length after the row is other than 1, with
+        // the length, where there is one (7.4)
         StringJoiner syncs = new StringJoiner(",", "[", "]");
-        StringJoiner steps = new StringJoiner(",", "{", "}");
+        StringJoiner lengths = new StringJoiner(",", "{", "}");
         for (Voice voice : Voice.values()) {
             if (row.syncs().contains(voice)) {
                 syncs.add('"' + voice.name() + '"');
             }
-            if (Tunes.steps(row, voice) != 1) {
-                steps.add('"' + voice.name() + "\":" + Tunes.steps(row, voice));
+            int after = Tunes.steps(row, voice, steps.getOrDefault(voice, Tunes.FIRST_STEPS));
+            steps.put(voice, after);
+            if (after != 1) {
+                lengths.add('"' + voice.name() + "\":" + after);
             }
         }
         StringJoiner operations = new StringJoiner(",", "{", "}");
@@ -100,7 +105,7 @@ final class Record {
         }
         return "{\"result\":0,\"w\":" + writes
                 + (row.syncs().isEmpty() ? "" : ",\"s\":" + syncs)
-                + (steps.length() == 2 ? "" : ",\"lengths\":" + steps)
+                + (lengths.length() == 2 ? "" : ",\"lengths\":" + lengths)
                 + ",\"e\":" + operations + "}";
     }
 
@@ -178,8 +183,8 @@ final class Record {
      * The first line and {@code lines} minus one frames (7.5): the rows in
      * order, then the rows from the repeat row again for a tune that
      * repeats, and the line of the frame after the end for one that plays
-     * once, where the record ends. The values each timer keeps run on
-     * through the wrap.
+     * once, where the record ends. The values each timer keeps and the
+     * sync length of each voice run on through the wrap.
      */
     static List<String> record(Tune tune, int lines) {
         List<Row> rows = new ArrayList<>();
@@ -189,17 +194,18 @@ final class Record {
         var repeat = tune.table().repeat();
         List<String> out = new ArrayList<>();
         Map<Timer, Kept> kept = new EnumMap<>(Timer.class);
+        Map<Voice, Integer> steps = new EnumMap<>(Voice.class);
         out.add(first(tune));
         for (int at = 0; out.size() < lines; at++) {
             if (at < rows.size()) {
-                out.add(frame(tune, rows.get(at), kept));
+                out.add(frame(tune, rows.get(at), kept, steps));
             } else if (repeat.isEmpty()) {
                 out.add("{\"result\":-1}");
                 break;
             } else {
                 int loop = rows.size() - repeat.getAsInt();
                 out.add(frame(tune, rows.get(repeat.getAsInt() + (at - rows.size()) % loop),
-                        kept));
+                        kept, steps));
             }
         }
         return out;

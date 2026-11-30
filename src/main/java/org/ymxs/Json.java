@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.function.ToIntFunction;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Operation;
@@ -69,10 +68,13 @@ public final class Json {
     public static final int VERSION = 13;
 
     /** The first version with a start, a change and a stop, a timer object
-     *  with a column for each field (6.1), and sources and transformations
-     *  a start and a mapping select by number: a file of a version before it
-     *  has a {@code shape} column, and a start, a retune, a stop, a remap or
-     *  a recut at a row (2.4). */
+     *  with a column for each field (6.1), sources and transformations a
+     *  start and a mapping select by number, sync lengths a voice keeps
+     *  (5.5) and the targets {@code syncVoiceA} to {@code syncVoiceC}: a
+     *  file of a version before it has a {@code shape} column, and a start,
+     *  a retune, a stop, a remap or a recut at a row, a sync length of each
+     *  voice at each row, and a target of 28 to 30 is an error of the form
+     *  there (2.4). */
     public static final int CHANGE = 13;
 
     /** The first version with a row's sync lengths: in a file of a version
@@ -84,10 +86,10 @@ public final class Json {
      *  form (2.4). */
     public static final int EVEN = 11;
 
-    /** The first version with a row's syncs and the targets of a sync,
-     *  {@code syncToneA} to {@code syncToneC}: in a file of a version
-     *  before it {@code syncs} and a target of 25 to 27 are errors of the
-     *  form (2.4). */
+    /** The first version with a row's syncs and the targets {@code
+     *  syncToneA} to {@code syncToneC}: in a file of a version before it
+     *  {@code syncs} and a target of 25 to 27 are errors of the form
+     *  (2.4). */
     public static final int SYNC = 10;
 
     /** The first version with copy from frame, a start of {@code source}
@@ -210,8 +212,8 @@ public final class Json {
         ObjectNode syncs = MAKE.objectNode();
         ObjectNode steps = MAKE.objectNode();
         for (Voice voice : Voice.values()) {
-            voices(syncs, voice, rows, row -> row.syncs().contains(voice) ? 1 : 0, 0);
-            voices(steps, voice, rows, row -> Tunes.steps(row, voice), 1);
+            voices(syncs, voice, rows);
+            column(steps, name(voice), rows, row -> row.syncSteps().get(voice));
         }
         if (!syncs.isEmpty()) {
             out.set("syncs", syncs);
@@ -225,18 +227,15 @@ public final class Json {
         return out;
     }
 
-    /** One voice's column of syncs or of sync lengths: the value {@code of}
-     *  each row. A voice has a column where some row has a value other than
-     *  {@code otherwise}, 0 for a sync and 1 for a sync length (5.4,
-     *  5.5). */
-    private static void voices(ObjectNode out, Voice voice, List<Row> rows,
-            ToIntFunction<Row> of, int otherwise) {
+    /** One voice's column of syncs: 1 at a row that syncs the voice and 0
+     *  at another. A voice has a column where some row syncs it (5.4). */
+    private static void voices(ObjectNode out, Voice voice, List<Row> rows) {
         ArrayNode values = MAKE.arrayNode();
         boolean any = false;
         for (Row row : rows) {
-            int value = of.applyAsInt(row);
-            values.add(value);
-            any = any || value != otherwise;
+            boolean synced = row.syncs().contains(voice);
+            values.add(synced ? 1 : 0);
+            any = any || synced;
         }
         if (any) {
             out.set(name(voice), values);
@@ -303,9 +302,10 @@ public final class Json {
         @Nullable Integer of(Row row);
     }
 
-    /** One column of a register: its value on every row, and {@link #NONE}
-     *  where the row leaves it. A register has a column where some row has
-     *  a value for it. */
+    /** One column of a register, of a part of a mapping or of a voice's
+     *  sync length: its value on every row, and {@link #NONE} where the row
+     *  leaves it. A column is written where some row has a value for it
+     *  (5.2, 5.5, 6.7). */
     private static void column(ObjectNode out, String named, List<Row> rows,
                                Valued valued) {
         ArrayNode values = MAKE.arrayNode();
@@ -525,8 +525,9 @@ public final class Json {
      *  source, and its {@code first} and {@code last} are skipped; a file of
      *  version 11 has each voice of a row's even syncs at a sync length of
      *  2; a file of version 12 or before has a timer object of a {@code
-     *  shape} column, and the lists of its tune are built as {@link
-     *  Version12} builds them (2.4). */
+     *  shape} column and a sync length of each voice at each row, and the
+     *  lists and the sync lengths of its tune are built as {@link
+     *  Version12} builds them (2.4, 5.5). */
     public static Tune tune(JsonNode tree, int version) {
         int count = number(tree, "rows");
         List<Source> sources = new ArrayList<>();
@@ -576,11 +577,14 @@ public final class Json {
                         syncs.get(at).add(voice);
                     }
                 });
-        // 5.5: 1 is the voice left out, and every other whole number its
-        // sync length, so one outside 1 to 16 is an error of the structure
+        // 5.5: -1 is the length the row leaves, and every other whole number
+        // the length it sets, so one outside 1 to 16 is an error of the
+        // structure; in a file of version 12, 1 is the voice left out and
+        // every other whole number its sync length at the row
+        int left = version >= CHANGE ? NONE : 1;
         voices(tree, "syncSteps", count, version, version >= STEPS, "sync lengths",
                 (voice, at, value) -> {
-                    if (value != 1) {
+                    if (value != left) {
                         steps.get(at).put(voice, value);
                     }
                 });
@@ -664,7 +668,8 @@ public final class Json {
     }
 
     /** The target of a number, read against the version: a file of
-     *  version 3 reaches 0 to 13 (2.4). The CSV reader calls it too. */
+     *  version 3 reaches 0 to 13, of version 4 to 9 0 to 24, and of version
+     *  10 to 12 0 to 27 (2.4). The CSV reader calls it too. */
     static Target target(int number, int version) {
         if (version < SEVERAL && number > 13) {
             throw new IllegalArgumentException("target " + number + ", and version "
@@ -673,6 +678,10 @@ public final class Json {
         if (version < SYNC && number > 24) {
             throw new IllegalArgumentException("target " + number + ", and version "
                     + version + " reaches 0 to 24");
+        }
+        if (version < CHANGE && number > 27) {
+            throw new IllegalArgumentException("target " + number + ", and version "
+                    + version + " reaches 0 to 27");
         }
         return Tunes.target(number);
     }

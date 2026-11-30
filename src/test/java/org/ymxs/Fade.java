@@ -51,7 +51,7 @@ final class Fade {
     /** A start of {@code source} on {@code setVoiceA} through
      *  {@code mapping}, at 64 ticks a second, both resets set. */
     static Start voice(Source source, Map<Register, Integer> mapping) {
-        return Lists.start(new SetVoice(Voice.A), source,
+        return Lists.start(new SetVoice(Voice.A, false), source,
                 Tunes.retune(Prescaler.BY_200, 192, true, true), false, mapping);
     }
 

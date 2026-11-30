@@ -43,11 +43,11 @@ public interface YMXS {
 
     /** One row: the registers it sets, its operation on the effect of
      *  each timer, the voices whose square it syncs before it writes
-     *  their periods (SPEC.md 3.9), and the sync length of a voice's syncs
-     *  during the row, 1 to 16 steps (3.9.1). A register absent from the
-     *  first map is one the row does not write; a timer absent from the
-     *  second is one the row leaves running; a voice absent from the last
-     *  has a sync length of 1. */
+     *  their periods (SPEC.md 3.9), and the sync lengths it sets, 1 to 16
+     *  steps (3.9.1). A register absent from the first map is one the row
+     *  does not write; a timer absent from the second is one the row
+     *  leaves running; a voice absent from the last keeps its sync length,
+     *  1 before a row sets it (1.6). */
     record Row(Map<Register, Integer> registers,
                Map<Timer, Operation> operations,
                Set<Voice> syncs, Map<Voice, Integer> syncSteps) { }
@@ -107,7 +107,7 @@ public interface YMXS {
      * registers in target order, value i through the part of register i
      * (SPEC.md 3.1.1).
      */
-    sealed interface Target permits SetRegister, SetTone, SyncTone, SetNoise,
+    sealed interface Target permits SetRegister, SetTone, SetNoise,
             SetEnvelope, SetVoice, SetBuzzer { }
 
     /**
@@ -116,13 +116,9 @@ public interface YMXS {
      */
     record SetRegister(Register register) implements Target { }
 
-    /** The tone period of one voice, fine then coarse. */
-    record SetTone(Voice voice) implements Target { }
-
-    /** The tone period of one voice, fine then coarse, after a sync of its
-     *  square: 0 to both registers, a wait of at least 9 cycles of the
-     *  chip's clock, then the period (SPEC.md 3.9). */
-    record SyncTone(Voice voice) implements Target { }
+    /** The tone period of one voice, fine then coarse; with {@code sync}
+     *  set, as the writes of a sync of its square (SPEC.md 3.9). */
+    record SetTone(Voice voice, boolean sync) implements Target { }
 
     /** The noise period and the volume of one voice. R6 is one register
      *  for the three voices, so two of these running at once write one
@@ -136,9 +132,10 @@ public interface YMXS {
      * Writes tone fine, tone coarse and volume for one voice. Identity
      * parts preserve pitch while an optional transformation on the
      * volume scales volume levels. Volume bit 4 selects the envelope
-     * generator.
+     * generator. With {@code sync} set, the period is the writes of a
+     * sync of its square, and the volume follows them (SPEC.md 3.9).
      */
-    record SetVoice(Voice voice) implements Target { }
+    record SetVoice(Voice voice, boolean sync) implements Target { }
 
     /** The envelope period and the shape, which every write restarts. */
     record SetBuzzer() implements Target { }

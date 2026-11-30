@@ -1,10 +1,11 @@
 // Package text reads and writes YMXS JSON (doc/json.md).
 //
-// Tune data is encoded as columns: index i across the columns is tune
-// row i. A timer object has a column for each field some row sets on that
-// timer, and a row starts, changes, stops or leaves the timer. A timer's
-// mapping is an object of a column a register some row sets a part of, 0
-// for the identity and n for transformation n.
+// Tune data is encoded as columns: cell i across the columns is tune row i,
+// a run of n cells of None the one element -n (json.md 1.9). A timer object
+// has a column for each field some row sets on that timer, and a row starts,
+// changes, stops or leaves the timer. A timer's mapping is an object of a
+// column a register some row sets a part of, 0 for the identity and n for
+// transformation n.
 //
 // The source of a start is its number, 1 upward into the sources of the
 // tune and 0 for copy from frame, and a part is a number the same way into
@@ -193,7 +194,7 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 					column, any := registerColumn(rows, register)
 					if any {
 						sets.field(Name(register), func() {
-							w.values(depth+2, column)
+							w.values(depth+2, runs(column))
 						})
 					}
 				}
@@ -208,6 +209,9 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 				w.object(depth+1, func(sets *entries) {
 					for _, voice := range ymxs.Voices {
 						column, any := voiceColumn(rows, voice, of)
+						if key == "syncSteps" {
+							column = runs(column)
+						}
 						if any {
 							sets.field(SyncName(voice), func() {
 								w.values(depth+2, column)
@@ -238,9 +242,10 @@ var Columns = []string{"source", "target", "prescaler", "count", "timerReset",
 var mapping = slices.Index(Columns, "mapping")
 
 // timer writes one timer's object: the operation on that effect at every
-// row, and None where the row leaves a field, with a column for each field
-// some row sets (json.md 6.1). Its mapping is an object of a column a
-// register some row sets a part of (json.md 6.7).
+// row, and None where the row leaves a field, each run of None one element
+// (json.md 1.9), with a column for each field some row sets (json.md 6.1).
+// Its mapping is an object of a column a register some row sets a part of
+// (json.md 6.7).
 func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 	columns := make([][]int, len(Columns))
 	for column := range columns {
@@ -270,14 +275,14 @@ func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 						for _, register := range parts {
 							values, _ := partColumn(rows, timer, register)
 							m.field(Name(register), func() {
-								w.values(depth+2, values)
+								w.values(depth+2, runs(values))
 							})
 						}
 					})
 				})
 			} else if set[column] {
 				o.field(named, func() {
-					w.values(depth+1, columns[column])
+					w.values(depth+1, runs(columns[column]))
 				})
 			}
 		}
@@ -342,6 +347,30 @@ func cellsOf(effect ymxs.Operation) []int {
 	out[5] = flagged(change.PlaceReset)
 	if change.Cut != nil {
 		out[8], out[9] = change.Cut.First, change.Cut.Last
+	}
+	return out
+}
+
+// runs is the elements of a column of cells: each run of n cells of None,
+// between two other cells or between a cell and an end of the column, the
+// one element -n, and every other cell one element, so a column has one
+// encoding (json.md 1.9).
+func runs(cells []int) []int {
+	var out []int
+	run := 0
+	for _, cell := range cells {
+		if cell == None {
+			run++
+			continue
+		}
+		if run > 0 {
+			out = append(out, -run)
+			run = 0
+		}
+		out = append(out, cell)
+	}
+	if run > 0 {
+		out = append(out, -run)
 	}
 	return out
 }

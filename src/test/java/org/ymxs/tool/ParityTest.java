@@ -386,12 +386,12 @@ final class ParityTest {
         String json = new String(file("doc/tunes/deferred.json"), StandardCharsets.UTF_8);
         String csv = new String(both("ymxs-json-to-csv", json.getBytes()),
                 StandardCharsets.UTF_8);
-        String r7 = "\"r7\": [62,-1,-1,-1,-1,-1,-1,-1]";
-        String deferred = "\"deferred\": [-1,-1,-1,-1,1,-1,-1,-1]";
+        String r7 = "\"r7\": [62,-7]";
+        String deferred = "\"deferred\": [-4,1,-3]";
         String cells = ",placeReset,deferred,mapping,first,last,stop\n";
         assertTrue(json.contains(r7) && json.contains(deferred) && csv.contains(cells),
                 "the example sets R7 alone and defers the start at row 4");
-        byte[] sets = json.replace(r7, r7 + ",\n        \"r8\": [-1,-1,-1,-1,-1,12,12,-1]")
+        byte[] sets = json.replace(r7, r7 + ",\n        \"r8\": [-5,12,12,-1]")
                 .getBytes();
         both("ymxs-check", sets);
         String said = ran(Path.of("bin"), "ymxs-check", sets).said();
@@ -424,7 +424,7 @@ final class ParityTest {
         String json = new String(file("doc/tunes/cut.json"), StandardCharsets.UTF_8);
         String csv = new String(both("ymxs-json-to-csv", json.getBytes()),
                 StandardCharsets.UTF_8);
-        String stop = "\"stop\": [-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,1]";
+        String stop = "\"stop\": [-11,1]";
         String first = "\"first\": [0,2,4,6,8,10,12,14,16,16,20,-1],";
         String last = "\"last\": [15,17,19,21,23,25,27,29,31,23,23,-1],";
         String cells = "0,1,8,4,40,1,1,,r8:0,0,15,\n1,,,,,,,,,2,17,\n2,,,,,,,,,4,19,\n";
@@ -442,7 +442,7 @@ final class ParityTest {
                 .replace(last, "\"last\": [40,2,33,21,23,25,27,29,31,23,23,-1],"), lines));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", csv.replace(cells,
                 "0,1,8,4,40,1,1,,r8:0,0,40,\n1,,,,,,,,,17,2,\n2,,,,,,,,,4,33,\n"), lines));
-        byte[] idle = json.replace(stop, "\"stop\": [-1,-1,-1,-1,-1,-1,-1,-1,-1,1,-1,1]")
+        byte[] idle = json.replace(stop, "\"stop\": [-9,1,-1,1]")
                 .replace(first, "\"first\": [0,2,4,6,8,10,12,14,16,-1,20,-1],")
                 .replace(last, "\"last\": [15,17,19,21,23,25,27,29,31,-1,23,-1],").getBytes();
         both("ymxs-check", idle);
@@ -470,9 +470,9 @@ final class ParityTest {
                 StandardCharsets.UTF_8);
         both("ymxs-check", kit);
         String entries = "\"entries\": [0,0,1,2,2,3,4,4,5,6,6,7,8,8,9,10]";
-        String r9 = "\"r9\": [15,-1,12,-1,-1,-1]";
-        String last = "\"last\": [-1,0,-1,0,-1,-1]";
-        String target = "\"target\": [13,-1,-1,-1,-1,21]";
+        String r9 = "\"r9\": [15,-1,12,-3]";
+        String last = "\"last\": [-1,0,-1,0,-2]";
+        String target = "\"target\": [13,-4,21]";
         for (String each : List.of(entries, r9, last, target, "\"version\": " + Json.VERSION)) {
             assertTrue(json.contains(each), "the tune has " + each);
         }
@@ -481,15 +481,15 @@ final class ParityTest {
                 "the tables start copy from frame on setVoiceB as source 0");
         wrongInBothTrees(new Wrong("ymxs-check", json
                 .replace(entries, "\"entries\": [0,0,1,2,2,3,4,4,5,6,6,7,8,8,9,40]")
-                .replace(r9, "\"r9\": [15,-1,20,-1,-1,-1]")
-                .replace(last, "\"last\": [-1,0,-1,1,-1,-1]"),
+                .replace(r9, "\"r9\": [15,-1,20,-3]")
+                .replace(last, "\"last\": [-1,0,-1,1,-2]"),
                 "tune 1: row 1: Timer D: row 2 sets R9 to 20, which copy from frame on"
                         + " setVoiceB reads, and a key is 0 to 15\n"
                         + "tune 1: row 1: Timer D: row 0 sets R9 to 15, which maps to 40 on"
                         + " setVoiceB, and the target is 0 to 31\n"
                         + "tune 1: row 3: Timer D: start of row 1: the source has 1 rows and the"
                         + " cut ends at row 1"));
-        byte[] early = json.replace(target, "\"target\": [16,-1,-1,-1,-1,21]").getBytes();
+        byte[] early = json.replace(target, "\"target\": [16,-4,21]").getBytes();
         both("ymxs-check", early);
         String said = ran(Path.of("bin"), "ymxs-check", early).said();
         String before = "warning: row 0: Timer A starts copy from frame on setToneC before a row"
@@ -516,11 +516,10 @@ final class ParityTest {
         both("ymxs-check", kit);
         String a = "\"a\": [1,0,0,0,0,1,1,0],";
         String zero = "0,200,1,100,0,50,2,,56,15,15,15,,,,1,1,1\n";
-        assertTrue(json.contains(a) && json.contains("\"target\": [-1,25,-1,-1,-1,-1,-1,-1],"),
-                json);
+        assertTrue(json.contains(a) && json.contains("\"target\": [-1,25,-6],"), json);
         assertTrue(csv.contains(",r13,syncA,syncB,syncC\n" + zero), csv);
-        wrongInBothTrees(new Wrong("ymxs-check", json.replace("\"version\": " + Json.VERSION,
-                "\"version\": 9"), "syncs, and version 9 has no syncs"));
+        wrongInBothTrees(new Wrong("ymxs-check", shaped(json, 9),
+                "syncs, and version 9 has no syncs"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json",
                 csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,9,1"),
                 "syncA, and version 9 has no syncs"));
@@ -545,13 +544,13 @@ final class ParityTest {
         both("ymxs-check", kit);
         assertEquals(new String(both("ymxs-merge", kit), StandardCharsets.UTF_8), json,
                 "the kit's tune crosses the forms and back as the JSON of this version");
-        String a = "\"a\": [-1,2,8,1,3,1,-1,-1],";
+        String a = "\"a\": [-1,2,8,1,3,1,-2],";
         String four = "4,,,,,,,,,,,,,,,1,1,3,16,\n";
         assertTrue(json.contains("\"syncSteps\": {") && json.contains(a), json);
         assertTrue(csv.contains(",r13,syncB,syncC,syncStepsA,syncStepsB,syncStepsC\n") &&
                 csv.contains(four), csv);
-        wrongInBothTrees(new Wrong("ymxs-check", json.replace("\"version\": " + Json.VERSION,
-                "\"version\": 11"), "syncSteps, and version 11 has no sync lengths"));
+        wrongInBothTrees(new Wrong("ymxs-check", shaped(json, 11),
+                "syncSteps, and version 11 has no sync lengths"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json",
                 csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,11,1"),
                 "syncStepsA, and version 11 has no sync lengths"));
@@ -581,7 +580,7 @@ final class ParityTest {
         String json = new String(both("ymxs-csv-to-json", csv.getBytes(StandardCharsets.UTF_8)),
                 StandardCharsets.UTF_8);
         both("ymxs-check", kit);
-        assertTrue(json.contains("\"a\": [-1,-1,2,-1,1,-1,-1,-1],")
+        assertTrue(json.contains("\"a\": [-2,2,-1,1,-3],")
                 && !json.contains("evenSyncs"), json);
         String tables = tables(csv, 11)
                 .replace("syncStepsA,syncStepsB,syncStepsC", "evenSyncA,evenSyncB,evenSyncC")
@@ -1477,12 +1476,36 @@ final class ParityTest {
                 && (version >= 5 || !named.equals("deferred"));
     }
 
+    /** {@code json}, a file of this version, with each column of runs
+     *  written as its cells (json.md 1.9). */
+    private static String cells(String json) throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode tree = (ObjectNode) mapper.readTree(json);
+        expand(tree);
+        return mapper.writeValueAsString(tree);
+    }
+
+    /** {@code tree}, a file of this version, with each column of runs
+     *  written as its cells (json.md 1.9). */
+    private static void expand(ObjectNode tree) {
+        for (JsonNode tune : tree.get("tunes")) {
+            for (String key : List.of("registers", "syncSteps", "timerA", "timerB", "timerC",
+                    "timerD")) {
+                if (tune.get(key) instanceof ObjectNode columns) {
+                    columns(columns);
+                }
+            }
+        }
+    }
+
     /** {@code json}, a file of this version, as a file of {@code version}
-     *  of the shape layout, without the columns {@code leave}. */
+     *  of the shape layout, without the columns {@code leave}: each column of
+     *  runs read into its cells (json.md 1.9). */
     private static String shaped(String json, int version, String... leave) throws IOException {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode tree = (ObjectNode) mapper.readTree(json);
         tree.put("version", version);
+        expand(tree);
         for (JsonNode tune : tree.get("tunes")) {
             int rows = tune.get("rows").intValue();
             for (String timer : List.of("timerA", "timerB", "timerC", "timerD")) {
@@ -1535,6 +1558,32 @@ final class ParityTest {
             }
         }
         return mapper.writeValueAsString(tree);
+    }
+
+    /** {@code columns}, an object of columns of a file of this version, each
+     *  column and each column of an object in it written as its cells: an
+     *  element -n below -1 n elements of -1 (json.md 1.9). */
+    private static void columns(ObjectNode columns) {
+        List<String> keys = new ArrayList<>();
+        columns.properties().forEach(one -> keys.add(one.getKey()));
+        for (String key : keys) {
+            JsonNode column = columns.get(key);
+            if (column instanceof ObjectNode inside) {
+                columns(inside);
+                continue;
+            }
+            if (!(column instanceof ArrayNode elements)) {
+                continue;
+            }
+            ArrayNode cells = columns.arrayNode();
+            for (JsonNode element : elements) {
+                int run = element.isInt() && element.intValue() < -1 ? -element.intValue() : 1;
+                for (int cell = 0; cell < run; cell++) {
+                    cells.add(run > 1 ? columns.numberNode(-1) : element);
+                }
+            }
+            columns.set(key, cells);
+        }
     }
 
     /** The parts of {@code parts}, keyed by register as a form names it,
@@ -1709,6 +1758,80 @@ final class ParityTest {
         }
     }
 
+    /** A tune of version 13 of six rows with a run in every kind of column
+     *  of runs, the tune of TextTest.RUNS: a register, a sync length, each
+     *  column of a timer object and a column of its mapping. */
+    private static final String RUNS = """
+            {"format":"ymxs","version":13,"tunes":[{"title":"runs","composer":"",
+            "writer":"TextTest","rate":50,"rows":6,"repeat":0,
+            "sources":[{"name":"square","repeat":0,"values":[13,0]}],
+            "transformations":[{"name":"half",
+            "entries":[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]}],
+            "registers":{"r7":[56,-4,62],"r8":[-5,12]},
+            "syncs":{"a":[1,0,0,0,0,1]},"syncSteps":{"a":[-2,4,-3]},
+            "timerA":{"source":[1,-3,1,-1],"target":[8,-5],"prescaler":[50,-1,100,-3],
+            "count":[60,-1,61,-1,62,-1],"timerReset":[1,-3,1,-1],"placeReset":[1,-5],
+            "deferred":[-4,1,-1],"mapping":{"r8":[1,-2,0,-2]},"first":[0,-5],
+            "last":[1,-5],"stop":[-5,1]}}]}""";
+
+    /**
+     * Runs of -1 read and write the same in both trees (json.md 1.9): the
+     * tune of a run in every kind of column of runs, of its runs and of its
+     * cells, to the one text and the one table; a run past the last row the
+     * line of its length, L the cells once the runs are read; an element that
+     * is not a whole number the line of the row of its cell; a value below -1
+     * in a column of syncs, and in a file of version 12, as that column reads
+     * it.
+     */
+    @Test
+    void aRunReadsTheSameInBothTrees() throws Exception {
+        byte[] runs = RUNS.getBytes(StandardCharsets.UTF_8);
+        String json = new String(both("ymxs-merge", runs), StandardCharsets.UTF_8);
+        assertEquals(RUNS.replaceAll("\\s+", ""), json.replaceAll("\\s+", ""),
+                "each run writes as one element");
+        String cells = cells(RUNS);
+        assertTrue(cells.contains("\"r7\":[56,-1,-1,-1,-1,62]"), cells);
+        assertArrayEquals(json.getBytes(StandardCharsets.UTF_8),
+                both("ymxs-merge", cells.getBytes(StandardCharsets.UTF_8)),
+                "the cells write as runs");
+        byte[] csv = both("ymxs-json-to-csv", runs);
+        assertArrayEquals(csv, both("ymxs-json-to-csv", cells.getBytes(StandardCharsets.UTF_8)),
+                "the runs and the cells are one table");
+        assertArrayEquals(json.getBytes(StandardCharsets.UTF_8), both("ymxs-csv-to-json", csv));
+        both("ymxs-check", runs);
+        String whole = ", and this form requires a whole number";
+        List<Wrong> wrong = new ArrayList<>();
+        for (String[] one : new String[][] {
+            {"[56,-4,62]", "[56,-5,62]", "r7 is 7 values long, and the tune has 6 rows"},
+            {"[-5,12]", "[-4,12]", "r8 is 5 values long, and the tune has 6 rows"},
+            {"[56,-4,62]", "[56,-2147483648]",
+                "r7 is 2147483649 values long, and the tune has 6 rows"},
+            {"[-2,4,-3]", "[-2,4,-4]", "syncSteps a is 7 values long, and the tune has 6 rows"},
+            {"[60,-1,61,-1,62,-1]", "[60,-1,61,-1,62,-2]",
+                "Timer A's count is 7 values long, and the tune has 6 rows"},
+            {"[1,-2,0,-2]", "[1,-2,0,-3]",
+                "Timer A's mapping r8 is 7 values long, and the tune has 6 rows"},
+            {"[56,-4,62]", "[56,-4,\"x\"]", "r7 at row 5 is \"x\"" + whole},
+            {"[-2,4,-3]", "[-2,4,2.5,-2]", "syncSteps a at row 3 is 2.5" + whole},
+            {"[50,-1,100,-3]", "[50,-1,100,-2,\"x\"]",
+                "Timer A's prescaler at row 5 is \"x\"" + whole},
+            {"[1,-2,0,-2]", "[1,-2,0,1.5,-1]", "Timer A's mapping r8 at row 4 is 1.5" + whole},
+            {"[56,-4,62]", "[56,3000000000,-3,62]", "r7 at row 1 is 3000000000" + whole},
+            {"[1,0,0,0,0,1]", "[1,0,-2,0,0,1]", "syncs a at row 2 is -2, and a sync is 0 or 1"},
+        }) {
+            assertTrue(RUNS.contains(one[0]), "the tune has " + one[0]);
+            wrong.add(new Wrong("ymxs-check", RUNS.replace(one[0], one[1]), one[2]));
+        }
+        wrong.add(new Wrong("ymxs-check", """
+                {"format":"ymxs","version":12,"tunes":[{"title":"t","composer":"",
+                "writer":"TextTest","rate":50,"rows":4,"repeat":1,"sources":[],
+                "transformations":[],"registers":{"r7":[56,-2,-1,-1]}}]}""",
+                "tune 1: row 1: R7 is 0 to 63, and this row sets it to -2"));
+        for (Wrong one : wrong) {
+            wrongInBothTrees(one);
+        }
+    }
+
     /**
      * A row count below 1 is a tune of no rows (json.md 7.1 step 5, csv.md
      * 4.1 step 4): a column or a row cell of the tune is the line of the
@@ -1779,8 +1902,8 @@ final class ParityTest {
     void theGoTreeReadsAsTheDocumentsDefine() throws Exception {
         String json = new String(file("doc/tunes/example.json"), StandardCharsets.UTF_8);
         String csv = new String(file("doc/tunes/example.csv"), StandardCharsets.UTF_8);
-        String target = "\"target\": [8,-1,-1,-1],\n";
-        String source = "\"source\": [1,-1,-1,-1]";
+        String target = "\"target\": [8,-3],\n";
+        String source = "\"source\": [1,-3]";
         String tunes = "\"tunes\": [";
         String sources = "\"sources\": [";
         String start = "0,1,8,50,60,1,1";
@@ -1792,7 +1915,7 @@ final class ParityTest {
         String whole = ", and this form requires a whole number";
         List<Wrong> wrong = new ArrayList<>(List.of(
                 new Wrong("ymxs-check", json.replace(target, "").replace(source,
-                        "\"source\": [5,-1,-1,-1]"), "tune 1: row 0: Timer A: a start of source"
+                        "\"source\": [5,-3]"), "tune 1: row 0: Timer A: a start of source"
                         + " 5, and the tune has 1\ntune 1: row 0: Timer A: a start of no target,"
                         + " and this timer keeps none"),
                 new Wrong("ymxs-check", json.replace(tunes, tunes + "5, "),

@@ -87,13 +87,14 @@ final class ExampleTest {
                 "csv.md 8.1 quotes another tune than doc/tunes/example.csv");
     }
 
-    /** The rows and mapping numbers of json.md 10.3, read from its table. */
+    /** The rows and mapping numbers of json.md 10.3, read from its table
+     *  and from the cells of the tune file, its runs read (json.md 1.9). */
     @Test
     void theFadeTableMatchesTheTuneFile() throws IOException {
         String document = Files.readString(Path.of("doc/json.md"));
         String section = document.substring(document.indexOf("**10.3"));
-        JsonNode tune = new ObjectMapper().readTree(
-                Files.readString(Path.of("doc/tunes/fade.json")))
+        JsonNode tune = new ObjectMapper().readTree(TextTest.expanded(
+                Files.readString(Path.of("doc/tunes/fade.json"))))
                 .get("tunes").get(0);
         JsonNode a = tune.get("timerA");
         JsonNode b = tune.get("timerB");

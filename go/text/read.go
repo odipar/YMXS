@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/odipar/ymxs/go/check"
@@ -181,7 +182,9 @@ func multiOf(tree any) (ymxs.Multi, error) {
 // syncs at a sync length of 2; a file of version 12 or before has a timer
 // object of a shape column and a sync length of each voice at each row, and
 // the lists and the sync lengths of its tune are built as Version12 builds
-// them (json.md 2.4, 5.5).
+// them (json.md 2.4, 5.5); in a file of version 13 a column of registers, of
+// syncSteps, of a timer object and of its mapping is read with its runs
+// (json.md 1.9).
 func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	at := object(tree)
 	rows, err := number(at, "rows")
@@ -223,7 +226,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 			if !set {
 				continue
 			}
-			values, err := sized(column, rows, Name(register))
+			values, err := cells(column, rows, Name(register), version >= Change)
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
@@ -244,7 +247,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	for row := range steps {
 		steps[row] = map[ymxs.Voice]int{}
 	}
-	err = voices(at, "syncs", rows, version, version >= Sync, "syncs",
+	err = voices(at, "syncs", rows, version, version >= Sync, "syncs", false,
 		func(voice ymxs.Voice, row, value int) error {
 			one, err := binary("syncs", voice, row, value, "a sync")
 			syncs[row][voice] = one
@@ -262,7 +265,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 		left = None
 	}
 	err = voices(at, "syncSteps", rows, version, version >= Steps, "sync lengths",
-		func(voice ymxs.Voice, row, value int) error {
+		version >= Change, func(voice ymxs.Voice, row, value int) error {
 			if value != left {
 				steps[row][voice] = value
 			}
@@ -273,7 +276,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	}
 	// json.md 2.4: a voice among the even syncs of a row of version 11 has a
 	// sync length of 2
-	err = voices(at, "evenSyncs", rows, version, version == Even, "even syncs",
+	err = voices(at, "evenSyncs", rows, version, version == Even, "even syncs", false,
 		func(voice ymxs.Voice, row, value int) error {
 			one, err := binary("evenSyncs", voice, row, value, "an even sync")
 			if one {
@@ -285,7 +288,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 		return ymxs.Tune{}, err
 	}
 	read := reading{sources: sources, transformations: transformations, rows: rows,
-		version: version}
+		version: version, read: map[string][]any{}}
 	for _, timer := range ymxs.Timers {
 		written, set := at.get("timer" + timer.String())
 		if !set {
@@ -456,12 +459,14 @@ func transformationsOf(at *members) ([]ymxs.Transformation, error) {
 
 // reading is the figures the columns of a timer are read against: the
 // sources and the transformations of the tune, its row count and the
-// version of the file.
+// version of the file; and the cells of each column of a timer object of
+// this version read so far, under the name of the column in its lines.
 type reading struct {
 	sources         []ymxs.Source
 	transformations []ymxs.Transformation
 	rows            int
 	version         int
+	read            map[string][]any
 }
 
 // shapedOf is one row's operation on the effect of one timer in a file of
@@ -574,10 +579,10 @@ func Fits(source ymxs.Source, target ymxs.Target) error {
 }
 
 // operationOf is one row's operation on the effect of one timer in a file of
-// this version, and whether the row acts on it (json.md 6.2). The columns
-// are read in the order of Columns, each verified as it is read, an absent
-// column a column of None, the mapping a column a register in register
-// order; then the row (RowError). A source and a part are read into the
+// this version, and whether the row acts on it (json.md 6.2). The cells of
+// the row are read in the order of Columns, each verified as it is read, an
+// absent column a column of None, the mapping a column a register in
+// register order; then the row (RowError). A source and a part are read into the
 // structure as they are, and one outside the lists of the tune is an error
 // of the structure (SPEC.md 1.11).
 func (r reading) operationOf(columns *members, at int, timer ymxs.Timer) (ymxs.Operation,
@@ -681,12 +686,11 @@ func (r reading) partsAt(columns *members, at int, timer ymxs.Timer) (map[ymxs.R
 		if !set {
 			continue
 		}
-		values, err := sized(column, r.rows, named+" "+Name(register))
+		value, err := r.cellOf(column, named+" "+Name(register), at)
 		if err != nil {
 			return nil, err
 		}
-		part, err := whole(values[at], fmt.Sprintf("%s %s at row %d", named, Name(register),
-			at))
+		part, err := whole(value, fmt.Sprintf("%s %s at row %d", named, Name(register), at))
 		if err != nil {
 			return nil, err
 		}
@@ -735,10 +739,32 @@ func RowError(at int, timer ymxs.Timer, sets []bool, stop bool) error {
 // cell is one value of a column of a whole number of a timer object of this
 // version: None where the column is absent.
 func (r reading) cell(columns *members, named string, at int, timer ymxs.Timer) (int, error) {
-	if _, set := columns.get(named); !set {
+	written, set := columns.get(named)
+	if !set {
 		return None, nil
 	}
-	return column(columns, named, at, timer, r.rows)
+	column := fmt.Sprintf("Timer %s's %s", timer, named)
+	value, err := r.cellOf(written, column, at)
+	if err != nil {
+		return 0, err
+	}
+	return whole(value, fmt.Sprintf("%s at row %d", column, at))
+}
+
+// cellOf is cell at of the column written of a timer object of this version
+// or of its mapping, named the column in its lines: the column is read into
+// its R cells, the runs expanded (json.md 1.9), and verified at the first
+// read of a cell of it, in the order of json.md 7.1 step 8.
+func (r reading) cellOf(written any, named string, at int) (any, error) {
+	read, set := r.read[named]
+	if !set {
+		var err error
+		if read, err = cells(written, r.rows, named, true); err != nil {
+			return nil, err
+		}
+		r.read[named] = read
+	}
+	return read[at], nil
 }
 
 // flag is one value of a column of a field that is set or clear, 1 or None
@@ -895,11 +921,11 @@ func column(columns *members, named string, at int, timer ymxs.Timer,
 }
 
 // voices reads the object key of a voice's column each, syncs, sync lengths
-// or even syncs (json.md 2.4, 5.4, 5.5): each value of each column present,
-// in voice order and row order, to cell, which verifies it as it is read.
-// has is whether the file's version has the object, and noun the plural in
-// the line of another version.
-func voices(at *members, key string, rows, version int, has bool, noun string,
+// or even syncs (json.md 2.4, 5.4, 5.5): each cell of each column present, in
+// voice order and row order, to cell, which verifies it as it is read. has
+// is whether the file's version has the object, noun the plural in the line
+// of another version, and runs whether its columns have runs (json.md 1.9).
+func voices(at *members, key string, rows, version int, has bool, noun string, runs bool,
 	cell func(voice ymxs.Voice, row, value int) error) error {
 	written, set := at.get(key)
 	if !set {
@@ -919,7 +945,7 @@ func voices(at *members, key string, rows, version int, has bool, noun string,
 		if !set {
 			continue
 		}
-		values, err := sized(column, rows, named)
+		values, err := cells(column, rows, named, runs)
 		if err != nil {
 			return err
 		}
@@ -949,16 +975,57 @@ func binary(key string, voice ymxs.Voice, row, value int, one string) (bool, err
 // sized reads a column, which is one value a row, so its length is the
 // tune's row count.
 func sized(written any, rows int, named string) ([]any, error) {
+	return cells(written, rows, named, false)
+}
+
+// cells is the R cells of a column of a tune of R rows (json.md 1.5),
+// verified to be a column of R cells: with runs, an element -n below -1 is n
+// cells of None and every other element one cell (json.md 1.9); without,
+// each element is one cell. The line of another number of cells has L, the
+// cells once the runs are read (json.md 8.1).
+func cells(written any, rows int, named string, runs bool) ([]any, error) {
 	values, ok := written.([]any)
 	if !ok {
 		return nil, fmt.Errorf("%s is %s, and this form requires a column", named,
 			rendered(written))
 	}
-	if len(values) != rows {
-		return nil, fmt.Errorf("%s is %d values long, and the tune has %d rows",
-			named, len(values), rows)
+	length := int64(len(values))
+	if runs {
+		length = 0
+		for _, value := range values {
+			length += run(value)
+		}
 	}
-	return values, nil
+	if length != int64(rows) {
+		return nil, fmt.Errorf("%s is %d values long, and the tune has %d rows",
+			named, length, rows)
+	}
+	if length == int64(len(values)) {
+		return values, nil
+	}
+	out := make([]any, 0, rows)
+	for _, value := range values {
+		if cells := run(value); cells > 1 {
+			for ; cells > 0; cells-- {
+				out = append(out, left)
+			}
+			continue
+		}
+		out = append(out, value)
+	}
+	return out, nil
+}
+
+// left is a cell of a run, None (json.md 1.9).
+var left any = json.Number(strconv.Itoa(None))
+
+// run is the number of cells of an element of a column of runs (json.md
+// 1.9): n for a whole number -n below -1, and 1 for every other element.
+func run(value any) int64 {
+	if at, ok := wholeOf(value); ok && at < None {
+		return -int64(at)
+	}
+	return 1
 }
 
 // wholeOf is the value of a whole number (json.md 1.4): a JSON number of

@@ -225,8 +225,8 @@ the input text and D that of the output. For `doc/tunes/example.json`
 and `doc/tunes/example.csv`:
 
 ```
-ymxs-json-to-csv: 1 tune, 4 rows, 887 characters in and 511 out
-ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 887 out
+ymxs-json-to-csv: 1 tune, 4 rows, 821 characters in and 511 out
+ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 ```
 
 **7.3** The multi `ymxs-json-to-csv` writes, read by `ymxs-csv-to-json`,

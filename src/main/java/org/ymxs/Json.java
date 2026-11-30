@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,10 +42,10 @@ import org.jspecify.annotations.Nullable;
  * JSON library's; this class performs the mapping alone.
  *
  * <p>A tune is written column by column. A register's column is one
- * value a row, and a timer's columns one value a row of the operation
- * on that effect, {@link #NONE} where a row leaves it alone. Every
- * column is as long as the tune, so a row is one index across every
- * column.
+ * cell a row, and a timer's columns one cell a row of the operation on
+ * that effect, {@link #NONE} where a row leaves it alone. Every column is
+ * R cells, a run of n cells of {@link #NONE} the one element -n (1.9), so
+ * a row is one cell across every column.
  *
  * <p>Each timer is a separate object, {@code timerA} to {@code timerD},
  * since one row may act on all four. A timer object appears when some
@@ -254,12 +255,13 @@ public final class Json {
     }
 
     /** The object {@code key} of a voice's column each, syncs, sync lengths
-     *  or even syncs (2.4, 5.4, 5.5): each value of each column present, in
+     *  or even syncs (2.4, 5.4, 5.5): each cell of each column present, in
      *  voice order and row order, to {@code cell}, which verifies it as it
      *  is read. {@code has} is whether the file's version has the object,
-     *  and {@code noun} the plural in the line of another version. */
+     *  {@code noun} the plural in the line of another version, and {@code
+     *  runs} whether its columns have runs (1.9). */
     private static void voices(JsonNode tree, String key, int count, int version,
-            boolean has, String noun, Cell cell) {
+            boolean has, String noun, boolean runs, Cell cell) {
         JsonNode object = tree.get(key);
         if (object == null) {
             return;
@@ -277,10 +279,10 @@ public final class Json {
             if (column == null) {
                 continue;
             }
-            sized(column, count, key + " " + name(voice));
+            List<JsonNode> cells = cells(column, count, key + " " + name(voice), runs);
             for (int at = 0; at < count; at++) {
-                cell.read(voice, at, whole(column.get(at), key + " " + name(voice)
-                        + " at row " + at + " is " + column.get(at)));
+                cell.read(voice, at, whole(cells.get(at), key + " " + name(voice)
+                        + " at row " + at + " is " + cells.get(at)));
             }
         }
     }
@@ -304,20 +306,44 @@ public final class Json {
 
     /** One column of a register, of a part of a mapping or of a voice's
      *  sync length: its value on every row, and {@link #NONE} where the row
-     *  leaves it. A column is written where some row has a value for it
-     *  (5.2, 5.5, 6.7). */
+     *  leaves it, each run of {@link #NONE} one element (1.9). A column is
+     *  written where some row has a value for it (5.2, 5.5, 6.7). */
     private static void column(ObjectNode out, String named, List<Row> rows,
                                Valued valued) {
-        ArrayNode values = MAKE.arrayNode();
+        List<Integer> cells = new ArrayList<>();
         boolean any = false;
         for (Row row : rows) {
             Integer value = valued.of(row);
-            values.add(value == null ? NONE : value.intValue());
+            cells.add(value == null ? NONE : value);
             any = any || value != null;
         }
         if (any) {
-            out.set(named, values);
+            out.set(named, runs(cells));
         }
+    }
+
+    /** The elements of a column of {@code cells}: each run of n cells of
+     *  {@link #NONE}, between two other cells or between a cell and an end
+     *  of the column, the one element -n, and every other cell one element,
+     *  so a column has one encoding (1.9). */
+    private static ArrayNode runs(List<Integer> cells) {
+        ArrayNode out = MAKE.arrayNode();
+        int run = 0;
+        for (int cell : cells) {
+            if (cell == NONE) {
+                run++;
+                continue;
+            }
+            if (run > 0) {
+                out.add(-run);
+                run = 0;
+            }
+            out.add(cell);
+        }
+        if (run > 0) {
+            out.add(-run);
+        }
+        return out;
     }
 
     /** The columns of a timer object of this version, in the order an
@@ -329,10 +355,10 @@ public final class Json {
     private static final int MAPPING = COLUMNS.indexOf("mapping");
 
     /** One timer's columns: the operation on that effect at every row, and
-     *  {@link #NONE} where the row leaves a field. Only a timer some row
-     *  acts on has an object, with a column for each field some row sets
-     *  (6.1). Its mapping is an object of a column a register some row
-     *  sets a part of (6.7). */
+     *  {@link #NONE} where the row leaves a field, each run of {@link #NONE}
+     *  one element (1.9). Only a timer some row acts on has an object, with
+     *  a column for each field some row sets (6.1). Its mapping is an object
+     *  of a column a register some row sets a part of (6.7). */
     private static void timer(ObjectNode out, Timer timer, List<Row> rows) {
         boolean any = false;
         for (Row row : rows) {
@@ -344,10 +370,10 @@ public final class Json {
         if (!any) {
             return;
         }
-        List<ArrayNode> columns = new ArrayList<>();
+        List<List<Integer>> columns = new ArrayList<>();
         boolean[] set = new boolean[COLUMNS.size()];
         for (int column = 0; column < COLUMNS.size(); column++) {
-            columns.add(MAKE.arrayNode());
+            columns.add(new ArrayList<>());
         }
         for (Row row : rows) {
             Operation effect = row.operations().get(timer);
@@ -371,7 +397,7 @@ public final class Json {
                     into.set(COLUMNS.get(column), parts);
                 }
             } else if (set[column]) {
-                into.set(COLUMNS.get(column), columns.get(column));
+                into.set(COLUMNS.get(column), runs(columns.get(column)));
             }
         }
     }
@@ -527,7 +553,9 @@ public final class Json {
      *  2; a file of version 12 or before has a timer object of a {@code
      *  shape} column and a sync length of each voice at each row, and the
      *  lists and the sync lengths of its tune are built as {@link
-     *  Version12} builds them (2.4, 5.5). */
+     *  Version12} builds them (2.4, 5.5); in a file of version 13 a column
+     *  of {@code registers}, of {@code syncSteps}, of a timer object and of
+     *  its mapping is read with its runs (1.9). */
     public static Tune tune(JsonNode tree, int version) {
         int count = number(tree, "rows");
         List<Source> sources = new ArrayList<>();
@@ -555,10 +583,11 @@ public final class Json {
                 if (column == null) {
                     continue;
                 }
-                sized(column, count, name(register));
+                List<JsonNode> cells = cells(column, count, name(register),
+                        version >= CHANGE);
                 for (int at = 0; at < count; at++) {
-                    int value = whole(column.get(at), name(register) + " at row " + at
-                            + " is " + column.get(at));
+                    int value = whole(cells.get(at), name(register) + " at row " + at
+                            + " is " + cells.get(at));
                     if (value != NONE) {
                         registers.get(at).put(register, value);
                     }
@@ -571,7 +600,7 @@ public final class Json {
             syncs.add(EnumSet.noneOf(Voice.class));
             steps.add(new EnumMap<>(Voice.class));
         }
-        voices(tree, "syncs", count, version, version >= SYNC, "syncs",
+        voices(tree, "syncs", count, version, version >= SYNC, "syncs", false,
                 (voice, at, value) -> {
                     if (binary("syncs", voice, at, value, "a sync")) {
                         syncs.get(at).add(voice);
@@ -583,14 +612,14 @@ public final class Json {
         // every other whole number its sync length at the row
         int left = version >= CHANGE ? NONE : 1;
         voices(tree, "syncSteps", count, version, version >= STEPS, "sync lengths",
-                (voice, at, value) -> {
+                version >= CHANGE, (voice, at, value) -> {
                     if (value != left) {
                         steps.get(at).put(voice, value);
                     }
                 });
         // 2.4: a voice among the even syncs of a row of version 11 has a
         // sync length of 2
-        voices(tree, "evenSyncs", count, version, version == EVEN, "even syncs",
+        voices(tree, "evenSyncs", count, version, version == EVEN, "even syncs", false,
                 (voice, at, value) -> {
                     if (binary("evenSyncs", voice, at, value, "an even sync")) {
                         steps.get(at).put(voice, 2);
@@ -612,18 +641,21 @@ public final class Json {
                         + kind(columns) + ", and this form requires a column a part of an"
                         + " effect");
             }
-            for (int at = 0; at < count; at++) {
-                if (version >= CHANGE) {
-                    Operation effect = operation(columns, at, timer, count);
+            if (version >= CHANGE) {
+                Columns read = new Columns(columns, count);
+                for (int at = 0; at < count; at++) {
+                    Operation effect = operation(read, at, timer);
                     if (effect != null) {
                         operations.get(at).put(timer, effect);
                     }
-                } else {
-                    Shape shape = effect(columns, at, sources, transformations, timer, count,
-                            version);
-                    if (shape != null) {
-                        shapes.get(at).put(timer, shape);
-                    }
+                }
+                continue;
+            }
+            for (int at = 0; at < count; at++) {
+                Shape shape = effect(columns, at, sources, transformations, timer, count,
+                        version);
+                if (shape != null) {
+                    shapes.get(at).put(timer, shape);
                 }
             }
         }
@@ -657,13 +689,100 @@ public final class Json {
 
     /** A column is one value a row, so its length is the tune's. */
     private static void sized(JsonNode column, int rows, String named) {
+        sized(column, rows, named, false);
+    }
+
+    /** A column is R cells, R the rows of the tune (1.5): the line of a
+     *  value other than an array, and of another number of cells, L the
+     *  cells once the runs are read where {@code runs} is set (1.9). */
+    private static void sized(JsonNode column, int rows, String named, boolean runs) {
         if (!column.isArray()) {
             throw new IllegalArgumentException(named + " is " + column
                     + ", and this form requires a column");
         }
-        if (column.size() != rows) {
-            throw new IllegalArgumentException(named + " is " + column.size()
+        long length = column.size();
+        if (runs) {
+            length = 0;
+            for (JsonNode element : column) {
+                length += run(element);
+            }
+        }
+        if (length != rows) {
+            throw new IllegalArgumentException(named + " is " + length
                     + " values long, and the tune has " + rows + " rows");
+        }
+    }
+
+    /** A cell of a run, {@link #NONE} (1.9). */
+    private static final JsonNode LEFT = MAKE.numberNode(NONE);
+
+    /** The R cells of a column, verified to be a column of R cells: with
+     *  {@code runs}, an element -n below -1 is n cells of {@link #NONE} and
+     *  every other element one cell (1.9); without, each element is one
+     *  cell. */
+    private static List<JsonNode> cells(JsonNode column, int rows, String named,
+                                        boolean runs) {
+        sized(column, rows, named, runs);
+        List<JsonNode> out = new ArrayList<>(rows);
+        for (JsonNode element : column) {
+            long run = runs ? run(element) : 1;
+            if (run == 1) {
+                out.add(element);
+                continue;
+            }
+            for (long cell = 0; cell < run; cell++) {
+                out.add(LEFT);
+            }
+        }
+        return out;
+    }
+
+    /** The number of cells of an element of a column of runs (1.9): n for a
+     *  whole number -n below -1, and 1 for every other element. */
+    private static long run(JsonNode element) {
+        return isWhole(element) && element.intValue() < NONE ? -(long) element.intValue() : 1;
+    }
+
+    /** The columns of an object of a file of this version, a timer object or
+     *  its mapping: a column is read into its R cells, the runs expanded
+     *  (1.9), and verified at the first read of a cell of it, in the order
+     *  of 7.1 step 8. */
+    private static final class Columns {
+
+        private final JsonNode object;
+        private final int rows;
+        private final Map<String, List<JsonNode>> read = new HashMap<>();
+        private @Nullable Columns mapping;
+
+        Columns(JsonNode object, int rows) {
+            this.object = object;
+            this.rows = rows;
+        }
+
+        /** The member {@code key}, or null where it is absent. */
+        @Nullable JsonNode get(String key) {
+            return object.get(key);
+        }
+
+        /** Cell {@code at} of the column {@code key}, which is present: {@code
+         *  named} is the column in its lines. */
+        JsonNode cell(String key, int at, String named) {
+            List<JsonNode> cells = read.get(key);
+            if (cells == null) {
+                cells = cells(object.get(key), rows, named, true);
+                read.put(key, cells);
+            }
+            return cells.get(at);
+        }
+
+        /** The columns of the mapping, which is present and an object. */
+        Columns mapping() {
+            Columns out = mapping;
+            if (out == null) {
+                out = new Columns(object.get("mapping"), rows);
+                mapping = out;
+            }
+            return out;
         }
     }
 
@@ -767,31 +886,30 @@ public final class Json {
 
     /**
      * One row's operation on the effect of one timer in a file of this
-     * version, or null where the row leaves it alone (6.2). The columns are
-     * read in the order of {@link #COLUMNS}, each verified as it is read,
-     * an absent column a column of {@link #NONE}, the mapping a column a
-     * register in register order; then the row: a stop sets no other
-     * column, a start alone sets a target or a deferral, and a cut is its
-     * first row and its last row together. A source and a part are read
+     * version, or null where the row leaves it alone (6.2). The cells of
+     * the row are read in the order of {@link #COLUMNS}, each verified as it
+     * is read, an absent column a column of {@link #NONE}, the mapping a
+     * column a register in register order; then the row: a stop sets no
+     * other column, a start alone sets a target or a deferral, and a cut is
+     * its first row and its last row together. A source and a part are read
      * into the structure as they are, and one outside the lists of the tune
      * is an error of the structure (SPEC.md 1.11).
      */
-    private static @Nullable Operation operation(JsonNode columns, int at, Timer timer,
-            int rows) {
-        int source = cell(columns, "source", at, timer, rows);
-        int target = cell(columns, "target", at, timer, rows);
+    private static @Nullable Operation operation(Columns columns, int at, Timer timer) {
+        int source = cell(columns, "source", at, timer);
+        int target = cell(columns, "target", at, timer);
         @Nullable Target targets = target == NONE ? null : target(target, VERSION);
-        int divides = cell(columns, "prescaler", at, timer, rows);
+        int divides = cell(columns, "prescaler", at, timer);
         Optional<Prescaler> prescaler = divides == NONE ? Optional.empty()
                 : Optional.of(Chip.prescaler(divides));
-        int count = cell(columns, "count", at, timer, rows);
-        int timerReset = flag(columns, "timerReset", at, timer, rows);
-        int placeReset = flag(columns, "placeReset", at, timer, rows);
-        int deferred = flag(columns, "deferred", at, timer, rows);
-        Map<Register, Integer> mapping = parts(columns, at, timer, rows);
-        int first = cell(columns, "first", at, timer, rows);
-        int last = cell(columns, "last", at, timer, rows);
-        int stop = flag(columns, "stop", at, timer, rows);
+        int count = cell(columns, "count", at, timer);
+        int timerReset = flag(columns, "timerReset", at, timer);
+        int placeReset = flag(columns, "placeReset", at, timer);
+        int deferred = flag(columns, "deferred", at, timer);
+        Map<Register, Integer> mapping = parts(columns, at, timer);
+        int first = cell(columns, "first", at, timer);
+        int last = cell(columns, "last", at, timer);
+        int stop = flag(columns, "stop", at, timer);
         List<Boolean> sets = List.of(source != NONE, target != NONE, divides != NONE,
                 count != NONE, timerReset != NONE, placeReset != NONE, deferred != NONE,
                 !mapping.isEmpty(), first != NONE, last != NONE);
@@ -832,8 +950,7 @@ public final class Json {
      *  {@code at}: the object of a column a register, each present column
      *  read in register order, a value other than {@link #NONE} the number
      *  of the part of that register (6.7). */
-    private static Map<Register, Integer> parts(JsonNode columns, int at, Timer timer,
-                                                int rows) {
+    private static Map<Register, Integer> parts(Columns columns, int at, Timer timer) {
         Map<Register, Integer> out = new EnumMap<>(Register.class);
         JsonNode mapping = columns.get("mapping");
         if (mapping == null) {
@@ -844,14 +961,14 @@ public final class Json {
             throw new IllegalArgumentException(named + " is " + kind(mapping)
                     + ", and this form requires a column a register");
         }
+        Columns parts = columns.mapping();
         for (Register register : Register.values()) {
-            JsonNode column = mapping.get(name(register));
-            if (column == null) {
+            if (parts.get(name(register)) == null) {
                 continue;
             }
-            sized(column, rows, named + " " + name(register));
-            int part = whole(column.get(at), named + " " + name(register) + " at row " + at
-                    + " is " + column.get(at));
+            String column = named + " " + name(register);
+            JsonNode value = parts.cell(name(register), at, column);
+            int part = whole(value, column + " at row " + at + " is " + value);
             if (part != NONE) {
                 out.put(register, part);
             }
@@ -871,17 +988,19 @@ public final class Json {
 
     /** A cell of a column of a whole number of a timer object of this
      *  version: {@link #NONE} where the column is absent. */
-    private static int cell(JsonNode columns, String named, int at, Timer timer, int rows) {
+    private static int cell(Columns columns, String named, int at, Timer timer) {
         if (columns.get(named) == null) {
             return NONE;
         }
-        return column(columns, named, at, timer, rows);
+        String column = "Timer " + timer + "'s " + named;
+        JsonNode value = columns.cell(named, at, column);
+        return whole(value, column + " at row " + at + " is " + value);
     }
 
     /** A cell of a column of a field that is set or clear, 1 or {@link
      *  #NONE} (6.1). */
-    private static int flag(JsonNode columns, String named, int at, Timer timer, int rows) {
-        int value = cell(columns, named, at, timer, rows);
+    private static int flag(Columns columns, String named, int at, Timer timer) {
+        int value = cell(columns, named, at, timer);
         if (value != 1 && value != NONE) {
             throw new IllegalArgumentException("timer" + timer + " " + named + " at row " + at
                     + " is " + value + ", and " + named + " is 1 or " + NONE);

@@ -814,10 +814,7 @@ func (r *running) reckoned() bool {
 // Writing reads the rules of SPEC.md 6 across the tune's rows. A tune that
 // breaks one of them plays, but not as written.
 //
-// Rules 1, 2, 3, 5 and 6 are read here (SPEC.md 6.3). Rule 4 requires a
-// start to set the timer's reset where the timer is stopped, and a stopped
-// timer begins a whole period with the value or without it, so either
-// value is correct and a check skips it. A remap neither ends a run nor
+// Every rule is read here (SPEC.md 6.3). A remap neither ends a run nor
 // begins one: its mapping changes the values written, and the registers
 // an effect runs on are those of its target (SPEC.md 6.2).
 //
@@ -827,8 +824,7 @@ func (r *running) reckoned() bool {
 func Writing(tune ymxs.Tune) []string {
 	w := &writing{tune: tune,
 		running: map[ymxs.Timer]*running{},
-		pending: map[ymxs.Timer]ymxs.Start{},
-		started: map[ymxs.Timer]bool{}}
+		pending: map[ymxs.Timer]ymxs.Start{}}
 	return w.run()
 }
 
@@ -837,7 +833,6 @@ type writing struct {
 	said    []string
 	running map[ymxs.Timer]*running
 	pending map[ymxs.Timer]ymxs.Start
-	started map[ymxs.Timer]bool
 	set     map[ymxs.Register]bool // the registers the rows before set, for rule 7
 }
 
@@ -976,7 +971,6 @@ func (w *writing) collided(timer ymxs.Timer, runs *running) {
 func (w *writing) effect(at int, timer ymxs.Timer, effect ymxs.Operation, row ymxs.Row) {
 	switch e := effect.(type) {
 	case ymxs.Start:
-		w.place(at, timer, e)
 		w.frame(at, timer, e, row)
 		if runs, on := w.runs(timer, at); e.Deferred && on {
 			// the effect plays its source once from here, and the start
@@ -1011,10 +1005,10 @@ func (w *writing) effect(at int, timer ymxs.Timer, effect ymxs.Operation, row ym
 		delete(w.pending, timer)
 		runs, on := w.running[timer]
 		delete(w.running, timer)
-		// A stop of a source that has run out by the reckoning is a writer
-		// settling rule 4, and the row a tune repeats to stops every
-		// effect so that the wrap resumes from a known setting. Neither is
-		// a slip. A stop where this timer has run no source is one.
+		// A stop of a source that has run out by the reckoning is within
+		// rule 6 (6(b)), and the row a tune repeats to stops every effect
+		// so that the wrap resumes from a known setting. Neither is a
+		// slip. A stop where this timer has run no source is one.
 		if !on && !w.repeats(at) {
 			w.say(at, timer, "stops an effect this timer has not started", false)
 		}
@@ -1033,18 +1027,6 @@ func (w *writing) starts(at int, timer ymxs.Timer, start ymxs.Start, begun bool)
 	}
 	w.running[timer] = &running{start: start, from: at, until: w.until(at, start),
 		begun: begun, first: -1, last: -1}
-	w.started[timer] = true
-}
-
-// place reads rule 3: a start on a timer that has run none sets the place's
-// reset. After a start, the place keeps its number modulo the row count of
-// the source a start connects (SPEC.md 3.4.3).
-func (w *writing) place(at int, timer ymxs.Timer, start ymxs.Start) {
-	if start.Timing.PlaceReset || w.started[timer] {
-		return
-	}
-	w.say(at, timer, "starts a source without the place's reset, and this timer has"+
-		" run none: the place is where the player left it", false)
 }
 
 // frame reads rule 7: a start of copy from frame follows a row that sets

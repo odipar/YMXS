@@ -869,7 +869,7 @@ func TestTheRowsSetTheRegistersCopyFromFrameRunsOn(t *testing.T) {
 
 // Rule 7: a start of copy from frame follows a row that sets each register
 // its target writes, the start row or one before it; the lines come in the
-// order of the target, after the rule 3 line (SPEC.md 6.3 step 2(a)).
+// order of the target (SPEC.md 6.3 step 2(a)).
 func TestAStartOfCopyFromFrameBeforeARowSetsItsRegisterIsSaid(t *testing.T) {
 	voice := ymxs.SetVoice{Voice: ymxs.VoiceA}
 	both := copies(voice, ymxs.Mapping{}, ymxs.Cut{})
@@ -882,10 +882,8 @@ func TestAStartOfCopyFromFrameBeforeARowSetsItsRegisterIsSaid(t *testing.T) {
 	unplaced := on(ymxs.Copying(ymxs.Setting(ymxs.R8), ymxs.Timing{Prescaler: ymxs.By4,
 		Count: 100, TimerReset: true}, false, ymxs.Mapping{}, ymxs.Cut{}))
 	lines(t, "a start without the place's reset", check.Writing(tune([]ymxs.Row{unplaced},
-		50)), []string{"row 0: Timer A starts a source without the place's reset, and this" +
-		" timer has run none: the place is where the player left it",
-		"row 0: Timer A starts copy from frame on setR8 before a row sets R8: its frame" +
-			" value is 0"})
+		50)), []string{"row 0: Timer A starts copy from frame on setR8 before a row sets R8:" +
+		" its frame value is 0"})
 }
 
 // Through a transformation a frame value is a key: a key above the last key

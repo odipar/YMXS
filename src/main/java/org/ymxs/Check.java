@@ -659,12 +659,6 @@ public final class Check {
      * The rules of SPEC.md 6, read across the tune's rows. A tune that
      * breaks one of them plays, but not as written.
      *
-     * <p>Three of the five are read here. Rule 2 leaves the order of two
-     * timers writing one register to the writer, and is not checked. Rule
-     * 4 requires a start to set the timer's reset where the timer is
-     * stopped, and a stopped timer begins a whole period with the value or
-     * without it, so either value is correct and it is not checked either.
-     *
      * <p>A source that plays once has a start in the rows and no end, so
      * its duration is reckoned from its rate ({@link Chip#frames}). Every
      * reading resting on that reckoning is reported as such.
@@ -727,7 +721,6 @@ public final class Check {
         private final List<String> said = new ArrayList<>();
         private final Map<Timer, Running> running = new EnumMap<>(Timer.class);
         private final Map<Timer, Start> pending = new EnumMap<>(Timer.class);
-        private final Set<Timer> started = EnumSet.noneOf(Timer.class);
         // the registers the rows before this one set, which rule 7 reads
         private final Set<Register> set = EnumSet.noneOf(Register.class);
 
@@ -771,7 +764,6 @@ public final class Check {
         private void effect(int at, Timer timer, Operation effect, Row row) {
             switch (effect) {
                 case Start start -> {
-                    place(at, timer, start);
                     frame(at, timer, start, row);
                     Running runs = runs(timer, at);
                     if (start.deferred() && runs != null) {
@@ -816,10 +808,10 @@ public final class Check {
                     pending.remove(timer);
                     Running runs = running.remove(timer);
                     // A stop of a source that has run out by the reckoning
-                    // is a writer settling rule 4, and the row a tune
-                    // repeats to stops every effect so that the wrap
-                    // resumes from a known setting. Neither is a slip. A
-                    // stop where this timer has run no source is one.
+                    // is within rule 6 (6(b)), and the row a tune repeats
+                    // to stops every effect so that the wrap resumes from
+                    // a known setting. Neither is a slip. A stop where
+                    // this timer has run no source is one.
                     if (runs == null && !repeats(at)) {
                         say(at, timer, "stops an effect this timer has not started",
                                 false);
@@ -841,7 +833,6 @@ public final class Check {
                 collided(timer, before);
             }
             running.put(timer, new Running(start, at, until(at, start), begun));
-            started.add(timer);
         }
 
         /** Whether this is the row the tune repeats to, where a writer
@@ -919,17 +910,6 @@ public final class Check {
                     + runs.collisions + " of them set it"
                     + (runs.reckoned() ? RECKONED : ""));
             runs.collisions = 0;
-        }
-
-        /** Rule 3: a start on a timer that has run none sets the place's
-         *  reset. After a start, the place keeps its number modulo the row
-         *  count of the source a start connects (3.4.3). */
-        private void place(int at, Timer timer, Start start) {
-            if (start.timing().placeReset() || started.contains(timer)) {
-                return;
-            }
-            say(at, timer, "starts a source without the place's reset, and this timer"
-                    + " has run none: the place is where the player left it", false);
         }
 
         /** Rule 7: a start of copy from frame follows a row that sets each

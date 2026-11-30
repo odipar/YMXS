@@ -111,7 +111,7 @@ cut, or, where the source ends, stops the timer or performs the deferred
 start pending on it. Each table repeats from its repeat row or plays
 once; under a cut that excludes the repeat row, a source repeats from
 the cut's first row. [SPEC.md](doc/SPEC.md) sections 4 and 5 define the
-procedures; section 8.6 leaves the timing of ticks within a frame to a
+procedures; section 8.5 leaves the timing of ticks within a frame to a
 later version.
 
 ## Implementing a player or a reader

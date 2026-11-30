@@ -27,8 +27,8 @@ the structure that defines one replaces this document.
 | in JSON, a timer object of a column for each field some row sets | a column of a field no row sets | none |
 | in JSON, a run of n cells of -1 as the one value -n | a cell of -1 for each row that leaves a column | a reader expands the runs before row i to read it |
 
-Two questions are open: which proposals version 13 defines, and which
-versions a reader of version 13 reads.
+Version 13 defines every proposal, and a reader of version 13 reads
+versions 3 to 13 (Decisions, below).
 
 ## How it grew
 
@@ -598,7 +598,7 @@ syncs it.
 ## The plan
 
 - [x] The review, this document
-- [ ] The open questions settled
+- [x] The open questions settled
 - [ ] YMXS: version 13, the three operations, sources and transformations
       by number, a source of rows of one to three values, the mapping by
       register, rules 3 and 4, the names, the syncs and the runs; SPEC.md,
@@ -608,10 +608,17 @@ syncs it.
 - [ ] YMXR: the converter reads version 13
 - [ ] The specifications define what landed; this document goes
 
-## Open questions
+## Decisions
 
-1. Which proposals version 13 defines: all of them, or the operations,
-   the names, rules 3 and 4 and the runs first, with sources by number
-   and the mapping by register in a version after it.
-2. The versions a reader of version 13 reads: 3 to 13, or 13 alone with a
-   tool that converts the files of 3 to 12.
+1. Version 13 defines every proposal of this document.
+2. A reader of version 13 reads versions 3 to 13, as each version before
+   it reads the versions back to 3.
+3. Rules 3, 4 and 5 go, and rules 6 and 7 are rules 3 and 4.
+4. Targets 28 to 30 are `syncVoiceA`, `syncVoiceB` and `syncVoiceC`:
+   `SetVoice` with `sync` set.
+5. In CSV a `mapping` cell is pairs `rN:k`, the transformation k of
+   register Rn, one a part the row sets, as `r8:6 r10:6`.
+6. In JSON the `mapping` object of a timer object, at depth 5, has one
+   key a line, as a timer object does.
+7. A recorder writes a start with every field, the values the timer keeps
+   included, and a change with the fields it sets.

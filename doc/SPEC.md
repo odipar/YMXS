@@ -35,7 +35,7 @@ interrupt of a timer (5.1); a *row* one entry of a table (1.6). The rate
 of a tune is in frames a second (1.3), the rate of an effect in ticks a
 second (3.3.1). An *error of the structure* is a condition of 1.11, an
 *error of the form* a condition of json.md 8.1 or csv.md 5.1, and a
-*warning* a breach of rule 1, 2, 3, 5, 6 or 7 (6.5). A *pass* is the
+*warning* a breach of rule 1, 2, 5, 6 or 7 (6.5). A *pass* is the
 frames from the one that reads row 0 to the one that reads the last row; a
 *loop* the frames from the one that reads the repeat row to the one that
 reads the last row (4.5). Section 6.2 defines *runs*, *idle* and *run
@@ -516,7 +516,7 @@ stopped before the write (3.4.1), so both apply from it.
 
 **3.3.6** How the steps of 4.3 are written to the registers of the MC68901,
 the order of the count and the prescaler within one step, and how a player
-claims a timer from the host are left to a later version (8.5).
+claims a timer from the host are left to a later version (8.4).
 
 ### 3.4 The two resets
 
@@ -529,8 +529,7 @@ defines. On a stopped timer the outcome is the same either way.
 **3.4.2 The place.** Each timer has a place: the number of the row of its
 source that the next tick reads. A tick (5.2), step 4 of a `Start` or a
 `Retune` (4.3) and a `Recut` (4.3) move it, those three alone. Before the
-first `Start` or `Retune` with `placeReset` set on a timer, its place is
-left to a later version (8.4).
+first frame every place is row 0 (4.1).
 
 **3.4.3 `placeReset`.** Set: the player sets the place to the first row of
 the cut (4.3, 3.7.1), and the next tick reads that row; under the whole
@@ -895,8 +894,9 @@ and the hard sync of a sync target the sync square gwEm describes there.
 
 **4.1 Before the first frame**, in order: claim the timers of the tune
 (1.10) from the host, those alone; stop each, so that each is idle with no
-`Start` pending on it (3.5); set the current row to row 0; leave every
-register at the value the chip has, until a row sets it.
+`Start` pending on it (3.5); set the place of each to row 0 (3.4.2); set
+the current row to row 0; leave every register at the value the chip has,
+until a row sets it.
 
 Note: a tune whose timers exclude Timer C can be hosted from the 200 Hz
 clock of the operating system, which runs on Timer C.
@@ -961,7 +961,7 @@ at the place; source, target, timing and mapping are unchanged. A pending
 unchanged (rule 5).
 
 Whether a tick occurs between two steps of an operation, or between an
-operation and 4.4, is left to a later version (8.6).
+operation and 4.4, is left to a later version (8.5).
 
 **4.4 The registers.** Sync the voices the row syncs as 3.9.3 defines,
 then write the registers the row sets in this order, in any order within
@@ -990,7 +990,7 @@ and the registers as they are and reports -1; R rows are read in frames 0 to
 R - 1, and frame R on reports -1. Each timer keeps the condition the last
 row left it in, its mapping, its cut and a pending `Start` included; what a
 host does with a timer running after the end is left to a later version
-(8.7). A tune of R rows repeating to RR reads R rows in its first pass and R
+(8.6). A tune of R rows repeating to RR reads R rows in its first pass and R
 - RR in every loop.
 
 ---
@@ -1026,18 +1026,17 @@ the next period from the count it has, and a count written by a `Retune`
 applies as 3.3.5 defines.
 
 **5.4** What the player performs at a tick of a timer with its source
-disconnected (4.3) is left to a later version (8.6). Under rule 5 every tick
+disconnected (4.3) is left to a later version (8.5). Under rule 5 every tick
 has a source connected.
 
 ---
 
 ## 6. The rules a writer satisfies
 
-**6.1** A player assumes the seven rules and writes each value as the row
+**6.1** A player assumes the five rules and writes each value as the row
 or the tick has it, so a tune that breaks one plays. A breach is a warning
-(6.5); a breach of rule 4 leaves every write as it is (4(a)). A check reads
-rules 1, 2, 3, 5, 6 and 7 (6.3) of a structure free of the conditions of
-1.11; a structure with one is outside the check.
+(6.5). A check reads the rules (6.3) of a structure free of the conditions
+of 1.11; a structure with one is outside the check.
 
 **6.2 Terms of the rules.**
 
@@ -1093,24 +1092,6 @@ order.**
 - 2(b) The writer settles what the two write and in what order. A check
   reports the row where the second starts (6.5); the order is the writer's.
 
-**Rule 3: a `Start` on a timer that has run no `Start` sets `placeReset`.**
-
-- 3(a) Before the first `Start` or `Retune` with `placeReset` set on a
-  timer, its place is left to a later version (3.4.2), and so is the row
-  the next tick reads after a `Start` with it clear.
-- 3(b) After a `Start` in row order on the timer, its effect running or
-  stopped, a `Start` may clear `placeReset`: the place keeps its number
-  modulo the row count of the source this one starts (3.4.3), with any
-  target, and a `Stop` between leaves the place unchanged.
-
-**Rule 4: a `Start` on a stopped timer sets `timerReset`.**
-
-- 4(a) A timer is stopped where idle (6.2 c). Where the rows leave open
-  whether a source that plays once has run out at the start row, either
-  value is correct: a stopped timer begins a whole period with the reset set
-  or clear (3.4.1).
-- 4(b) A check skips this rule (6.3).
-
 **Rule 5: a `Retune`, a `Remap` or a `Recut` on a timer follows a `Start` on
 it whose effect runs.**
 
@@ -1137,11 +1118,10 @@ register its target writes.**
   Before the first row that sets a register, its frame value is 0 (3.8.1),
   and a tick writes 0 through the mapping (3.6.4).
 
-**6.3 The check.** A check reads rules 1, 2, 3, 5, 6 and 7 across the
-rows in one pass with a model of each timer: the effect in the model,
-present or absent; whether a `Start` has been performed on the timer; and
-the pending `Start` (3.5), present or absent. The effect in the model is
-its target, its source, its start row S, and the row U from which its
+**6.3 The check.** A check reads the rules across the rows in one pass
+with a model of each timer: the effect in the model, present or absent,
+and the pending `Start` (3.5), present or absent. The effect in the model
+is its target, its source, its start row S, and the row U from which its
 source has run out by the reckoning (6.4), unbounded for a source that
 repeats until a deferred `Start` bounds it. At row N the effect in the
 model runs where N is below U; otherwise the timer is idle. An effect is
@@ -1152,17 +1132,15 @@ register are those step 3 counts. Closing a run reports its rule 1 line
 (6.5) where step 3 counted one row or more.
 
 Initial condition: the model of every timer is empty, its effect and its
-pending `Start` absent, and no `Start` performed on it. For each row N
-from 0 to the last:
+pending `Start` absent. For each row N from 0 to the last:
 
 1. For each timer, A to D, with a pending `Start` whose effect in the
    model has run out at N: remove the pending `Start`, and perform step
    2(a) on it from its rule 2 lines on, S = N.
 2. For each timer the row acts on, in the order A, B, C, D:
-   - (a) a `Start`: report the rule 3 line where the `Start` meets the
-     condition of rule 3 (6.5); for a `Start` of copy from frame, report
-     the rule 7 line of each register its target writes, in the order of
-     3.1.1, where rows 0 to N leave it unset. Where it is deferred and the
+   - (a) a `Start`: for a `Start` of copy from frame, report the rule 7
+     line of each register its target writes, in the order of 3.1.1,
+     where rows 0 to N leave it unset. Where it is deferred and the
      effect of the timer in the model runs at N, it is the pending `Start`
      of the timer now, in place of the one before it, the effect's U is
      bounded as 6.4 defines, and this step ends there. Otherwise: remove
@@ -1170,7 +1148,7 @@ from 0 to the last:
      D, whose effect in the model runs at N on the register the target
      writes; where the timer has an effect in the model, close its run and
      remove it; put the effect of the `Start` in the model, S = N, U as 6.4
-     defines; record that a `Start` has been performed on the timer.
+     defines.
    - (b) a `Retune`: report the rule 5 line where the effect of the
      timer is absent from the model or has run out at N.
    - (c) a `Stop`: remove the pending `Start`; report the rule 6 line
@@ -1234,7 +1212,6 @@ named.
 | 1(f) | row N syncs voice V, and the effect of Timer X runs at step 4 on Rn, the first register of the voice's period its target writes | `row N: Timer X runs on Rn, and this row syncs voice V: the frame leaves the sync to the effect`, with the suffix where the effect is reckoned |
 | 1(d) | the tune repeats to row T, the effect of Timer X runs when the last row has been read, and row T leaves Timer X alone or performs a `Remap` or a `Recut` on it | `the tune repeats to row T, and Timer X runs on Rn when its last row has played: the wrap resumes with the timer running from the pass before`, with the suffix where the effect is reckoned |
 | 2 | a `Start` on Timer X at row N has a target writing Rn, on which the effect of Timer Y runs | `row N: Timer X starts on Rn, where Timer Y runs: rule 2 leaves the order of two timers writing one register to the writer`, with the suffix where the effect of Timer Y is reckoned or step 1 of 6.3 performs the `Start` |
-| 3 | a `Start` at row N with `placeReset` clear on a timer before any `Start` on it | `row N: Timer X starts a source without the place's reset, and this timer has run none: the place is where the player left it` |
 | 5 | a `Retune` at row N on an idle timer | `row N: Timer X retunes an effect that is idle: a rate written to a timer with no source on it starts that timer with no source to run`, with the suffix where the effect in the model for the timer, one a `Stop` has yet to remove, has a bounded U and N is at or above U (6.3), run out by the reckoning |
 | 5 | a `Remap` at row N on an idle timer | `row N: Timer X remaps an effect that is idle: a mapping is set on a running effect, and this row leaves the timer as it is`, with the suffix where the effect in the model for the timer, one a `Stop` has yet to remove, has a bounded U and N is at or above U (6.3), run out by the reckoning |
 | 5 | a `Recut` at row N on an idle timer | `row N: Timer X recuts an effect that is idle: a cut is set on a running effect, and this row leaves the timer as it is`, with the suffix where the effect in the model for the timer, one a `Stop` has yet to remove, has a bounded U and N is at or above U (6.3), run out by the reckoning |
@@ -1385,19 +1362,16 @@ than a byte, numbered 28 to 127 (3.1.2).
 
 **8.3** Sources of more than three values a row (3.2.1).
 
-**8.4** The place of a timer before the first `Start` or `Retune` with
-`placeReset` set on it (3.4.2).
-
-**8.5** How the steps of 4.3 are written to the registers of the MC68901,
+**8.4** How the steps of 4.3 are written to the registers of the MC68901,
 the order of the count and the prescaler within one step, and what
 claiming a timer from the host comprises (3.3.6, 4.1).
 
-**8.6** What a player performs at a tick of a timer with its source
+**8.5** What a player performs at a tick of a timer with its source
 disconnected (5.4), and whether a tick occurs between two steps of an
 operation or between an operation and the register writes of a frame (4.3).
 
-**8.7** What a host does with a timer running after the end of a tune
+**8.6** What a host does with a timer running after the end of a tune
 that plays once (4.6), and what a player performs between two tunes of
 a multi (1.2).
 
-**8.8** How a player obtains bits 7 and 6 of R7 for a write of R7 (2.4).
+**8.7** How a player obtains bits 7 and 6 of R7 for a write of R7 (2.4).

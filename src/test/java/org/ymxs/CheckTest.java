@@ -142,10 +142,9 @@ final class CheckTest {
     }
 
     @Test
-    void aStartWithoutThePlaceResetOnATimerThatHasRunNoSourceIsSaid() {
-        assertEquals(List.of("row 0: Timer A starts a source without the place's reset,"
-                + " and this timer has run none: the place is where the player left it"),
-                Check.writing(of(starts(SQUARE, false))));
+    void aFirstStartWithThePlaceResetClearReadsRowZero() {
+        assertEquals(List.of(), Check.writing(of(starts(SQUARE, false))),
+                "every place is row 0 before the first frame (SPEC.md 4.1)");
     }
 
     @Test
@@ -352,7 +351,7 @@ final class CheckTest {
                 "the row the tune repeats to stops every effect, started or not");
         assertEquals(List.of(), Check.writing(of(Tunes.EMPTY,
                 new Row(Map.of(), Map.of(Timer.A, Tunes.start(new OneConnection(Tunes.setting(Register.R8), DRUM), new Timing(Prescaler.BY_4, 100, true, true), false, Tunes.NO_PARTS)), Set.of(), Map.of()), Tunes.EMPTY, stop)),
-                "a source that has run out by the reckoning is stopped by rule 4");
+                "a source that has run out by the reckoning is stopped within rule 6(b)");
     }
 
     @Test
@@ -1222,8 +1221,7 @@ final class CheckTest {
 
     /** Rule 7: a start of copy from frame follows a row that sets each
      *  register its target writes, the start row or one before it; the
-     *  lines come in the order of the target, after the rule 3 line
-     *  (SPEC.md 6.3 step 2(a)). */
+     *  lines come in the order of the target (SPEC.md 6.3 step 2(a)). */
     @Test
     void aStartOfCopyFromFrameBeforeARowSetsItsRegisterIsSaid() {
         Row voice = copies(Tunes.target(17), Tunes.NO_PARTS, new Cut(0, 0));
@@ -1238,10 +1236,8 @@ final class CheckTest {
         Row unplaced = new Row(Map.of(), Map.of(Timer.A, Tunes.copying(
                 Tunes.setting(Register.R8), Prescaler.BY_4, 100, true, false, false,
                 Tunes.NO_PARTS, new Cut(0, 0))), Set.of(), Map.of());
-        assertEquals(List.of("row 0: Timer A starts a source without the place's reset, and"
-                + " this timer has run none: the place is where the player left it",
-                "row 0: Timer A starts copy from frame on setR8 before a row sets R8: its frame"
-                        + " value is 0"), Check.writing(of(unplaced)));
+        assertEquals(List.of("row 0: Timer A starts copy from frame on setR8 before a row"
+                + " sets R8: its frame value is 0"), Check.writing(of(unplaced)));
     }
 
     /** Through a transformation a frame value is a key: a key above the

@@ -59,6 +59,11 @@ start under the whole table of its source, through the identity, with
 *The examples* are the tunes of `doc/tunes` and of the conformance kit:
 28 tunes, 3,423 rows, each written to show an addition.
 
+*`square-sync`* is the tune of odipar/YMXR#412 (`doc/square-sync.md`), as
+RhYMe exports it at version 12: 768 rows, voice A synced by copy from
+frame on Timer A at sync lengths of 1 to 16. This repository has no copy
+of it.
+
 A count of bytes is of compact JSON, without white space between tokens;
 the layout of json.md 9 adds line feeds and indents to each. The figures
 were counted once for this review; a version that defines a proposal
@@ -342,6 +347,40 @@ Compressed, the files differ less: gzip -9 of each tune of the dumps sums
 to 47,144 bytes at version 12, 40,305 with runs and 31,122 under the
 proposal with runs.
 
+`square-sync` is 59,681 bytes at version 12 and 2,505 under the proposal
+with runs; in the layout of json.md 9 it is 1,036 lines at version 12 and
+75 under the proposal. Under the proposal, with `r0` and the sync length
+column cut after their first values:
+
+```
+"registers": {
+  "r0": [119,-3,12,-3,167,-3,71,-3,237,-3,152,-3,71,-3,251,-3, ...],
+  "r1": [7,-7,6,-7,5,-11,4,-15,3,-19,2,-27,1,-47,0,-51,3,-15,2,-27,
+    1,-47,0,-99,1,-43,0,-339],
+  "r2": [0,-767],
+  ...
+  "r13": [8,-767]
+},
+"syncSteps": {
+  "a": [2,-3,1,-27,2,-19,1,-15,2,-11,1,-7,2,-11,1,-7,2,-7,1,-3, ...]
+},
+"timerA": {
+  "target": [25,-767],
+  "source": [0,-767],
+  "prescaler": [200,-191,100,-191,50,-383],
+  "count": [187,-575,94,-191],
+  "timerReset": [1,-191,1,-191,1,-383],
+  "placeReset": [1,-767]
+}
+```
+
+Row 0 starts copy from frame on `syncToneA`, target 25, at a prescaler of
+200 and a count of 187 with both resets set. Rows 192 and 384 change the
+prescaler to 100 and to 50 with `timerReset` set, and the count stays
+187; row 576 changes the count to 94. `r0` has a value every fourth row,
+and `r2` to `r13` one at row 0. At version 12 the timer object is eleven
+columns of 768 cells, and `syncSteps` a length on each row.
+
 What it costs: row i of a column is index i today (json.md 3.6), and
 under the proposal the cell at i once the runs before it are expanded, so
 a reader expands a column before it reads a row. Expanded, a column is R
@@ -428,7 +467,10 @@ Three tunes of the examples have syncs, `sync.json`, `sync-steps.json`
 and `even-syncs.json` of the conformance kit, and the dumps have none. The
 examples have 10 sync lengths other than 1, and as a length set where it
 changes they are 17 cells: each length other than 1 there lasts one or
-two rows, and the tunes have no held note.
+two rows, and the tunes have no held note. `square-sync` sets a note
+every fourth row, and voice A has a length other than 1 on 485 of its 768
+rows; as a length set where it changes, the column is 133 cells (JSON,
+above).
 
 ## The versions a reader reads
 

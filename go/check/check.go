@@ -8,7 +8,7 @@
 // or recut on it, and each mapping of a remap and each cut of a recut once
 // a timer.
 //
-// Row and Effect lack tune context and leave remap and recut checks to
+// Row and Operation lack tune context and leave remap and recut checks to
 // Tune, Remapping or Recutting. Writing separately reports breaches of the writer rules in
 // SPEC.md 6. Form-specific parsing belongs to the text and csv
 // packages.
@@ -119,12 +119,12 @@ func rowOf(starts *remapping, row ymxs.Row, w *work) []string {
 				one.Register, most, one.Value))
 		}
 	}
-	for _, one := range ymxs.Effects(row) {
-		wrong := effectIn(one.Effect, starts.tune.Table.Rows)
-		if remap, ok := one.Effect.(ymxs.Remap); ok {
+	for _, one := range ymxs.Operations(row) {
+		wrong := operationIn(one.Operation, starts.tune.Table.Rows)
+		if remap, ok := one.Operation.(ymxs.Remap); ok {
 			wrong = starts.on(one.Timer, w).remapped(remap.Mapping, w)
 		}
-		if recut, ok := one.Effect.(ymxs.Recut); ok {
+		if recut, ok := one.Operation.(ymxs.Recut); ok {
 			wrong = starts.on(one.Timer, w).recut(recut.Cut)
 		}
 		for _, line := range wrong {
@@ -140,17 +140,17 @@ func rowOf(starts *remapping, row ymxs.Row, w *work) []string {
 	return said
 }
 
-// Effect checks one operation without tune context. It cannot validate
+// Operation checks one operation without tune context. It cannot validate
 // a remap or a recut against starts on that timer, nor copy from frame
 // against the values the rows set; call Tune, Remapping or Recutting for
 // those checks.
-func Effect(effect ymxs.Effect) []string {
-	return effectIn(effect, nil)
+func Operation(effect ymxs.Operation) []string {
+	return operationIn(effect, nil)
 }
 
-// effectIn is Effect in a tune of the rows tune, whose rows copy from
+// operationIn is Operation in a tune of the rows tune, whose rows copy from
 // frame reads (SPEC.md 3.8.4).
-func effectIn(effect ymxs.Effect, tune []ymxs.Row) []string {
+func operationIn(effect ymxs.Operation, tune []ymxs.Row) []string {
 	switch e := effect.(type) {
 	case ymxs.Start:
 		said := count(e.Timing.Count)
@@ -426,7 +426,7 @@ func startsOn(tune ymxs.Tune, timer ymxs.Timer, w *work) *started {
 		connected: map[connectionKey][]int{}, remaps: map[string][]string{}}
 	for at, row := range ymxs.Rows(tune) {
 		w.rows++
-		if start, ok := row.Effects[timer].(ymxs.Start); ok {
+		if start, ok := row.Operations[timer].(ymxs.Start); ok {
 			w.starts++
 			on.add(at, start.Connection, w)
 		}
@@ -845,9 +845,9 @@ func (w *writing) run() []string {
 	w.set = map[ymxs.Register]bool{}
 	for at, row := range w.tune.Table.Rows {
 		w.begin(at)
-		// The effects come first, in the order a frame writes them.
-		for _, one := range ymxs.Effects(row) {
-			w.effect(at, one.Timer, one.Effect, row)
+		// The operations come first, in the order a frame performs them.
+		for _, one := range ymxs.Operations(row) {
+			w.effect(at, one.Timer, one.Operation, row)
 		}
 		w.registers(at, row)
 		w.syncs(at, row)
@@ -931,9 +931,9 @@ func (w *writing) wrap() {
 		// the pass before, as a row that leaves the timer alone does (rule
 		// 1(d))
 		set := false
-		for _, one := range ymxs.Effects(w.tune.Table.Rows[to]) {
-			_, remap := one.Effect.(ymxs.Remap)
-			_, recut := one.Effect.(ymxs.Recut)
+		for _, one := range ymxs.Operations(w.tune.Table.Rows[to]) {
+			_, remap := one.Operation.(ymxs.Remap)
+			_, recut := one.Operation.(ymxs.Recut)
 			if one.Timer == timer && !remap && !recut {
 				set = true
 			}
@@ -973,7 +973,7 @@ func (w *writing) collided(timer ymxs.Timer, runs *running) {
 	runs.collisions = 0
 }
 
-func (w *writing) effect(at int, timer ymxs.Timer, effect ymxs.Effect, row ymxs.Row) {
+func (w *writing) effect(at int, timer ymxs.Timer, effect ymxs.Operation, row ymxs.Row) {
 	switch e := effect.(type) {
 	case ymxs.Start:
 		w.place(at, timer, e)

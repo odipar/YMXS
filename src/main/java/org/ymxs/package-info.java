@@ -12,7 +12,7 @@
  * Tune           metadata, frame rate and a Table of Rows
  * Table          rows and an optional repeat row
  * Row            register writes and timer operations
- * Effect         Start, Retune, Stop, Remap or Recut
+ * Operation      Start, Retune, Stop, Remap or Recut
  * Connection     source and target of matching width, or copy from frame
  * Source         Single, Pair or Triple: values or lookup keys
  * Mapping        identity or transformation for each value

@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import org.ymxs.YMXS.Cut;
-import org.ymxs.YMXS.Effect;
+import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Pair;
@@ -187,7 +187,7 @@ public final class Csv {
                               List<Source> sources, List<Transformation> transformations) {
         boolean any = false;
         for (Row row : rows) {
-            if (row.effects().containsKey(timer)) {
+            if (row.operations().containsKey(timer)) {
                 any = true;
                 break;
             }
@@ -199,7 +199,7 @@ public final class Csv {
                 "prescaler", "count", "timerReset", "placeReset", "deferred", "mapping",
                 "first", "last");
         for (int line = 0; line < rows.size(); line++) {
-            Effect effect = rows.get(line).effects().get(timer);
+            Operation effect = rows.get(line).operations().get(timer);
             if (effect == null) {
                 continue;
             }
@@ -386,7 +386,7 @@ public final class Csv {
         List<String> mapped = new ArrayList<>();
         List<List<Integer>> entries = new ArrayList<>();
         List<Map<Register, Integer>> registers = empty(count, Register.class);
-        List<Map<Timer, Effect>> effects = empty(count, Timer.class);
+        List<Map<Timer, Operation>> operations = empty(count, Timer.class);
         List<Set<Voice>> syncs = new ArrayList<>();
         List<Map<Voice, Integer>> lengths = empty(count, Voice.class);
         for (int at = 0; at < count; at++) {
@@ -538,13 +538,13 @@ public final class Csv {
             for (List<String> line : block.rows()) {
                 int at = row(count, block.of(line, "row"), "tune " + number
                         + " sets an effect");
-                effects.get(at).put(timer, effect(block, line, sources, transformations, at,
+                operations.get(at).put(timer, effect(block, line, sources, transformations, at,
                         version));
             }
         }
         List<Row> rows = new ArrayList<>();
         for (int at = 0; at < count; at++) {
-            rows.add(new Row(registers.get(at), effects.get(at), syncs.get(at),
+            rows.add(new Row(registers.get(at), operations.get(at), syncs.get(at),
                     lengths.get(at)));
         }
         Tune tune = new Tune(told.of(one, "title"), told.of(one, "composer"),
@@ -582,7 +582,7 @@ public final class Csv {
      *  2.4),
      *  and a start's source verified to have the values a row its target
      *  reads as the start is built (5.1). */
-    private static Effect effect(Block acts, List<String> one, List<Source> sources,
+    private static Operation effect(Block acts, List<String> one, List<Source> sources,
             List<Transformation> transformations, int at, int version) {
         int shape = number(acts.of(one, "shape"), "shape");
         return switch (shape) {

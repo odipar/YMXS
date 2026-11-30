@@ -193,10 +193,10 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	// A count below 1 is a tune of no rows, an error of the structure
 	// (SPEC.md 1.11), and a line of the form reports the count as read.
 	registers := make([]map[ymxs.Register]int, max(rows, 0))
-	effects := make([]map[ymxs.Timer]ymxs.Effect, max(rows, 0))
+	operations := make([]map[ymxs.Timer]ymxs.Operation, max(rows, 0))
 	for i := 0; i < rows; i++ {
 		registers[i] = map[ymxs.Register]int{}
-		effects[i] = map[ymxs.Timer]ymxs.Effect{}
+		operations[i] = map[ymxs.Timer]ymxs.Operation{}
 	}
 	if written, set := at.get("registers"); set {
 		sets, ok := written.(*members)
@@ -277,18 +277,18 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 				" column a part of an effect", timer, other(written))
 		}
 		for row := 0; row < rows; row++ {
-			effect, on, err := read.effectOf(columns, row, timer)
+			effect, on, err := read.operationOf(columns, row, timer)
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
 			if on {
-				effects[row][timer] = effect
+				operations[row][timer] = effect
 			}
 		}
 	}
 	built := make([]ymxs.Row, max(rows, 0))
 	for row := 0; row < rows; row++ {
-		built[row] = ymxs.Row{Registers: registers[row], Effects: effects[row],
+		built[row] = ymxs.Row{Registers: registers[row], Operations: operations[row],
 			Syncs: syncs[row], SyncSteps: steps[row]}
 	}
 	title, err := text(at, "title")
@@ -433,7 +433,7 @@ type reading struct {
 	version         int
 }
 
-// effectOf is one row's operation on the effect of one timer, and whether
+// operationOf is one row's operation on the effect of one timer, and whether
 // the row acts on it. Each column is read and verified before the next, in
 // the order of json.md 7.1 step 8: for a start source, target, prescaler,
 // count, timerReset, placeReset, in a file of version 5 or later deferred,
@@ -441,7 +441,7 @@ type reading struct {
 // and last; for a remap mapping; for a recut first and last. A start then
 // has its source verified against its target, for the values a row the
 // target reads (ymxs.Starting), an error of the form.
-func (r reading) effectOf(columns *members, at int, timer ymxs.Timer) (ymxs.Effect, bool,
+func (r reading) operationOf(columns *members, at int, timer ymxs.Timer) (ymxs.Operation, bool,
 	error) {
 	shape, err := column(columns, "shape", at, timer, r.rows)
 	if err != nil || shape == None {

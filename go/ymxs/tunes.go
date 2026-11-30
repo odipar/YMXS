@@ -18,7 +18,7 @@ func Size[T any](table Table[T]) int {
 
 // NewRow is a row that sets these registers and leaves every effect alone.
 func NewRow(registers map[Register]int) Row {
-	return Row{Registers: registers, Effects: map[Timer]Effect{}}
+	return Row{Registers: registers, Operations: map[Timer]Operation{}}
 }
 
 // MostSteps is the most steps of a sync length, which is 1 to this (SPEC.md
@@ -34,26 +34,26 @@ func Steps(row Row, voice Voice) int {
 	return 1
 }
 
-// Effects is the effects this row sets, in the order the timers are
-// declared, as pairs.
+// Operations is the operations this row performs, in the order the
+// timers are declared, as pairs.
 //
 // A row is built on a plain map, whose iteration order belongs to the
 // caller rather than the row. A form that writes one row twice must write
 // it identically both times, and reads the row through this.
-func Effects(row Row) []TimerEffect {
-	var out []TimerEffect
+func Operations(row Row) []TimerOperation {
+	var out []TimerOperation
 	for _, timer := range Timers {
-		if effect, ok := row.Effects[timer]; ok {
-			out = append(out, TimerEffect{Timer: timer, Effect: effect})
+		if operation, ok := row.Operations[timer]; ok {
+			out = append(out, TimerOperation{Timer: timer, Operation: operation})
 		}
 	}
 	return out
 }
 
-// TimerEffect is one timer and the effect a row sets on it.
-type TimerEffect struct {
-	Timer  Timer
-	Effect Effect
+// TimerOperation is one timer and the operation a row performs on it.
+type TimerOperation struct {
+	Timer     Timer
+	Operation Operation
 }
 
 // RegisterValue is one register and the value a row sets it to.
@@ -77,7 +77,7 @@ func Registered(row Row) []RegisterValue {
 // IsEmpty is whether the row sets no register and leaves every effect
 // alone.
 func IsEmpty(row Row) bool {
-	return len(row.Registers) == 0 && len(row.Effects) == 0
+	return len(row.Registers) == 0 && len(row.Operations) == 0
 }
 
 // -------------------------------------------------------------- a tune
@@ -94,8 +94,8 @@ func Rows(tune Tune) []Row {
 func Sources(tune Tune) []Source {
 	var out []Source
 	for _, row := range Rows(tune) {
-		for _, one := range Effects(row) {
-			start, ok := one.Effect.(Start)
+		for _, one := range Operations(row) {
+			start, ok := one.Operation.(Start)
 			if !ok {
 				continue
 			}
@@ -145,8 +145,8 @@ func SourceAt(tune Tune, number int) (Source, error) {
 func Claimed(tune Tune) []Timer {
 	seen := map[Timer]bool{}
 	for _, row := range Rows(tune) {
-		for _, one := range Effects(row) {
-			if _, ok := one.Effect.(Start); ok {
+		for _, one := range Operations(row) {
+			if _, ok := one.Operation.(Start); ok {
 				seen[one.Timer] = true
 			}
 		}
@@ -647,7 +647,7 @@ func WholeTable(start Start) Start {
 // CutOf returns the cut supplied by a start or a recut, with true. A
 // retune, a stop or a remap returns the zero Cut with false; each
 // preserves the running effect's cut.
-func CutOf(effect Effect) (Cut, bool) {
+func CutOf(effect Operation) (Cut, bool) {
 	switch e := effect.(type) {
 	case Start:
 		return e.Cut, true
@@ -667,7 +667,7 @@ func Bend(prescaler Prescaler, count int) Retune {
 // MappingOf returns the mapping supplied by a start or remap, with
 // true. A retune or stop returns the zero Mapping with false; a retune
 // preserves the running effect's mapping.
-func MappingOf(effect Effect) (Mapping, bool) {
+func MappingOf(effect Operation) (Mapping, bool) {
 	switch e := effect.(type) {
 	case Start:
 		return e.Mapping, true
@@ -770,8 +770,8 @@ func Through(part Part, value int) (int, bool) {
 func Transformations(tune Tune) []Transformation {
 	var out []Transformation
 	for _, row := range Rows(tune) {
-		for _, one := range Effects(row) {
-			mapping, ok := MappingOf(one.Effect)
+		for _, one := range Operations(row) {
+			mapping, ok := MappingOf(one.Operation)
 			if !ok {
 				continue
 			}

@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Connection;
 import org.ymxs.YMXS.CopyFromFrame;
 import org.ymxs.YMXS.Cut;
-import org.ymxs.YMXS.Effect;
+import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Identity;
 import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
@@ -102,19 +102,19 @@ public final class Tunes {
     }
 
     /**
-     * The effects this row sets, in the order the timers are declared.
+     * The operations this row performs, in the order the timers are declared.
      *
      * <p>A row is built on a plain map, whose iteration order belongs to
      * the caller rather than the row. A form that writes one row twice
      * must write it identically both times, and reads the row through
      * this.
      */
-    public static Map<Timer, Effect> effects(Row row) {
-        Map<Timer, Effect> out = new LinkedHashMap<>();
+    public static Map<Timer, Operation> operations(Row row) {
+        Map<Timer, Operation> out = new LinkedHashMap<>();
         for (Timer timer : Timer.values()) {
-            Effect effect = row.effects().get(timer);
-            if (effect != null) {
-                out.put(timer, effect);
+            Operation operation = row.operations().get(timer);
+            if (operation != null) {
+                out.put(timer, operation);
             }
         }
         return out;
@@ -146,7 +146,7 @@ public final class Tunes {
 
     /** Whether the row sets no register and leaves every effect alone. */
     public static boolean isEmpty(Row row) {
-        return row.registers().isEmpty() && row.effects().isEmpty();
+        return row.registers().isEmpty() && row.operations().isEmpty();
     }
 
     // ------------------------------------------------------------- a tune
@@ -165,7 +165,7 @@ public final class Tunes {
     public static List<Source> sources(Tune tune) {
         List<Source> out = new ArrayList<>();
         for (Row row : rows(tune)) {
-            for (Effect effect : effects(row).values()) {
+            for (Operation effect : operations(row).values()) {
                 if (effect instanceof Start start) {
                     Source source = source(start.connection());
                     if (source != null && !out.contains(source)) {
@@ -219,7 +219,7 @@ public final class Tunes {
     public static List<Transformation> transformations(Tune tune) {
         List<Transformation> out = new ArrayList<>();
         for (Row row : rows(tune)) {
-            for (Effect effect : effects(row).values()) {
+            for (Operation effect : operations(row).values()) {
                 Mapping mapping = mapping(effect);
                 if (mapping == null) {
                     continue;
@@ -263,7 +263,7 @@ public final class Tunes {
     public static Set<Timer> timers(Tune tune) {
         Set<Timer> claimed = EnumSet.noneOf(Timer.class);
         for (Row row : rows(tune)) {
-            for (var one : effects(row).entrySet()) {
+            for (var one : operations(row).entrySet()) {
                 if (one.getValue() instanceof Start) {
                     claimed.add(one.getKey());
                 }
@@ -482,7 +482,7 @@ public final class Tunes {
      * The mapping supplied by a start or remap. A retune or stop
      * returns null; a retune preserves the running effect's mapping.
      */
-    public static @Nullable Mapping mapping(Effect effect) {
+    public static @Nullable Mapping mapping(Operation effect) {
         return switch (effect) {
             case Start start -> start.mapping();
             case Remap remap -> remap.mapping();
@@ -496,7 +496,7 @@ public final class Tunes {
      * The cut supplied by a start or a recut. A retune, a stop or a remap
      * returns null; each preserves the running effect's cut.
      */
-    public static @Nullable Cut cut(Effect effect) {
+    public static @Nullable Cut cut(Operation effect) {
         return switch (effect) {
             case Start start -> start.cut();
             case Recut recut -> recut.cut();

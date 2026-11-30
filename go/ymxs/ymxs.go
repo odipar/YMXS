@@ -77,18 +77,18 @@ func (t Table[T]) Repeat() (int, bool) {
 // leaves running; a voice absent from the last has a sync length of 1.
 // Syncs is true at the index of each voice the row syncs.
 type Row struct {
-	Registers map[Register]int
-	Effects   map[Timer]Effect
-	Syncs     [3]bool
-	SyncSteps map[Voice]int
+	Registers  map[Register]int
+	Operations map[Timer]Operation
+	Syncs      [3]bool
+	SyncSteps  map[Voice]int
 }
 
-// Effect is one row's operation on the effect of one timer. An effect is a
+// Operation is one row's operation on the effect of one timer. An effect is a
 // source connected to a target on one timer through a mapping, under a
 // cut, at the rate its prescaler and count come to, and a row performs one
 // of five operations on it.
-type Effect interface {
-	effect()
+type Operation interface {
+	operation()
 }
 
 // Timing is the rate a row writes the timer, and the two resets it
@@ -197,11 +197,11 @@ type Cut struct {
 	Last  int
 }
 
-func (Start) effect()  {}
-func (Retune) effect() {}
-func (Stop) effect()   {}
-func (Remap) effect()  {}
-func (Recut) effect()  {}
+func (Start) operation()  {}
+func (Retune) operation() {}
+func (Stop) operation()   {}
+func (Remap) operation()  {}
+func (Recut) operation()  {}
 
 func (OneConnection) connection()   {}
 func (TwoConnection) connection()   {}

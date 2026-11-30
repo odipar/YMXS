@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 import org.ymxs.Chip;
 import org.ymxs.Tunes;
 import org.ymxs.YMXS.Timing;
-import org.ymxs.YMXS.Effect;
+import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Retune;
@@ -101,11 +101,11 @@ public final class Read {
     public static Reading of(Dump.Song song, String writer, OptionalInt repeat) {
         Read read = new Read(song, repeat.orElse(song.frames()));
         List<Map<Register, Integer>> registers = new ArrayList<>();
-        List<Map<Timer, Effect>> effects = new ArrayList<>();
-        read.run(registers, effects);
+        List<Map<Timer, Operation>> operations = new ArrayList<>();
+        read.run(registers, operations);
         List<Row> rows = new ArrayList<>();
         for (int f = 0; f < song.frames(); f++) {
-            rows.add(new Row(registers.get(f), effects.get(f), Set.of(), Map.of()));
+            rows.add(new Row(registers.get(f), operations.get(f), Set.of(), Map.of()));
         }
         Tune tune = new Tune(song.name(), song.author(), writer, song.playerHz(),
                 new Table<>(rows, repeat));
@@ -115,7 +115,7 @@ public final class Read {
     /** A tune, and the counts of the reading. */
     public record Reading(Tune tune, Said said) { }
 
-    private void run(List<Map<Register, Integer>> registers, List<Map<Timer, Effect>> effects) {
+    private void run(List<Map<Register, Integer>> registers, List<Map<Timer, Operation>> operations) {
         int frames = song.frames();
         int[] wrote = new int[14];
         Arrays.fill(wrote, -1);
@@ -170,7 +170,7 @@ public final class Read {
                     slot[i] = Slot.EMPTY;
                 }
             }
-            Map<Timer, Effect> here = new EnumMap<>(Timer.class);
+            Map<Timer, Operation> here = new EnumMap<>(Timer.class);
             int owned = 0;
             for (int i = 0; i < 2; i++) {
                 boolean drum = running[i].kind() == Slot.RECORDING;
@@ -243,15 +243,15 @@ public final class Read {
                 sets.put(Register.R13, reg[13]);    // a write to it restarts the envelope
             }
             registers.add(sets);
-            effects.add(here);
+            operations.add(here);
         }
         // The row the tune repeats to stops an effect that ran up to it
         // or runs into the wrap. One that did neither is left alone.
         if (repeat < frames) {
             for (int i = 0; i < 2; i++) {
-                if (effects.get(repeat).get(TIMER_OF[i]) instanceof Stop
+                if (operations.get(repeat).get(TIMER_OF[i]) instanceof Stop
                         && !stopAtRepeat[i] && !running[i].on()) {
-                    effects.get(repeat).remove(TIMER_OF[i]);
+                    operations.get(repeat).remove(TIMER_OF[i]);
                 }
             }
         }

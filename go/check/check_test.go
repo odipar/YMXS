@@ -19,7 +19,7 @@ func tune(rows []ymxs.Row, rate int) ymxs.Tune {
 func TestAStructureOutsideTheTwoChipsIsAFault(t *testing.T) {
 	square := ymxs.RepeatingSource("square 12", []int{12, 0}, 0)
 	rows := []ymxs.Row{
-		{Registers: map[ymxs.Register]int{ymxs.R1: 99}, Effects: map[ymxs.Timer]ymxs.Effect{
+		{Registers: map[ymxs.Register]int{ymxs.R1: 99}, Operations: map[ymxs.Timer]ymxs.Operation{
 			ymxs.TimerA: ymxs.WholeTable(ymxs.Start{
 				Connection: ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8), Source: square},
 				Timing:     ymxs.Timing{Prescaler: ymxs.By4, Count: 256}})}},
@@ -39,7 +39,7 @@ func TestAStructureOutsideTheTwoChipsIsAFault(t *testing.T) {
 func TestAStructureTheChipsAllowIsNoFault(t *testing.T) {
 	square := ymxs.RepeatingSource("square 12", []int{12, 0}, 0)
 	rows := []ymxs.Row{
-		{Registers: map[ymxs.Register]int{ymxs.R1: 15}, Effects: map[ymxs.Timer]ymxs.Effect{
+		{Registers: map[ymxs.Register]int{ymxs.R1: 15}, Operations: map[ymxs.Timer]ymxs.Operation{
 			ymxs.TimerA: ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
 	}
 	if said := check.Tune(tune(rows, 50)); len(said) != 0 {
@@ -52,9 +52,9 @@ func TestAStructureTheChipsAllowIsNoFault(t *testing.T) {
 func TestARowThatSetsARegisterAnEffectRunsOnIsAWarning(t *testing.T) {
 	square := ymxs.RepeatingSource("square 12", []int{12, 0}, 0)
 	rows := []ymxs.Row{
-		{Registers: map[ymxs.Register]int{}, Effects: map[ymxs.Timer]ymxs.Effect{
+		{Registers: map[ymxs.Register]int{}, Operations: map[ymxs.Timer]ymxs.Operation{
 			ymxs.TimerA: ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
-		{Registers: map[ymxs.Register]int{ymxs.R8: 7}, Effects: map[ymxs.Timer]ymxs.Effect{}},
+		{Registers: map[ymxs.Register]int{ymxs.R8: 7}, Operations: map[ymxs.Timer]ymxs.Operation{}},
 	}
 	said := check.Writing(tune(rows, 50))
 	if len(said) != 1 || !strings.Contains(said[0], "runs on R8, and this row sets it") {
@@ -70,7 +70,7 @@ const reckoned = ", which rests on how long a source that plays once runs, recko
 // frame and both resets set: a source of two rows runs out in two frames
 // by the reckoning (SPEC.md 6.4).
 func slow(register ymxs.Register, source ymxs.Single) ymxs.Row {
-	return ymxs.Row{Effects: map[ymxs.Timer]ymxs.Effect{
+	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
 		ymxs.TimerA: ymxs.WholeTable(ymxs.Start{
 			Connection: ymxs.OneConnection{Target: ymxs.Setting(register), Source: source},
 			Timing: ymxs.Timing{Prescaler: ymxs.By200, Count: 200, TimerReset: true,
@@ -80,7 +80,7 @@ func slow(register ymxs.Register, source ymxs.Single) ymxs.Row {
 // deferring is a deferred start of the source on the register on Timer A,
 // at one frame for every source of fifteen rows or fewer.
 func deferring(register ymxs.Register, source ymxs.Single) ymxs.Row {
-	return ymxs.Row{Effects: map[ymxs.Timer]ymxs.Effect{
+	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
 		ymxs.TimerA: ymxs.WholeTable(ymxs.Start{
 			Connection: ymxs.OneConnection{Target: ymxs.Setting(register), Source: source},
 			Timing: ymxs.Timing{Prescaler: ymxs.By4, Count: 100, TimerReset: true,
@@ -100,8 +100,8 @@ func TestADeferredStartBeginsWhereTheEffectBeforeItRunsOut(t *testing.T) {
 	other := ymxs.RepeatingSource("other", []int{12, 0}, 0)
 	longer := ymxs.RepeatingSource("longer", []int{15, 8, 0}, 0)
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
-	stop := ymxs.Row{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Stop{}}}
-	retune := ymxs.Row{Effects: map[ymxs.Timer]ymxs.Effect{
+	stop := ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}}
+	retune := ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
 		ymxs.TimerA: ymxs.Bend(ymxs.By200, 190)}}
 	both := ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R9: 12, ymxs.R10: 12}}
 	for _, one := range []struct {
@@ -129,8 +129,8 @@ func TestADeferredStartBeginsWhereTheEffectBeforeItRunsOut(t *testing.T) {
 				deferring(ymxs.R10, drum), both, {}},
 			[]string{"row 3: Timer A runs on R10, and this row sets it" + reckoned}},
 		{"it meets another timer where it begins",
-			[]ymxs.Row{{Effects: map[ymxs.Timer]ymxs.Effect{
-				ymxs.TimerA: slow(ymxs.R9, other).Effects[ymxs.TimerA],
+			[]ymxs.Row{{Operations: map[ymxs.Timer]ymxs.Operation{
+				ymxs.TimerA: slow(ymxs.R9, other).Operations[ymxs.TimerA],
 				ymxs.TimerB: ymxs.Struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
 				deferring(ymxs.R8, drum), {}, {}},
 			[]string{"row 3: Timer A starts on R8, where Timer B runs: rule 2 leaves the" +
@@ -174,9 +174,9 @@ func first(transformation ymxs.Transformation, e int) ymxs.Transformation {
 }
 
 // on is a row of one operation on Timer A, and of no register.
-func on(effect ymxs.Effect) ymxs.Row {
+func on(effect ymxs.Operation) ymxs.Row {
 	return ymxs.Row{Registers: map[ymxs.Register]int{},
-		Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: effect}}
+		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: effect}}
 }
 
 // voice is a start on setVoiceA of a note of these rows, through the
@@ -257,7 +257,7 @@ func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
 			Third: 1}}, one, []string{
 			"a source on setVoiceA whose row 1 is 1, and a key is 0 to 0"}},
 	} {
-		lines(t, each.named, check.Effect(voice(each.rows, ymxs.Mapped(append(id,
+		lines(t, each.named, check.Operation(voice(each.rows, ymxs.Mapped(append(id,
 			each.through)...))), each.want)
 	}
 
@@ -279,7 +279,7 @@ func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
 		on(voice(high, ymxs.Mapped(append(id, long)...))),
 		on(ymxs.Remap{Mapping: ymxs.Mapped(append(id, none)...)}),
 		on(ymxs.Remap{Mapping: ymxs.Mapped(append(id, long)...)}),
-		{Effects: map[ymxs.Timer]ymxs.Effect{
+		{Operations: map[ymxs.Timer]ymxs.Operation{
 			ymxs.TimerB: voice(high, ymxs.Mapped(append(id, none)...))}},
 	}
 	lines(t, "0 and 257 entries", check.Tune(tune(counted, 50)), []string{
@@ -358,7 +358,7 @@ func TestTheSourceOfAStartIsReadThroughItsMapping(t *testing.T) {
 		{"two parts", ymxs.Mapped(ymxs.Identity{}, loud), []string{
 			"a mapping of 2 parts on setVoiceA, which reads 3"}},
 	} {
-		lines(t, one.named, check.Effect(voice(rows, one.mapping)), one.want)
+		lines(t, one.named, check.Operation(voice(rows, one.mapping)), one.want)
 	}
 }
 
@@ -507,7 +507,7 @@ func TestAnEntryOutside0To255LeavesTheOtherEntriesRead(t *testing.T) {
 func TestARemapOnAnIdleTimerIsAWarning(t *testing.T) {
 	square := ymxs.RepeatingSource("square", []int{15, 0}, 0)
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
-	remap := ymxs.Row{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Remap{}}}
+	remap := ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Remap{}}}
 	idle := "remaps an effect that is idle: a mapping is set on a running effect, and" +
 		" this row leaves the timer as it is"
 	repeat := func(rows []ymxs.Row, at int) ymxs.Tune {
@@ -522,7 +522,7 @@ func TestARemapOnAnIdleTimerIsAWarning(t *testing.T) {
 		{"before any start", repeat([]ymxs.Row{remap, slow(ymxs.R8, square)}, 1),
 			[]string{"row 0: Timer A " + idle}},
 		{"after a stop", repeat([]ymxs.Row{slow(ymxs.R8, square),
-			{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Stop{}}}, remap}, 0),
+			{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}}, remap}, 0),
 			[]string{"row 2: Timer A " + idle}},
 		{"after the source has run out, in four frames", repeat([]ymxs.Row{
 			slow(ymxs.R8, drum), {}, {}, remap, remap, {}}, 0),
@@ -576,7 +576,7 @@ func remapped(t *testing.T) ymxs.Tune {
 	}
 	r8, r10 := ymxs.Setting(ymxs.R8), ymxs.Setting(ymxs.R10)
 	i := ymxs.Identity{}
-	plan := map[ymxs.Timer]map[int]ymxs.Effect{
+	plan := map[ymxs.Timer]map[int]ymxs.Operation{
 		ymxs.TimerA: {0: start(r8, lo), 1: remap(up), 2: start(ymxs.SetTone{}, tone),
 			3: remap(up), 5: remap(up), 6: remap(i, v15), 8: remap(up)},
 		ymxs.TimerB: {0: start(ymxs.SetVoice{Voice: ymxs.VoiceB}, note),
@@ -589,11 +589,11 @@ func remapped(t *testing.T) ymxs.Tune {
 	rows := make([]ymxs.Row, 12)
 	for at := range rows {
 		rows[at] = ymxs.Row{Registers: map[ymxs.Register]int{},
-			Effects: map[ymxs.Timer]ymxs.Effect{}}
+			Operations: map[ymxs.Timer]ymxs.Operation{}}
 	}
-	for timer, effects := range plan {
-		for at, effect := range effects {
-			rows[at].Effects[timer] = effect
+	for timer, operations := range plan {
+		for at, effect := range operations {
+			rows[at].Operations[timer] = effect
 		}
 	}
 	return tune(rows, 50)
@@ -660,12 +660,12 @@ func TestRemapsOnThreeTimersReadEveryTargetAndConnectionOnTheirTimer(t *testing.
 	})
 	var alone []string
 	for at, row := range ymxs.Rows(tune) {
-		for _, one := range ymxs.Effects(row) {
-			said := check.Effect(one.Effect)
-			if remap, ok := one.Effect.(ymxs.Remap); ok {
+		for _, one := range ymxs.Operations(row) {
+			said := check.Operation(one.Operation)
+			if remap, ok := one.Operation.(ymxs.Remap); ok {
 				said = check.Remapping(tune, one.Timer, remap)
-				without := ymxs.Row{Effects: map[ymxs.Timer]ymxs.Effect{one.Timer: remap}}
-				if len(check.Effect(remap))+len(check.Row(without)) != 0 {
+				without := ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{one.Timer: remap}}
+				if len(check.Operation(remap))+len(check.Row(without)) != 0 {
 					t.Errorf("the remap at row %d reports a line without the tune", at)
 				}
 			}
@@ -674,14 +674,14 @@ func TestRemapsOnThreeTimersReadEveryTargetAndConnectionOnTheirTimer(t *testing.
 			}
 		}
 	}
-	lines(t, "Effect and Remapping of each operation", alone, check.Tune(tune))
+	lines(t, "Operation and Remapping of each operation", alone, check.Tune(tune))
 }
 
 // Remapping reads the starts on the timer it is called for, a timer outside
 // A to D among them.
 func TestRemappingReadsTheTimerItIsCalledFor(t *testing.T) {
 	timer := ymxs.Timer(5)
-	rows := []ymxs.Row{{Effects: map[ymxs.Timer]ymxs.Effect{timer: ymxs.WholeTable(ymxs.Start{
+	rows := []ymxs.Row{{Operations: map[ymxs.Timer]ymxs.Operation{timer: ymxs.WholeTable(ymxs.Start{
 		Connection: ymxs.OneConnection{Target: ymxs.Setting(ymxs.R8),
 			Source: ymxs.RepeatingSource("q", []int{20}, 0)}})}}}
 	lines(t, "a remap on Timer 5", check.Remapping(tune(rows, 50), timer,
@@ -965,8 +965,8 @@ func TestASyncLengthIsOneToSixteenSteps(t *testing.T) {
 		t.Errorf("a voice left out has a sync length of %d", steps)
 	}
 	wrong := ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R8: 99},
-		Effects:   map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: ymxs.Bend(ymxs.By4, 400)},
-		SyncSteps: map[ymxs.Voice]int{ymxs.VoiceC: 0, ymxs.VoiceA: 17}}
+		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Bend(ymxs.By4, 400)},
+		SyncSteps:  map[ymxs.Voice]int{ymxs.VoiceC: 0, ymxs.VoiceA: 17}}
 	lines(t, "a sync length outside 1 to 16", check.Tune(tune([]ymxs.Row{wrong}, 50)),
 		[]string{
 			"row 0: R8 is 0 to 31, and this row sets it to 99",

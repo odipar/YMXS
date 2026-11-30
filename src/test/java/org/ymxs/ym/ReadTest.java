@@ -73,7 +73,7 @@ final class ReadTest {
 
         assertEquals(java.util.EnumSet.of(Timer.A), Tunes.timers(tune));
         Start start = assertInstanceOf(Start.class,
-                Tunes.rows(tune).get(2).effects().get(Timer.A));
+                Tunes.rows(tune).get(2).operations().get(Timer.A));
         assertEquals(Tunes.setting(Register.R8), Tunes.target(start.connection()));
         assertEquals(Prescaler.BY_4, start.timing().prescaler());
         assertEquals(100, start.timing().count());
@@ -83,10 +83,10 @@ final class ReadTest {
                 + " row 0");
 
         for (int f = 3; f <= 5; f++) {
-            assertTrue(Tunes.rows(tune).get(f).effects().isEmpty(),
+            assertTrue(Tunes.rows(tune).get(f).operations().isEmpty(),
                     "row " + f + " leaves the timer alone: the wave runs on unchanged");
         }
-        assertInstanceOf(Stop.class, Tunes.rows(tune).get(6).effects().get(Timer.A));
+        assertInstanceOf(Stop.class, Tunes.rows(tune).get(6).operations().get(Timer.A));
         assertTrue(!Tunes.rows(tune).get(2).registers().containsKey(Register.R8),
                 "the wave owns the volume, so no row sets it while it runs");
         assertEquals(9, Tunes.rows(tune).get(6).registers().get(Register.R8),
@@ -108,7 +108,7 @@ final class ReadTest {
         assertEquals(OptionalInt.empty(), Tunes.rows(source).repeat(), "a recording plays once");
 
         Start start = assertInstanceOf(Start.class,
-                Tunes.rows(tune).get(1).effects().get(Timer.D));
+                Tunes.rows(tune).get(1).operations().get(Timer.D));
         assertEquals(Tunes.setting(Register.R9), Tunes.target(start.connection()));
         assertEquals(0b010010, Tunes.rows(tune).get(1).registers().get(Register.R7),
                 "a recording silences the tone and noise of its voice while it runs, which"
@@ -138,7 +138,7 @@ final class ReadTest {
         Tune tune = read(dumped);
         int starts = 0;
         for (var row : Tunes.rows(tune)) {
-            for (var effect : row.effects().values()) {
+            for (var effect : row.operations().values()) {
                 if (effect instanceof Start start) {
                     assertEquals(Tunes.NO_PARTS, start.mapping());
                     starts++;

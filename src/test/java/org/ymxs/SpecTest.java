@@ -287,7 +287,7 @@ final class SpecTest {
                     continue;
                 }
                 String said = Files.readString(at);
-                if (said.contains("record Row(") || said.contains("sealed interface Effect")) {
+                if (said.contains("record Multi(") || said.contains("record Row(")) {
                     also.add(at.toString());
                 }
             }

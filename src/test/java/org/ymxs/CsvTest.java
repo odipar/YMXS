@@ -243,7 +243,7 @@ final class CsvTest {
     /** The deferral of the start on Timer A at row {@code at} of the
      *  tune. */
     private static boolean deferred(Tune tune, int at) {
-        if (!(tune.table().rows().get(at).effects().get(Timer.A) instanceof Start start)) {
+        if (!(tune.table().rows().get(at).operations().get(Timer.A) instanceof Start start)) {
             throw new AssertionError("row " + at + " starts Timer A");
         }
         return start.deferred();
@@ -556,7 +556,7 @@ final class CsvTest {
         assertEquals(64, half.entries().get(128));
         assertEquals(Tunes.mapping(half), start(tune, 0).mapping());
         assertEquals(new YMXS.Remap(Tunes.NO_PARTS),
-                Tunes.rows(tune).get(1).effects().get(Timer.A));
+                Tunes.rows(tune).get(1).operations().get(Timer.A));
         assertEquals(Csv.read(SEVEN), Csv.read(SEVEN.replace("1,3,,,,,,,,0", "1,3,,,,,,,, 0 ")),
                 "white space around the one number is removed");
         assertEquals(Csv.read(SEVEN), Csv.read(SEVEN.replace("0,0,8,1,50,60,1,1,0,1",
@@ -808,7 +808,7 @@ final class CsvTest {
 
     /** The start on Timer A at row {@code at} of the tune. */
     private static Start start(Tune tune, int at) {
-        if (!(tune.table().rows().get(at).effects().get(Timer.A) instanceof Start start)) {
+        if (!(tune.table().rows().get(at).operations().get(Timer.A) instanceof Start start)) {
             throw new AssertionError("row " + at + " starts Timer A");
         }
         return start;

@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Connection;
 import org.ymxs.YMXS.CopyFromFrame;
 import org.ymxs.YMXS.Cut;
-import org.ymxs.YMXS.Effect;
+import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Identity;
 import org.ymxs.YMXS.Mapping;
 import org.ymxs.YMXS.Multi;
@@ -134,7 +134,7 @@ public final class Check {
                         + one.getValue());
             }
         }
-        for (Map.Entry<Timer, Effect> one : Tunes.effects(row).entrySet()) {
+        for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
             for (String wrong : of(starts, one.getKey(), one.getValue(), work)) {
                 said.add("Timer " + one.getKey() + ": " + wrong);
             }
@@ -152,7 +152,7 @@ public final class Check {
     /** What is wrong with one row's operation on the effect of a timer, or
      *  an empty list. A remap and a recut are read against the starts on its
      *  timer in {@code starts}. */
-    private static List<String> of(Remapping starts, Timer timer, Effect effect,
+    private static List<String> of(Remapping starts, Timer timer, Operation effect,
                                    Work work) {
         return switch (effect) {
             case Start start -> {
@@ -457,7 +457,7 @@ public final class Check {
                 on = new Starts(rows);
                 for (int at = 0; at < rows.size(); at++) {
                     work.rows++;
-                    if (rows.get(at).effects().get(timer) instanceof Start start) {
+                    if (rows.get(at).operations().get(timer) instanceof Start start) {
                         work.starts++;
                         on.add(at, start);
                     }
@@ -739,8 +739,8 @@ public final class Check {
             List<Row> rows = tune.table().rows();
             for (int at = 0; at < rows.size(); at++) {
                 begin(at);
-                Map<Timer, Effect> here = Tunes.effects(rows.get(at));
-                for (Map.Entry<Timer, Effect> one : here.entrySet()) {
+                Map<Timer, Operation> here = Tunes.operations(rows.get(at));
+                for (Map.Entry<Timer, Operation> one : here.entrySet()) {
                     effect(at, one.getKey(), one.getValue(), rows.get(at));
                 }
                 registers(at, rows.get(at));
@@ -767,8 +767,8 @@ public final class Check {
             }
         }
 
-        /** The effects come first, in the order a frame writes them. */
-        private void effect(int at, Timer timer, Effect effect, Row row) {
+        /** The operations come first, in the order a frame performs them. */
+        private void effect(int at, Timer timer, Operation effect, Row row) {
             switch (effect) {
                 case Start start -> {
                     place(at, timer, start);
@@ -887,7 +887,7 @@ public final class Check {
                 // a remap or a recut at the repeat row leaves the effect
                 // running from the pass before, as a row that leaves the
                 // timer alone does
-                Effect there = rows.get(to).effects().get(one.getKey());
+                Operation there = rows.get(to).operations().get(one.getKey());
                 if (last >= one.getValue().until || there != null
                         && !(there instanceof Remap || there instanceof Recut)
                         || one.getValue().start.connection() instanceof CopyFromFrame) {

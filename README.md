@@ -158,7 +158,7 @@ written against, and the runs against it.
 |---|---|
 | [`YMXS.java`](src/main/java/org/ymxs/YMXS.java) | the structure, listed in [SPEC.md](doc/SPEC.md) 1 |
 | [`Chip`](src/main/java/org/ymxs/Chip.java) | the figures of the two chips |
-| [`Tunes`](src/main/java/org/ymxs/Tunes.java) | the functions over a structure: its sources, its timers, its effects in order |
+| [`Tunes`](src/main/java/org/ymxs/Tunes.java) | the functions over a structure: its sources, its timers, its operations in order |
 | [`Check`](src/main/java/org/ymxs/Check.java) | the errors of a structure, and the warnings of [SPEC.md](doc/SPEC.md) 6 |
 | [`Json`](src/main/java/org/ymxs/Json.java) | JSON objects |
 | [`Text`](src/main/java/org/ymxs/Text.java) | JSON text |

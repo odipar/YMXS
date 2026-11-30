@@ -1,14 +1,15 @@
-# A review of the structure at version 11
+# A review of the structure at version 12
 
-Versions 4 to 11 each added to the structure of version 3: targets of
+Versions 4 to 12 each added to the structure of version 3: targets of
 several registers, a deferred start, a mapping, a cut, copy from frame, a
-sync and its parity. Each version reads the files of every version before
+sync and its length. Each version reads the files of every version before
 it back to 3, so each addition came as a field, an operation or a target
-beside the ones before it. This document reads the structure of version
-11 as one design, measures it on twelve tunes converted from YM dumps, and
-proposes changes for a version 12: for each, what goes, what it costs and
-what it changes in YMXR. A version of the structure that defines one
-replaces this document.
+beside the ones before it; version 12 alone replaced a field,
+`evenSyncs`, and reads it as sync lengths (json.md 2.4). This document
+reads the structure of version 12 as one design, measures it on twelve
+tunes converted from YM dumps, and proposes changes for a version 13: for
+each, what goes, what it costs and what it changes in YMXR. A version of
+the structure that defines one replaces this document.
 
 ## Summary
 
@@ -22,10 +23,12 @@ replaces this document.
 | rule 4 dropped | rule 4, which a check skips | none |
 | `Operation` in place of `Effect` | two meanings of *effect* | a rename in both trees |
 | a sync at a tick as a field `sync` of `SetTone` and `SetVoice` | `SyncTone` | targets 28 to 30 in the forms, for `SetVoice` with `sync` set |
-| the parity of a sync kept a voice, and at a tick the parity of the tick before | a voice listed on each row of a held note, and the parity of the next interval read by the first tick after a frame | at the repeat row the parity of the pass before |
+| a sync length each voice keeps until a row sets it | the length of a held note listed on each row | at the repeat row the length of the pass before |
+| in JSON, a timer object of a column for each field some row sets | a column of a field no row sets | none |
+| in JSON, a run of n cells of -1 as the one value -n | a cell of -1 for each row that leaves a column | a reader expands the runs before row i to read it |
 
-Three questions are open: which proposals version 12 defines, the layout
-of a timer in JSON, and which versions a reader of version 12 reads.
+Two questions are open: which proposals version 13 defines, and which
+versions a reader of version 13 reads.
 
 ## How it grew
 
@@ -38,22 +41,23 @@ of a timer in JSON, and which versions a reader of version 12 reads.
 | 8 | a cut on a `Start`, and a fifth operation, `Recut` | 3.7 |
 | 9 | copy from frame, a fourth `Connection` | 3.8 |
 | 10 | `syncs` on a row, and targets 25 to 27 | 3.9 |
-| 11 | `evenSyncs` on a row | 3.9.2 |
+| 11 | `evenSyncs` on a row | json.md 2.4 |
+| 12 | `syncSteps` on a row in place of `evenSyncs`, a sync length of 1 to 16 steps, and at the first tick after a frame the length of the row before | 1.6, 3.9.1, 3.9.4 |
 
-The block of SPEC.md 1.1 has 42 declarations at version 11, and the
-sketch of version 12 below has 22.
+The block of SPEC.md 1.1 has 42 declarations at version 12, and the
+sketch of version 13 below has 22.
 
 ## What was measured
 
 *The dumps* are the eleven YM dumps under YMXR's `ym/test` and
 `src/test/resources/packed.ym` here, each converted by `ym-to-ymxs` of
-0.11.0: 12 tunes, 30,971 rows. Five of them are register dumps with no
+0.12.0: 12 tunes, 30,971 rows. Five of them are register dumps with no
 timer operation. `ym-to-ymxs` writes starts, retunes and stops alone, each
 start under the whole table of its source, through the identity, with
 `deferred` clear, so the dumps measure those three operations.
 
 *The examples* are the tunes of `doc/tunes` and of the conformance kit:
-27 tunes, 3,415 rows, each written to show an addition.
+28 tunes, 3,423 rows, each written to show an addition.
 
 A count of bytes is of compact JSON, without white space between tokens;
 the layout of json.md 9 adds line feeds and indents to each. The figures
@@ -62,16 +66,18 @@ counts again, in a test, each figure its documents cite.
 
 ## The five operations
 
-SPEC.md 4.3 defines a `Start` as four steps: stop the timer where
+SPEC.md 4.3 defines a `Start` as five steps: stop the timer where
 `timerReset` is set; connect the source to the target through the mapping
-under the cut; write the prescaler and the count; and set the place, to
-the first row of the cut where `placeReset` is set, and otherwise to its
-number modulo the row count of the source, into the cut. Three of the
-other four operations are those steps over fewer fields:
+under the cut; write the prescaler and the count; set the place, to the
+first row of the cut where `placeReset` is set, and otherwise to its
+number modulo the row count of the source, into the cut; and sync the
+voice of a sync target where step 3 starts a whole period (SPEC.md
+3.9.5). Three of the other four operations are those steps over fewer
+fields:
 
 | operation | the steps of a `Start` | the fields it sets |
 |---|---|---|
-| `Retune` | 1, 3 and 4 | the prescaler and the count |
+| `Retune` | 1, 3, 4 and 5 | the prescaler and the count |
 | `Remap` | 2, for the mapping | the mapping |
 | `Recut` | 2, for the cut, then 4 | the cut |
 
@@ -95,10 +101,10 @@ the cut.
   table of its source. `deferred` is a field of a start alone.
 - A change sets each of the prescaler, the count, the mapping and the cut
   it has on the effect that runs, and leaves the source and the target as
-  they were: the `Retune`, the `Remap` and the `Recut` of version 11, and
+  they were: the `Retune`, the `Remap` and the `Recut` of version 12, and
   two or three of them in one row.
-- Both have `timerReset` and `placeReset`, and a player performs the four
-  steps of a `Start` for both, over the fields each sets.
+- Both have `timerReset` and `placeReset`, and a player performs the steps
+  of a `Start` for both, over the fields each sets.
 
 The values a timer keeps are set by the rows alone: each start and each
 change sets its fields at its frame, deferred or not, and a stop and the
@@ -106,7 +112,7 @@ wrap leave them as they are. At a start the timer keeps a target, a
 prescaler and a count, set by the start or by an operation before it on
 that timer; otherwise the structure has an error. A deferred start that
 becomes pending has the values the timer keeps after its row, as a pending
-`Start` of version 11 has the fields of its row (SPEC.md 3.5.5): a change
+`Start` of version 12 has the fields of its row (SPEC.md 3.5.5): a change
 while it is pending sets the effect that runs, and the pending start keeps
 its values. A change on an idle timer sets the values the timer keeps and
 leaves the timer idle, as a remap on a stopped timer sets the kept mapping
@@ -125,7 +131,7 @@ What goes:
 What it adds:
 
 - a row that changes the rate and the mapping of a running effect performs
-  one change of three fields, where version 11 performs a `Start` of six;
+  one change of three fields, where version 12 performs a `Start` of six;
 - a change of the cut with `placeReset` set reads the new cut from its
   first row, where a `Recut` leaves a place inside the new cut as it was;
 - a deferred start of the source that runs, with a new cut, moves a
@@ -166,7 +172,7 @@ the start and the retunes before it, the fields each start changes:
 The 86 changes of the cut are the whole table of a source of another row
 count, which a start without a cut reads under the proposal. Of the 5,974
 retunes, 5,497 change the count alone and 477 the count and the
-prescaler; a `Retune` of version 11 sets four fields, the prescaler, the
+prescaler; a `Retune` of version 12 sets four fields, the prescaler, the
 count and the two resets.
 
 `DBA 2` runs a SID voice on `setR9` on Timer A through ten sources,
@@ -183,13 +189,13 @@ each reset and deferral that is set; a change writes its fields.
 
 With transformations (SPEC.md 3.6) the ten squares are one source through
 ten transformations, and a change of volume is a change of the mapping;
-`ym-to-ymxs` predates them. Under version 11 a change of volume and of
+`ym-to-ymxs` predates them. Under version 12 a change of volume and of
 rate in one row remains a `Start`, 3,375 of the starts above; under the
 proposal it is one change.
 
 ## Sources and transformations
 
-A `Start` of version 11 has its source and the transformations of its
+A `Start` of version 12 has its source and the transformations of its
 mapping as values (SPEC.md 1.1). The lists of a tune are produced from the
 rows in first-start order: two sources are one where their names, values
 and repeat rows are equal, and two transformations are one where their
@@ -239,7 +245,7 @@ source of another length than its target reads is a condition of SPEC.md
 
 ## The mapping
 
-A mapping of version 11 is a list of parts in the register order of its
+A mapping of version 12 is a list of parts in the register order of its
 target, part i for value i of the row (SPEC.md 3.6.3). A transformation
 of volume is part 0 on `setR8`, part 1 on `setNoiseA` and part 2 on
 `setVoiceA`. A `Remap` is read against every `Start` on its timer, so a
@@ -302,114 +308,135 @@ frame already (YMXR's SPEC.md, 4.1).
 
 The dumps are 2,364,779 bytes: register columns 1,300,037, timer objects
 1,058,537 and sources 4,238. A timer object is eleven columns of R cells
-(json.md 6.1).
+(json.md 6.1), and a register column is -1 where the row leaves it
+(json.md 5.3).
+
+**Proposal.** A timer object has a column for each field some row sets,
+and in a column of a tune a run of n consecutive cells of -1 is the one
+value -n: `-1,-1,-1` is `-3`, and one cell of -1 is `-1`. A reader reads
+-n as n rows that leave the column, and every other value as one row. An
+emitter emits a run between two values, or between a value and an end of
+the column, as one value, so a column has one encoding. The runs apply to
+the columns of `registers`, of the timer objects and of `syncSteps`
+(Syncs, below).
 
 | the timer objects of the dumps | bytes |
 |---|---|
-| version 11, eleven columns | 1,058,537 |
+| version 12, eleven columns | 1,058,537 |
+| version 12, eleven columns, with runs | 574,909 |
 | the proposal, a column a field some row sets | 734,264 |
 | the proposal, a list of operations, an object a row that acts | 500,497 |
+| the proposal, a column a field some row sets, with runs | 107,432 |
 
-With columns the dumps are 2,040,506 bytes, 13.7% less; with a list,
-1,806,739, 23.6% less. A list reads as CSV reads a timer, a row line a
-row that acts on it (csv.md 3.9); columns read as the rest of JSON, row i
-at index i of every column (json.md 3.6). The proposal uses columns, one
-layout for a tune; the list is open.
+With runs the register columns of the dumps are 383,782 bytes, and the
+dumps are 964,896 bytes at version 12, 59.2% less, and 497,419 under the
+proposal, 79.0% less. Without runs, columns make the dumps 2,040,506
+bytes, 13.7% less, and a list 1,806,739, 23.6% less. The proposal's
+columns with runs are the smallest of the layouts above: the proposal
+leaves 23,512 timer cells other than -1 (What a start repeats, above),
+and each run between them is one value. The proposal uses columns, which
+read as the rest of JSON; a list reads as CSV reads a timer, a row line a
+row that acts on it (csv.md 3.9).
+
+Compressed, the files differ less: gzip -9 of each tune of the dumps sums
+to 47,144 bytes at version 12, 40,305 with runs and 31,122 under the
+proposal with runs.
+
+What it costs: row i of a column is index i today (json.md 3.6), and
+under the proposal the cell at i once the runs before it are expanded, so
+a reader expands a column before it reads a row. Expanded, a column is R
+cells long, and a run past row R - 1 is an error of the form. A reader
+reads runs in a file of version 13 alone; in a file of an earlier version
+a value below -1 reads as that version defines it (json.md 5.3, 5.5, 6.3,
+6.5, 8.1).
 
 ## Syncs
 
-A sync of a voice is a write of its period: 0 to both registers, n steps
-of the tone generator, then the period (SPEC.md 3.9.1). Version 10 added
-it in two places, and version 11 its parity in a third:
+A sync of a voice is a write of its period: 0 to the coarse register and
+to the fine one, n steps of the tone generator, then the period, n the
+voice's sync length (SPEC.md 3.9.1). Version 10 added the sync in two
+places, version 11 a parity, and version 12 a length in place of the
+parity, and a sync at a start is step 5 of a `Start` or a `Retune`
+(SPEC.md 4.3), a step without a field:
 
-| part | version 11 | SPEC.md |
+| part | version 12 | SPEC.md |
 |---|---|---|
 | a sync at a frame | `syncs` on a row, a set of voices | 3.9.3 |
 | a sync at a tick | `SyncTone`, targets 25 to 27 | 3.9.4 |
-| the parity of both | `evenSyncs` on a row, a set of voices | 3.9.2 |
+| a sync at a start | step 5 of a `Start` or a `Retune` on a `SyncTone` | 3.9.5 |
+| the length of each | `syncSteps` on a row, a map from a voice to 1 to 16 steps | 1.6, 3.9.1 |
 
 A sync at a frame is an event of its row, as a write of R13 restarts the
 envelope, and rule 1(f) reports a row that syncs a voice while an effect
-runs on its period. The other two were each added beside a part before
-them: `SyncTone` beside `SetTone`, `evenSyncs` beside `syncs`.
+runs on its period. The sync at a tick and the length were each added
+beside a part before them: `SyncTone` beside `SetTone`, `syncSteps`
+beside `syncs`.
 
 `SyncTone` is `SetTone` with a sync before each write. Each target that
 writes a period can have a counterpart with a sync, and SPEC.md 8.2 lists
 one for a later version: a voice's period and its volume after a sync.
 
-`evenSyncs` sets the parity of the sync of its row's frame and of the
-ticks of a sync target until the next frame (SPEC.md 1.6, 3.9.4). By the
-note of SPEC.md 3.9.4 a sync target restarts the square at one level at
-every tick where the parity of each sync is that of k, the flips of the
-square between that sync and the one before, at the period on the chip
-between them. `evenSyncs` has two faults:
+`syncSteps` maps a voice to the length of the sync of its row's frame, of
+the syncs at the ticks SPEC.md 3.9.4 defines and of a sync at a start
+(SPEC.md 1.6), and a voice the row leaves out has a length of 1. The
+first tick after a frame ends a stretch begun before the frame, and reads
+the length of the row before, except where the frame's row starts the
+effect, an operation of the frame syncs at a start, or a `Start` is
+pending at step 4 of the frame (SPEC.md 3.9.4); version 11 read the
+parity of the new row there. As the parity of version 11 did, a length
+lasts one row, so a note held over many rows at a length other than 1
+lists the length on each of them.
 
-- The first tick after a frame ends an interval begun in the row before:
-  at the old period where the row sets a new one, since copy from frame
-  leaves R0 and R1 to the ticks (SPEC.md 3.8.3), and at the old count
-  where the row writes one to a running timer with `timerReset` clear
-  (SPEC.md 3.3.5). That tick reads the bit of the new row, so where k of
-  the two intervals differ in parity, it restarts the square at the other
-  level.
-- The bit lasts one row, so a note of one period held over many rows lists
-  the voice in `evenSyncs` on each of them.
-
-**Proposal.** A sync at a tick is a field of a target, and the parity a
-value of a voice kept until a row sets it, as a register is.
+**Proposal.** A sync at a tick is a field of a target, and the sync
+length a value of a voice kept until a row sets it, as a register is.
 
 - `SetTone(Voice voice, boolean sync)` and `SetVoice(Voice voice, boolean
   sync)`: with `sync` set, a tick syncs the voice before it writes the
-  period (SPEC.md 3.9.4). `SyncTone` goes, and the target of SPEC.md 8.2
-  is `SetVoice` with `sync` set.
-- `evenSyncs` maps a voice to `true` for even and `false` for odd; a voice
-  absent keeps its parity, and each voice is odd before the first row that
-  sets it. In JSON its columns `a` to `c` are -1, 0 or 1, -1 where the row
-  leaves the parity.
-- A sync at a frame reads the parity of the voice after its row. A sync at
-  a tick reads the *tick parity* of its voice, and the tick then sets the
-  tick parity to the parity of the voice; a start on a target with `sync`
-  set sets it to the parity after the start's row. The first tick after a
-  frame then reads the parity of the interval it ends.
+  period, and a start or a change whose step 3 starts a whole period syncs
+  it at step 5 (SPEC.md 3.9.4, 3.9.5). `SyncTone` goes, and the target of
+  SPEC.md 8.2 is `SetVoice` with `sync` set.
+- `syncSteps` maps a voice to the length it keeps from the row on; a voice
+  absent keeps its length, and each voice has a length of 1 before the
+  first row that sets it. In JSON a cell of its columns `a` to `c` is -1
+  where the row leaves the length. A sync reads the length the voice keeps
+  after the row version 12 reads it from: the frame's row at a frame, at a
+  tick the row of SPEC.md 3.9.4, and at a start the row the latest frame
+  read (SPEC.md 3.9.3 to 3.9.5).
 
 In the forms a target number selects one routine of a player, as today:
 25 to 27 are `SetTone` with `sync` set, and 28 to 30, of the numbers
 SPEC.md 3.1.2 leaves to later targets, `SetVoice` with `sync` set.
 
-What goes: `SyncTone`, the voice of a held note listed on each row, and
-the parity of the next interval read by the first tick after a frame.
+What goes: `SyncTone`, and the length of a held note listed on each row.
 
-What it costs:
+What it costs: at the repeat row the length is that of the pass before,
+as a field a start leaves (The five operations, above). A writer sets the
+length of a voice at the repeat row where the loop differs from the first
+pass.
 
-- At the repeat row the parity is that of the pass before, as a field a
-  start leaves (The five operations, above): a writer sets the parity of
-  a voice at the repeat row where the loop differs from the first pass.
-- A sync at a tick of a file of version 11 reads differently at the first
-  tick after a frame whose bit differs from the row before (The versions a
-  reader reads, below).
+Two limits remain under this shape and under version 12:
 
-Two limits remain under this shape and under version 11:
+- A source of two rows or more on a target with `sync` set has one length
+  a voice for the stretches at each of its periods.
+- A prescaler written to a running timer with `timerReset` clear splits
+  the stretch in progress at the frame (SPEC.md 3.3.5), so the length the
+  first sync after it needs depends on where the frame falls between two
+  ticks. With `timerReset` set, step 3 starts a whole period, and the sync
+  at a start begins a stretch (SPEC.md 3.9.5).
 
-- A source of two rows or more on a target with `sync` set has one parity
-  a voice for intervals at each of its periods.
-- A prescaler written to a running timer, or a rate with `timerReset` set,
-  splits or cuts the interval in progress at the frame (SPEC.md 3.3.5,
-  3.4.1), so the parity of the first sync after it depends on where the
-  frame falls between two ticks.
-
-Two tunes of the examples have syncs, `sync.json` and `even-syncs.json` of
-the conformance kit, and the dumps have none. As a parity set where it
-changes, the `evenSyncs` of the examples are 6 cells, against 4 today:
-each even sync there lasts one or two rows, and neither tune has a held
-note. This section follows from the text of SPEC.md 3.3.5, 3.8.3 and 3.9,
-and is measured neither on the chip nor under Hatari.
+Three tunes of the examples have syncs, `sync.json`, `sync-steps.json`
+and `even-syncs.json` of the conformance kit, and the dumps have none. The
+examples have 10 sync lengths other than 1, and as a length set where it
+changes they are 17 cells: each length other than 1 there lasts one or
+two rows, and the tunes have no held note.
 
 ## The versions a reader reads
 
-A reader reads versions 3 to 11 (json.md 2.4). Each version added a
+A reader reads versions 3 to 12 (json.md 2.4). Each version added a
 sentence to json.md 2.4, conditions to steps 3, 6, 7 and 8 of json.md
 7.1 and lines to json.md 8.1, and the same to CSV.
 
-A reader of version 12 reads a file of version 3 to 11 into the proposed
+A reader of version 13 reads a file of version 3 to 12 into the proposed
 structure exactly: a `Start` is a start that sets every field, its mapping
 a part for each register of its target, with its flags; a `Retune` a
 change of the prescaler and the count with its resets; a `Remap` a change
@@ -417,19 +444,16 @@ of the mapping, part i for register i of each target a `Start` on its
 timer connects; a `Recut` a change of the cut. A part for a register the
 target leaves alone is skipped, so a `Remap` on a timer of two targets
 reads as it did. Each timer of the examples with a `Remap` runs one
-target. `SyncTone` reads as `SetTone` with `sync` set, and `evenSyncs` as
-a parity set on every row, even for a voice listed and odd for the
-others.
+target. `SyncTone` reads as `SetTone` with `sync` set, and `syncSteps` as
+a length set on every row, 1 for a voice the row leaves out; `evenSyncs`
+reads as version 12 reads it (json.md 2.4).
 
-Two readings differ. A `Retune` on an idle timer breaks rule 5: version 11
+One reading differs. A `Retune` on an idle timer breaks rule 5: version 12
 starts the timer and leaves its ticks to a later version (SPEC.md 5.4),
-and a change leaves it idle. The first sync at a tick after a frame whose
-bit differs from the row before reads the bit of the row before (Syncs,
-above): in `even-syncs.json` the first tick of Timer A after the frames of
-rows 2 and 4.
+and a change leaves it idle.
 
-The other way is a reader of version 12 alone, and a tool that converts a
-file of version 3 to 11; json.md 2.4 and its counterparts then go.
+The other way is a reader of version 13 alone, and a tool that converts a
+file of version 3 to 12; json.md 2.4 and its counterparts then go.
 
 ## What stays
 
@@ -449,7 +473,7 @@ file of version 3 to 11; json.md 2.4 and its counterparts then go.
 - `syncs` on a row, a set of voices, and rule 1(f) (SPEC.md 3.9.3).
 - Copy from frame as a source, source 0 in the structure as in the forms.
 
-## A sketch of version 12
+## A sketch of version 13
 
 The declarations that change; SPEC.md 1.1 lists the structure.
 
@@ -479,32 +503,33 @@ record SetVoice(Voice voice, boolean sync) implements Target { }
 ```
 
 `Row` maps each timer to an `Operation`, in a field `operations` in place
-of `effects`, and `evenSyncs` is a `Map<Voice, Boolean>`. `Multi`,
-`Table`, `Stop`, `Cut`, `Transformation`, the other four targets, each
-implementing `Target`, and the four enums are as at version 11: 22
-declarations. The 22 that go are `Effect`, `Retune`, `Remap`, `Recut`,
-`Timing`, `Connection` and its four records, the three width interfaces
-of `Target`, `Single`, `Pair`, `Triple`, `Two`, `Three`, `Mapping`,
-`Part`, `Identity` and `SyncTone`.
+of `effects`, and `syncSteps` is a `Map<Voice, Integer>` of kept lengths
+(Syncs, above). `Multi`, `Table`, `Stop`, `Cut`, `Transformation`, the
+other four targets, each implementing `Target`, and the four enums are as
+at version 12: 22 declarations. The 22 that go are `Effect`, `Retune`,
+`Remap`, `Recut`, `Timing`, `Connection` and its four records, the three
+width interfaces of `Target`, `Single`, `Pair`, `Triple`, `Two`, `Three`,
+`Mapping`, `Part`, `Identity` and `SyncTone`.
 
 The conventions of SPEC.md 1.1 gain `Optional<T>`, a value present or
 absent. `source` is 0 for copy from frame and n for source n of the tune;
 a value of `mapping` is 0 for the identity and n for transformation n.
 The `change` of a start has its prescaler, count, mapping, cut and resets;
-an absent cut there is the whole table of the source. `sync` set syncs the
-voice before each write of a tick, and `evenSyncs` maps a voice to `true`
-for even (Syncs, above).
+an absent cut there is the whole table of the source. With `sync` set, a
+tick syncs the voice before each write, and step 5 of a start or a change
+syncs it.
 
 - A player performs a start at its frame where `deferred` is clear or the
   timer is idle; otherwise the start is pending with the values the timer
   keeps after its row until the tick that reads the last row of the cut
-  (SPEC.md 3.5). It performs the four steps of SPEC.md 4.3 with the
-  target, the source, the prescaler, the count and the mapping the timer
-  keeps, and the cut of the start.
-- On a running timer a player performs steps 1, 3 and 4 of SPEC.md 4.3
-  for a change, step 3 where the change sets the prescaler or the count,
-  with the fields it sets on the effect that runs. On an idle timer a
-  change sets the values the timer keeps.
+  (SPEC.md 3.5). It performs the steps of SPEC.md 4.3 with the target, the
+  source, the prescaler, the count and the mapping the timer keeps, and
+  the cut of the start.
+- On a running timer a player performs steps 1, 3, 4 and 5 of SPEC.md 4.3
+  for a change, with the fields it sets on the effect that runs, step 3
+  where the change sets the prescaler or the count, or has `timerReset`
+  set, with the kept value of each of the two it leaves. On an idle timer
+  a change sets the values the timer keeps.
 - A stop is as SPEC.md 4.3 defines it.
 
 ## What it changes in YMXR
@@ -522,30 +547,29 @@ for even (Syncs, above).
   timer have one last register, as above.
 - The sources: the converter numbers the source index in first-start
   order, as today, or in the order of the tune's list.
-- The syncs: bit 5 and bit 4 of coarse column 1, 3 or 5 are the sync of a
-  frame and the parity, read on every row (YMXR's SPEC.md, 1.12), so the
-  converter writes bit 4 from the parity each voice keeps. The player
-  keeps the tick parity, one bit a voice, and targets 28 to 30 are three
-  routines more.
+- The syncs: a sync length column a voice is read on every row (YMXR's
+  SPEC.md, 1.12.2), so the converter writes in it the length each voice
+  keeps after the row. Targets 28 to 30 are three routines more.
+- The runs are of JSON alone: the converter expands them as it reads, and
+  the player is unchanged.
 
 ## The plan
 
 - [x] The review, this document
 - [ ] The open questions settled
-- [ ] YMXS: version 12, the three operations, sources and transformations
+- [ ] YMXS: version 13, the three operations, sources and transformations
       by number, a source of rows of one to three values, the mapping by
-      register, rules 3 and 4, the names and the syncs; SPEC.md, JSON,
-      CSV, the record, the check, both trees
+      register, rules 3 and 4, the names, the syncs and the runs; SPEC.md,
+      JSON, CSV, the record, the check, both trees
 - [ ] YMXS: `ym-to-ymxs` writes the volume of a SID voice through
       transformations, one source a waveform
-- [ ] YMXR: the converter reads version 12
+- [ ] YMXR: the converter reads version 13
 - [ ] The specifications define what landed; this document goes
 
 ## Open questions
 
-1. Which proposals version 12 defines: all of them, or the operations,
-   the names and rules 3 and 4 first, with sources by number and the
-   mapping by register in a version after it.
-2. A timer in JSON: a column a field, or a list of operations.
-3. The versions a reader of version 12 reads: 3 to 12, or 12 alone with a
-   tool that converts the files of 3 to 11.
+1. Which proposals version 13 defines: all of them, or the operations,
+   the names, rules 3 and 4 and the runs first, with sources by number
+   and the mapping by register in a version after it.
+2. The versions a reader of version 13 reads: 3 to 13, or 13 alone with a
+   tool that converts the files of 3 to 12.

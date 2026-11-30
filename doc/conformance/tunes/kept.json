@@ -1,0 +1,66 @@
+{
+  "format": "ymxs",
+  "version": 13,
+  "tunes": [
+    {
+      "title": "Values a timer keeps",
+      "composer": "",
+      "writer": "by hand",
+      "rate": 50,
+      "rows": 8,
+      "repeat": 0,
+      "sources": [
+        {"name": "square 15", "repeat": 0, "values": [15,0]},
+        {"name": "unstarted", "repeat": null, "values": [7]}
+      ],
+      "transformations": [
+        {"name": "V10", "entries": [0,0,1,2,2,3,4,4,5,6,6,7,8,8,9,10]},
+        {"name": "V5", "entries": [0,0,0,1,1,1,2,2,2,3,3,3,4,4,4,5]}
+      ],
+      "registers": {
+        "r0": [200,-7],
+        "r1": [1,-7],
+        "r7": [56,-7],
+        "r8": [-6,12,-1]
+      },
+      "syncSteps": {
+        "a": [-6,3,-1]
+      },
+      "timerA": {
+        "source": [1,-3,1,-3],
+        "target": [8,-7],
+        "prescaler": [200,-7],
+        "count": [100,-2,90,-4],
+        "timerReset": [1,-3,1,-3],
+        "placeReset": [1,-7],
+        "mapping": {
+          "r8": [-1,1,-6]
+        },
+        "stop": [-5,1,-2]
+      },
+      "timerB": {
+        "source": [-2,1,-5],
+        "target": [-2,9,-5],
+        "prescaler": [50,-7],
+        "count": [120,-7],
+        "timerReset": [-2,1,-5],
+        "placeReset": [-2,1,-5],
+        "stop": [-5,1,-2]
+      },
+      "timerC": {
+        "source": [-7,0],
+        "target": [-7,28],
+        "prescaler": [-7,200],
+        "count": [-7,200],
+        "timerReset": [-7,1],
+        "placeReset": [-7,1],
+        "stop": [1,-7]
+      },
+      "timerD": {
+        "mapping": {
+          "r8": [1,-7]
+        }
+      }
+    }
+  ]
+}

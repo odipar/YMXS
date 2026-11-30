@@ -150,6 +150,17 @@ final class ParityTest {
         both("ym-to-ymxs", dump, "-r2");
     }
 
+    /** A dump of a square that starts, stops, bends and restarts at the row
+     *  the tune repeats to: each operation sets the fields its timer keeps
+     *  otherwise, the same in both trees (tools.md 9.1). */
+    @Test
+    void aDumpOfAnEffectReadsTheSameInBothTrees() throws Exception {
+        byte[] dump = org.ymxs.ym.Dumps.lean().bytes();
+        both("ym-to-ymxs", dump, "-r8");
+        both("ym-to-ymxs", dump);
+        both("ym-to-ymxs", dump, "-r");
+    }
+
     /** The flags of ym-to-ymxs read the same in both trees (tools.md 9.2):
      *  the last -rROW sets the repeat row, before or after -r, and a ROW
      *  outside 32 bits is a wrong call. */

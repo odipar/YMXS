@@ -290,6 +290,16 @@ ROW, unbounded (tools.md 9.3).
 **8.3** With both flags absent the tune repeats to row L, the loop frame,
 where L is 0 to F - 1, and to row 0 otherwise.
 
+**8.4** Each operation of section 7 then leaves out a field its timer
+keeps already (SPEC.md 1.7): a target, a prescaler or a count equal to
+the value the timer keeps before the row, in the first pass and, at the
+row the tune repeats to and after it, in the loop, which enters the repeat
+row with the values the last row leaves; and the cut of a start, the
+whole table of its source. A change left with no field and no reset is
+left out. A change at the repeat row keeps its prescaler and its count,
+which rule 1(d) reads. The values every timer keeps after each row are
+those of the operations of section 7.
+
 ---
 
 ## 9. The three figures of the progress line

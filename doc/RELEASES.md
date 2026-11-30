@@ -25,6 +25,23 @@ writer writes 13 and a reader reads 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and
 3,
 and a release's number names the tools rather than the format.
 
+## Unreleased
+
+`ym-to-ymxs` writes each start and change without the fields its timer
+keeps already (ym.md 8.4; SPEC.md 1.7): a target, a prescaler or a count
+equal to the value the timer keeps before the row in every pass, and a
+cut of the whole table of the source. `Tunes.lean` in the Java tree and
+`ymxs.Lean` in the Go tree make the same tune.
+
+- **Smaller files.** Over the 555 dumps of YMXR's `ym/test` and the corpus
+  the JSON is 74,496,372 bytes against 77,493,875, 3.9% smaller, since the
+  register columns are most of it. `DBA 2` of `ym/test` goes from 228,431
+  bytes to 146,179, and `Synergy Credits` from 219,874 to 143,022.
+- **The same tune.** On every dump `ymxs-check` reports the same lines and
+  exits the same, and YMXR 0.24.0's `ymxs-to-ymxr` writes the same tune
+  file from 550 and, from 5, a tune file up to 4 bytes shorter with the same
+  record under `ymxr-trace`, frame for frame.
+
 ## Published
 
 ### 0.13.0, 2026-11-30

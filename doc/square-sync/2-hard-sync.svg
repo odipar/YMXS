@@ -16,7 +16,7 @@
 <line x1="70.0" y1="140.0" x2="70.0" y2="185.0" stroke="#6b6a64" stroke-width="1.0"/>
 <text x="64.0" y="182.1" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">low</text>
 <text x="64.0" y="149.9" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">high</text>
-<text x="70.0" y="122.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">the same note synced: restarted at count 0 at each tick, every 30 steps</text>
+<text x="70.0" y="122.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">the same note synced: restarted at each tick, every 30 steps</text>
 <line x1="70.0" y1="185.0" x2="720.0" y2="185.0" stroke="#6b6a64" stroke-width="1.0"/>
 <line x1="70.0" y1="185.0" x2="70.0" y2="189.0" stroke="#6b6a64" stroke-width="1.0"/>
 <text x="70.0" y="200.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">0</text>

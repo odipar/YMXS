@@ -149,7 +149,7 @@ and where absent the table has ended.
 **1.6 A row.** `registers` maps each register to the value the row sets;
 `operations` maps each timer to its operation; `syncs` is the voices whose
 square the row syncs at step 4 of its frame (3.9); `syncSteps` maps a
-voice to the sync length the row sets, 1 to 16 steps (3.9.1). Each voice
+voice to the sync length the row sets, 1 to 16 (3.9.1). Each voice
 keeps a sync length, 1 before the first row that sets it, and the wrap
 leaves it. The length of a voice *after row N* is the length row N sets
 for it, and where row N leaves it the length after the row before, 1
@@ -772,14 +772,15 @@ through a mapping.
 generator at a period: the frame's at a frame (3.9.3), and the row's of a
 source at a tick (3.9.4) and at a start (3.9.5). A *step* of the tone
 generator is 8 cycles of the chip's clock, 32 cycles of an 8 MHz 68000 on
-an ST, and n is the voice's *sync length*, 1 to 16 (1.6). A sync is four
+an ST, and n is the voice's *sync length*, 1 to 16 (1.6). A sync is five
 writes, in this order and at these times:
 
-1. 0 to the coarse register of the voice's period: R1 for voice A, R3 for
-   voice B, R5 for voice C.
-2. Exactly one step after write 1, 0 to its fine register: R0, R2 or R4.
-3. Exactly n steps after write 2, the fine value of the period.
-4. Exactly one step after write 3, the coarse value of the period.
+1. 2 to the fine register of the voice's period: R0 for voice A, R2 for
+   voice B, R4 for voice C.
+2. Less than a step after write 1, 0 to its coarse register: R1, R3 or R5.
+3. Exactly 2n steps after write 1, 15 to the coarse register.
+4. Less than a step after write 3, the fine value of the period.
+5. Less than a step after write 4, the coarse value of the period.
 
 The writes and their times are the same where a value of the two
 registers before the sync, or of the period, is 0.
@@ -794,16 +795,29 @@ count to 0. Across the writes of 3.9.1 the period is:
 
 | from | to | the period | steps |
 |---|---|---|---|
-| write 1 | write 2 | the fine value before the sync, below 256 | 1 |
-| write 2 | write 3 | 0, so the square flips at each step | n |
-| write 3 | write 4 | the new fine value | 1 |
+| write 1 | write 2 | the coarse value before the sync, with a fine value of 2 | 0 or 1 |
+| write 2 | write 3 | 2, so the square flips at every second step | 2n - 1 or 2n |
+| write 3 | write 4 | 3,842, a coarse value of 15 and a fine value of 2 | 0 or 1 |
+| write 4 | write 5 | 3,840 and the new fine value | 0 or 1 |
 
-Where the fine value before the sync is 0, the period is 0 from write 1,
-and where the new fine value is 0, it is 0 to write 4.
+On an ST the 2n steps from write 1 to write 3 are either one between
+writes 1 and 2 and 2n - 1 from write 2, or 2n from write 2. A step between
+writes 1 and 2 flips the square where the count reaches the period there,
+and the 2n - 1 steps at 2 after it then flip it n - 1 times; where that
+step leaves the square, the count is 1 or more, and those steps flip it n
+times. Where the 2n steps all come from write 2, they flip the square n
+times at every count. A sync therefore flips the square n times at every
+count and phase. The steps from write 3 to write 5 leave the square as it
+is, since their periods are above the count, 0 or 1 at write 3, and the
+new period counts on from that count.
 
 Note: on an STE the CPU's clock is 4.0053 times the chip's: 32 cycles of
-the CPU are 7.98 cycles of the chip there, and a sync timed as 32 cycles a
-step misses a step now and then: about one in 95 by Tattersall's count.
+the CPU are 7.98 cycles of the chip there, and the 64n cycles from write 1
+to write 3 are 2n - 1 steps at about 0.27n% of the phases. Those 2n - 1
+steps all come from write 2 on, and they flip the square n times where the
+count at write 1 is 1 or more, and n - 1 times at a count of 0. The sync of
+YMXS 0.13.1, n steps at a period of 0, missed a step at about n * 0.13% of
+the syncs at every count.
 
 **3.9.3 At a frame.** Before step 1 of 4.4, for each voice of the row's
 `syncs` on whose period no effect runs at step 4 (6.2 d): a sync at the
@@ -838,19 +852,19 @@ writes the new period, and the first tick ends a stretch at it.
 Note: copy from frame on `syncToneA` at the rate of a timer restarts voice
 A's square at each tick at the period the rows set: a hard sync, whose
 restarts the timer sets and whose pitch between restarts the rows set.
-Between two syncs the square flips at each count that reaches the period:
-the rows' period after the sync before, the two fine values of 3.9.2 for a
-step each, and 0 for the n steps between them, a flip a step. Where the
-flips from one sync to the next are even in number, the square restarts at
-the level it had after the sync before. The length after a row applies to
-the ticks after the first until the next frame and to the first tick after
-the next frame, each the end of a stretch at the row's period. The flips
-of a stretch are counted from the sync before it, whose length is the
-length after the row before at the second tick after a frame. A writer
-sets the length after each row to one that restarts the square at that
-level at those ticks, after a sync at the length after the row, and after
-one at the length after the row before except where the timer starts a
-whole period on the row: the first tick then follows the sync at a start
+From the end of one sync's steps at 2 to the end of the next's, the square
+flips as often as the count, from 1 after the steps at 2, reaches the
+rows' period in the steps between the two syncs, and n times in the next
+sync, n its length. Where those flips are even in number, the square
+restarts at the level it had after the sync before. The length after a row
+applies to the ticks after the first until the next frame and to the first
+tick after the next frame, each the end of a stretch at the row's period.
+The flips of a stretch are counted from the sync before it, whose length
+is the length after the row before at the second tick after a frame. A
+writer sets the length after each row to one that restarts the square at
+that level at those ticks, after a sync at the length after the row, and
+after one at the length after the row before except where the timer starts
+a whole period on the row: the first tick then follows the sync at a start
 (3.9.5), at the length after the row. The length after a row is then part
 of the condition of the next, and a writer chooses the lengths of all rows
 together. The steps between two ticks are a fraction, and the whole steps

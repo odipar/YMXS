@@ -66,7 +66,13 @@ public final class Json {
 
     /** The version of the structure this maps, and the version a writer
      *  writes. */
-    public static final int VERSION = 13;
+    public static final int VERSION = 14;
+
+    /** The first version with a row's claims and restores, the columns
+     *  {@code claim} and {@code restore} of a timer object (6.1): in a file
+     *  of a version before it either column is an error of the form
+     *  (2.4). */
+    public static final int CLAIMS = 14;
 
     /** The first version with a start, a change and a stop, a timer object
      *  with a column for each field (6.1), sources and transformations a
@@ -123,7 +129,7 @@ public final class Json {
     public static final int OLDEST = 3;
 
     /** The versions a reader reads, as its report lists them: 3, 4, 5, 6,
-     *  7, 8, 9, 10, 11, 12 or 13. */
+     *  7, 8, 9, 10, 11, 12, 13 or 14. */
     static final String READS = reads();
 
     private static String reads() {
@@ -349,20 +355,27 @@ public final class Json {
     /** The columns of a timer object of this version, in the order an
      *  emitter writes them and a reader reads them (6.1). */
     static final List<String> COLUMNS = List.of("source", "target", "prescaler", "count",
-            "timerReset", "placeReset", "deferred", "mapping", "first", "last", "stop");
+            "timerReset", "placeReset", "deferred", "mapping", "first", "last", "stop",
+            "claim", "restore");
+
+    /** The places of the claim and the restore among {@link #COLUMNS}. */
+    private static final int CLAIM = COLUMNS.indexOf("claim");
+    private static final int RESTORE = COLUMNS.indexOf("restore");
 
     /** The place of the mapping among {@link #COLUMNS}. */
     private static final int MAPPING = COLUMNS.indexOf("mapping");
 
     /** One timer's columns: the operation on that effect at every row, and
      *  {@link #NONE} where the row leaves a field, each run of {@link #NONE}
-     *  one element (1.9). Only a timer some row acts on has an object, with
-     *  a column for each field some row sets (6.1). Its mapping is an object
-     *  of a column a register some row sets a part of (6.7). */
+     *  one element (1.9). Only a timer some row acts on, claims or restores
+     *  has an object, with a column for each field some row sets (6.1).
+     *  Its mapping is an object of a column a register some row sets a part
+     *  of (6.7). */
     private static void timer(ObjectNode out, Timer timer, List<Row> rows) {
         boolean any = false;
         for (Row row : rows) {
-            if (row.operations().containsKey(timer)) {
+            if (row.operations().containsKey(timer) || row.claims().contains(timer)
+                    || row.restores().contains(timer)) {
                 any = true;
                 break;
             }
@@ -378,6 +391,8 @@ public final class Json {
         for (Row row : rows) {
             Operation effect = row.operations().get(timer);
             List<Integer> cells = effect == null ? cells() : cells(effect);
+            cells.set(CLAIM, flag(row.claims().contains(timer)));
+            cells.set(RESTORE, flag(row.restores().contains(timer)));
             for (int column = 0; column < COLUMNS.size(); column++) {
                 columns.get(column).add(cells.get(column));
                 set[column] = set[column] || cells.get(column) != NONE;
@@ -553,9 +568,9 @@ public final class Json {
      *  2; a file of version 12 or before has a timer object of a {@code
      *  shape} column and a sync length of each voice at each row, and the
      *  lists and the sync lengths of its tune are built as {@link
-     *  Version12} builds them (2.4, 5.5); in a file of version 13 a column
-     *  of {@code registers}, of {@code syncSteps}, of a timer object and of
-     *  its mapping is read with its runs (1.9). */
+     *  Version12} builds them (2.4, 5.5); in a file of version 13 or 14 a
+     *  column of {@code registers}, of {@code syncSteps}, of a timer object
+     *  and of its mapping is read with its runs (1.9). */
     public static Tune tune(JsonNode tree, int version) {
         int count = number(tree, "rows");
         List<Source> sources = new ArrayList<>();
@@ -627,9 +642,13 @@ public final class Json {
                 });
         List<Map<Timer, Operation>> operations = new ArrayList<>();
         List<Map<Timer, Shape>> shapes = new ArrayList<>();
+        List<Set<Timer>> claims = new ArrayList<>();
+        List<Set<Timer>> restores = new ArrayList<>();
         for (int at = 0; at < count; at++) {
             operations.add(new EnumMap<>(Timer.class));
             shapes.add(new EnumMap<>(Timer.class));
+            claims.add(EnumSet.noneOf(Timer.class));
+            restores.add(EnumSet.noneOf(Timer.class));
         }
         for (Timer timer : Timer.values()) {
             JsonNode columns = tree.get("timer" + timer.name());
@@ -641,10 +660,21 @@ public final class Json {
                         + kind(columns) + ", and this form requires a column a part of an"
                         + " effect");
             }
+            // 2.4: a claim or a restore column in a file of a version before
+            // the claims
+            if (version < CLAIMS && columns.get("claim") != null) {
+                throw new IllegalArgumentException("timer" + timer.name() + " claim, and"
+                        + " version " + version + " has no claims");
+            }
+            if (version < CLAIMS && columns.get("restore") != null) {
+                throw new IllegalArgumentException("timer" + timer.name() + " restore, and"
+                        + " version " + version + " has no restores");
+            }
             if (version >= CHANGE) {
                 Columns read = new Columns(columns, count);
                 for (int at = 0; at < count; at++) {
-                    Operation effect = operation(read, at, timer);
+                    Operation effect = operation(read, at, timer, claims.get(at),
+                            restores.get(at));
                     if (effect != null) {
                         operations.get(at).put(timer, effect);
                     }
@@ -671,7 +701,7 @@ public final class Json {
         List<Row> built = new ArrayList<>();
         for (int at = 0; at < count; at++) {
             built.add(new Row(registers.get(at), operations.get(at), syncs.get(at),
-                    steps.get(at)));
+                    steps.get(at), claims.get(at), restores.get(at)));
         }
         return new Tune(title, composer, writer, rate, sources, transformations,
                 new Table<>(built, repeat));
@@ -889,13 +919,15 @@ public final class Json {
      * version, or null where the row leaves it alone (6.2). The cells of
      * the row are read in the order of {@link #COLUMNS}, each verified as it
      * is read, an absent column a column of {@link #NONE}, the mapping a
-     * column a register in register order; then the row: a stop sets no
-     * other column, a start alone sets a target or a deferral, and a cut is
-     * its first row and its last row together. A source and a part are read
-     * into the structure as they are, and one outside the lists of the tune
-     * is an error of the structure (SPEC.md 1.11).
+     * column a register in register order, the claim and the restore into
+     * {@code claims} and {@code restores}; then the row: a stop sets no
+     * column of an operation, a start alone sets a target or a deferral,
+     * and a cut is its first row and its last row together. A source and a
+     * part are read into the structure as they are, and one outside the
+     * lists of the tune is an error of the structure (SPEC.md 1.11).
      */
-    private static @Nullable Operation operation(Columns columns, int at, Timer timer) {
+    private static @Nullable Operation operation(Columns columns, int at, Timer timer,
+                                                 Set<Timer> claims, Set<Timer> restores) {
         int source = cell(columns, "source", at, timer);
         int target = cell(columns, "target", at, timer);
         @Nullable Target targets = target == NONE ? null : target(target, VERSION);
@@ -910,6 +942,12 @@ public final class Json {
         int first = cell(columns, "first", at, timer);
         int last = cell(columns, "last", at, timer);
         int stop = flag(columns, "stop", at, timer);
+        if (flag(columns, "claim", at, timer) != NONE) {
+            claims.add(timer);
+        }
+        if (flag(columns, "restore", at, timer) != NONE) {
+            restores.add(timer);
+        }
         List<Boolean> sets = List.of(source != NONE, target != NONE, divides != NONE,
                 count != NONE, timerReset != NONE, placeReset != NONE, deferred != NONE,
                 !mapping.isEmpty(), first != NONE, last != NONE);

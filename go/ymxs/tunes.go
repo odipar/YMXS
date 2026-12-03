@@ -146,11 +146,12 @@ func RepeatsOf(tune Tune, number int) bool {
 	return true
 }
 
-// Claimed is every timer a row starts a source on. A player claims them
+// TimersOf is the timers of the tune (SPEC.md 1.10): every timer a row
+// starts a source on, claims or restores. A player claims the implicit ones
 // before the first row, and a tune that leaves Timer C alone can be hosted
 // from the operating system's 200 Hz clock.
-func Claimed(tune Tune) []Timer {
-	seen := map[Timer]bool{}
+func TimersOf(tune Tune) []Timer {
+	seen := explicit(tune)
 	for _, row := range Rows(tune) {
 		for _, one := range Operations(row) {
 			if _, ok := one.Operation.(Start); ok {
@@ -158,6 +159,31 @@ func Claimed(tune Tune) []Timer {
 			}
 		}
 	}
+	return ordered(seen)
+}
+
+// Explicit is the explicit timers of the tune: every timer a row claims or
+// restores (SPEC.md 1.10). The host has each before the first frame, and
+// the claims and the restores of the rows move it between the host and the
+// tune (4.7).
+func Explicit(tune Tune) []Timer {
+	return ordered(explicit(tune))
+}
+
+func explicit(tune Tune) map[Timer]bool {
+	seen := map[Timer]bool{}
+	for _, row := range Rows(tune) {
+		for _, timer := range Timers {
+			if row.Claims[timer] || row.Restores[timer] {
+				seen[timer] = true
+			}
+		}
+	}
+	return seen
+}
+
+// ordered is the timers of seen in the order they are declared.
+func ordered(seen map[Timer]bool) []Timer {
 	var out []Timer
 	for _, timer := range Timers {
 		if seen[timer] {
@@ -624,7 +650,7 @@ func Lean(tune Tune) Tune {
 			}
 		}
 		out[n] = Row{Registers: row.Registers, Operations: operations, Syncs: row.Syncs,
-			SyncSteps: row.SyncSteps}
+			SyncSteps: row.SyncSteps, Claims: row.Claims, Restores: row.Restores}
 	}
 	if repeats {
 		tune.Table = Repeating(out, repeat)

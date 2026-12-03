@@ -73,14 +73,14 @@ final class Fade {
     static Tune tune() {
         List<Row> rows = new ArrayList<>();
         rows.add(new Row(Map.of(Register.R7, 62),
-                Map.of(Timer.A, voice(NOTE, Map.of())), Set.of(), Map.of()));
+                Map.of(Timer.A, voice(NOTE, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()));
         for (int n = 15; n >= 0; n--) {
-            rows.add(new Row(Map.of(), Map.of(Timer.A, Tunes.remap(volume(n))), Set.of(), Map.of()));
+            rows.add(new Row(Map.of(), Map.of(Timer.A, Tunes.remap(volume(n))), Set.of(), Map.of(), Set.of(), Set.of()));
         }
         while (rows.size() < ROWS - 1) {
             rows.add(Tunes.EMPTY);
         }
-        rows.add(new Row(Map.of(Register.R8, 0), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()));
+        rows.add(new Row(Map.of(Register.R8, 0), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()));
         return Lists.tune("a fade", "", "Fade", 50, Tunes.once(rows));
     }
 
@@ -88,7 +88,7 @@ final class Fade {
      *  0 of two rows that repeat to row 0. */
     static Tune wide() {
         return Lists.tune("a quieter chord", "", "Fade", 50, Tunes.repeating(List.of(
-                new Row(Map.of(Register.R7, 62), Map.of(Timer.A, voice(CHORD, volume(5))), Set.of(), Map.of()),
+                new Row(Map.of(Register.R7, 62), Map.of(Timer.A, voice(CHORD, volume(5))), Set.of(), Map.of(), Set.of(), Set.of()),
                 Tunes.EMPTY), 0));
     }
 }

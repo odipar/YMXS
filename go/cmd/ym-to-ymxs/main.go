@@ -66,7 +66,7 @@ func said(t *tool.Tool, song ym.Song, reading ym.Reading) {
 	}
 	tune := reading.Tune
 	var timers []string
-	for _, timer := range ymxs.Claimed(tune) {
+	for _, timer := range ymxs.TimersOf(tune) {
 		timers = append(timers, timer.String())
 	}
 	out := fmt.Sprintf("%s \"%s\" by \"%s\", %s at %d Hz, %s, timers [%s]",

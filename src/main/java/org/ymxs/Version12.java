@@ -147,7 +147,7 @@ final class Version12 {
                     operations.put(one.getKey(), operation);
                 }
             }
-            rows.add(new Row(registers.get(at), operations, syncs.get(at), lengths.get(at)));
+            rows.add(new Row(registers.get(at), operations, syncs.get(at), lengths.get(at), Set.of(), Set.of()));
         }
         return new Tune(title, composer, writer, rate, started, used,
                 new Table<>(rows, repeat));

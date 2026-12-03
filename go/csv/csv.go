@@ -158,35 +158,46 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	}
 }
 
-// acts writes one timer's block, where some row acts on that timer, with
-// every column of text.Columns after row. The values are the ones the JSON
-// form writes, and a cell is empty where that form writes -1 (csv.md 6.2,
-// 6.3).
+// acts writes one timer's block, where some row acts on that timer, claims
+// it or restores it, with every column of text.Columns after row, claim and
+// restore where some row claims or restores the timer. The values are the
+// ones the JSON form writes, and a cell is empty where that form writes -1
+// (csv.md 6.2, 6.3).
 func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row) {
-	acted := false
+	acted, explicit := false, false
 	for _, row := range rows {
-		if _, on := row.Operations[timer]; on {
-			acted = true
-			break
-		}
+		acted = acted || text.Acts(row, timer)
+		explicit = explicit || row.Claims[timer] || row.Restores[timer]
 	}
 	if !acted {
 		return
 	}
+	columns := text.Columns
+	if !explicit {
+		columns = text.Columns[:text.Claim]
+	}
 	named := []any{"timer" + timer.String(), "row"}
-	for _, column := range text.Columns {
+	for _, column := range columns {
 		named = append(named, column)
 	}
 	table(out, named...)
 	for line, one := range rows {
-		effect, on := one.Operations[timer]
-		if !on {
+		if !text.Acts(one, timer) {
 			continue
 		}
-		cells := make([]any, 1+len(text.Columns))
+		cells := make([]any, 1+len(columns))
 		cells[0] = line
 		for at := 1; at < len(cells); at++ {
 			cells[at] = ""
+		}
+		if explicit {
+			cells[1+text.Claim] = flagOf(one.Claims[timer])
+			cells[1+text.Restore] = flagOf(one.Restores[timer])
+		}
+		effect, on := one.Operations[timer]
+		if !on {
+			row(out, cells...)
+			continue
 		}
 		var change ymxs.Change
 		switch e := effect.(type) {
@@ -567,10 +578,22 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 		}
 		sources = append(sources, ymxs.Source{Name: name, Table: table})
 	}
+	claims := make([][4]bool, max(count, 0))
+	restores := make([][4]bool, max(count, 0))
 	for _, one := range acts {
 		timer, err := timerOf(one.name, number)
 		if err != nil {
 			return ymxs.Tune{}, err
+		}
+		// a claim or a restore column in a file of a version before the
+		// claims (csv.md 3.10)
+		if slices.Contains(one.columns, "claim") && version < text.Claims {
+			return ymxs.Tune{}, fmt.Errorf("timer%s claim, and version %d has no claims",
+				timer, version)
+		}
+		if slices.Contains(one.columns, "restore") && version < text.Claims {
+			return ymxs.Tune{}, fmt.Errorf("timer%s restore, and version %d has no"+
+				" restores", timer, version)
 		}
 		for _, line := range one.rows {
 			at, err := rowAt(count, one.of(line, "row"),
@@ -588,7 +611,7 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 				shapes[at][timer] = shape
 				continue
 			}
-			effect, err := operationOf(one, line, at, timer)
+			effect, err := operationOf(one, line, at, timer, &claims[at], &restores[at])
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
@@ -604,7 +627,7 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	rows := make([]ymxs.Row, max(count, 0))
 	for at := 0; at < count; at++ {
 		rows[at] = ymxs.Row{Registers: registers[at], Operations: operations[at], Syncs: syncs[at],
-			SyncSteps: lengths[at]}
+			SyncSteps: lengths[at], Claims: claims[at], Restores: restores[at]}
 	}
 	rate, err := whole(told.of(one, "rate"), "rate")
 	if err != nil {
@@ -779,14 +802,16 @@ func shapedOf(acts *block, one []string, sources []ymxs.Source,
 }
 
 // operationOf is one row's operation on the effect of one timer in a file of
-// version 13, or nil where every cell of the row line is empty (csv.md 3.9).
-// The cells are read in the order of text.Columns, each verified as it is
-// read, an empty cell a field the row leaves; then the row line, as json.md
-// 6.2 reads a row (text.RowError). A source and a part are read into the
+// version 13 or 14, or nil where every cell of an operation in the row line
+// is empty (csv.md 3.9). The cells are read in the order of text.Columns,
+// each verified as it is read, an empty cell a field the row leaves, the
+// claim and the restore into claims and restores, a later row line of the
+// row replacing them; then the row line, as json.md 6.2 reads a row
+// (text.RowError). A source and a part are read into the
 // structure as they are, and one outside the lists of the tune is an error
 // of the structure (SPEC.md 1.11).
-func operationOf(acts *block, one []string, at int, timer ymxs.Timer) (ymxs.Operation,
-	error) {
+func operationOf(acts *block, one []string, at int, timer ymxs.Timer, claims,
+	restores *[4]bool) (ymxs.Operation, error) {
 	said := acts.of(one, "source")
 	source := text.None
 	if said != "" {
@@ -859,6 +884,12 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer) (ymxs.Oper
 	if err != nil {
 		return nil, err
 	}
+	if claims[timer], err = setOf(acts, one, "claim", at, timer); err != nil {
+		return nil, err
+	}
+	if restores[timer], err = setOf(acts, one, "restore", at, timer); err != nil {
+		return nil, err
+	}
 	sets := []bool{said != "", run != nil, change.Prescaler != nil, change.Count != nil,
 		flags[0], flags[1], flags[2], mapped != "", first != "", last != ""}
 	if err := text.RowError(at, timer, sets, stop); err != nil {
@@ -879,11 +910,11 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer) (ymxs.Oper
 	return ymxs.Start{Source: source, Target: run, Deferred: flags[2], Change: change}, nil
 }
 
-// pairs is the parts of a mapping cell of a file of version 13: a pair rN:k
-// each, N 0 to 13 and k a whole number, separated by white space (csv.md
+// pairs is the parts of a mapping cell of a file of version 13 or 14: a pair
+// rN:k each, N 0 to 13 and k a whole number, separated by white space (csv.md
 // 3.9). A pair of another form, and a register of two pairs, are errors of
-// the form (csv.md 5.1); a part outside the transformations of the tune is
-// an error of the structure.
+// the form (csv.md 5.1); a part outside the transformations of the tune is an
+// error of the structure.
 func pairs(cell string) (map[ymxs.Register]int, error) {
 	out := map[ymxs.Register]int{}
 	split := strings.Fields(cell)
@@ -921,8 +952,8 @@ func registerOf(named string) (ymxs.Register, bool) {
 	return 0, false
 }
 
-// setOf is a cell of a field that is set or clear in a file of version 13: 1
-// where it is set, and empty where it is clear (csv.md 3.9).
+// setOf is a cell of a field that is set or clear in a file of version 13 or
+// 14: 1 where it is set, and empty where it is clear (csv.md 3.9).
 func setOf(acts *block, one []string, named string, at int, timer ymxs.Timer) (bool, error) {
 	cell := acts.of(one, named)
 	if cell == "1" {

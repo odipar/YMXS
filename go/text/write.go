@@ -30,7 +30,12 @@ const Format = "ymxs"
 
 // Version is the version of the structure this maps, and the version a
 // writer writes.
-const Version = 13
+const Version = 14
+
+// Claims is the first version with a row's claims and restores, the columns
+// claim and restore of a timer object (json.md 6.1): in a file of a version
+// before it either column is an error of the form (json.md 2.4).
+const Claims = 14
 
 // Change is the first version with a start, a change and a stop, a timer
 // object with a column for each field (json.md 6.1), sources and
@@ -85,7 +90,7 @@ const Several = 4
 const Oldest = 3
 
 // Reads is the versions a reader reads, as its report lists them: Oldest
-// to Version, "3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13".
+// to Version, "3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14".
 var Reads = func() string {
 	var said []string
 	for version := Oldest; version < Version; version++ {
@@ -236,10 +241,17 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 // emitter writes them and a reader reads them (json.md 6.1). The CSV form
 // writes them too.
 var Columns = []string{"source", "target", "prescaler", "count", "timerReset",
-	"placeReset", "deferred", "mapping", "first", "last", "stop"}
+	"placeReset", "deferred", "mapping", "first", "last", "stop", "claim", "restore"}
 
 // mapping is the place of the mapping among Columns.
 var mapping = slices.Index(Columns, "mapping")
+
+// Claim and Restore are the places of the claim and the restore among
+// Columns.
+var (
+	Claim   = slices.Index(Columns, "claim")
+	Restore = slices.Index(Columns, "restore")
+)
 
 // timer writes one timer's object: the operation on that effect at every
 // row, and None where the row leaves a field, each run of None one element
@@ -253,7 +265,10 @@ func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 	}
 	set := make([]bool, len(Columns))
 	for at, row := range rows {
-		for column, one := range cellsOf(row.Operations[timer]) {
+		cells := cellsOf(row.Operations[timer])
+		cells[Claim] = flagged(row.Claims[timer])
+		cells[Restore] = flagged(row.Restores[timer])
+		for column, one := range cells {
 			columns[column][at] = one
 			set[column] = set[column] || one != None
 		}
@@ -456,11 +471,18 @@ func voiceColumn(rows []ymxs.Row, voice ymxs.Voice,
 
 func acts(rows []ymxs.Row, timer ymxs.Timer) bool {
 	for _, row := range rows {
-		if _, on := row.Operations[timer]; on {
+		if Acts(row, timer) {
 			return true
 		}
 	}
 	return false
+}
+
+// Acts is whether the row acts on the timer, claims it or restores it, so
+// that the timer has an object in the form, and a row line in CSV.
+func Acts(row ymxs.Row, timer ymxs.Timer) bool {
+	_, on := row.Operations[timer]
+	return on || row.Claims[timer] || row.Restores[timer]
 }
 
 func flag(set bool) int {

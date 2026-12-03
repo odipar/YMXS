@@ -267,14 +267,14 @@ func example(t *testing.T, named, clause, fence string) string {
 }
 
 // The example of csv.md 8 is the tables this writes for the example of
-// json.md 10, of version 13, and they read back to that JSON.
+// json.md 10, of version 14, and they read back to that JSON.
 func TestTheExampleOfTheDocumentIsTheTablesThisWrites(t *testing.T) {
 	json := example(t, "json.md", "10.1", "```json")
 	tables := example(t, "csv.md", "8.1", "```")
-	if !strings.Contains(tables, "ymxs,13,1") || !strings.Contains(tables,
+	if !strings.Contains(tables, "ymxs,14,1") || !strings.Contains(tables,
 		",deferred,mapping,first,last,stop\n0,1,8,50,60,1,1,,r8:0,0,1,\n1,,,50,61,,,,,,,\n"+
 			"3,,,,,,,,,,,1\n") {
-		t.Fatalf("the example is of version 13 with a mapping cell and a cut:\n%s", tables)
+		t.Fatalf("the example is of version 14 with a mapping cell and a cut:\n%s", tables)
 	}
 	multi, err := text.Read(json)
 	if err != nil {
@@ -1341,5 +1341,93 @@ func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	if _, err := csv.Read(three); err == nil ||
 		err.Error() != "evenSyncB at row 4 is 3, and an even sync is 1 or empty" {
 		t.Errorf("an even sync cell of 3 reads as %v", err)
+	}
+}
+
+// fourteen is thirteen at version 14 with the claims and the restores of the
+// Java tree's TextTest.claims: a claim of Timer A at row 0 and its restore at
+// row 2, and a claim and a restore of Timer D at row 1, a block of the two
+// columns alone.
+const fourteen = `### multi
+format,version,tunes
+ymxs,14,1
+
+### tune
+title,composer,writer,rate,rows,repeat
+,,t,50,3,0
+
+### source
+name,repeat
+square,0
+
+### value
+row,value
+0,13
+1,0
+
+### registers
+row,r7
+0,56
+
+### timerA
+row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop,claim,restore
+0,1,8,50,60,1,1,,,,,,1,
+1,,,,61,,,,,,,,,
+2,,,,,,,,,,,1,,1
+
+### timerD
+row,claim,restore
+1,1,1
+`
+
+// A row's claims and restores are the cells claim and restore of a timer
+// block, after stop, written in the block of a timer some row claims or
+// restores alone; a later row line of a row replaces its claim and its
+// restore (csv.md 3.9, 3.10). The lines are those of the Java tree's
+// CsvTest.
+func TestAClaimAndARestoreCrossTheTables(t *testing.T) {
+	read, err := csv.Read(fourteen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := read.Tunes[0].Table.Rows
+	d := [4]bool{false, false, false, true}
+	if rows[0].Claims != [4]bool{true} || rows[1].Claims != d || rows[1].Restores != d ||
+		rows[2].Restores != [4]bool{true} {
+		t.Errorf("the claims and the restores read as %+v", rows)
+	}
+	written, err := csv.Write(read)
+	columns := "row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping," +
+		"first,last,stop,claim,restore\n"
+	if err != nil || !strings.Contains(written, "### timerA\n"+columns+
+		"0,1,8,50,60,1,1,,,,,,1,\n1,,,,61,,,,,,,,,\n2,,,,,,,,,,,1,,1\n") ||
+		!strings.Contains(written, "### timerD\n"+columns+"1,,,,,,,,,,,,1,1\n") {
+		t.Errorf("the tables are written as\n%s", written)
+	}
+	if back, err := csv.Read(written); err != nil || text.Write(back) != text.Write(read) {
+		t.Errorf("the tables read back: %v", err)
+	}
+	plain, err := csv.Read(thirteen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said, err := csv.Write(plain); err != nil || strings.Contains(said, "claim") {
+		t.Errorf("a timer that no row claims or restores has a claim column: %v", err)
+	}
+	later, err := csv.Read(strings.Replace(fourteen, "row,claim,restore\n1,1,1\n",
+		"row,claim,restore\n1,1,1\n1,,\n", 1))
+	if err != nil || later.Tunes[0].Table.Rows[1].Claims != [4]bool{} ||
+		later.Tunes[0].Table.Rows[1].Restores != [4]bool{} {
+		t.Errorf("the later row line of row 1 reads as %+v, %v", later, err)
+	}
+	for _, one := range []struct{ from, to, line string }{
+		{"ymxs,14,1", "ymxs,13,1", "timerA claim, and version 13 has no claims"},
+		{"0,1,8,50,60,1,1,,,,,,1,", "0,1,8,50,60,1,1,,,,,,2,",
+			"timerA claim at row 0 is 2, and claim is 1 or empty"},
+	} {
+		if _, err := csv.Read(strings.Replace(fourteen, one.from, one.to, 1)); err == nil ||
+			err.Error() != one.line {
+			t.Errorf("%q reads as %v", one.line, err)
+		}
 	}
 }

@@ -124,16 +124,16 @@ final class TextTest {
         rows.add(Tunes.row(none));
         rows.add(new Row(Map.of(Register.R8, 15), Map.of(
                 Timer.A, Lists.start(Tunes.setting(Register.R8), square, Tunes.retune(Prescaler.BY_4, 122, true, true), false, Map.of()),
-                Timer.D, Lists.start(Tunes.setting(Register.R10), drum, Tunes.retune(Prescaler.BY_200, 0, false, true), false, Map.of())), Set.of(), Map.of()));
+                Timer.D, Lists.start(Tunes.setting(Register.R10), drum, Tunes.retune(Prescaler.BY_200, 0, false, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()));
         rows.add(new Row(Map.of(), Map.of(
                 Timer.B, Lists.start(Tunes.setting(Register.R13), buzzer, Tunes.retune(Prescaler.BY_50, 1, true, false), true, Map.of()),
-                Timer.C, Lists.start(Tunes.setting(Register.R9), square, Tunes.retune(Prescaler.BY_10, 3, false, false), false, Map.of())), Set.of(), Map.of()));
+                Timer.C, Lists.start(Tunes.setting(Register.R9), square, Tunes.retune(Prescaler.BY_10, 3, false, false), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()));
         rows.add(new Row(Map.of(), Map.of(
                 Timer.A, Tunes.bend(Prescaler.BY_4, 118),
-                Timer.D, Tunes.retune(Prescaler.BY_100, 7, true, true)), Set.of(), Map.of()));
+                Timer.D, Tunes.retune(Prescaler.BY_100, 7, true, true)), Set.of(), Map.of(), Set.of(), Set.of()));
         rows.add(new Row(Map.of(Register.R8, 12), Map.of(
                 Timer.A, Tunes.STOP, Timer.B, Tunes.STOP,
-                Timer.C, Tunes.STOP, Timer.D, Tunes.STOP), Set.of(), Map.of()));
+                Timer.C, Tunes.STOP, Timer.D, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()));
         Tune tune = Lists.tune("every shape", "a test", "TextTest", 50, Tunes.repeating(rows, 1));
         Tune once = Lists.tune("plays once", "", "", 60, Tunes.once(List.of(Tunes.row(Map.of(Register.R7, 63)), Tunes.EMPTY)));
         Multi multi = new Multi(List.of(tune, once));
@@ -213,10 +213,11 @@ final class TextTest {
         String on = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(target)).getMessage());
         assertTrue(on.contains("target 14, and version 3 reaches 0 to 13"), on);
-        String later = three.replace("\"version\":3", "\"version\":14");
+        String later = three.replace("\"version\":3", "\"version\":15");
         String other = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(later)).getMessage());
-        assertEquals("version 14, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13", other);
+        assertEquals("version 15, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14",
+                other);
     }
 
     /** A start's deferral is a column of version 5: a reader of a file of
@@ -319,8 +320,8 @@ final class TextTest {
         Tune tune = Lists.tune("", "", "", 50, Tunes.repeating(List.of(
                 new Row(Map.of(), Map.of(
                         Timer.A, Lists.start(Tunes.setting(Register.R8), square, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of()),
-                        Timer.D, Lists.start(Tunes.setting(Register.R9), square, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of())), 0));
+                        Timer.D, Lists.start(Tunes.setting(Register.R9), square, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of())), 0));
         String text = Text.write(Tunes.multi(tune));
         assertTrue(text.contains("\"timerA\""), "Timer A is timerA");
         assertTrue(text.contains("\"timerD\""), "Timer D is timerD");
@@ -368,14 +369,14 @@ final class TextTest {
                         Timer.B, Lists.start(Tunes.setting(Register.R9), square,
                                 Tunes.retune(Prescaler.BY_200, 192, true, true), false,
                                 Lists.through(Register.R9, Fade.volumes(5))),
-                        Timer.A, Fade.voice(Fade.NOTE, Fade.volume(10))), Set.of(), Map.of()),
+                        Timer.A, Fade.voice(Fade.NOTE, Fade.volume(10))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.on(
                         new YMXS.SetVoice(Voice.A, false), null, Fade.volumes(3),
-                        Fade.volumes(5)))), Set.of(), Map.of()),
+                        Fade.volumes(5)))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.on(
-                        new YMXS.SetVoice(Voice.A, false), null, null, ten))), Set.of(), Map.of()),
+                        new YMXS.SetVoice(Voice.A, false), null, null, ten))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Fade.volume(10))), Set.of(),
-                        Map.of())), 0));
+                        Map.of(), Set.of(), Set.of())), 0));
         assertEquals(List.of(Fade.volumes(10), Fade.volumes(5), Fade.volumes(3), ten),
                 tune.transformations());
         String text = Text.write(Tunes.multi(tune));
@@ -408,9 +409,9 @@ final class TextTest {
         Tune tune = Lists.tune("", "", "t", 50, Tunes.repeating(List.of(
                 new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8),
                         square, Tunes.retune(Prescaler.BY_200, 192, true, true), false,
-                        Lists.through(Register.R8, short16))), Set.of(), Map.of()),
+                        Lists.through(Register.R8, short16))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.through(Register.R8,
-                        long256))), Set.of(), Map.of())), 0));
+                        long256))), Set.of(), Map.of(), Set.of(), Set.of())), 0));
         assertEquals(List.of(short16, long256), tune.transformations());
         String text = Text.write(Tunes.multi(tune));
         assertTrue(text.replaceAll("\\s+", " ").contains("\"mapping\": { \"r8\": [1,2] }"),
@@ -468,14 +469,14 @@ final class TextTest {
         }
         Transformation levels = new Transformation("levels", entries);
         Tune tune = Lists.tune("keys", "", "TextTest", 50, Tunes.once(List.of(
-                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), Tunes.repeating("keys", List.of(0, 31), 0), Tunes.retune(Prescaler.BY_200, 192, true, true), false, Lists.through(Register.R8, levels))), Set.of(), Map.of()),
+                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), Tunes.repeating("keys", List.of(0, 31), 0), Tunes.retune(Prescaler.BY_200, 192, true, true), false, Lists.through(Register.R8, levels))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Map.of(Register.R8,
-                        Tunes.IDENTITY))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()))));
+                        Tunes.IDENTITY))), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()))));
         String expected = """
                 {
                   "format": "ymxs",
-                  "version": 13,
+                  "version": 14,
                   "tunes": [
                     {
                       "title": "keys",
@@ -533,7 +534,7 @@ final class TextTest {
         Tune tune = Lists.tune("", "", "t", 50, Tunes.repeating(List.of(new Row(Map.of(),
                 Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), square,
                         Tunes.retune(Prescaler.BY_200, 192, true, true), false,
-                        Map.of(Register.R8, Tunes.IDENTITY))), Set.of(), Map.of())), 0));
+                        Map.of(Register.R8, Tunes.IDENTITY))), Set.of(), Map.of(), Set.of(), Set.of())), 0));
         String text = Text.write(Tunes.multi(tune));
         assertTrue(text.replaceAll("\\s+", " ").contains("\"mapping\": { \"r8\": [0] }"), text);
         assertTrue(text.contains("\"transformations\": []"), text);
@@ -797,9 +798,9 @@ final class TextTest {
     static Tune cuts() {
         Source wave = Tunes.repeating("wave", List.of(0, 5, 10, 15, 10, 5), 0);
         return Lists.tune("cut", "", "a test", 50, Tunes.once(List.of(
-                new Row(Map.of(), Map.of(Timer.A, Lists.starting(Tunes.setting(Register.R8), wave, Prescaler.BY_4, 100, true, true, false, Map.of(), new Cut(1, 3))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.recut(new Cut(2, 5))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()))));
+                new Row(Map.of(), Map.of(Timer.A, Lists.starting(Tunes.setting(Register.R8), wave, Prescaler.BY_4, 100, true, true, false, Map.of(), new Cut(1, 3))), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.recut(new Cut(2, 5))), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()))));
     }
 
     /** A tune of three rows that plays once: copy from frame on setVoiceB
@@ -818,9 +819,9 @@ final class TextTest {
                                 Timer.B, Lists.start(Tunes.setting(Register.R10), square,
                                         Tunes.retune(Prescaler.BY_4, 150, true, true), false,
                                         Lists.identity(Tunes.setting(Register.R10)))),
-                        Set.of(), Map.of()),
+                        Set.of(), Map.of(), Set.of(), Set.of()),
                 Tunes.row(Map.of(Register.R9, 12)),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.B, Tunes.STOP), Set.of(), Map.of()))));
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.B, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()))));
     }
 
     /** {@link #copies} in a file of version 9, the shape layout: the
@@ -901,7 +902,7 @@ final class TextTest {
                 "the whole table of square 13");
         assertEquals(Text.read(Files.readString(Path.of("doc/tunes/example.json"))),
                 Text.read(EXAMPLE_SEVEN),
-                "the tune of version 13 with the cut of its whole table");
+                "the tune of this version with the cut of its whole table");
         assertEquals(Tunes.retune(Prescaler.BY_50, 61, false, false),
                 Tunes.rows(tune).get(1).operations().get(Timer.A),
                 "a retune is a change of the prescaler and the count");
@@ -940,10 +941,10 @@ final class TextTest {
                         Optional.of(Tunes.setting(Register.R8)), false,
                         new Change(Optional.of(Prescaler.BY_50), OptionalInt.of(60),
                                 Map.of(), Optional.empty(), true, true))),
-                        Set.of(), Map.of()),
+                        Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), change == null ? Map.of() : Map.of(Timer.A, change),
-                        Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of())), 0));
+                        Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of())), 0));
     }
 
     /** A row of version 13 starts where {@code source} is other than -1,
@@ -957,7 +958,8 @@ final class TextTest {
                 Optional.empty(), false, false);
         assertEquals(Tunes.multi(thirteen(count)), Text.read(THIRTEEN));
         assertEquals(THIRTEEN.replaceAll("\\s+", "").replace(",-1,-1]", ",-2]")
-                .replace("[-1,-1,1]", "[-2,1]"), Text.write(Text.read(THIRTEEN))
+                .replace("[-1,-1,1]", "[-2,1]").replace("\"version\":13", "\"version\":14"),
+                Text.write(Text.read(THIRTEEN))
                 .replaceAll("\\s+", ""), "an emitter emits the columns some row sets, a run"
                 + " of two cells of -1 as -2");
         assertEquals(Text.read(THIRTEEN), Text.read(THIRTEEN.replace("\"stop\"",
@@ -1157,14 +1159,14 @@ final class TextTest {
         return out.toString();
     }
 
-    /** A tune of version 13 of six rows with a run in every kind of column
+    /** A tune of version 14 of six rows with a run in every kind of column
      *  of runs: a register, a sync length, each column of a timer object and
      *  a column of its mapping. Timer A starts at row 0, changes its
      *  prescaler and its count at row 2 and its mapping at row 3, starts
      *  again, deferred, at row 4 and stops at row 5; the column of syncs is
      *  0 and 1 without runs. */
     private static final String RUNS = """
-            {"format":"ymxs","version":13,"tunes":[{"title":"runs","composer":"",
+            {"format":"ymxs","version":14,"tunes":[{"title":"runs","composer":"",
             "writer":"TextTest","rate":50,"rows":6,"repeat":0,
             "sources":[{"name":"square","repeat":0,"values":[13,0]}],
             "transformations":[{"name":"half",
@@ -1296,9 +1298,9 @@ final class TextTest {
                 Lists.identity(Tunes.target(25)), new Cut(0, 0));
         return Lists.tune("syncs", "", "TextTest", 50, Tunes.repeating(List.of(
                 new Row(Map.of(Register.R0, 100, Register.R1, 1, Register.R7, 56), Map.of(),
-                        Set.of(Voice.A), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, start), Set.of(), Map.of()),
-                new Row(Map.of(Register.R2, 50), Map.of(), Set.of(Voice.B, Voice.C), Map.of())), 0));
+                        Set.of(Voice.A), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, start), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(Register.R2, 50), Map.of(), Set.of(Voice.B, Voice.C), Map.of(), Set.of(), Set.of())), 0));
     }
 
     /** A row's syncs are {@code syncs}, a column of 0 and 1 for each voice
@@ -1343,9 +1345,9 @@ final class TextTest {
         return Lists.tune("sync lengths", "", "TextTest", 50, Tunes.repeating(List.of(
                 rows.get(0),
                 new Row(rows.get(1).registers(), rows.get(1).operations(), Set.of(),
-                        Map.of(Voice.A, 2)),
+                        Map.of(Voice.A, 2), Set.of(), Set.of()),
                 new Row(rows.get(2).registers(), Map.of(), Set.of(Voice.B, Voice.C),
-                        Map.of(Voice.B, 3, Voice.C, 8))), 0));
+                        Map.of(Voice.B, 3, Voice.C, 8), Set.of(), Set.of())), 0));
     }
 
     /** The sync lengths a row sets are {@code syncSteps}, a column for each
@@ -1366,7 +1368,7 @@ final class TextTest {
         List<Row> rows = syncs().table().rows();
         Tune ones = Lists.tune("syncs", "", "TextTest", 50, Tunes.repeating(List.of(rows.get(0),
                 new Row(rows.get(1).registers(), rows.get(1).operations(), Set.of(),
-                        Map.of(Voice.A, 1)), rows.get(2)), 0));
+                        Map.of(Voice.A, 1), Set.of(), Set.of()), rows.get(2)), 0));
         String one = Text.write(Tunes.multi(ones));
         assertTrue(one.contains("\"a\": [-1,1,-1]"), one);
         assertEquals(Tunes.multi(ones), Text.read(one),
@@ -1406,10 +1408,10 @@ final class TextTest {
      *  voice C's 1 there. */
     static Tune twelveSteps() {
         return new Tune("t", "", "TextTest", 50, List.of(), List.of(), Tunes.repeating(List.of(
-                new Row(Map.of(Register.R7, 56), Map.of(), Set.of(), Map.of(Voice.A, 2)),
-                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 2, Voice.C, 1)),
+                new Row(Map.of(Register.R7, 56), Map.of(), Set.of(), Map.of(Voice.A, 2), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 2, Voice.C, 1), Set.of(), Set.of()),
                 Tunes.EMPTY,
-                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 3, Voice.C, 5))), 1));
+                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 3, Voice.C, 5), Set.of(), Set.of())), 1));
     }
 
     /** A file of version 12 has the sync length of each voice at each row,
@@ -1448,9 +1450,9 @@ final class TextTest {
         List<Row> rows = syncs().table().rows();
         Tune two = Lists.tune("syncs", "", "TextTest", 50, Tunes.repeating(List.of(rows.get(0),
                 new Row(rows.get(1).registers(), rows.get(1).operations(), Set.of(),
-                        Map.of(Voice.A, 2)),
+                        Map.of(Voice.A, 2), Set.of(), Set.of()),
                 new Row(rows.get(2).registers(), rows.get(2).operations(), rows.get(2).syncs(),
-                        Map.of(Voice.A, 1))), 0));
+                        Map.of(Voice.A, 1), Set.of(), Set.of())), 0));
         assertEquals(Tunes.multi(two), Text.read(eleven),
                 "an even sync is 2 steps, and the row after it sets 1");
         String twelve = eleven.replace("\"version\": 11", "\"version\": " + Json.VERSION);
@@ -1477,10 +1479,10 @@ final class TextTest {
         return Lists.tune("sync voice", "", "TextTest", 50, Tunes.repeating(List.of(
                 new Row(Map.of(Register.R7, 62), Map.of(Timer.A, Lists.start(Tunes.target(28),
                         notes, Tunes.retune(Prescaler.BY_4, 100, true, true), false,
-                        Map.of())), Set.of(), Map.of(Voice.A, 4)),
+                        Map.of())), Set.of(), Map.of(Voice.A, 4), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 90)), Set.of(),
-                        Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(Voice.A, 1))),
+                        Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(Voice.A, 1), Set.of(), Set.of())),
                 0));
     }
 
@@ -1529,6 +1531,81 @@ final class TextTest {
         assertEquals("a source of 1 values a row on syncToneA, which reads 2", String.valueOf(
                 assertThrows(IllegalArgumentException.class, () -> Text.read(one))
                         .getMessage()));
+    }
+
+    // ------------------------- claims and restores, version 14
+
+    /** {@link #THIRTEEN} at version 14, with a claim of Timer A at row 0
+     *  and its restore at row 2, and a claim and a restore of Timer D at
+     *  row 1, a timer of no operation. */
+    private static final String FOURTEEN = """
+            {"format":"ymxs","version":14,"tunes":[{"title":"","composer":"",
+            "writer":"t","rate":50,"rows":3,"repeat":0,
+            "sources":[{"name":"square","repeat":0,"values":[13,0]}],
+            "transformations":[],"registers":{"r7":[56,-1,-1]},
+            "timerA":{"source":[1,-1,-1],"target":[8,-1,-1],"prescaler":[50,-1,-1],
+            "count":[60,61,-1],"timerReset":[1,-1,-1],"placeReset":[1,-1,-1],
+            "stop":[-1,-1,1],"claim":[1,-1,-1],"restore":[-1,-1,1]},
+            "timerD":{"claim":[-1,1,-1],"restore":[-1,1,-1]}}]}""";
+
+    /** The tune of {@link #FOURTEEN}. */
+    static Tune claims() {
+        List<Row> rows = thirteen(new Change(Optional.empty(), OptionalInt.of(61), Map.of(),
+                Optional.empty(), false, false)).table().rows();
+        return Lists.tune("", "", "t", 50, Tunes.repeating(List.of(
+                claiming(rows.get(0), Set.of(Timer.A), Set.of()),
+                claiming(rows.get(1), Set.of(Timer.D), Set.of(Timer.D)),
+                claiming(rows.get(2), Set.of(), Set.of(Timer.A))), 0));
+    }
+
+    /** {@code row} with these claims and these restores. */
+    static Row claiming(Row row, Set<Timer> claims, Set<Timer> restores) {
+        return new Row(row.registers(), row.operations(), row.syncs(), row.syncSteps(),
+                claims, restores);
+    }
+
+    /** A row's claims and restores are the columns {@code claim} and {@code
+     *  restore} of a timer object, after {@code stop}, each emitted where
+     *  some row sets it; a timer some row claims or restores has a timer
+     *  object whether or not a row acts on it (json.md 6.1, 6.3). */
+    @Test
+    void aClaimAndARestoreCrossTheForm() {
+        assertEquals(Tunes.multi(claims()), Text.read(FOURTEEN));
+        assertEquals(FOURTEEN.replaceAll("\\s+", "").replace(",-1,-1]", ",-2]")
+                .replace("[-1,-1,1]", "[-2,1]"),
+                Text.write(Tunes.multi(claims())).replaceAll("\\s+", ""));
+        assertEquals(List.of(), Check.of(claims()));
+        assertEquals(Set.of(Timer.A, Timer.D), Tunes.explicit(claims()));
+        assertFalse(Text.write(Text.read(THIRTEEN)).contains("claim"),
+                "a tune whose rows claim no timer has no claim column");
+        Row stop = Tunes.rows(Tunes.tune(Text.read(FOURTEEN.replace("\"claim\":[1,-1,-1]",
+                "\"claim\":[1,-1,1]").replace("\"restore\":[-1,-1,1]",
+                "\"restore\":[-1,1,1]")), 1)).get(2);
+        assertEquals(Set.of(Timer.A), stop.claims());
+        assertEquals(Set.of(Timer.A), stop.restores());
+        assertEquals(Tunes.STOP, stop.operations().get(Timer.A),
+                "a row that claims a timer, stops it and restores it");
+    }
+
+    /** A {@code claim} or a {@code restore} key in a file of version 13 or
+     *  before is an error of the form, the claim first, and a cell other
+     *  than 1 and -1 is the error of a flag (json.md 2.4, 6.2, 8.1). */
+    @Test
+    void aClaimOfVersion13IsAnError() {
+        String thirteen = FOURTEEN.replace("\"version\":14", "\"version\":13");
+        assertEquals("timerA claim, and version 13 has no claims", wrong(thirteen));
+        assertEquals("timerA restore, and version 13 has no restores", wrong(thirteen
+                .replace(",\"claim\":[1,-1,-1]", "")));
+        assertEquals("timerD claim, and version 13 has no claims", wrong(thirteen
+                .replace(",\"claim\":[1,-1,-1],\"restore\":[-1,-1,1]", "")));
+        assertEquals("timerA claim at row 0 is 2, and claim is 1 or -1", wrong(FOURTEEN
+                .replace("\"claim\":[1,-1,-1]", "\"claim\":[2,-1,-1]")));
+        assertEquals("timerD restore at row 1 is 0, and restore is 1 or -1", wrong(FOURTEEN
+                .replace("\"restore\":[-1,1,-1]", "\"restore\":[-1,0,-1]")));
+        assertEquals("tune 1: row 1: Timer D: a claim of a timer the tune has already",
+                wrong(FOURTEEN.replace("\"timerD\":{\"claim\":[-1,1,-1]",
+                        "\"timerD\":{\"claim\":[1,1,-1]")),
+                "an error of the structure");
     }
 
 }

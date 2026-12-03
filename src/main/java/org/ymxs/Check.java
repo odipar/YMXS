@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Change;
@@ -105,9 +106,64 @@ public final class Check {
         List<Row> rows = tune.table().rows();
         List<Map<Timer, Kept>> kept = Tunes.kept(rows);
         Changes starts = new Changes(tune, kept);
+        // the host has each explicit timer before row 0, and the claims and
+        // the restores of the rows move it, read in row order (SPEC.md 1.11)
+        Set<Timer> explicit = Tunes.explicit(tune);
+        Set<Timer> claimed = EnumSet.noneOf(Timer.class);
+        List<Set<Timer>> before = new ArrayList<>();
         for (int at = 0; at < rows.size(); at++) {
-            for (String one : of(starts, rows.get(at), kept.get(at), work)) {
+            before.add(EnumSet.copyOf(claimed));
+            List<String> row = of(starts, rows.get(at), kept.get(at), work);
+            row.addAll(ownership(rows.get(at), explicit, claimed));
+            for (String one : row) {
                 said.add("row " + at + ": " + one);
+            }
+        }
+        OptionalInt repeat = tune.table().repeat();
+        if (repeat.isPresent() && repeat.getAsInt() >= 0 && repeat.getAsInt() < rows.size()) {
+            Set<Timer> again = before.get(repeat.getAsInt());
+            for (Timer timer : explicit) {
+                if (claimed.contains(timer) != again.contains(timer)) {
+                    said.add(claimed.contains(timer)
+                            ? "the tune has Timer " + timer + " after the last row, and the"
+                                    + " host before the repeat row"
+                            : "the host has Timer " + timer + " after the last row, and the"
+                                    + " tune before the repeat row");
+                }
+            }
+        }
+        return said;
+    }
+
+    /** What is wrong with the claims, the operations and the restores of
+     *  one row on the explicit timers, SPEC.md 1.12 item 2.4.4: {@code
+     *  claimed} the explicit timers the tune has before the row, which this
+     *  sets to those it has after the row. A timer the row claims is the
+     *  tune's for the frame of the row, and one it restores the host's
+     *  after it (4.7). */
+    private static List<String> ownership(Row row, Set<Timer> explicit, Set<Timer> claimed) {
+        List<String> said = new ArrayList<>();
+        for (Timer timer : explicit) {
+            if (row.claims().contains(timer)) {
+                if (claimed.contains(timer)) {
+                    said.add("Timer " + timer + ": a claim of a timer the tune has already");
+                }
+                claimed.add(timer);
+            }
+            Operation operation = row.operations().get(timer);
+            if (operation != null && !claimed.contains(timer)) {
+                said.add("Timer " + timer + ": " + switch (operation) {
+                    case Start start -> "a start on a timer the host has";
+                    case Change change -> "a change on a timer the host has";
+                    case Stop stop -> "a stop on a timer the host has";
+                });
+            }
+            if (row.restores().contains(timer)) {
+                if (!claimed.contains(timer)) {
+                    said.add("Timer " + timer + ": a restore of a timer the host has"
+                            + " already");
+                }
+                claimed.remove(timer);
             }
         }
         return said;
@@ -856,6 +912,7 @@ public final class Check {
                 }
                 registers(at, rows.get(at));
                 syncs(at, rows.get(at));
+                restores(rows.get(at));
                 set.addAll(rows.get(at).registers().keySet());
             }
             for (Map.Entry<Timer, Running> one : running.entrySet()) {
@@ -921,6 +978,19 @@ public final class Check {
                     if (runs != null) {
                         collided(timer, runs);
                     }
+                }
+            }
+        }
+
+        /** A restore stops the timer after the registers of its row, and
+         *  discards the start pending on it (SPEC.md 4.7): the effect has
+         *  run at step 4 of the frame, and ends after it. */
+        private void restores(Row row) {
+            for (Timer timer : Tunes.restores(row)) {
+                pending.remove(timer);
+                Running runs = running.remove(timer);
+                if (runs != null) {
+                    collided(timer, runs);
                 }
             }
         }

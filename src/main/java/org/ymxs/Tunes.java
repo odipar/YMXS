@@ -60,7 +60,7 @@ public final class Tunes {
     /** An empty row. A player advancing over it leaves every register as it
      *  is and
      *  moves no timer. */
-    public static final Row EMPTY = new Row(Map.of(), Map.of(), Set.of(), Map.of());
+    public static final Row EMPTY = new Row(Map.of(), Map.of(), Set.of(), Map.of(), Set.of(), Set.of());
 
     private Tunes() {
     }
@@ -84,7 +84,7 @@ public final class Tunes {
 
     /** A row that sets these registers and leaves every effect alone. */
     public static Row row(Map<Register, Integer> registers) {
-        return new Row(registers, Map.of(), Set.of(), Map.of());
+        return new Row(registers, Map.of(), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /**
@@ -186,20 +186,49 @@ public final class Tunes {
         return source == null || source.table().repeat().isPresent();
     }
 
-    /** The timers this tune claims: every timer a row starts a source on.
-     *  A player claims them before the first row, and a tune that leaves
-     *  Timer C alone can be hosted from the operating system's 200 Hz
-     *  clock. */
+    /** The timers of this tune (SPEC.md 1.10): every timer a row starts a
+     *  source on, claims or restores. A player claims the implicit ones
+     *  before the first row, and a tune that leaves Timer C alone can be
+     *  hosted from the operating system's 200 Hz clock. */
     public static Set<Timer> timers(Tune tune) {
-        Set<Timer> claimed = EnumSet.noneOf(Timer.class);
+        Set<Timer> timers = explicit(tune);
         for (Row row : rows(tune)) {
             for (var one : operations(row).entrySet()) {
                 if (one.getValue() instanceof Start) {
-                    claimed.add(one.getKey());
+                    timers.add(one.getKey());
                 }
             }
         }
-        return claimed;
+        return timers;
+    }
+
+    /** The explicit timers of this tune: every timer a row claims or
+     *  restores (SPEC.md 1.10). The host has each before the first frame,
+     *  and the claims and the restores of the rows move it between the
+     *  host and the tune (4.7). */
+    public static Set<Timer> explicit(Tune tune) {
+        Set<Timer> explicit = EnumSet.noneOf(Timer.class);
+        for (Row row : rows(tune)) {
+            explicit.addAll(row.claims());
+            explicit.addAll(row.restores());
+        }
+        return explicit;
+    }
+
+    /** The timers {@code row} claims, in the order they are declared. */
+    public static Set<Timer> claims(Row row) {
+        return ordered(row.claims());
+    }
+
+    /** The timers {@code row} restores, in the order they are declared. */
+    public static Set<Timer> restores(Row row) {
+        return ordered(row.restores());
+    }
+
+    private static Set<Timer> ordered(Set<Timer> timers) {
+        Set<Timer> out = EnumSet.noneOf(Timer.class);
+        out.addAll(timers);
+        return out;
     }
 
     // ------------------------------------------------------------ a multi
@@ -509,7 +538,8 @@ public final class Tunes {
                     again.put(one.getKey(), twice.after(one.getValue()));
                 }
             }
-            out.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps()));
+            out.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps(),
+                    row.claims(), row.restores()));
         }
         return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
                 tune.sources(), tune.transformations(), new Table<>(out, repeat));

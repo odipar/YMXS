@@ -77,9 +77,71 @@ func tuneOf(tune ymxs.Tune, w *work) []string {
 	// from row 0 (SPEC.md 1.11)
 	kept := ymxs.KeptAfter(tune.Table.Rows)
 	starts := &changes{tune: tune, kept: kept}
+	// the host has each explicit timer before row 0, and the claims and the
+	// restores of the rows move it, read in row order (SPEC.md 1.11)
+	explicit := ymxs.Explicit(tune)
+	var claimed [4]bool
+	before := make([][4]bool, len(tune.Table.Rows))
 	for at, row := range tune.Table.Rows {
-		for _, one := range rowOf(starts, row, kept[at], w) {
+		before[at] = claimed
+		lines := rowOf(starts, row, kept[at], w)
+		lines = append(lines, ownership(row, explicit, &claimed)...)
+		for _, one := range lines {
 			said = append(said, fmt.Sprintf("row %d: %s", at, one))
+		}
+	}
+	if repeat, repeats := tune.Table.Repeat(); repeats && repeat >= 0 &&
+		repeat < len(tune.Table.Rows) {
+		for _, timer := range explicit {
+			if claimed[timer] == before[repeat][timer] {
+				continue
+			}
+			if claimed[timer] {
+				said = append(said, fmt.Sprintf("the tune has Timer %v after the last row,"+
+					" and the host before the repeat row", timer))
+			} else {
+				said = append(said, fmt.Sprintf("the host has Timer %v after the last row,"+
+					" and the tune before the repeat row", timer))
+			}
+		}
+	}
+	return said
+}
+
+// ownership lists what is wrong with the claims, the operations and the
+// restores of one row on the explicit timers, SPEC.md 1.12 item 2.4.4:
+// claimed is the explicit timers the tune has before the row, which this sets
+// to those it has after the row. A timer the row claims is the tune's for
+// the frame of the row, and one it restores the host's after it (4.7).
+func ownership(row ymxs.Row, explicit []ymxs.Timer, claimed *[4]bool) []string {
+	var said []string
+	for _, timer := range explicit {
+		if row.Claims[timer] {
+			if claimed[timer] {
+				said = append(said, fmt.Sprintf("Timer %v: a claim of a timer the tune has"+
+					" already", timer))
+			}
+			claimed[timer] = true
+		}
+		if operation, ok := row.Operations[timer]; ok && !claimed[timer] {
+			switch operation.(type) {
+			case ymxs.Start:
+				said = append(said, fmt.Sprintf("Timer %v: a start on a timer the host has",
+					timer))
+			case ymxs.Change:
+				said = append(said, fmt.Sprintf("Timer %v: a change on a timer the host has",
+					timer))
+			case ymxs.Stop:
+				said = append(said, fmt.Sprintf("Timer %v: a stop on a timer the host has",
+					timer))
+			}
+		}
+		if row.Restores[timer] {
+			if !claimed[timer] {
+				said = append(said, fmt.Sprintf("Timer %v: a restore of a timer the host"+
+					" has already", timer))
+			}
+			claimed[timer] = false
 		}
 	}
 	return said
@@ -787,6 +849,7 @@ func (w *writing) run() []string {
 		}
 		w.registers(at, row)
 		w.syncs(at, row)
+		w.restores(row)
 		for register := range row.Registers {
 			w.set[register] = true
 		}
@@ -944,6 +1007,23 @@ func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 		if !on && !w.repeats(at) {
 			w.say(at, timer, "stops an effect this timer has not started", false)
 		}
+		if on {
+			w.collided(timer, runs)
+		}
+	}
+}
+
+// restores stops each timer the row restores after the registers of its
+// row, and discards the start pending on it (SPEC.md 4.7): the effect has
+// run at step 4 of the frame, and ends after it.
+func (w *writing) restores(row ymxs.Row) {
+	for _, timer := range ymxs.Timers {
+		if !row.Restores[timer] {
+			continue
+		}
+		delete(w.pending, timer)
+		runs, on := w.running[timer]
+		delete(w.running, timer)
 		if on {
 			w.collided(timer, runs)
 		}

@@ -94,7 +94,7 @@ func TestEveryStartOfADumpLeavesTheIdentity(t *testing.T) {
 		t.Errorf("the tune maps through %v", tune.Transformations)
 	}
 	written := text.Write(ymxs.NewMulti(tune))
-	for _, each := range []string{`"version": 13,`, `"transformations": [],`} {
+	for _, each := range []string{`"version": 14,`, `"transformations": [],`} {
 		if !strings.Contains(written, each) {
 			t.Errorf("the tune has no %s:\n%s", each, written)
 		}

@@ -1,6 +1,6 @@
 # The conformance kit
 
-**1.** The kit is seventeen tunes under `tunes/`, each a structure in the
+**1.** The kit is eighteen tunes under `tunes/`, each a structure in the
 JSON form of [json.md](../json.md), and the record of one tune of each
 beside it in `records/`. The kit tests the two documents,
 [SPEC.md](../SPEC.md) and [json.md](../json.md): an implementer who has
@@ -22,7 +22,7 @@ are outside the record (7.1), so a recorder runs on any machine.
 | `SOURCES.md` | a row a tune: which tune of the file the record is of, the lines of it, and what the tune reaches |
 
 **4. What each tune reaches.** SOURCES.md has the table. Between them the
-seventeen reach the four timers, the three operations of SPEC.md 4.3, a
+eighteen reach the four timers, the three operations of SPEC.md 4.3, a
 source that repeats to row 0, one that repeats to a row above it, one that
 plays once, every register column, R7's six bits, a row that sets a
 register an effect runs on, a tune that wraps, a tune that plays once, a
@@ -34,7 +34,10 @@ at sync lengths of 1, 2, 3 and 8 (SPEC.md 3.9), a file of version 11 whose
 even syncs read as sync lengths of 2 (json.md 2.4), a file of version 13
 with the values a timer keeps across the wrap, a change on an idle timer
 and one on a timer outside the tune, `syncVoiceA`, a sync length a voice
-keeps and runs of -1 (SPEC.md 1.7, json.md 1.9), and transformation cases:
+keeps and runs of -1 (SPEC.md 1.7, json.md 1.9), a file of version 14
+whose rows claim and restore two timers beside an implicit one, with a
+claim, a start and a restore on one row (SPEC.md 1.10, 4.7), and
+transformation cases:
 
 - Identity defaults and starts through lookup tables.
 - Fades by changes of the mapping, including one at the repeat row.

@@ -49,7 +49,7 @@ final class CheckTest {
         return Lists.tune("", "", "", 0, Tunes.repeating(List.of(
                 Tunes.row(Map.of(Register.R8, 99)),
                 new Row(Map.of(), Map.of(Timer.A,
-                        Lists.start(Tunes.setting(Register.R8), loud, Tunes.retune(Prescaler.BY_4, 400, true, true), false, Map.of())), Set.of(), Map.of())), 0));
+                        Lists.start(Tunes.setting(Register.R8), loud, Tunes.retune(Prescaler.BY_4, 400, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of())), 0));
     }
 
     @Test
@@ -111,7 +111,7 @@ final class CheckTest {
     }
 
     private static Row starts(Source source, boolean placeReset) {
-        return new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), source, Tunes.retune(Prescaler.BY_4, 100, true, placeReset), false, Map.of())), Set.of(), Map.of());
+        return new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), source, Tunes.retune(Prescaler.BY_4, 100, true, placeReset), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     @Test
@@ -124,7 +124,7 @@ final class CheckTest {
     @Test
     void theRowThatStopsTheEffectMaySetIt() {
         Tune tune = of(starts(SQUARE, true),
-                new Row(Map.of(Register.R8, 12), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()));
+                new Row(Map.of(Register.R8, 12), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of(), Check.writing(tune),
                 "the row that stops it sets the register back");
     }
@@ -132,7 +132,7 @@ final class CheckTest {
     @Test
     void anEffectOnTheEnvelopeShapeLeavesTheRowFree() {
         Source buzzer = Tunes.repeating("buzzer", List.of(10), 0);
-        Tune tune = of(new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R13), buzzer, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of()),
+        Tune tune = of(new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R13), buzzer, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()),
                 Tunes.row(Map.of(Register.R13, 9)));
         assertEquals(List.of(), Check.writing(tune),
                 "the frame's write to R13 restarts the envelope alongside the ticks'");
@@ -160,7 +160,7 @@ final class CheckTest {
 
     @Test
     void aStartOnAnotherTargetKeepsThePlaceToo() {
-        Row elsewhere = new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R9), OTHER, Tunes.retune(Prescaler.BY_4, 100, true, false), false, Map.of())), Set.of(), Map.of());
+        Row elsewhere = new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R9), OTHER, Tunes.retune(Prescaler.BY_4, 100, true, false), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
         Tune tune = of(starts(SQUARE, true), elsewhere);
         assertEquals(List.of(), Check.writing(tune),
                 "the place is a row number of the source, on any target");
@@ -170,13 +170,13 @@ final class CheckTest {
      *  ticks a frame and both resets set: a source of two rows runs out in
      *  two frames by the reckoning (SPEC.md 6.4). */
     private static Row slow(Register register, Source source, boolean deferred) {
-        return new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(register), source, Tunes.retune(Prescaler.BY_200, 200, true, true), deferred, Map.of())), Set.of(), Map.of());
+        return new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(register), source, Tunes.retune(Prescaler.BY_200, 200, true, true), deferred, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /** A deferred start of {@code source} on {@code register} on Timer A, at
      *  one frame for every source of fifteen rows or fewer. */
     private static Row deferring(Register register, Source source) {
-        return new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(register), source, Tunes.retune(Prescaler.BY_4, 100, true, true), true, Map.of())), Set.of(), Map.of());
+        return new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(register), source, Tunes.retune(Prescaler.BY_4, 100, true, true), true, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /** A deferred start waits for the source it follows to play once: the
@@ -203,7 +203,7 @@ final class CheckTest {
     @Test
     void aStopDiscardsThePendingStart() {
         Tune tune = of(slow(Register.R8, SQUARE, false), deferring(Register.R9, DRUM),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()),
                 Tunes.row(Map.of(Register.R9, 12)));
         assertEquals(List.of(), Check.writing(tune), "the drum never begins");
     }
@@ -228,7 +228,7 @@ final class CheckTest {
     @Test
     void aRetuneLeavesTheStartPending() {
         Tune tune = of(slow(Register.R8, SQUARE, false), deferring(Register.R9, DRUM),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_200, 190)), Set.of(), Map.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_200, 190)), Set.of(), Map.of(), Set.of(), Set.of()),
                 Tunes.row(Map.of(Register.R9, 12)), Tunes.EMPTY);
         assertEquals(List.of("row 3: Timer A runs on R9, and this row sets it" + RECKONED),
                 Check.writing(tune), "the retune is of the square, which still runs");
@@ -240,7 +240,7 @@ final class CheckTest {
     void aDeferredStartMeetsAnotherTimerWhereItBegins() {
         Row first = new Row(Map.of(), Map.of(
                 Timer.A, Lists.start(Tunes.setting(Register.R9), OTHER, Tunes.retune(Prescaler.BY_200, 200, true, true), false, Map.of()),
-                Timer.B, Lists.start(Tunes.setting(Register.R8), SQUARE, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of());
+                Timer.B, Lists.start(Tunes.setting(Register.R8), SQUARE, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
         Tune tune = of(first, deferring(Register.R8, DRUM), Tunes.EMPTY, Tunes.EMPTY);
         assertEquals(List.of("row 3: Timer A starts on R8, where Timer B runs: rule 2 leaves"
                 + " the order of two timers writing one register to the writer" + RECKONED),
@@ -253,11 +253,11 @@ final class CheckTest {
      *  out by the reckoning, every rule is satisfied (SPEC.md 1.7). */
     @Test
     void aChangeOfAnIdleTimerIsWithinEveryRule() {
-        Row stop = new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of());
+        Row stop = new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of());
         Row drum = new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), DRUM, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())),
-                Set.of(), Map.of());
+                Set.of(), Map.of(), Set.of(), Set.of());
         for (Row change : List.of(new Row(Map.of(), Map.of(Timer.A,
-                Tunes.bend(Prescaler.BY_4, 90)), Set.of(), Map.of()), remaps(), recuts(0, 0))) {
+                Tunes.bend(Prescaler.BY_4, 90)), Set.of(), Map.of(), Set.of(), Set.of()), remaps(), recuts(0, 0))) {
             assertEquals(List.of(), Check.writing(of(change)), "before the first start");
             assertEquals(List.of(), Check.writing(of(starts(SQUARE, true), stop, change)),
                     "after a stop");
@@ -269,7 +269,7 @@ final class CheckTest {
     @Test
     void aPlayOnceSourceThatIsOverLeavesTheRegisterToTheRows() {
         // four rows at 4 x 100 are over inside one frame of a 50 Hz tune
-        Row start = new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), DRUM, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of());
+        Row start = new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), DRUM, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
         assertEquals(1, Chip.frames(4, Prescaler.BY_4, 100, 50));
         assertEquals(List.of(), Check.writing(of(start, Tunes.row(Map.of(Register.R8, 12)))),
                 "the source has run out, so the register is the rows' again");
@@ -278,7 +278,7 @@ final class CheckTest {
     @Test
     void whatRestsOnHowLongAPlayOnceSourceRunsSaysSo() {
         // four rows at 200 x 200 run about four frames of a 50 Hz tune
-        Row start = new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), DRUM, Tunes.retune(Prescaler.BY_200, 200, true, true), false, Map.of())), Set.of(), Map.of());
+        Row start = new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), DRUM, Tunes.retune(Prescaler.BY_200, 200, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
         Tune tune = of(start, Tunes.row(Map.of(Register.R8, 12)));
         List<String> said = Check.writing(tune);
         assertEquals(1, said.size(), said.toString());
@@ -290,8 +290,8 @@ final class CheckTest {
     @Test
     void aTuneThatKeepsTheRulesIsPassedInSilence() {
         Tune tune = of(starts(SQUARE, true), Tunes.EMPTY,
-                new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 90)), Set.of(), Map.of()),
-                new Row(Map.of(Register.R8, 12), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()));
+                new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 90)), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(Register.R8, 12), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of(), Check.writing(tune));
     }
 
@@ -299,7 +299,7 @@ final class CheckTest {
     void aRateNo68000ServicesIsAnError() {
         // 2,457,600 over 4 x 1 is 614,400 ticks a second
         Tune tune = of(new Row(Map.of(), Map.of(Timer.A,
-                Lists.start(Tunes.setting(Register.R8), SQUARE, Tunes.retune(Prescaler.BY_4, 1, true, true), false, Map.of())), Set.of(), Map.of()));
+                Lists.start(Tunes.setting(Register.R8), SQUARE, Tunes.retune(Prescaler.BY_4, 1, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of("row 0: Timer A: a rate of 614400 ticks a second: a 68000 at"
                 + " 8 MHz enters an interrupt and leaves it in 64 cycles, so 125000 a"
                 + " second is every cycle it has"), Check.of(tune));
@@ -309,7 +309,7 @@ final class CheckTest {
     @Test
     void theSlowestRateAnEffectRunsAtIsNoError() {
         Tune tune = of(new Row(Map.of(), Map.of(Timer.A,
-                Lists.start(Tunes.setting(Register.R8), SQUARE, Tunes.retune(Prescaler.BY_200, 0, true, true), false, Map.of())), Set.of(), Map.of()));
+                Lists.start(Tunes.setting(Register.R8), SQUARE, Tunes.retune(Prescaler.BY_200, 0, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of(), Check.of(tune),
                 "prescaler 200 with a count of 0 is 48 ticks a second");
     }
@@ -327,7 +327,7 @@ final class CheckTest {
 
     @Test
     void aSecondTimerOnOneRegisterIsSaidWhereItStarts() {
-        Row second = new Row(Map.of(), Map.of(Timer.B, Lists.start(Tunes.setting(Register.R8), OTHER, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of());
+        Row second = new Row(Map.of(), Map.of(Timer.B, Lists.start(Tunes.setting(Register.R8), OTHER, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
         assertEquals("row 1: Timer B starts on R8, where Timer A runs: rule 2 leaves the"
                 + " order of two timers writing one register to the writer",
                 Check.writing(of(starts(SQUARE, true), second)).get(0));
@@ -345,13 +345,13 @@ final class CheckTest {
 
     @Test
     void aStopOfATimerThisTuneHasNotStartedIsSaid() {
-        Row stop = new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of());
+        Row stop = new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of());
         assertEquals(List.of("row 1: Timer A stops an effect this timer has not started"),
                 Check.writing(of(Tunes.EMPTY, stop)));
         assertEquals(List.of(), Check.writing(of(stop, Tunes.EMPTY)),
                 "the row the tune repeats to stops every effect, started or not");
         assertEquals(List.of(), Check.writing(of(Tunes.EMPTY,
-                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), DRUM, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of()), Tunes.EMPTY, stop)),
+                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), DRUM, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()), Tunes.EMPTY, stop)),
                 "a source that has run out by the reckoning is stopped within rule 3(b)");
     }
 
@@ -438,10 +438,10 @@ final class CheckTest {
         Transformation levels = transformation("levels", key -> key / 16, 256);
         Tune through = of(new Row(Map.of(), Map.of(Timer.A,
                 mapped(Tunes.setting(Register.R8), keys, Lists.through(Register.R8, levels))),
-                Set.of(), Map.of()));
+                Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of(), Check.of(through), "every key reaches an entry of 0 to 15");
         Tune bare = of(new Row(Map.of(), Map.of(Timer.A,
-                mapped(Tunes.setting(Register.R8), keys, Map.of())), Set.of(), Map.of()));
+                mapped(Tunes.setting(Register.R8), keys, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of(
                 "row 0: Timer A: a source on setR8 whose row 1 is 64, and the target is 0 to 31",
                 "row 0: Timer A: a source on setR8 whose row 2 is 128, and the target is 0 to"
@@ -450,12 +450,12 @@ final class CheckTest {
                         + " 31"), Check.of(bare), "through the identity a value is a volume");
         Tune past = of(new Row(Map.of(), Map.of(Timer.A, mapped(Tunes.setting(Register.R8),
                 Tunes.repeating("keys", List.of(0, 256), 0), Lists.through(Register.R8,
-                        levels))), Set.of(), Map.of()));
+                        levels))), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of("row 0: Timer A: a source on setR8 whose row 1 is 256, and a key"
                 + " is 0 to 255"), Check.of(past));
         Tune loud = of(new Row(Map.of(), Map.of(Timer.A, mapped(Tunes.setting(Register.R8),
                 keys, Lists.through(Register.R8, transformation("same", key -> key, 256)))),
-                Set.of(), Map.of()));
+                Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of(
                 "row 0: Timer A: value 0 of row 1 maps to 64 on setR8, and the target is 0 to"
                         + " 31",
@@ -475,9 +475,9 @@ final class CheckTest {
         assertEquals(List.of("row 0: Timer A: a source on setR8 whose row 2 is 16, and a key is"
                 + " 0 to 15"), Check.of(of(new Row(Map.of(), Map.of(Timer.A,
                 mapped(Tunes.setting(Register.R8), keys, Lists.through(Register.R8,
-                        Fade.volumes(15)))), Set.of(), Map.of()))));
+                        Fade.volumes(15)))), Set.of(), Map.of(), Set.of(), Set.of()))));
         assertEquals(List.of(), Check.of(of(new Row(Map.of(), Map.of(Timer.A,
-                mapped(Tunes.setting(Register.R8), keys, Map.of())), Set.of(), Map.of()))),
+                mapped(Tunes.setting(Register.R8), keys, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()))),
                 "16 is a volume of setR8 through the identity");
     }
 
@@ -498,9 +498,9 @@ final class CheckTest {
                 List.of(28, 1, 16), List.of(28, 1, 12)), 0));
         Target voice = new YMXS.SetVoice(Voice.A, false);
         Row start = new Row(Map.of(), Map.of(Timer.A, Fade.voice(chord,
-                Lists.identity(voice))), Set.of(), Map.of());
+                Lists.identity(voice))), Set.of(), Map.of(), Set.of(), Set.of());
         Row remap = new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.on(voice, null,
-                up, Fade.volumes(10)))), Set.of(), Map.of());
+                up, Fade.volumes(10)))), Set.of(), Map.of(), Set.of(), Set.of());
         List<String> lines = List.of(
                 "value 1 of row 0 maps to 17 on setVoiceA, and the target is 0 to 15",
                 "a source on setVoiceA whose row 0 is 16, and a key is 0 to 15",
@@ -524,14 +524,14 @@ final class CheckTest {
         Source b = Tunes.repeating("b", List.of(16), 0);
         Target r8 = Tunes.setting(Register.R8);
         Row remap = new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.through(Register.R8,
-                Fade.volumes(15)))), Set.of(), Map.of());
+                Fade.volumes(15)))), Set.of(), Map.of(), Set.of(), Set.of());
         Tune tune = of(new Row(Map.of(), Map.of(Timer.A, mapped(r8, a,
-                        Lists.identity(r8))), Set.of(), Map.of()),
+                        Lists.identity(r8))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, mapped(r8, b,
-                        Lists.identity(r8))), Set.of(), Map.of()),
+                        Lists.identity(r8))), Set.of(), Map.of(), Set.of(), Set.of()),
                 remap,
                 new Row(Map.of(), Map.of(Timer.A, mapped(r8, a,
-                        Lists.identity(r8))), Set.of(), Map.of()));
+                        Lists.identity(r8))), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of(
                 "row 2: Timer A: start of row 0: a source on setR8 whose row 0 is 16, and a key"
                         + " is 0 to 15",
@@ -553,7 +553,7 @@ final class CheckTest {
     /** A tune of these operations, one map a row, at 50 Hz, repeating to row
      *  0. */
     private static Tune operations(List<Map<Timer, YMXS.Operation>> operations) {
-        return of(operations.stream().map(one -> new Row(Map.of(), one, Set.of(), Map.of()))
+        return of(operations.stream().map(one -> new Row(Map.of(), one, Set.of(), Map.of(), Set.of(), Set.of()))
                 .toArray(Row[]::new));
     }
 
@@ -728,9 +728,9 @@ final class CheckTest {
             sources.add(Tunes.repeating("s", values, 0));
             rows.add(new Row(Map.of(), Map.of(Timer.A, Tunes.starting(i + 1,
                     Tunes.setting(Register.R8), Prescaler.BY_50, 60, true, true, false,
-                    Map.of(), new Cut(0, 63))), Set.of(), Map.of()));
+                    Map.of(), new Cut(0, 63))), Set.of(), Map.of(), Set.of(), Set.of()));
             rows.add(remaps && i % 64 == 0 ? new Row(Map.of(), Map.of(Timer.A,
-                    Tunes.remap(Map.of(Register.R8, Tunes.IDENTITY))), Set.of(), Map.of())
+                    Tunes.remap(Map.of(Register.R8, Tunes.IDENTITY))), Set.of(), Map.of(), Set.of(), Set.of())
                     : Tunes.EMPTY);
         }
         return new Tune("", "", "", 50, sources, List.of(), Tunes.repeating(rows, 0));
@@ -765,9 +765,9 @@ final class CheckTest {
             Transformation odd = transformation("odd", key -> key % 256, entries);
             Tune tune = of(new Row(Map.of(), Map.of(Timer.A, mapped(Tunes.setting(
                             Register.R8), keys, Lists.through(Register.R8, odd))), Set.of(),
-                            Map.of()),
+                            Map.of(), Set.of(), Set.of()),
                     new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.through(Register.R8,
-                            odd))), Set.of(), Map.of()));
+                            odd))), Set.of(), Map.of(), Set.of(), Set.of()));
             assertEquals(List.of("transformation 1, odd: the transformation has " + entries
                     + " entries, and a transformation has 1 to 256"), Check.of(tune));
             assertEquals(List.of("the transformation has " + entries + " entries, and a"
@@ -796,7 +796,7 @@ final class CheckTest {
                     + " entries, and a transformation has 1 to 256"),
                     Check.of(of(new Row(Map.of(), Map.of(Timer.A,
                             mapped(Tunes.setting(Register.R8), SQUARE, Lists.through(
-                                    Register.R8, odd))), Set.of(), Map.of()))));
+                                    Register.R8, odd))), Set.of(), Map.of(), Set.of(), Set.of()))));
         }
     }
 
@@ -815,7 +815,7 @@ final class CheckTest {
                 "row 0: Timer A: value 0 of row 0 maps to 40 on setR8, and the target is 0 to"
                         + " 31"), Check.of(of(new Row(Map.of(), Map.of(Timer.A,
                 mapped(Tunes.setting(Register.R8), Tunes.repeating("keys", List.of(0, 1), 0),
-                        Lists.through(Register.R8, one))), Set.of(), Map.of()))));
+                        Lists.through(Register.R8, one))), Set.of(), Map.of(), Set.of(), Set.of()))));
     }
 
     /**
@@ -833,9 +833,9 @@ final class CheckTest {
         bad.entries().set(1, 300);
         Source keys = Tunes.repeating("s", List.of(0, 1, 20), 0);
         Tune tune = of(new Row(Map.of(), Map.of(Timer.A, mapped(Tunes.setting(Register.R8),
-                        keys, Lists.through(Register.R8, bad))), Set.of(), Map.of()),
+                        keys, Lists.through(Register.R8, bad))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.through(Register.R8,
-                        bad))), Set.of(), Map.of()));
+                        bad))), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of(
                 "transformation 1, v: entry 1 is 300, and an entry is 0 to 255",
                 "row 0: Timer A: a source on setR8 whose row 2 is 20, and a key is 0 to 15",
@@ -857,11 +857,11 @@ final class CheckTest {
         assertEquals(short16.entries(), long256.entries().subList(0, 16));
         assertTrue(!short16.equals(long256), "the entries differ in number");
         Tune tune = of(new Row(Map.of(), Map.of(Timer.A, mapped(Tunes.setting(Register.R8),
-                        SQUARE, Lists.through(Register.R8, short16))), Set.of(), Map.of()),
+                        SQUARE, Lists.through(Register.R8, short16))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.through(Register.R8,
-                        long256))), Set.of(), Map.of()),
+                        long256))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.through(Register.R8,
-                        short16))), Set.of(), Map.of()));
+                        short16))), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of(short16, long256), tune.transformations());
         assertEquals(Map.of(Register.R8, 2), Tunes.rows(tune).get(1).operations()
                 .get(Timer.A) instanceof Change change ? change.mapping() : Map.of());
@@ -902,19 +902,19 @@ final class CheckTest {
                                 192, true, true, false, Map.of(Register.R8, 2), new Cut(0, 1)),
                         Timer.C, Tunes.starting(3, Tunes.setting(Register.R9), Prescaler.BY_200,
                                 192, true, true, false, Map.of(Register.R9, 5), new Cut(0, 0))),
-                        Set.of(), Map.of()),
+                        Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Map.of(Register.R0, 0,
                         Register.R1, 0)), Timer.D, Tunes.remap(Map.of(Register.R0, 0))),
-                        Set.of(), Map.of()),
+                        Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(
                         Timer.A, Tunes.starting(4, Tunes.setting(Register.R10),
                                 rate.prescaler().orElseThrow(), 192, true, true, false,
                                 Map.of(Register.R10, 0), new Cut(0, 1)),
                         Timer.B, Tunes.starting(5, Tunes.setting(Register.R9),
                                 rate.prescaler().orElseThrow(), 192, true, true, false,
-                                Map.of(Register.R9, 3), new Cut(0, 0))), Set.of(), Map.of()),
+                                Map.of(Register.R9, 3), new Cut(0, 0))), Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Map.of(Register.R0, 0,
-                        Register.R1, 0, Register.R8, 3))), Set.of(), Map.of())), 0));
+                        Register.R1, 0, Register.R8, 3))), Set.of(), Map.of(), Set.of(), Set.of())), 0));
         String a0 = "Timer A: start of row 0: ";
         assertEquals(List.of(
                 "a rate of 0: a player is called at least once a second",
@@ -968,7 +968,7 @@ final class CheckTest {
 
     /** A row of {@code operation} on Timer {@code timer}. */
     private static Row on(Timer timer, YMXS.Operation operation) {
-        return new Row(Map.of(), Map.of(timer, operation), Set.of(), Map.of());
+        return new Row(Map.of(), Map.of(timer, operation), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /** A start of source {@code source} on {@code target}, empty for the
@@ -1129,7 +1129,7 @@ final class CheckTest {
      *  of the change on Timer A. */
     private static Row remaps() {
         return new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Map.of(Register.R8,
-                Tunes.IDENTITY))), Set.of(), Map.of());
+                Tunes.IDENTITY))), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /** A change of the mapping leaves the run of the effect as it was: the
@@ -1164,23 +1164,23 @@ final class CheckTest {
                 Optional.empty(), false, true);
         assertEquals(List.of(wraps), Check.writing(Lists.tune(50,
                 Tunes.repeating(List.of(starts(SQUARE, true), new Row(Map.of(),
-                        Map.of(Timer.A, place), Set.of(), Map.of())), 1))),
+                        Map.of(Timer.A, place), Set.of(), Map.of(), Set.of(), Set.of())), 1))),
                 "a change of the place's reset alone");
         Change timer = new Change(Optional.empty(), OptionalInt.empty(), Map.of(),
                 Optional.empty(), true, false);
         assertEquals(List.of(), Check.writing(Lists.tune(50,
                 Tunes.repeating(List.of(starts(SQUARE, true), new Row(Map.of(),
-                        Map.of(Timer.A, timer), Set.of(), Map.of())), 1))),
+                        Map.of(Timer.A, timer), Set.of(), Map.of(), Set.of(), Set.of())), 1))),
                 "a change of the timer's reset alone restarts the timer");
         assertEquals(List.of(), Check.writing(Lists.tune(50,
                 Tunes.repeating(List.of(starts(SQUARE, true), new Row(Map.of(),
-                        Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 90)), Set.of(), Map.of())),
+                        Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 90)), Set.of(), Map.of(), Set.of(), Set.of())),
                         1))));
         Change prescaler = new Change(Optional.of(Prescaler.BY_10), OptionalInt.empty(),
                 Map.of(), Optional.empty(), false, false);
         assertEquals(List.of(), Check.writing(Lists.tune(50,
                 Tunes.repeating(List.of(starts(SQUARE, true), new Row(Map.of(),
-                        Map.of(Timer.A, prescaler), Set.of(), Map.of())), 1))),
+                        Map.of(Timer.A, prescaler), Set.of(), Map.of(), Set.of(), Set.of())), 1))),
                 "a change of the prescaler alone");
     }
 
@@ -1190,17 +1190,17 @@ final class CheckTest {
     @Test
     void anEffectThroughAMappingRunsOnTheRegistersOfItsTarget() {
         Tune one = of(new Row(Map.of(), Map.of(Timer.A, Fade.voice(Fade.NOTE, Fade.volume(5))),
-                        Set.of(), Map.of()),
+                        Set.of(), Map.of(), Set.of(), Set.of()),
                 Tunes.row(Map.of(Register.R8, 12)));
         List<String> said = Check.writing(one);
         assertEquals(1, said.size(), said.toString());
         assertTrue(said.get(0).startsWith("row 1: Timer A runs on R")
                 && said.get(0).endsWith(", and this row sets it"), said.get(0));
         Tune two = of(new Row(Map.of(), Map.of(Timer.A, Fade.voice(Fade.NOTE, Fade.volume(5))),
-                        Set.of(), Map.of()),
+                        Set.of(), Map.of(), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(Timer.B, mapped(Tunes.setting(Register.R8), SQUARE,
-                        Lists.through(Register.R8, Fade.volumes(10)))), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.B, Tunes.STOP), Set.of(), Map.of()));
+                        Lists.through(Register.R8, Fade.volumes(10)))), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.B, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of("row 1: Timer B starts on R8, where Timer A runs: rule 2 leaves"
                 + " the order of two timers writing one register to the writer"),
                 Check.writing(two));
@@ -1225,12 +1225,12 @@ final class CheckTest {
      *  {@code change}. */
     private static Row bare(Source source, Change change) {
         return new Row(Map.of(), Map.of(Timer.A, new Start(Lists.source(source),
-                Optional.of(Tunes.setting(Register.R8)), false, change)), Set.of(), Map.of());
+                Optional.of(Tunes.setting(Register.R8)), false, change)), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /** A row of {@code operation} on Timer A. */
     private static Row on(YMXS.Operation operation) {
-        return new Row(Map.of(), Map.of(Timer.A, operation), Set.of(), Map.of());
+        return new Row(Map.of(), Map.of(Timer.A, operation), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /**
@@ -1340,12 +1340,12 @@ final class CheckTest {
      *  {@code prescaler} and {@code count}, both resets set. */
     private static Row cut(Source source, Cut cut, Prescaler prescaler, int count) {
         return new Row(Map.of(), Map.of(Timer.A, Lists.starting(Tunes.setting(Register.R8), source, prescaler, count, true, true, false, Map.of(), cut)), Set.of(),
-                Map.of());
+                Map.of(), Set.of(), Set.of());
     }
 
     /** A recut of Timer A to rows {@code first} to {@code last}. */
     private static Row recuts(int first, int last) {
-        return new Row(Map.of(), Map.of(Timer.A, Tunes.recut(new Cut(first, last))), Set.of(), Map.of());
+        return new Row(Map.of(), Map.of(Timer.A, Tunes.recut(new Cut(first, last))), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /** The first row and the last row of a cut are rows of the source of its
@@ -1456,7 +1456,7 @@ final class CheckTest {
      *  {@code mapping} under {@code cut}, at 4 and 100, both resets set. */
     private static Row copies(Target target, Map<Register, Integer> mapping, Cut cut) {
         return new Row(Map.of(), Map.of(Timer.A, Lists.copying(target, Prescaler.BY_4, 100,
-                true, true, false, mapping, cut)), Set.of(), Map.of());
+                true, true, false, mapping, cut)), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /** Copy from frame on setR8 through the identity, under rows 0 to 0. */
@@ -1500,7 +1500,7 @@ final class CheckTest {
     @Test
     void aStartOfCopyFromFrameBeforeARowSetsItsRegisterIsSaid() {
         Row voice = copies(Tunes.target(17), Map.of(), new Cut(0, 0));
-        Row both = new Row(Map.of(Register.R0, 200), voice.operations(), Set.of(), Map.of());
+        Row both = new Row(Map.of(Register.R0, 200), voice.operations(), Set.of(), Map.of(), Set.of(), Set.of());
         String before = "row 0: Timer A starts copy from frame on setVoiceA before a row sets ";
         assertEquals(List.of(before + "R1: its frame value is 0",
                 before + "R8: its frame value is 0"), Check.writing(of(both)),
@@ -1508,7 +1508,7 @@ final class CheckTest {
         assertEquals(List.of(),
                 Check.writing(of(Tunes.row(Map.of(Register.R1, 1, Register.R8, 15)), both)),
                 "a row before sets R1 and R8");
-        Row unplaced = new Row(Map.of(), Map.of(Timer.A, Lists.copying(Tunes.setting(Register.R8), Prescaler.BY_4, 100, true, false, false, Map.of(), new Cut(0, 0))), Set.of(), Map.of());
+        Row unplaced = new Row(Map.of(), Map.of(Timer.A, Lists.copying(Tunes.setting(Register.R8), Prescaler.BY_4, 100, true, false, false, Map.of(), new Cut(0, 0))), Set.of(), Map.of(), Set.of(), Set.of());
         assertEquals(List.of("row 0: Timer A starts copy from frame on setR8 before a row"
                 + " sets R8: its frame value is 0"), Check.writing(of(unplaced)));
     }
@@ -1533,7 +1533,7 @@ final class CheckTest {
                         + " is 0 to 31",
                 "row 3: R8 is 0 to 31, and this row sets it to 40"), Check.of(tune));
         Tune remapped = of(Tunes.row(Map.of(Register.R8, 20)), COPIES,
-                new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.through(Register.R8, half))), Set.of(), Map.of()));
+                new Row(Map.of(), Map.of(Timer.A, Tunes.remap(Lists.through(Register.R8, half))), Set.of(), Map.of(), Set.of(), Set.of()));
         assertEquals(List.of("row 2: Timer A: start of row 1: row 0 sets R8 to 20, which copy"
                 + " from frame on setR8 reads, and a key is 0 to 15"), Check.of(remapped));
     }
@@ -1567,12 +1567,12 @@ final class CheckTest {
     void aSyncOfAVoiceAnEffectRunsOnIsLeftToTheEffect() {
         Row sets = Tunes.row(Map.of(Register.R0, 100, Register.R1, 1));
         Row tone = copies(Tunes.target(14), Map.of(), new Cut(0, 0));
-        Row syncA = new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of());
-        Row syncB = new Row(Map.of(), Map.of(), Set.of(Voice.B), Map.of());
+        Row syncA = new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(), Set.of(), Set.of());
+        Row syncB = new Row(Map.of(), Map.of(), Set.of(Voice.B), Map.of(), Set.of(), Set.of());
         String left = ", and this row syncs voice A: the frame leaves the sync to the effect";
         assertEquals(List.of("row 2: Timer A runs on R0" + left),
                 Check.writing(of(sets, tone, syncA, syncB)), "copy from frame on setToneA");
-        Row both = new Row(Map.of(), tone.operations(), Set.of(Voice.A), Map.of());
+        Row both = new Row(Map.of(), tone.operations(), Set.of(Voice.A), Map.of(), Set.of(), Set.of());
         assertEquals(List.of("row 1: Timer A runs on R0" + left),
                 Check.writing(of(sets, both)), "the row that starts the effect");
         assertEquals(List.of(), Check.writing(of(sets, syncA, syncB)), "no effect on voice A");
@@ -1587,12 +1587,12 @@ final class CheckTest {
                 List.of(90, 1, 12)), 0));
         Row plays = new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.target(28), notes,
                 Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(),
-                Map.of());
-        Row level = new Row(Map.of(Register.R8, 15), Map.of(), Set.of(Voice.A), Map.of());
+                Map.of(), Set.of(), Set.of());
+        Row level = new Row(Map.of(Register.R8, 15), Map.of(), Set.of(Voice.A), Map.of(), Set.of(), Set.of());
         assertEquals(List.of("row 2: Timer A runs on R0" + left,
                         "row 2: Timer A runs on R0, and this row sets it"),
                 Check.writing(of(sets, plays, level, new Row(Map.of(), Map.of(Timer.A,
-                        Tunes.STOP), Set.of(), Map.of()))),
+                        Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()))),
                 "a source on syncVoiceA, which writes R8 as setVoiceA does");
     }
 
@@ -1604,14 +1604,14 @@ final class CheckTest {
     @Test
     void aSyncLengthIsOneToSixteenSteps() {
         Row top = new Row(Map.of(), Map.of(), Set.of(Voice.A),
-                Map.of(Voice.A, 16, Voice.B, 1, Voice.C, 2));
+                Map.of(Voice.A, 16, Voice.B, 1, Voice.C, 2), Set.of(), Set.of());
         assertEquals(List.of(), Check.of(of(top)), "1, 2 and 16 steps");
         assertEquals(List.of(), Check.writing(of(top, Tunes.EMPTY)),
                 "a sync length of a voice the row leaves alone");
         assertEquals(5, Tunes.steps(Tunes.EMPTY, Voice.B, 5), "a voice left out keeps 5");
         assertEquals(16, Tunes.steps(top, Voice.A, 5), "a voice the row sets");
         Row wrong = new Row(Map.of(Register.R8, 99), Map.of(Timer.A, Tunes.bend(
-                Prescaler.BY_4, 400)), Set.of(), Map.of(Voice.C, 0, Voice.A, 17));
+                Prescaler.BY_4, 400)), Set.of(), Map.of(Voice.C, 0, Voice.A, 17), Set.of(), Set.of());
         assertEquals(List.of(
                 "row 0: R8 is 0 to 31, and this row sets it to 99",
                 "row 0: Timer A: a count of 400: a timer's data register is a byte, 0 to"
@@ -1619,10 +1619,10 @@ final class CheckTest {
                 "row 0: a sync length of 17 for voice A: a sync is 1 to 16 steps",
                 "row 0: a sync length of 0 for voice C: a sync is 1 to 16 steps"),
                 Check.of(of(wrong)));
-        Row synced = new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of());
+        Row synced = new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(), Set.of(), Set.of());
         assertEquals(List.of("row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps"),
                 Check.of(of(Tunes.EMPTY, new Row(Map.of(), Map.of(), Set.of(),
-                        Map.of(Voice.A, 17)), synced, Tunes.EMPTY)),
+                        Map.of(Voice.A, 17), Set.of(), Set.of()), synced, Tunes.EMPTY)),
                 "the row that sets the length, and none of the rows that keep it");
     }
 
@@ -1649,6 +1649,136 @@ final class CheckTest {
                 IllegalArgumentException.class, () -> Tunes.target(31)).getMessage()));
         assertEquals("no target -1: a tune reaches 0 to 30", String.valueOf(assertThrows(
                 IllegalArgumentException.class, () -> Tunes.target(-1)).getMessage()));
+    }
+
+    // ------------------------------------- claims and restores, SPEC.md 1.10
+
+    /** {@code row} with these claims and these restores. */
+    private static Row claiming(Row row, Set<Timer> claims, Set<Timer> restores) {
+        return new Row(row.registers(), row.operations(), row.syncs(), row.syncSteps(),
+                claims, restores);
+    }
+
+    private static Row on(Timer timer, YMXS.Operation operation, Set<Timer> claims,
+            Set<Timer> restores) {
+        return new Row(Map.of(), Map.of(timer, operation), Set.of(), Map.of(), claims,
+                restores);
+    }
+
+    private static final Change SLOWER = Tunes.bend(Prescaler.BY_4, 90);
+
+    /** The timers of a tune are those of a start and those some row claims
+     *  or restores, and the second are explicit; a timer of changes alone
+     *  is outside both (SPEC.md 1.10). */
+    @Test
+    void aTimerSomeRowClaimsOrRestoresIsExplicit() {
+        Tune tune = of(starts(SQUARE, true), on(Timer.B, SLOWER, Set.of(), Set.of()),
+                claiming(Tunes.EMPTY, Set.of(Timer.D), Set.of()),
+                claiming(Tunes.EMPTY, Set.of(), Set.of(Timer.D)));
+        assertEquals(Set.of(Timer.A, Timer.D), Tunes.timers(tune));
+        assertEquals(Set.of(Timer.D), Tunes.explicit(tune));
+        assertEquals(List.of(), Check.of(tune));
+        assertEquals(List.of(), Check.writing(tune));
+    }
+
+    /** A start, a change and a stop on an explicit timer the host has are
+     *  errors of their row, and a claim and a restore on the row of the
+     *  start leave none (SPEC.md 1.11). */
+    @Test
+    void anOperationOnATimerTheHostHasIsAnError() {
+        Row start = on(Timer.C, Lists.start(Tunes.setting(Register.R8), SQUARE,
+                Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of()), Set.of(),
+                Set.of());
+        Tune tune = of(start, claiming(start, Set.of(Timer.C), Set.of(Timer.C)),
+                on(Timer.C, SLOWER, Set.of(), Set.of()),
+                on(Timer.C, Tunes.STOP, Set.of(), Set.of()));
+        assertEquals(List.of(
+                "row 0: Timer C: a start on a timer the host has",
+                "row 2: Timer C: a change on a timer the host has",
+                "row 3: Timer C: a stop on a timer the host has"),
+                Check.of(tune));
+    }
+
+    /** The lines of a claim, an operation and a restore come after the
+     *  sync lengths of the row, a timer at a time, A to D, and the wrap
+     *  after the last row (SPEC.md 1.12). */
+    @Test
+    void theErrorsOfClaimsComeAfterTheSyncLengthsOfTheRow() {
+        Row wrong = new Row(Map.of(Register.R8, 99), Map.of(Timer.C, Tunes.bend(
+                Prescaler.BY_4, 400), Timer.D, Tunes.STOP), Set.of(), Map.of(Voice.A, 17),
+                Set.of(Timer.C), Set.of(Timer.D));
+        Tune tune = of(claiming(Tunes.EMPTY, Set.of(Timer.C), Set.of()), wrong);
+        assertEquals(List.of(
+                "row 1: R8 is 0 to 31, and this row sets it to 99",
+                "row 1: Timer C: a count of 400: a timer's data register is a byte, 0 to"
+                        + " 255, and 0 counts 256",
+                "row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps",
+                "row 1: Timer C: a claim of a timer the tune has already",
+                "row 1: Timer D: a stop on a timer the host has",
+                "row 1: Timer D: a restore of a timer the host has already",
+                "the tune has Timer C after the last row, and the host before the repeat"
+                        + " row"),
+                Check.of(tune));
+    }
+
+    /** The one of the two that has a timer after the last row has it before
+     *  the repeat row, and a tune that plays once ends with it as it is
+     *  (SPEC.md 1.10, 1.11). */
+    @Test
+    void theWrapReadsTheTimersAsTheRepeatRowFindsThem() {
+        List<Row> claimed = List.of(claiming(Tunes.EMPTY, Set.of(Timer.C), Set.of()),
+                Tunes.EMPTY);
+        assertEquals(List.of("the tune has Timer C after the last row, and the host before"
+                + " the repeat row"), Check.of(Lists.tune(50, Tunes.repeating(claimed, 0))));
+        assertEquals(List.of(), Check.of(Lists.tune(50, Tunes.repeating(claimed, 1))));
+        assertEquals(List.of(), Check.of(Lists.tune(50, Tunes.once(claimed))));
+        List<Row> restored = List.of(claiming(Tunes.EMPTY, Set.of(Timer.C), Set.of()),
+                claiming(Tunes.EMPTY, Set.of(), Set.of(Timer.C)));
+        assertEquals(List.of(), Check.of(Lists.tune(50, Tunes.repeating(restored, 0))));
+        assertEquals(List.of("the host has Timer C after the last row, and the tune before"
+                + " the repeat row"), Check.of(Lists.tune(50, Tunes.repeating(restored, 1))));
+        assertEquals(List.of(), Check.of(Lists.tune(50, Tunes.repeating(List.of(
+                claiming(Tunes.EMPTY, Set.of(Timer.C), Set.of()),
+                claiming(Tunes.EMPTY, Set.of(), Set.of(Timer.C)),
+                claiming(Tunes.EMPTY, Set.of(Timer.C), Set.of())), 1))),
+                "a claim at the last row, and a restore at the repeat row");
+    }
+
+    /** A claim, a start and a restore on one row: the effect runs at step 4
+     *  of the frame and ends with it, so the start row alone is bound by
+     *  rule 1 (SPEC.md 4.7, 6.2). */
+    @Test
+    void aRestoreEndsTheEffectAfterTheRegistersOfItsRow() {
+        Row start = claiming(starts(SQUARE, true), Set.of(Timer.A), Set.of());
+        assertEquals(List.of("row 1: Timer A runs on R8, and this row sets it"),
+                Check.writing(of(start, claiming(Tunes.row(Map.of(Register.R8, 12)),
+                        Set.of(), Set.of(Timer.A)), Tunes.row(Map.of(Register.R8, 12)))));
+        Tune once = of(claiming(starts(SQUARE, true), Set.of(Timer.A), Set.of(Timer.A)),
+                Tunes.row(Map.of(Register.R8, 12)));
+        assertEquals(List.of(), Check.of(once));
+        assertEquals(List.of(), Check.writing(once), "the effect has ended by row 1");
+    }
+
+    @Test
+    void aRestoreDiscardsThePendingStart() {
+        Tune tune = of(claiming(slow(Register.R8, SQUARE, false), Set.of(Timer.A), Set.of()),
+                deferring(Register.R9, DRUM),
+                claiming(Tunes.EMPTY, Set.of(), Set.of(Timer.A)),
+                Tunes.row(Map.of(Register.R9, 12)));
+        assertEquals(List.of(), Check.of(tune));
+        assertEquals(List.of(), Check.writing(tune), "the drum never begins");
+    }
+
+    /** A stop after a restore, and before the next start, breaks rule 3
+     *  (SPEC.md 6, rule 3(c)). */
+    @Test
+    void aStopAfterARestoreIsSaid() {
+        Tune tune = of(claiming(starts(SQUARE, true), Set.of(Timer.A), Set.of()),
+                claiming(Tunes.EMPTY, Set.of(), Set.of(Timer.A)),
+                on(Timer.A, Tunes.STOP, Set.of(Timer.A), Set.of(Timer.A)));
+        assertEquals(List.of(), Check.of(tune));
+        assertEquals(List.of("row 2: Timer A stops an effect this timer has not started"),
+                Check.writing(tune));
     }
 
 }

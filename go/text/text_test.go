@@ -66,13 +66,13 @@ func example(t *testing.T) string {
 	return found[1]
 }
 
-// The example of json.md 10 is the text this writes for it: version 13, an
+// The example of json.md 10 is the text this writes for it: version 14, an
 // empty transformations array, a column a field some row sets, the mapping an
 // object of one key a line, the cut of the whole table of its source after
 // the mapping, and the stop last.
 func TestTheExampleOfTheDocumentIsTheTextThisWrites(t *testing.T) {
 	said := example(t)
-	for _, each := range []string{`"version": 13,`, `"transformations": [],`,
+	for _, each := range []string{`"version": 14,`, `"transformations": [],`,
 		"\"mapping\": {\n          \"r8\": [0,-3]\n        },",
 		`"first": [0,-3],`, `"last": [1,-3],`, `"stop": [-3,1]`} {
 		if !strings.Contains(said, each) {
@@ -399,9 +399,9 @@ func TestAFileOfVersion6ReadsEveryStartWithTheIdentity(t *testing.T) {
 			multi.Tunes[0].Transformations)
 	}
 	written := text.Write(multi)
-	if !strings.Contains(written, `"version": 13,`) || !strings.Contains(written,
+	if !strings.Contains(written, `"version": 14,`) || !strings.Contains(written,
 		"\"mapping\": {\n          \"r8\": [0,-1]\n        },") {
-		t.Errorf("a file of version 6 is written as version 13:\n%s", written)
+		t.Errorf("a file of version 6 is written as version 14:\n%s", written)
 	}
 	line := "row 1 sets shape 3 on Timer A, and a shape is -1, 0, 1 or 2"
 	_, err = text.Read(strings.Replace(skipped, `"shape":[0,-1]`, `"shape":[0,3]`, 1))
@@ -933,7 +933,8 @@ func TestARowOfVersion13StartsChangesStopsOrLeavesTheTimer(t *testing.T) {
 	if !stopped {
 		t.Errorf("row 2 reads as %#v", rows[2].Operations[ymxs.TimerA])
 	}
-	runs := strings.NewReplacer(",-1,-1]", ",-2]", "[-1,-1,1]", "[-2,1]")
+	runs := strings.NewReplacer(",-1,-1]", ",-2]", "[-1,-1,1]", "[-2,1]",
+		`"version":13`, `"version":14`)
 	if written := text.Write(multi); squeezed(written) != runs.Replace(squeezed(thirteen)) {
 		t.Errorf("an emitter emits the columns some row sets, a run of two cells of -1 as"+
 			" -2:\n%s", written)
@@ -1190,13 +1191,13 @@ func TestTheMappingIsAnObjectOfAColumnARegister(t *testing.T) {
 	}
 }
 
-// runs is a tune of version 13 of six rows with a run in every kind of
+// runs is a tune of version 14 of six rows with a run in every kind of
 // column of runs: a register, a sync length, each column of a timer object
 // and a column of its mapping. Timer A starts at row 0, changes its
 // prescaler and its count at row 2 and its mapping at row 3, starts again,
 // deferred, at row 4 and stops at row 5; the column of syncs is 0 and 1
 // without runs. The tune of the Java tree's TextTest.RUNS.
-const runs = `{"format":"ymxs","version":13,"tunes":[{"title":"runs","composer":"",
+const runs = `{"format":"ymxs","version":14,"tunes":[{"title":"runs","composer":"",
 	"writer":"TextTest","rate":50,"rows":6,"repeat":0,
 	"sources":[{"name":"square","repeat":0,"values":[13,0]}],
 	"transformations":[{"name":"half",
@@ -1670,5 +1671,84 @@ func TestASyncVoiceTargetCrossesTheForm(t *testing.T) {
 	if start := tone.Tunes[0].Table.Rows[0].Operations[ymxs.TimerA].(ymxs.Start); start.Target !=
 		(ymxs.SetTone{Voice: ymxs.VoiceC, Sync: true}) {
 		t.Errorf("a target of 27 in a file of version 12 reads as %v", start.Target)
+	}
+}
+
+// fourteen is thirteen at version 14, with a claim of Timer A at row 0 and
+// its restore at row 2, and a claim and a restore of Timer D at row 1, a
+// timer of no operation: the tune of the Java tree's TextTest.
+const fourteen = `{"format":"ymxs","version":14,"tunes":[{"title":"","composer":"",
+	"writer":"t","rate":50,"rows":3,"repeat":0,
+	"sources":[{"name":"square","repeat":0,"values":[13,0]}],
+	"transformations":[],"registers":{"r7":[56,-1,-1]},
+	"timerA":{"source":[1,-1,-1],"target":[8,-1,-1],"prescaler":[50,-1,-1],
+	"count":[60,61,-1],"timerReset":[1,-1,-1],"placeReset":[1,-1,-1],
+	"stop":[-1,-1,1],"claim":[1,-1,-1],"restore":[-1,-1,1]},
+	"timerD":{"claim":[-1,1,-1],"restore":[-1,1,-1]}}]}`
+
+// A row's claims and restores are the columns claim and restore of a timer
+// object, after stop, each emitted where some row sets it; in a file of
+// version 13 a claim or a restore key is an error of the form, the claim
+// first, and a cell other than 1 and -1 is the error of a flag (json.md 2.4,
+// 6.1, 6.2, 8.1). The lines are those of the Java tree's TextTest.
+func TestAClaimAndARestoreCrossTheForm(t *testing.T) {
+	multi, err := text.Read(fourteen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := multi.Tunes[0].Table.Rows
+	d := [4]bool{false, false, false, true}
+	if rows[0].Claims != [4]bool{true} || rows[0].Restores != [4]bool{} ||
+		rows[1].Claims != d || rows[1].Restores != d ||
+		rows[2].Claims != [4]bool{} || rows[2].Restores != [4]bool{true} {
+		t.Errorf("the claims and the restores read as %+v", rows)
+	}
+	runs := strings.NewReplacer(",-1,-1]", ",-2]", "[-1,-1,1]", "[-2,1]")
+	if written := text.Write(multi); squeezed(written) != runs.Replace(squeezed(fourteen)) {
+		t.Errorf("an emitter emits claim and restore after stop:\n%s", written)
+	}
+	if said := check.Tune(multi.Tunes[0]); len(said) != 0 {
+		t.Errorf("the tune is checked as %v", said)
+	}
+	if plain, err := text.Read(thirteen); err != nil ||
+		strings.Contains(text.Write(plain), "claim") {
+		t.Errorf("a tune whose rows claim no timer has a claim column: %v", err)
+	}
+	with := func(pairs ...string) string {
+		said := fourteen
+		for at := 0; at < len(pairs); at += 2 {
+			if !strings.Contains(said, pairs[at]) {
+				t.Fatalf("the tune has no %q", pairs[at])
+			}
+			said = strings.Replace(said, pairs[at], pairs[at+1], 1)
+		}
+		return said
+	}
+	for _, one := range []struct{ in, line string }{
+		{with(`"version":14`, `"version":13`), "timerA claim, and version 13 has no claims"},
+		{with(`"version":14`, `"version":13`, `,"claim":[1,-1,-1]`, ""),
+			"timerA restore, and version 13 has no restores"},
+		{with(`"version":14`, `"version":13`, `,"claim":[1,-1,-1],"restore":[-1,-1,1]`, ""),
+			"timerD claim, and version 13 has no claims"},
+		{with(`"claim":[1,-1,-1]`, `"claim":[2,-1,-1]`),
+			"timerA claim at row 0 is 2, and claim is 1 or -1"},
+		{with(`"restore":[-1,1,-1]`, `"restore":[-1,0,-1]`),
+			"timerD restore at row 1 is 0, and restore is 1 or -1"},
+		{with(`"timerD":{"claim":[-1,1,-1]`, `"timerD":{"claim":[1,1,-1]`),
+			"tune 1: row 1: Timer D: a claim of a timer the tune has already"},
+	} {
+		if _, err := text.Read(one.in); err == nil || err.Error() != one.line {
+			t.Errorf("%q reads as %v", one.line, err)
+		}
+	}
+	stopped, err := text.Read(with(`"claim":[1,-1,-1]`, `"claim":[1,-1,1]`,
+		`"restore":[-1,-1,1]`, `"restore":[-1,1,1]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := stopped.Tunes[0].Table.Rows[2]
+	if _, ok := last.Operations[ymxs.TimerA].(ymxs.Stop); !ok || !last.Claims[ymxs.TimerA] ||
+		!last.Restores[ymxs.TimerA] {
+		t.Errorf("a row that claims a timer, stops it and restores it reads as %+v", last)
 	}
 }

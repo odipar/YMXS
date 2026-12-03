@@ -18,14 +18,34 @@ The version names every file. It is read out of `pom.xml`, or is
 the script's one argument.
 
 The Go tree is a separate module, `github.com/odipar/ymxs/go`, and a
-version of it is a tag of that directory: `go/v0.13.1` beside `v0.13.1`.
+version of it is a tag of that directory: `go/v0.14.0` beside `v0.14.0`.
 
-A player pins a version of this format: the structure's version is 13, a
-writer writes 13 and a reader reads 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and
-3,
-and a release's number names the tools rather than the format.
+A player pins a version of this format: the structure's version is 14, a
+writer writes 14 and a reader reads 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4
+and 3, and a release's number names the tools rather than the format.
 
 ## Published
+
+### 0.14.0, 2026-12-03
+
+<https://github.com/odipar/YMXS/releases/tag/v0.14.0>, built from the
+commit tagged `v0.14.0`.
+
+The structure's version is 14: a row has the timers it claims and the
+timers it restores (#133).
+
+- **Claims and restores.** A claim at step 3 of a frame makes a timer the
+  tune's, and a restore at step 5 stops it and makes it the host's again
+  (SPEC.md 1.10, 4.7). A timer some row claims or restores is explicit,
+  and the host has it before row 0.
+- **The check** reports seven conditions on them (1.11), and rule 3(c) a
+  `Stop` after a restore.
+- **JSON and CSV** have `claim` and `restore` columns after `stop`, and
+  the record has `claims` and `restores` (7.4). A file of version 13 or
+  before reads with every timer implicit.
+- **The kit** has an eighteenth tune, `claims`.
+
+Checks: `bin/suite` green on #133, 295 tests and 0 skipped.
 
 ### 0.13.1, 2026-11-30
 

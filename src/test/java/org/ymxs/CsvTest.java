@@ -108,8 +108,8 @@ final class CsvTest {
     @Test
     void eachSourceOpensATableOfItsOwn() {
         Tune tune = Lists.tune("", "", "", 50, Tunes.repeating(List.of(
-                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), Tunes.repeating("first", List.of(15, 0), 0), Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.D, Lists.start(Tunes.setting(Register.R9), Tunes.once("second", List.of(1, 2, 3)), Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of())), 0));
+                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), Tunes.repeating("first", List.of(15, 0), 0), Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.D, Lists.start(Tunes.setting(Register.R9), Tunes.once("second", List.of(1, 2, 3)), Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of())), 0));
         List<String> named = Csv.write(Tunes.multi(tune)).lines()
                 .filter(one -> one.startsWith("###"))
                 .map(one -> one.substring(3).strip()).toList();
@@ -177,9 +177,9 @@ final class CsvTest {
     void aTimerHoldsWhatTheTextFormHoldsOfIt() {
         Source square = Tunes.repeating("square", List.of(15, 0), 0);
         Tune tune = Lists.tune("", "", "", 50, Tunes.repeating(List.of(
-                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), square, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 90)), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of())), 0));
+                new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(Register.R8), square, Tunes.retune(Prescaler.BY_4, 100, true, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 90)), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of())), 0));
         List<String> rows = Csv.write(Tunes.multi(tune)).lines()
                 .dropWhile(one -> !one.startsWith("### timerA"))
                 .skip(2).takeWhile(one -> !one.isBlank()).toList();
@@ -260,9 +260,9 @@ final class CsvTest {
                 Tunes.row(all),
                 new Row(Map.of(), Map.of(
                         Timer.A, Lists.start(Tunes.setting(Register.R8), square, Tunes.retune(Prescaler.BY_4, 122, true, true), false, Map.of()),
-                        Timer.D, Lists.start(Tunes.setting(Register.R10), drum, Tunes.retune(Prescaler.BY_200, 0, false, true), false, Map.of())), Set.of(), Map.of()),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 118)), Set.of(), Map.of()),
-                new Row(Map.of(Register.R8, 12), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()),
+                        Timer.D, Lists.start(Tunes.setting(Register.R10), drum, Tunes.retune(Prescaler.BY_200, 0, false, true), false, Map.of())), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, Tunes.bend(Prescaler.BY_4, 118)), Set.of(), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(Register.R8, 12), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()),
                 Tunes.EMPTY), 1));
         Multi multi = Tunes.multi(tune);
         assertEquals(multi, Csv.read(Csv.write(multi)));
@@ -750,7 +750,7 @@ final class CsvTest {
                 Fade.volumes(5).entries());
         Tune tune = Lists.tune("", "", "t", 50, Tunes.repeating(List.of(new Row(Map.of(),
                 Map.of(Timer.A, Fade.voice(Fade.NOTE, Lists.through(Register.R8, two))),
-                Set.of(), Map.of())), 0));
+                Set.of(), Map.of(), Set.of(), Set.of())), 0));
         assertEquals("a value with a line feed or a carriage return in it, which this form"
                 + " cannot write: two\\nlines", assertThrows(IllegalArgumentException.class,
                         () -> Csv.write(Tunes.multi(tune))).getMessage());
@@ -878,7 +878,7 @@ final class CsvTest {
                         3,2,,,,,,,,,,
                         """);
         assertEquals(Csv.read(Files.readString(Path.of("doc/tunes/example.csv"))),
-                Csv.read(seven), "the tune of version 13 with the cut of its whole table");
+                Csv.read(seven), "the tune of this version with the cut of its whole table");
         Tune tune = Csv.read(seven).tunes().get(0);
         assertEquals(new Cut(0, 1), Tunes.cut(tune, start(tune, 0)),
                 "the whole table of square 13");
@@ -1149,6 +1149,37 @@ final class CsvTest {
         String two = csv.replace("\n1,,,,,,,,,,,,,,,,,,1,,\n", "\n1,,,,,,,,,,,,,,,,,,2,,\n");
         assertEquals("evenSyncA at row 1 is 2, and an even sync is 1 or empty", String.valueOf(
                 assertThrows(IllegalArgumentException.class, () -> Csv.read(two)).getMessage()));
+    }
+
+    /** A row's claims and restores are the cells {@code claim} and {@code
+     *  restore} of a timer block, after {@code stop}, written in the block of
+     *  a timer some row claims or restores alone; a timer that rows claim
+     *  and restore and that no row acts on has a block of those row lines,
+     *  and a later row line of a row replaces its claim and its restore
+     *  (csv.md 3.9, 3.10). */
+    @Test
+    void aClaimAndARestoreCrossTheForm() {
+        Multi claims = Tunes.multi(TextTest.claims());
+        String csv = Csv.write(claims);
+        String columns = "row,source,target,prescaler,count,timerReset,placeReset,deferred,"
+                + "mapping,first,last,stop,claim,restore\n";
+        assertTrue(csv.contains("### timerA\n" + columns + "0,1,8,50,60,1,1,,,,,,1,\n"
+                + "1,,,,61,,,,,,,,,\n2,,,,,,,,,,,1,,1\n"), csv);
+        assertTrue(csv.contains("### timerD\n" + columns + "1,,,,,,,,,,,,1,1\n"), csv);
+        assertEquals(claims, Csv.read(csv), "the form reads back");
+        assertEquals(claims, Text.read(Text.write(Csv.read(csv))), "the two forms read one tune");
+        assertFalse(Csv.write(Csv.read(THIRTEEN)).contains("claim"),
+                "a timer that no row claims or restores has neither column");
+        List<Row> rows = TextTest.claims().table().rows();
+        assertEquals(Tunes.multi(Lists.tune("", "", "t", 50, Tunes.repeating(List.of(
+                rows.get(0), TextTest.claiming(rows.get(1), Set.of(), Set.of()), rows.get(2)),
+                0))), Csv.read(csv.replace("1,,,,,,,,,,,,1,1\n",
+                        "1,,,,,,,,,,,,1,1\n1,,,,,,,,,,,,,\n")),
+                "the later row line of row 1");
+        assertEquals("timerA claim, and version 13 has no claims", wrong(csv.replace(
+                "ymxs," + Json.VERSION + ",1", "ymxs,13,1")));
+        assertEquals("timerA claim at row 0 is 2, and claim is 1 or empty", wrong(csv.replace(
+                "0,1,8,50,60,1,1,,,,,,1,\n", "0,1,8,50,60,1,1,,,,,,2,\n")));
     }
 
 }

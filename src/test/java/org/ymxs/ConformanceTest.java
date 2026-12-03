@@ -99,7 +99,13 @@ class ConformanceTest {
                             + " part of R8 on a timer outside the tune, a source no row starts and"
                             + " a transformation no part selects, copy from frame on syncVoiceA at"
                             + " a sync length the voice keeps, and runs of -1 (1.7, 3.6.3, 3.9,"
-                            + " json.md 1.9, 7.4)"));
+                            + " json.md 1.9, 7.4)"),
+            new Source("claims", 1, 11,
+                    "a file of version 14: Timer C claimed at row 1 and at row 5 and"
+                            + " restored with its stop at row 3, its start at row 5 on the"
+                            + " target and the rate it keeps from before the restore, and Timer"
+                            + " D claimed, started and restored on one row, beside Timer A"
+                            + " implicit, recorded as claims and restores (1.10, 4.7, 7.4)"));
 
     /** The tune the source names, read out of the kit. */
     private static Tune tune(Source source) throws IOException {

@@ -105,7 +105,7 @@ public final class Read {
         read.run(registers, operations);
         List<Row> rows = new ArrayList<>();
         for (int f = 0; f < song.frames(); f++) {
-            rows.add(new Row(registers.get(f), operations.get(f), Set.of(), Map.of()));
+            rows.add(new Row(registers.get(f), operations.get(f), Set.of(), Map.of(), Set.of(), Set.of()));
         }
         // Each operation sets only the fields its timer keeps otherwise
         // (SPEC.md 1.7).

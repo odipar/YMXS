@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 import org.ymxs.Tunes.Kept;
 import org.ymxs.YMXS.Change;
@@ -106,7 +107,20 @@ final class Record {
         return "{\"result\":0,\"w\":" + writes
                 + (row.syncs().isEmpty() ? "" : ",\"s\":" + syncs)
                 + (lengths.length() == 2 ? "" : ",\"lengths\":" + lengths)
+                + (row.claims().isEmpty() ? "" : ",\"claims\":" + letters(Tunes.claims(row)))
+                + (row.restores().isEmpty() ? ""
+                        : ",\"restores\":" + letters(Tunes.restores(row)))
                 + ",\"e\":" + operations + "}";
+    }
+
+    /** The timers of a claim or a restore, each its letter, in timer order
+     *  (7.4). */
+    private static String letters(Set<Timer> timers) {
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for (Timer timer : timers) {
+            out.add('"' + timer.name() + '"');
+        }
+        return out.toString();
     }
 
     /** The object of an operation, as the table of 7.4 lists it, {@code

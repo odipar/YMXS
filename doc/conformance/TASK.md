@@ -54,6 +54,7 @@ the sync (7.4).
 | `even-syncs.json` | 1 | 17 |
 | `sync-steps.json` | 1 | 17 |
 | `kept.json` | 1 | 17 |
+| `claims.json` | 1 | 11 |
 
 **4. The rules.**
 

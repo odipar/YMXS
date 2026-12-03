@@ -43,14 +43,17 @@ public interface YMXS {
 
     /** One row: the registers it sets, its operation on the effect of
      *  each timer, the voices whose square it syncs before it writes
-     *  their periods (SPEC.md 3.9), and the sync lengths it sets, 1 to 16
-     *  steps (3.9.1). A register absent from the first map is one the row
-     *  does not write; a timer absent from the second is one the row
-     *  leaves running; a voice absent from the last keeps its sync length,
-     *  1 before a row sets it (1.6). */
+     *  their periods (SPEC.md 3.9), the sync lengths it sets, 1 to 16
+     *  steps (3.9.1), the timers it claims from the host before its frame
+     *  and the timers it restores to the host after it (4.7). A register
+     *  absent from the first map is one the row does not write; a timer
+     *  absent from the second is one the row leaves running; a voice
+     *  absent from the sync lengths keeps its length, 1 before a row sets
+     *  it (1.6). */
     record Row(Map<Register, Integer> registers,
                Map<Timer, Operation> operations,
-               Set<Voice> syncs, Map<Voice, Integer> syncSteps) { }
+               Set<Voice> syncs, Map<Voice, Integer> syncSteps,
+               Set<Timer> claims, Set<Timer> restores) { }
 
     /** One row's operation on the effect of one timer: a start, a change
      *  or a stop. An effect is a source connected to a target on one timer

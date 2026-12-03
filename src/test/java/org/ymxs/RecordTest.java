@@ -114,7 +114,7 @@ final class RecordTest {
         Tune tune = Lists.tune("", "", "", 50, Tunes.once(List.of(
                 new YMXS.Row(java.util.Map.of(), java.util.Map.of(YMXS.Timer.C,
                         Tunes.remap(Lists.through(YMXS.Register.R8, Fade.volumes(5)))),
-                        java.util.Set.of(), java.util.Map.of()))));
+                        java.util.Set.of(), java.util.Map.of(), Set.of(), Set.of()))));
         List<String> record = Record.record(tune);
         assertTrue(record.get(0).startsWith("{\"rate\":50,\"timers\":[],\"sources\":[],"
                 + "\"transformations\":[[0,0,0,1,"), record.get(0));
@@ -159,11 +159,11 @@ final class RecordTest {
                 java.util.Optional.empty(), true, true));
         Tune tune = Lists.tune("", "", "", 50, Tunes.repeating(List.of(
                 new YMXS.Row(java.util.Map.of(), java.util.Map.of(YMXS.Timer.A, rate),
-                        Set.of(), java.util.Map.of()),
+                        Set.of(), java.util.Map.of(), Set.of(), Set.of()),
                 new YMXS.Row(java.util.Map.of(), java.util.Map.of(YMXS.Timer.A, bare),
-                        Set.of(), java.util.Map.of()),
+                        Set.of(), java.util.Map.of(), Set.of(), Set.of()),
                 new YMXS.Row(java.util.Map.of(), java.util.Map.of(YMXS.Timer.A,
-                        Tunes.bend(YMXS.Prescaler.BY_4, 90)), Set.of(), java.util.Map.of())),
+                        Tunes.bend(YMXS.Prescaler.BY_4, 90)), Set.of(), java.util.Map.of(), Set.of(), Set.of())),
                 1));
         assertEquals(List.of(), Check.of(tune));
         String start = "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"start\":{\"target\":\"setR8\","
@@ -241,6 +241,24 @@ final class RecordTest {
                 + "\"mapping\":0,\"first\":0,\"last\":1}}}}", lines.get(1));
         assertTrue(lines.get(2).contains("\"lengths\":{\"A\":4}"), lines.get(2));
         assertTrue(!lines.get(3).contains("\"lengths\""), lines.get(3));
+    }
+
+    /** A frame's line lists the timers its row claims as {@code claims} and
+     *  those it restores as {@code restores}, after {@code w}, before {@code
+     *  e}, and the timers of the first line include each explicit timer
+     *  (SPEC.md 1.10, 7.3, 7.4). */
+    @Test
+    void aFrameListsTheTimersItsRowClaimsAndRestores() {
+        List<String> lines = Record.record(TextTest.claims());
+        assertTrue(lines.get(0).startsWith("{\"rate\":50,\"timers\":[\"A\",\"D\"],"),
+                lines.get(0));
+        assertTrue(lines.get(1).startsWith("{\"result\":0,\"w\":{\"7\":56},\"claims\":[\"A\"],"
+                + "\"e\":{\"A\":{\"start\":"), lines.get(1));
+        assertEquals("{\"result\":0,\"w\":{},\"claims\":[\"D\"],\"restores\":[\"D\"],"
+                + "\"e\":{\"A\":{\"change\":{\"count\":61,\"timerReset\":false,"
+                + "\"placeReset\":false}}}}", lines.get(2));
+        assertEquals("{\"result\":0,\"w\":{},\"restores\":[\"A\"],\"e\":{\"A\":"
+                + "{\"stop\":{}}}}", lines.get(3));
     }
 
 }

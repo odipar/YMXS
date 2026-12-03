@@ -1492,3 +1492,132 @@ func TestTheTargetsOfASyncAre25To30(t *testing.T) {
 		}
 	}
 }
+
+// claiming is the row with the timers it claims and those it restores.
+func claiming(row ymxs.Row, claims, restores []ymxs.Timer) ymxs.Row {
+	row.Claims, row.Restores = [4]bool{}, [4]bool{}
+	for _, timer := range claims {
+		row.Claims[timer] = true
+	}
+	for _, timer := range restores {
+		row.Restores[timer] = true
+	}
+	return row
+}
+
+// onTimers is a row of one operation on the timer.
+func onTimers(timer ymxs.Timer, operation ymxs.Operation) ymxs.Row {
+	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{timer: operation}}
+}
+
+var (
+	timerA = []ymxs.Timer{ymxs.TimerA}
+	timerC = []ymxs.Timer{ymxs.TimerC}
+	timerD = []ymxs.Timer{ymxs.TimerD}
+)
+
+// The timers of a tune are those of a start and those some row claims or
+// restores, and the second are explicit; a timer of changes alone is
+// outside both (SPEC.md 1.10).
+func TestATimerSomeRowClaimsOrRestoresIsExplicit(t *testing.T) {
+	built := tune([]ymxs.Row{{Operations: map[ymxs.Timer]ymxs.Operation{
+		ymxs.TimerA: struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
+		onTimers(ymxs.TimerB, ymxs.Bend(ymxs.By4, 90)), claiming(ymxs.Row{}, timerD, nil),
+		claiming(ymxs.Row{}, nil, timerD)}, 50)
+	if said := fmt.Sprint(ymxs.TimersOf(built)); said != fmt.Sprint([]ymxs.Timer{ymxs.TimerA,
+		ymxs.TimerD}) {
+		t.Errorf("the timers of the tune are %s", said)
+	}
+	if said := fmt.Sprint(ymxs.Explicit(built)); said != fmt.Sprint(timerD) {
+		t.Errorf("the explicit timers are %s", said)
+	}
+	lines(t, "a claim and a restore of Timer D", check.Tune(built), nil)
+	lines(t, "the rules", check.Writing(built), nil)
+}
+
+// A start, a change and a stop on an explicit timer the host has are errors
+// of their row; then a claim of a timer the tune has, an operation on a
+// timer the host has and a restore of a timer the host has come after the
+// sync lengths of the row, a timer at a time, and the wrap after the last
+// row (SPEC.md 1.11, 1.12). The lines are those of the Java tree's
+// CheckTest.
+func TestTheErrorsOfClaimsAreTheLinesOfTheJavaTree(t *testing.T) {
+	struckC := onTimers(ymxs.TimerC, struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
+	lines(t, "operations on a timer the host has", check.Tune(tune([]ymxs.Row{struckC,
+		claiming(struckC, timerC, timerC), onTimers(ymxs.TimerC, ymxs.Bend(ymxs.By4, 90)),
+		onTimers(ymxs.TimerC, ymxs.Stop{})}, 50)), []string{
+		"row 0: Timer C: a start on a timer the host has",
+		"row 2: Timer C: a change on a timer the host has",
+		"row 3: Timer C: a stop on a timer the host has"})
+	wrong := claiming(ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R8: 99},
+		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerC: ymxs.Bend(ymxs.By4, 400),
+			ymxs.TimerD: ymxs.Stop{}},
+		SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 17}}, timerC, timerD)
+	lines(t, "the order of the lines", check.Tune(tune([]ymxs.Row{
+		claiming(ymxs.Row{}, timerC, nil), wrong}, 50)), []string{
+		"row 1: R8 is 0 to 31, and this row sets it to 99",
+		"row 1: Timer C: a count of 400: a timer's data register is a byte, 0 to 255," +
+			" and 0 counts 256",
+		"row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps",
+		"row 1: Timer C: a claim of a timer the tune has already",
+		"row 1: Timer D: a stop on a timer the host has",
+		"row 1: Timer D: a restore of a timer the host has already",
+		"the tune has Timer C after the last row, and the host before the repeat row"})
+}
+
+// The one of the two that has a timer after the last row has it before the
+// repeat row, and a tune that plays once ends with it as it is (SPEC.md
+// 1.10, 1.11).
+func TestTheWrapReadsTheTimersAsTheRepeatRowFindsThem(t *testing.T) {
+	claimed := []ymxs.Row{claiming(ymxs.Row{}, timerC, nil), {}}
+	restored := []ymxs.Row{claiming(ymxs.Row{}, timerC, nil),
+		claiming(ymxs.Row{}, nil, timerC)}
+	once := tune(claimed, 50)
+	once.Table = ymxs.Once(claimed)
+	for _, one := range []struct {
+		named string
+		tune  ymxs.Tune
+		said  []string
+	}{
+		{"claimed, to row 0", repeating(claimed, 50, 0), []string{"the tune has Timer C" +
+			" after the last row, and the host before the repeat row"}},
+		{"claimed, to row 1", repeating(claimed, 50, 1), nil},
+		{"claimed, once", once, nil},
+		{"restored, to row 0", repeating(restored, 50, 0), nil},
+		{"restored, to row 1", repeating(restored, 50, 1), []string{"the host has Timer C" +
+			" after the last row, and the tune before the repeat row"}},
+		{"a claim at the last row, and a restore at the repeat row", repeating(append(
+			restored, claiming(ymxs.Row{}, timerC, nil)), 50, 1), nil},
+	} {
+		lines(t, one.named, check.Tune(one.tune), one.said)
+	}
+}
+
+// A restore ends the effect after the registers of its row and discards the
+// start pending on it, and a stop after it breaks rule 3 (SPEC.md 4.7, 6.2,
+// 6.3, rule 3(c)).
+func TestARestoreEndsTheEffectAfterTheRegistersOfItsRow(t *testing.T) {
+	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
+	started := claiming(onTimers(ymxs.TimerA, struck(ymxs.Setting(ymxs.R8), square,
+		ymxs.By4, 100)), timerA, nil)
+	restore := claiming(ymxs.Row{}, nil, timerA)
+	for _, one := range []struct {
+		named string
+		rows  []ymxs.Row
+		said  []string
+	}{
+		{"the row of the restore", []ymxs.Row{started, claiming(sets(ymxs.R8), nil, timerA),
+			sets(ymxs.R8)}, []string{"row 1: Timer A runs on R8, and this row sets it"}},
+		{"a claim, a start and a restore on one row", []ymxs.Row{
+			claiming(started, timerA, timerA), sets(ymxs.R8)}, nil},
+		{"the drum never begins", []ymxs.Row{claiming(slow(ymxs.R8, square), timerA, nil),
+			deferring(ymxs.R9, drum), restore, sets(ymxs.R9)}, nil},
+		{"a stop after a restore", []ymxs.Row{started, restore,
+			claiming(onTimers(ymxs.TimerA, ymxs.Stop{}), timerA, timerA)},
+			[]string{"row 2: Timer A stops an effect this timer has not started"}},
+	} {
+		built := tune(one.rows, 50)
+		lines(t, one.named+", the structure", check.Tune(built), nil)
+		lines(t, one.named, check.Writing(built), one.said)
+	}
+}

@@ -172,19 +172,18 @@ func multiOf(tree any) (ymxs.Multi, error) {
 }
 
 // tuneOf is one tune out of a JSON tree, in the steps of json.md 7.1: a file
-// of version 3 has one value a row and a target of 0 to 13, and another
-// shape in it is an error of the form; a file of version 4 or 3 has every
-// start with deferred clear; a file of version 6 or before has every start
-// with the identity for every register of its target, and its
-// transformations and mapping are skipped; a file of version 7 or before
-// has every start under the whole table of its source, and its first and
-// last are skipped; a file of version 11 has each voice of a row's even
-// syncs at a sync length of 2; a file of version 12 or before has a timer
-// object of a shape column and a sync length of each voice at each row, and
-// the lists and the sync lengths of its tune are built as Version12 builds
-// them (json.md 2.4, 5.5); in a file of version 13 a column of registers, of
-// syncSteps, of a timer object and of its mapping is read with its runs
-// (json.md 1.9).
+// of version 3 has one value a row and a target of 0 to 13, and another shape
+// in it is an error of the form; a file of version 4 or 3 has every start
+// with deferred clear; a file of version 6 or before has every start with the
+// identity for every register of its target, and its transformations and
+// mapping are skipped; a file of version 7 or before has every start under
+// the whole table of its source, and its first and last are skipped; a file
+// of version 11 has each voice of a row's even syncs at a sync length of 2; a
+// file of version 12 or before has a timer object of a shape column and a
+// sync length of each voice at each row, and the lists and the sync lengths
+// of its tune are built as Version12 builds them (json.md 2.4, 5.5); in a
+// file of version 13 or 14 a column of registers, of syncSteps, of a timer
+// object and of its mapping is read with its runs (json.md 1.9).
 func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	at := object(tree)
 	rows, err := number(at, "rows")
@@ -289,6 +288,8 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	}
 	read := reading{sources: sources, transformations: transformations, rows: rows,
 		version: version, read: map[string][]any{}}
+	claims := make([][4]bool, max(rows, 0))
+	restores := make([][4]bool, max(rows, 0))
 	for _, timer := range ymxs.Timers {
 		written, set := at.get("timer" + timer.String())
 		if !set {
@@ -298,6 +299,16 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 		if !ok {
 			return ymxs.Tune{}, fmt.Errorf("timer%s is %s, and this form requires a"+
 				" column a part of an effect", timer, other(written))
+		}
+		// a claim or a restore column in a file of a version before the
+		// claims (json.md 2.4)
+		if _, set := columns.get("claim"); set && version < Claims {
+			return ymxs.Tune{}, fmt.Errorf("timer%s claim, and version %d has no claims",
+				timer, version)
+		}
+		if _, set := columns.get("restore"); set && version < Claims {
+			return ymxs.Tune{}, fmt.Errorf("timer%s restore, and version %d has no"+
+				" restores", timer, version)
 		}
 		for row := 0; row < rows; row++ {
 			// a file of version 12 or before has a timer object of a shape
@@ -312,7 +323,8 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 				}
 				continue
 			}
-			effect, on, err := read.operationOf(columns, row, timer)
+			effect, on, err := read.operationOf(columns, row, timer, &claims[row],
+				&restores[row])
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
@@ -324,7 +336,8 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	built := make([]ymxs.Row, max(rows, 0))
 	for row := 0; row < rows; row++ {
 		built[row] = ymxs.Row{Registers: registers[row], Operations: operations[row],
-			Syncs: syncs[row], SyncSteps: steps[row]}
+			Syncs: syncs[row], SyncSteps: steps[row], Claims: claims[row],
+			Restores: restores[row]}
 	}
 	title, err := text(at, "title")
 	if err != nil {
@@ -582,11 +595,12 @@ func Fits(source ymxs.Source, target ymxs.Target) error {
 // this version, and whether the row acts on it (json.md 6.2). The cells of
 // the row are read in the order of Columns, each verified as it is read, an
 // absent column a column of None, the mapping a column a register in
-// register order; then the row (RowError). A source and a part are read into the
-// structure as they are, and one outside the lists of the tune is an error
-// of the structure (SPEC.md 1.11).
-func (r reading) operationOf(columns *members, at int, timer ymxs.Timer) (ymxs.Operation,
-	bool, error) {
+// register order, the claim and the restore into claims and restores; then
+// the row (RowError). A source and a part are read into the structure as
+// they are, and one outside the lists of the tune is an error of the
+// structure (SPEC.md 1.11).
+func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
+	restores *[4]bool) (ymxs.Operation, bool, error) {
 	source, err := r.cell(columns, "source", at, timer)
 	if err != nil {
 		return nil, false, err
@@ -640,6 +654,12 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer) (ymxs.O
 	}
 	stop, err := r.flag(columns, "stop", at, timer)
 	if err != nil {
+		return nil, false, err
+	}
+	if claims[timer], err = r.flag(columns, "claim", at, timer); err != nil {
+		return nil, false, err
+	}
+	if restores[timer], err = r.flag(columns, "restore", at, timer); err != nil {
 		return nil, false, err
 	}
 	sets := []bool{source != None, target != None, divides != None, count != None,

@@ -40,11 +40,11 @@ final class LeanTest {
     }
 
     private static Row row(Operation operation) {
-        return new Row(Map.of(), Map.of(Timer.A, operation), Set.of(), Map.of());
+        return new Row(Map.of(), Map.of(Timer.A, operation), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     private static Row none() {
-        return new Row(Map.of(), Map.of(), Set.of(), Map.of());
+        return new Row(Map.of(), Map.of(), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     private static Tune tune(int repeat, Row... rows) {

@@ -1,6 +1,6 @@
 # CSV
 
-CSV encodes version 13 of the structure in [SPEC.md](SPEC.md) 1 as
+CSV encodes version 14 of the structure in [SPEC.md](SPEC.md) 1 as
 blocks of comma-separated values for reading in a spreadsheet. Section
 7 maps [JSON](json.md) values to cells. Every clause is normative
 except sentences beginning `Note:` and section 8.
@@ -112,7 +112,7 @@ blocks (4.1 step 6).
 | column | cell | meaning |
 |---|---|---|
 | `format` | `ymxs` | this form |
-| `version` | the whole number 13, or 12, 11, 10, 9, 8, 7, 6, 5, 4 or 3 for a file of a version before it (json.md 2.4) | the version of the structure |
+| `version` | the whole number 14, or 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 or 3 for a file of a version before it (json.md 2.4) | the version of the structure |
 | `tunes` | a whole number | the number of tunes; an emitter emits it, and a reader skips it |
 
 **3.4** A `tune` block has one row line; R is the value of `rows`:
@@ -176,12 +176,12 @@ json.md 5.5 reads a file of version 12. Where two row lines of the
 a register or a sync length both fill.
 
 **3.9** A `timerA`, `timerB`, `timerC` or `timerD` block has a row line a
-row of the tune that acts on that timer, T the timer's letter, S the
-number of `source` blocks of the tune, M the number of its
-`transformation` blocks, R the rows of the source of a start, and of each
-start on Timer T for the cut of a change; an emitter emits one row line
-for each row that acts on the timer (6.2). In a file of version 13 an
-empty cell is a field the row leaves:
+row of the tune that acts on that timer, claims it or restores it, T the
+timer's letter, S the number of `source` blocks of the tune, M the number
+of its `transformation` blocks, R the rows of the source of a start, and
+of each start on Timer T for the cut of a change; an emitter emits one row
+line for each row that acts on the timer, claims it or restores it (6.2).
+In a file of version 13 or 14 an empty cell is a field the row leaves:
 
 | column | cell | meaning |
 |---|---|---|
@@ -197,21 +197,27 @@ empty cell is a field the row leaves:
 | `first` | a whole number from 0 to R minus 1 | the first row of the cut of a start or a change (SPEC.md 3.7.1) |
 | `last` | a whole number from `first` to R minus 1 | the last row of that cut |
 | `stop` | `1` | a stop |
+| `claim` | `1` | a claim of Timer T at the row (SPEC.md 1.6, 4.7); an empty cell is clear |
+| `restore` | `1` | a restore of Timer T at the row (SPEC.md 1.6, 4.7); an empty cell is clear |
 
 A row line is a stop where its `stop` cell is `1`, a start where its
-`source` cell is filled, a change where another cell but `row` is filled,
-and leaves the timer where every cell but `row` is empty (json.md 6.2). A
-column absent from the block is an empty cell in every row line.
+`source` cell is filled, a change where another cell of an operation, a
+cell before `stop` in the table but `row`, is filled, and leaves the
+effect of the timer where each of those cells is empty (json.md 6.2).
+Beside its operation, the row claims Timer T where its `claim` cell is `1`
+and restores it where its `restore` cell is `1`. A column absent from the
+block is an empty cell in every row line.
 
 **3.10** Read the cells in the order of 3.9, verifying each as read (4.1
-step 6), a `timerReset`, `placeReset`, `deferred` or `stop` cell `1` or
-empty, compared as written; then the other conditions of json.md 6.4, a
-filled cell for a value other than -1, in their order. An empty `target`
-cell of a start leaves the target the timer keeps (json.md 6.5).
+step 6), a `timerReset`, `placeReset`, `deferred`, `stop`, `claim` or
+`restore` cell `1` or empty, compared as written; then the other
+conditions of json.md 6.4, a filled cell for a value other than -1, in
+their order. An empty `target` cell of a start leaves the target the timer
+keeps (json.md 6.5).
 
-For `mapping` in a file of version 13, trim surrounding white space and
-split at runs of white space: each piece is a pair, `r0` to `r13`, `:`,
-then a whole number (1.7), as `r8:6 r10:6`, and an empty cell sets no
+For `mapping` in a file of version 13 or 14, trim surrounding white space
+and split at runs of white space: each piece is a pair, `r0` to `r13`,
+`:`, then a whole number (1.7), as `r8:6 r10:6`, and an empty cell sets no
 part. A piece of another kind, a cell of white space alone, and a register
 named twice are errors (5.1); a number outside 0 to M is an error of the
 structure (SPEC.md 1.11). In a file of version 7 to 12, split the cell the
@@ -236,23 +242,24 @@ There, read `shape`, then only its selected cells, in the order of the
 table; for `timerReset`, `placeReset` and `deferred`, 1 is true and every
 other whole number is false.
 
-In version 12 or before, a `target` of 28 to 30 is an error (5.1). In
-version 11 or before, a `syncStepsA`, `syncStepsB` or `syncStepsC` column
-of a `registers` block is an error (5.1). In version 11 an `evenSyncA`,
-`evenSyncB` or `evenSyncC` column of a `registers` block is a column of 1
-or empty cells, each 1 a sync length of 2 of voice A, B or C at the row,
-read as json.md 5.5 reads a file of version 12 (json.md 2.4), and in
-another version such a column is an error (5.1). In version 9 or before, a
-`syncA`, `syncB` or `syncC` column of a `registers` block and a `target`
-of 25 to 27 are errors (5.1). In version 8 or before, a `source` of 0 is
-an error (5.1). In version 7 or before, skip `first` and `last` columns
-and read each start under the whole table of its source (json.md 2.4); a
-`shape` of 4 is an error (5.1). In version 6 or before, also skip
-`mapping` columns and read each start with no mapping parts; reject
-`transformation` and `entry` as unknown blocks (4.1 step 5). In version 4
-or 3, also skip `deferred` and read it as clear (json.md 2.4). For
-repeated row numbers in one timer's blocks, the later row line replaces
-the earlier.
+In version 13 or before, a `claim` or a `restore` column of a timer block
+is an error (5.1). In version 12 or before, a `target` of 28 to 30 is an
+error (5.1). In version 11 or before, a `syncStepsA`, `syncStepsB` or
+`syncStepsC` column of a `registers` block is an error (5.1). In version
+11 an `evenSyncA`, `evenSyncB` or `evenSyncC` column of a `registers`
+block is a column of 1 or empty cells, each 1 a sync length of 2 of voice
+A, B or C at the row, read as json.md 5.5 reads a file of version 12
+(json.md 2.4), and in another version such a column is an error (5.1). In
+version 9 or before, a `syncA`, `syncB` or `syncC` column of a `registers`
+block and a `target` of 25 to 27 are errors (5.1). In version 8 or before,
+a `source` of 0 is an error (5.1). In version 7 or before, skip `first`
+and `last` columns and read each start under the whole table of its source
+(json.md 2.4); a `shape` of 4 is an error (5.1). In version 6 or before,
+also skip `mapping` columns and read each start with no mapping parts;
+reject `transformation` and `entry` as unknown blocks (4.1 step 5). In
+version 4 or 3, also skip `deferred` and read it as clear (json.md 2.4).
+For repeated row numbers in one timer's blocks, the later row line
+replaces the earlier.
 
 **3.11** A `transformation` block has one row line and opens a
 transformation, the n-th `transformation` block of a tune opening
@@ -288,7 +295,8 @@ where every step passes.
    line before the first heading line.
 2. Verify that the first block is named `multi` and has one row line; read
    its `format` cell, equal to `ymxs`, and its `version` cell, a whole
-   number equal to 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13 (json.md 2.4).
+   number equal to 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14 (json.md
+   2.4).
 3. Verify that the block after `multi` is named `tune`. Each `tune` block
    opens a tune, numbered from 1 in file order, with the blocks after it up
    to the next `tune` block; for each tune, steps 4 to 8.
@@ -319,21 +327,23 @@ where every step passes.
    the first row that differs; then, in a file of version 3, a row of two
    or three values is the line of 5.1 of a row of several values.
 6. Read the blocks set aside in file order, named `timerA`, `timerB`,
-   `timerC` or `timerD`, each row line as 3.9 and 3.10 define: `row` a
-   whole number 0 to R - 1; in a file of version 13 the cells in the order
-   of 3.9, each filled cell a whole number as read but `mapping` and the
-   `timerReset`, `placeReset`, `deferred` and `stop` cells, which are `1`
-   or empty, `target` 0 to 30 and `prescaler` one of the seven divisors,
-   the `mapping` cell pairs (3.10), then the other conditions of json.md
-   6.4 in their order; in a file of version 12 or before `shape` 0, 1, 2,
-   3 in a file of version 7 to 12, and 4 in a file of version 8 to 12,
-   then the cells the shape selects, each but `mapping` a whole number as
-   read: for a start `source` (0 to S, 1 to S in a file of version 8 or
-   before), `target` (0 to 27, 0 to 24 in a file of version 9 or before),
-   `prescaler` (one of the seven divisors), `count`, `timerReset`,
-   `placeReset`, in a file of version 5 to 12 `deferred`, in a file of
-   version 7 to 12 `mapping`, and in a file of version 8 to 12 `first` and
-   `last`; for a retune `prescaler`, `count`, `timerReset` and
+   `timerC` or `timerD`, a `claim` column, then a `restore` column, of a
+   block in a file of version 13 or before an error of the form, and each
+   row line as 3.9 and 3.10 define: `row` a whole number 0 to R - 1; in a
+   file of version 13 or 14 the cells in the order of 3.9, each filled
+   cell a whole number as read but `mapping` and the `timerReset`,
+   `placeReset`, `deferred`, `stop`, `claim` and `restore` cells, which
+   are `1` or empty, `target` 0 to 30 and `prescaler` one of the seven
+   divisors, the `mapping` cell pairs (3.10), then the other conditions of
+   json.md 6.4 in their order; in a file of version 12 or before `shape`
+   0, 1, 2, 3 in a file of version 7 to 12, and 4 in a file of version 8
+   to 12, then the cells the shape selects, each but `mapping` a whole
+   number as read: for a start `source` (0 to S, 1 to S in a file of
+   version 8 or before), `target` (0 to 27, 0 to 24 in a file of version 9
+   or before), `prescaler` (one of the seven divisors), `count`,
+   `timerReset`, `placeReset`, in a file of version 5 to 12 `deferred`, in
+   a file of version 7 to 12 `mapping`, and in a file of version 8 to 12
+   `first` and `last`; for a retune `prescaler`, `count`, `timerReset` and
    `placeReset`; for a remap `mapping`; for a recut `first` and `last`; a
    `mapping` cell split (3.10) and verified in this order, each a line of
    5.1: whole numbers, one or more; of several, a number other than 0
@@ -382,7 +392,7 @@ target's name (SPEC.md 3.1.2).
 | no block, or a first block not named `multi` | `the first table is not "### multi"` |
 | a `multi` block of K row lines other than 1 | `the multi table has K rows, and one row opens it` |
 | a `format` cell other than `ymxs` | `a text of CELL, and this reads ymxs` |
-| a `version` cell other than 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and 13 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13` |
+| a `version` cell other than 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 and 14 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14` |
 | a row line of a `value` block with its `value2` or `value3` cell filled, in a file of version 3 | `source NAME has a row of several values, and version 3 has one value a row` |
 | a block after `multi` and before the first `tune` block | `a "### NAME" table before any tune opens` |
 | a `tune` block of K row lines other than 1 | `tune N is opened by K rows, and one row opens it` |
@@ -399,19 +409,21 @@ target's name (SPEC.md 3.1.2).
 | a filled `evenSyncA`, `evenSyncB` or `evenSyncC` cell other than `1`, WHAT that column | `WHAT at row X is CELL, and an even sync is 1 or empty` |
 | a block of a tune whose name is none of `source`, `value`, `registers`, a name beginning `timer`, and in a file of version 7 to 13 `transformation` and `entry` | `tune N opens a "### NAME" table, which this form does not have` |
 | a block whose name begins `timer` and is not `timerA` to `timerD` | `tune N opens a "### NAME" table, and a timer is timerA to timerD` |
+| a `claim` column of a timer block, in a file of version 13 or before | `timerT claim, and version N has no claims` |
+| a `restore` column of a timer block, in a file of version 13 or before | `timerT restore, and version N has no restores` |
 | a `row` cell of a timer block outside 0 to R minus 1 | `tune N sets an effect at row X, and the tune runs R rows` |
 | a `shape` cell other than 0, 1 and 2, in a file of version 6 or before | `row I sets shape N of an effect, and a shape is 0, 1 or 2` |
 | a `shape` cell other than 0, 1, 2 and 3, in a file of version 7 | `row I sets shape N of an effect, and a shape is 0, 1, 2 or 3` |
 | any other `shape` cell outside 0 to 4, in a file of version 8 to 12 | `row I sets shape N of an effect, and a shape is 0, 1, 2, 3 or 4` |
-| a filled `timerReset`, `placeReset`, `deferred` or `stop` cell other than `1`, COL that column, in a file of version 13 | `timerT COL at row I is CELL, and COL is 1 or empty` |
-| a `stop` cell of `1` in a row line with another cell but `row` filled, COL the first in the order of 3.9, in a file of version 13 | `row I stops Timer T and sets COL, and a stop sets no field` |
-| a filled `target` or `deferred` cell in a row line whose `source` cell is empty, COL the first of the two, in a file of version 13 | `row I sets COL on Timer T without a source, and COL is a field of a start` |
-| a filled `first` cell with an empty `last` cell, or the reverse, COL the filled one and OTHER the other, in a file of version 13 | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
+| a filled `timerReset`, `placeReset`, `deferred`, `stop`, `claim` or `restore` cell other than `1`, COL that column, in a file of version 13 or 14 | `timerT COL at row I is CELL, and COL is 1 or empty` |
+| a `stop` cell of `1` in a row line with another cell of an operation but `row` filled, COL the first in the order of 3.9, in a file of version 13 or 14 | `row I stops Timer T and sets COL, and a stop sets no field` |
+| a filled `target` or `deferred` cell in a row line whose `source` cell is empty, COL the first of the two, in a file of version 13 or 14 | `row I sets COL on Timer T without a source, and COL is a field of a start` |
+| a filled `first` cell with an empty `last` cell, or the reverse, COL the filled one and OTHER the other, in a file of version 13 or 14 | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
 | a `source` cell outside 0 to S in a file of version 12 or before, or outside 1 to S in a file of version 8 or before | `row I starts source N, and the tune runs S` |
 | a `mapping` cell without a number, or with a part other than a whole number, in a file of version 7 to 12 | `mapping is "CELL", and this form requires a whole number a part` |
 | a `mapping` cell of several numbers, each 0, in a file of version 7 to 12 | `mapping is "CELL", and a mapping of the identity in every part is 0` |
-| a `mapping` cell with a piece other than a pair of `r0` to `r13`, `:` and a whole number, or of white space alone, in a file of version 13 | `mapping is "CELL", and this form requires pairs rN:k` |
-| a `mapping` cell that names a register twice, rN that register, in a file of version 13 | `mapping is "CELL", and it sets rN twice` |
+| a `mapping` cell with a piece other than a pair of `r0` to `r13`, `:` and a whole number, or of white space alone, in a file of version 13 or 14 | `mapping is "CELL", and this form requires pairs rN:k` |
+| a `mapping` cell that names a register twice, rN that register, in a file of version 13 or 14 | `mapping is "CELL", and it sets rN twice` |
 | a part of a `mapping` cell outside 0 to M, in a file of version 7 to 12 | `row I maps through transformation N, and the tune has M` |
 | a `target` cell above 13 in a file of version 3 | `target N, and version 3 reaches 0 to 13` |
 | a `target` cell above 24 in a file of version 4 to 9, K the version | `target N, and version K reaches 0 to 24` |
@@ -434,8 +446,9 @@ block; `repeat` of the `tune` block and of a `source` block where filled;
 `value`, or `value1` where `value` is empty, and each filled `value2` and
 `value3` cell (4.1 step 5); `entry`; `row` of every block that has it;
 each filled `r0` to `r13` cell; each filled `syncStepsA` to `syncStepsC`
-cell; in a file of version 13 each filled cell of a timer block but
-`mapping` and the `timerReset`, `placeReset`, `deferred` and `stop` cells,
+cell; in a file of version 13 or 14 each filled cell of a timer block but
+`mapping` and the `timerReset`, `placeReset`, `deferred`, `stop`, `claim`
+and `restore` cells,
 and in a file of version 12 or before `shape` and the cells `shape`
 selects but `mapping`, which 3.10 reads. An empty cell read as a whole
 number is such an error, so an empty `value` and an empty `value1` report
@@ -485,16 +498,18 @@ line for each row that sets a register, syncs a voice or sets a sync
 length, a sync column for each voice some row syncs and a sync length
 column for each voice some row sets a length of, a tune whose rows act on
 timers alone having a `registers` block of its column line alone, and a
-timer block, with every column of 3.9 and a row line for each row that
-acts on the timer, where some row acts on it.
+timer block, with every column of 3.9 but `claim` and `restore`, those two
+where some row claims or restores the timer, and a row line for each row
+that acts on the timer, claims it or restores it, where some row does.
 
 **6.3** An emitter emits a number in decimal, `-` before one below 0 and
 the one sign; an empty cell for the `repeat` of a table that plays once,
 for a register the row leaves unchanged, for a sync length the row leaves,
-and for a field the row leaves (3.9); `1` for a reset, `deferred` or
-`stop` set and an empty cell for one clear; and in `mapping` a pair `rN:k`
-for each part the row sets, in register order, separated by one space, and
-an empty cell where it sets none. A cell is quoted as 2.5 defines.
+and for a field the row leaves (3.9); `1` for a reset, `deferred`, `stop`,
+`claim` or `restore` set and an empty cell for one clear; and in `mapping`
+a pair `rN:k` for each part the row sets, in register order, separated by
+one space, and an empty cell where it sets none. A cell is quoted as 2.5
+defines.
 
 **6.4** A file an emitter emits from a structure free of the conditions of
 SPEC.md 1.11 reads into a structure that is emitted again as identical
@@ -551,7 +566,7 @@ this form.
 ```
 ### multi
 format,version,tunes
-ymxs,13,1
+ymxs,14,1
 
 ### tune
 title,composer,writer,rate,rows,repeat

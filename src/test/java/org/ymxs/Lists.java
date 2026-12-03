@@ -133,7 +133,8 @@ final class Lists {
                     case Stop stop -> stop;
                 });
             }
-            rows.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps()));
+            rows.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps(),
+                    row.claims(), row.restores()));
         }
         return new Tune(title, composer, writer, rate, sources, transformations,
                 new Table<>(rows, table.repeat()));

@@ -75,16 +75,21 @@ func (t Table[T]) Repeat() (int, bool) {
 
 // Row is one row: the registers it sets, its operation on the effect of
 // each timer, the voices whose square it syncs before it writes their
-// periods (SPEC.md 3.9), and the sync lengths it sets, 1 to 16 steps
-// (3.9.1). A register absent from the first map is one the row does not
-// write; a timer absent from the second is one the row leaves running; a
-// voice absent from the last keeps its sync length, 1 before a row sets it
-// (1.6). Syncs is true at the index of each voice the row syncs.
+// periods (SPEC.md 3.9), the sync lengths it sets, 1 to 16 steps (3.9.1),
+// the timers it claims from the host before its frame and the timers it
+// restores to the host after it (4.7). A register absent from the first
+// map is one the row does not write; a timer absent from the second is one
+// the row leaves running; a voice absent from the sync lengths keeps its
+// length, 1 before a row sets it (1.6). Syncs is true at the index of each
+// voice the row syncs, Claims at the index of each timer it claims and
+// Restores at the index of each timer it restores.
 type Row struct {
 	Registers  map[Register]int
 	Operations map[Timer]Operation
 	Syncs      [3]bool
 	SyncSteps  map[Voice]int
+	Claims     [4]bool
+	Restores   [4]bool
 }
 
 // Operation is one row's operation on the effect of one timer: a Start, a

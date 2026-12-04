@@ -133,17 +133,12 @@ Elsewhere:
   version 15 it writes `claimRestore`, 1 for a claim plus 2 for a
   restore.
 
-## Questions
+## Questions settled
 
-Settled:
-
+- The key: `claimRestore`, in the camel case of `timerReset` and
+  `placeReset`.
 - 1, 2 and 3, the bits of a claim and a restore, over 1 for a claim, 0
   for a restore and 2 for both. A reader tests bit 0 at step 3 and bit 1
   at step 5, and 0 is an error of the form, distinct from -1.
 - CSV changes in the same version as JSON, so the two forms keep one
   vocabulary.
-
-Open:
-
-- The key: `claimRestore`, in the camel case of `timerReset` and
-  `placeReset`.

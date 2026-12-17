@@ -18,13 +18,44 @@ The version names every file. It is read out of `pom.xml`, or is
 the script's one argument.
 
 The Go tree is a separate module, `github.com/odipar/ymxs/go`, and a
-version of it is a tag of that directory: `go/v0.14.0` beside `v0.14.0`.
+version of it is a tag of that directory: `go/v0.14.1` beside `v0.14.1`.
 
 A player pins a version of this format: the structure's version is 14, a
 writer writes 14 and a reader reads 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4
 and 3, and a release's number names the tools rather than the format.
 
 ## Published
+
+### 0.14.1, 2026-12-17
+
+<https://github.com/odipar/YMXS/releases/tag/v0.14.1>, built from the
+commit tagged `v0.14.1`.
+
+The structure's version is 14, as in 0.14.0.
+
+The tools read a CSV file that a spreadsheet saved (#136).
+
+- **Filled lines.** A spreadsheet fills each line with commas to the
+  length of the longest. A reader skips the commas after the name of a
+  heading line, and a line of white space and commas alone is a blank
+  line (csv.md 1.3, 1.4). One such line is a row: the first after the
+  column line of a `source` or a `transformation` block, whose every cell
+  may be empty (2.1).
+- **Carriage returns.** A reader skips one at the end of a line of CSV
+  (1.2).
+- **The byte order mark.** A reader skips one, U+FEFF, at the start of a
+  CSV or a JSON file (csv.md 1.2, json.md 1.3).
+
+A file with semicolons between its cells, as a spreadsheet saves it under
+some regional settings, is an error as before.
+
+Against the Go tools of 0.14.0: the 28 tunes of `doc/tunes` and the
+conformance kit, each opened and saved as CSV in LibreOffice, read as the
+same tunes, and 0.14.0 reads none of the 28 saved files. On the 28 tunes
+as they are in the repository, and on twelve dumps through `ym-to-ymxs`,
+the five tools write the same bytes and the same reports as 0.14.0.
+
+Checks: `bin/suite` green, 302 tests and 0 skipped.
 
 ### 0.14.0, 2026-12-03
 

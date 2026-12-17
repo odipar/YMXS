@@ -14,20 +14,19 @@ except sentences beginning `Note:` and section 8.
 of that one; the terms of SPEC.md have its meanings; a *block* is
 defined in 1.5.
 
-**1.2** A *file* is UTF-8 text. A byte order mark, U+FEFF, at its start is a
-character of the first line, which is then a line before the first heading
-line (2.2), an error of the form (5.1). A *line* is the text up to a line
-feed, U+000A, or up to the end of the text after the last one; a carriage
-return, U+000D, is a character of its line. Note: where lines end in a
-carriage return and a line feed, the last column name of every block ends in
-a carriage return, is outside the column names of section 3, and reads as
-absent (2.4).
+**1.2** A *file* is UTF-8 text. A reader skips one byte order mark, U+FEFF,
+at its start. A *line* is the text up to a line feed, U+000A, or up to the
+end of the text after the last one. A reader skips one carriage return,
+U+000D, at the end of a line, and another carriage return is a character of
+its line.
 
 **1.3** *White space* is a character of the Unicode property White_Space.
-A *blank line* is empty or white space alone.
+A *blank line* is empty, or white space and `,` alone. Note: a spreadsheet
+that saves this form fills each line with `,` to the length of the
+longest, the lines between the blocks included.
 
 **1.4** A *heading line* begins with `###`; its *name* is the text after
-`###` with leading and trailing white space removed.
+`###` with leading white space, and trailing white space and `,`, removed.
 
 **1.5** A *block* is a heading line, the *column line* after it, and the
 *row lines* after that (2.2); its name is the heading line's, and the
@@ -52,7 +51,10 @@ blocks.
 
 ## 2. Lines and cells
 
-**2.1** A reader reads line by line, skipping blank lines.
+**2.1** A reader reads line by line, skipping blank lines. A blank line
+with a `,` in it is a row line where a `source` or a `transformation`
+block has no row line before it: each of its cells is empty, as the cells
+of an unnamed source that plays once are.
 
 **2.2** After skipping blank lines, the file begins with a heading line.
 Each heading opens a block: the next line is its column line, followed

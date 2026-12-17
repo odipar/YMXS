@@ -322,7 +322,7 @@ public final class Csv {
      *     is a structure no player plays
      */
     public static Multi read(String text) {
-        List<Block> sections = sections(text);
+        List<Block> sections = sections(Text.unmarked(text));
         if (sections.isEmpty() || !sections.get(0).name().equals("multi")) {
             throw new IllegalArgumentException("the first table is not \"" + TABLE
                     + "multi\"");
@@ -994,15 +994,16 @@ public final class Csv {
         // The table whose column names the next line is, none where the
         // line is a row of the table open.
         String naming = null;
-        for (String line : text.split("\n", -1)) {
-            if (trimmed(line).isEmpty()) {
+        for (String read : text.split("\n", -1)) {
+            String line = read.endsWith("\r") ? read.substring(0, read.length() - 1) : read;
+            if (unfilled(line).isEmpty() && (naming != null || !rowOfEmptyCells(here, line))) {
                 continue;
             }
             if (line.startsWith("###")) {
                 if (naming != null) {
                     throw new IllegalArgumentException(unnamed(naming));
                 }
-                String name = trimmed(line.substring(3));
+                String name = trimmed(unfilled(line.substring(3)));
                 if (name.isEmpty()) {
                     throw new IllegalArgumentException("a table with no name: " + line);
                 }
@@ -1030,6 +1031,25 @@ public final class Csv {
             throw new IllegalArgumentException(unnamed(naming));
         }
         return out;
+    }
+
+    /** {@code said} without the commas and the white space at its end: a
+     *  spreadsheet fills each line with commas to the length of the
+     *  longest (csv.md 1.3, 1.4). */
+    private static String unfilled(String said) {
+        int to = said.length();
+        while (to > 0 && (said.charAt(to - 1) == ',' || white(said.charAt(to - 1)))) {
+            to--;
+        }
+        return said.substring(0, to);
+    }
+
+    /** Whether {@code line}, of commas and white space alone, is the row of
+     *  the table open: the one row of a source or of a transformation,
+     *  whose every cell may be empty (csv.md 2.1). */
+    private static boolean rowOfEmptyCells(@Nullable Block here, String line) {
+        return here != null && here.rows().isEmpty() && line.indexOf(',') >= 0
+                && (here.name().equals("source") || here.name().equals("transformation"));
     }
 
     /** A table whose name is the last line of it. */

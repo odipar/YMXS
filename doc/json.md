@@ -16,8 +16,9 @@ SPEC.md; the key `writer` (3.1) is text of the structure. A *player* reads
 the structure alone.
 
 **1.3** A *file* is UTF-8 text whose first JSON value (RFC 8259) is an
-object (section 2); a reader reads that value alone. Note: tools.md 8
-defines a tool that reads each of several values.
+object (section 2); a reader reads that value alone. A reader skips one
+byte order mark, U+FEFF, at the start of the text. Note: tools.md 8 defines
+a tool that reads each of several values.
 
 **1.4** An *object* and an *array* are JSON's; a *text* is a JSON string; a
 *whole number* is a JSON number written as an optional `-` and digits,

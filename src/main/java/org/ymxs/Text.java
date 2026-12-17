@@ -39,6 +39,13 @@ public final class Text {
         }
     }
 
+    /** {@code text} without the byte order mark, U+FEFF, at its start
+     *  (json.md 1.3, csv.md 1.2), which some editors write in a UTF-8
+     *  file. */
+    static String unmarked(String text) {
+        return text.startsWith("\uFEFF") ? text.substring(1) : text;
+    }
+
     /**
      * Every multi in {@code text}, one after another. JSON puts no
      * count in front of a stream of values, so a reader reads this
@@ -51,7 +58,8 @@ public final class Text {
         java.util.List<Multi> out = new java.util.ArrayList<>();
         try (com.fasterxml.jackson.databind.MappingIterator<com.fasterxml.jackson.databind
                 .JsonNode> trees = MAPPER.readerFor(
-                        com.fasterxml.jackson.databind.JsonNode.class).readValues(text)) {
+                        com.fasterxml.jackson.databind.JsonNode.class)
+                        .readValues(unmarked(text))) {
             // hasNextValue and nextValue throw a parse error as it is;
             // hasNext and next wrap it in an unchecked exception
             while (trees.hasNextValue()) {
@@ -71,7 +79,7 @@ public final class Text {
      */
     public static Multi read(String text) {
         try {
-            com.fasterxml.jackson.databind.JsonNode tree = MAPPER.readTree(text);
+            com.fasterxml.jackson.databind.JsonNode tree = MAPPER.readTree(unmarked(text));
             // A text with no JSON value in it parses to a missing node rather
             // than a fault, so the reader reports the first condition of
             // json.md 8.1 here rather than the second: an empty text is not

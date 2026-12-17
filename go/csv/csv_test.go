@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -41,6 +42,82 @@ func TestATuneCrossesToTheTablesAndBack(t *testing.T) {
 		if again != string(said) {
 			t.Errorf("%s: the tune moved crossing to the tables and back", named)
 		}
+	}
+}
+
+// saved is the file as a spreadsheet saves it (csv.md 1.2 to 1.4): a byte
+// order mark, each line filled with commas to the cells of the longest, and
+// a carriage return before each line feed.
+func saved(said string) string {
+	lines := strings.Split(strings.TrimSuffix(said, "\n"), "\n")
+	most := 0
+	for _, line := range lines {
+		most = max(most, len(csv.Cells(line)))
+	}
+	out := "\uFEFF"
+	for _, line := range lines {
+		fill := strings.Repeat(",", most-len(csv.Cells(line)))
+		if line == `""` {
+			line = ""
+		}
+		out += line + fill + "\r\n"
+	}
+	return out
+}
+
+// Each tune reads as it was from the file a spreadsheet saved, and an
+// unnamed transformation and an unnamed source that plays once, each a row
+// of empty cells, are rows of it (csv.md 2.1).
+func TestAFileASpreadsheetSavedReadsAsTheFileItOpened(t *testing.T) {
+	unnamed := fade()
+	unnamed.Tunes[0].Transformations[0].Name = ""
+	said, err := csv.Write(unnamed)
+	if err != nil || !strings.Contains(said, "\n\"\"\n") {
+		t.Fatalf("the unnamed transformation writes as %s, %v", said, err)
+	}
+	files := []string{said}
+	for _, name := range tunes {
+		file, err := os.ReadFile("../../doc/tunes/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		multi, err := text.Read(string(file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if said, err = csv.Write(multi); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, said)
+	}
+	for _, said := range files {
+		want, err := csv.Read(said)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := csv.Read(saved(said))
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("the saved file reads as %v, %v, and its file as %v", got, err, want)
+		}
+	}
+}
+
+// A byte order mark at the start of a file is skipped (csv.md 1.2), one
+// mark alone.
+func TestAByteOrderMarkAtTheStartIsSkipped(t *testing.T) {
+	said, err := csv.Write(fade())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := csv.Read(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := csv.Read("\uFEFF" + said); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("the marked text reads as %v, %v", got, err)
+	}
+	if _, err := csv.Read("\uFEFF\uFEFF" + said); err == nil {
+		t.Error("a text of two marks reads as a multi")
 	}
 }
 

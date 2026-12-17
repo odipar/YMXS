@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/odipar/ymxs/go/check"
 	"github.com/odipar/ymxs/go/text"
@@ -336,7 +337,7 @@ func (b *block) of(row []string, named string) string {
 
 // Read is the multi in the text.
 func Read(said string) (ymxs.Multi, error) {
-	sections, err := sections(said)
+	sections, err := sections(text.Unmarked(said))
 	if err != nil {
 		return ymxs.Multi{}, err
 	}
@@ -1089,14 +1090,15 @@ func sections(said string) ([]*block, error) {
 	// is a row of the table open.
 	naming := ""
 	for _, line := range strings.Split(said, "\n") {
-		if strings.TrimSpace(line) == "" {
+		line = strings.TrimSuffix(line, "\r")
+		if unfilled(line) == "" && (naming != "" || !rowOfEmptyCells(here, line)) {
 			continue
 		}
 		if strings.HasPrefix(line, "###") {
 			if naming != "" {
 				return nil, unnamed(naming)
 			}
-			name := strings.TrimSpace(line[3:])
+			name := strings.TrimSpace(unfilled(line[3:]))
 			if name == "" {
 				return nil, fmt.Errorf("a table with no name: %s", line)
 			}
@@ -1124,6 +1126,23 @@ func sections(said string) ([]*block, error) {
 		return nil, unnamed(naming)
 	}
 	return out, nil
+}
+
+// unfilled is the text without the commas and the white space at its end:
+// a spreadsheet fills each line with commas to the length of the longest
+// (csv.md 1.3, 1.4).
+func unfilled(said string) string {
+	return strings.TrimRightFunc(said, func(one rune) bool {
+		return one == ',' || unicode.IsSpace(one)
+	})
+}
+
+// rowOfEmptyCells is whether the line, of commas and white space alone, is
+// the row of the table open: the one row of a source or of a
+// transformation, whose every cell may be empty (csv.md 2.1).
+func rowOfEmptyCells(here *block, line string) bool {
+	return here != nil && len(here.rows) == 0 && strings.Contains(line, ",") &&
+		(here.name == "source" || here.name == "transformation")
 }
 
 // unnamed is a table whose name is the last line of it.

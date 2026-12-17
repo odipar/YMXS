@@ -2017,6 +2017,49 @@ final class ParityTest {
                 + " opens with \"a\"\\\u0001\"");
     }
 
+    /** A file with a byte order mark at its start (json.md 1.3, csv.md
+     *  1.2) through the four tools that read one: the output is that of
+     *  the file without the mark, and ymxs-check writes the text it read. */
+    @Test
+    void aByteOrderMarkIsSkippedInBothTrees() throws Exception {
+        byte[] json = file("doc/tunes/example.json");
+        byte[] csv = file("doc/tunes/example.csv");
+        assertArrayEquals(both("ymxs-json-to-csv", json), both("ymxs-json-to-csv", marked(json)));
+        assertArrayEquals(both("ymxs-csv-to-json", csv), both("ymxs-csv-to-json", marked(csv)));
+        assertArrayEquals(both("ymxs-merge", json), both("ymxs-merge", marked(json)));
+        assertArrayEquals(marked(json), both("ymxs-check", marked(json)));
+    }
+
+    /** A CSV file as a spreadsheet saves it (csv.md 1.2 to 2.1), with an
+     *  unnamed source that plays once, its row commas alone: the output is
+     *  that of the file it opened; and two errors of such a file. */
+    @Test
+    void aFileASpreadsheetSavedReadsTheSameInBothTrees() throws Exception {
+        String csv = new String(file("doc/tunes/example.csv"), StandardCharsets.UTF_8);
+        String unnamed = csv.replaceFirst("(### source\nname,repeat\n)[^\n]*\n", "$1,\n");
+        assertTrue(unnamed.contains("\n,\n"), unnamed);
+        for (String one : List.of(csv, unnamed)) {
+            String saved = one.lines().map(line -> line + ",,\r\n")
+                    .reduce("", String::concat);
+            assertArrayEquals(both("ymxs-csv-to-json", one.getBytes(StandardCharsets.UTF_8)),
+                    both("ymxs-csv-to-json", marked(saved.getBytes(StandardCharsets.UTF_8))));
+        }
+        wrongInBothTrees("ymxs-csv-to-json", "###,,\r\n".getBytes(StandardCharsets.UTF_8), 1,
+                "a table with no name: ###,,");
+        wrongInBothTrees("ymxs-csv-to-json", "a,\r\n".getBytes(StandardCharsets.UTF_8), 1,
+                "a row before any table opens: a,");
+    }
+
+    /** A file with the three bytes of the mark before it. */
+    private static byte[] marked(byte[] file) {
+        byte[] out = new byte[file.length + 3];
+        out[0] = (byte) 0xEF;
+        out[1] = (byte) 0xBB;
+        out[2] = (byte) 0xBF;
+        System.arraycopy(file, 0, out, 3, file.length);
+        return out;
+    }
+
     @Test
     void anEmptyInputIsOneFaultInBothTrees() throws Exception {
         for (String tool : TOOLS) {

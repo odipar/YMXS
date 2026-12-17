@@ -55,6 +55,22 @@ final class TextTest {
         }
     }
 
+    /** A byte order mark at the start of a file is skipped (json.md 1.3),
+     *  one mark alone, and a mark in a name is a character of the name. */
+    @Test
+    void aByteOrderMarkAtTheStartIsSkipped() throws IOException {
+        String said = Files.readString(Path.of("doc/tunes/example.json"));
+        Multi read = Text.read(said);
+        assertEquals(read, Text.read("\uFEFF" + said));
+        assertEquals(List.of(read), Text.readAll("\uFEFF" + said));
+        assertThrows(IllegalArgumentException.class, () -> Text.read("\uFEFF\uFEFF" + said));
+        assertEquals("this is not JSON: EOF", assertThrows(IllegalArgumentException.class,
+                () -> Text.read("\uFEFF")).getMessage());
+        String title = read.tunes().get(0).title();
+        assertEquals("\uFEFF" + title, Text.read(said.replace('"' + title + '"',
+                "\"\uFEFF" + title + '"')).tunes().get(0).title());
+    }
+
     @Test
     void everyTuneReadsBackAsItStands() throws IOException {
         List<Path> tunes = tunes();

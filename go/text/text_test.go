@@ -322,6 +322,25 @@ func TestAPartOfTheIdentityIsWritten0(t *testing.T) {
 	}
 }
 
+// A byte order mark at the start of a file is skipped (json.md 1.3), one
+// mark alone.
+func TestAByteOrderMarkAtTheStartIsSkipped(t *testing.T) {
+	want, err := text.Read(three)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := text.Read("\uFEFF" + three); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("the marked text reads as %v, %v", got, err)
+	}
+	all, err := text.ReadAll("\uFEFF" + three)
+	if err != nil || len(all) != 1 || !reflect.DeepEqual(all[0], want) {
+		t.Errorf("the marked text reads as %v, %v", all, err)
+	}
+	if _, err := text.Read("\uFEFF\uFEFF" + three); err == nil {
+		t.Error("a text of two marks reads as a multi")
+	}
+}
+
 func TestATextThatIsNotThisFormIsRefused(t *testing.T) {
 	for _, said := range []string{"", "nope", "{}", `{"format":"nope","version":1}`,
 		`{"format":"ymxs","version":2,"tunes":[]}`} {

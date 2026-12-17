@@ -47,6 +47,68 @@ final class CsvTest {
         }
     }
 
+    /** A byte order mark at the start of a file is skipped (csv.md 1.2),
+     *  one mark alone, and a mark in a name is a character of the name. */
+    @Test
+    void aByteOrderMarkAtTheStartIsSkipped() throws IOException {
+        String said = Files.readString(Path.of("doc/tunes/example.csv"));
+        Multi read = Csv.read(said);
+        assertEquals(read, Csv.read("\uFEFF" + said));
+        assertEquals("a row before any table opens: \uFEFF### multi", assertThrows(
+                IllegalArgumentException.class, () -> Csv.read("\uFEFF\uFEFF" + said))
+                .getMessage());
+        String title = read.tunes().get(0).title();
+        assertEquals("\uFEFF" + title, Csv.read(said.replace(title, "\uFEFF" + title))
+                .tunes().get(0).title());
+    }
+
+    /** The file as a spreadsheet saves it (csv.md 1.2 to 1.4): a byte
+     *  order mark, each line filled with commas to the cells of the
+     *  longest, and a carriage return before each line feed. */
+    private static String saved(String csv) {
+        List<String> lines = csv.lines().toList();
+        int most = lines.stream().mapToInt(one -> Csv.cells(one).size()).max().orElse(0);
+        StringBuilder out = new StringBuilder("\uFEFF");
+        for (String line : lines) {
+            // the quotes of an empty cell are dropped, as a spreadsheet does
+            out.append(line.equals("\"\"") ? "" : line)
+                    .append(",".repeat(most - Csv.cells(line).size())).append("\r\n");
+        }
+        return out.toString();
+    }
+
+    @Test
+    void aFileASpreadsheetSavedReadsAsTheFileItOpened() throws IOException {
+        for (Path named : tunes()) {
+            String csv = Csv.write(Text.read(Files.readString(named)));
+            assertTrue(saved(csv).startsWith("\uFEFF### multi,,"), saved(csv));
+            assertEquals(Csv.read(csv), Csv.read(saved(csv)), named.toString());
+        }
+    }
+
+    /** The row of an unnamed source that plays once and the row of an
+     *  unnamed transformation are commas alone in such a file (csv.md
+     *  2.1). */
+    @Test
+    void aRowOfEmptyCellsIsTheRowOfASourceOrATransformation() {
+        String unnamed = SEVEN.replace("name,repeat\nsquare,0\n", "name,repeat\n,\n")
+                .replace("name\nhalf\n", "name\n\"\"\n");
+        assertTrue(unnamed.contains("\n,\n") && unnamed.contains("\n\"\"\n"), unnamed);
+        Tune tune = Csv.read(saved(unnamed)).tunes().get(0);
+        assertEquals(Csv.read(unnamed).tunes().get(0), tune);
+        assertEquals("", tune.transformations().get(0).name());
+    }
+
+    /** The commas at the end of a heading line are outside its name, and
+     *  one carriage return at the end of a line is outside the line. */
+    @Test
+    void aHeadingLineEndsBeforeItsCommas() {
+        assertEquals("a table with no name: ###,,", wrong("###,,\r\n"));
+        assertTrue(wrong("### multi,format,,\r\n")
+                .startsWith("the table name \"multi,format\" has a comma in it"));
+        assertEquals("a row before any table opens: a\r", wrong("a\r\r\n"));
+    }
+
     @Test
     void theCsvFormReadsBackAsItStands() throws IOException {
         Path at = Path.of("doc/tunes/circus.csv");

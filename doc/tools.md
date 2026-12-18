@@ -102,14 +102,6 @@ the failure message. Exit with 2.
 **3.7 The order.** Write the output once. Each command section lists
 the diagnostics before and after that write.
 
----|---|
-| 0 | completed: the output is written, and every warning found is reported |
-| 1 | ended with an error of the input: the error is reported, and standard output is empty |
-| 2 | ended with a wrong call, or with a failed read or write |
-
-**3.7 The order.** The output is one write; each tool's section defines
-which lines it writes before that write and which after.
-
 ---
 
 ## 4. The errors
@@ -123,44 +115,34 @@ a line feed, the name before the first alone:
     ymxs-check: tune 1: the tune has 4 rows and repeats to row 4
     tune 1: row 0: Timer A: the source has 2 rows and repeats to row 2
 
-**4.2 Errors of the form.** A tool that reads JSON reports the errors of
-json.md 8.1, each by its line there; a tool that reads CSV those of
-csv.md 5.1. The reading ends at the first error found.
+**4.2 Errors of the form.** Stop at the first form error. Use the
+messages in json.md 8.1 or csv.md 5.1.
 
-**4.2.1 JSON.** The reading performs the steps of json.md 7.1 in order, so
-the first error found is the first in that order: the root's `format`,
-`version` and `tunes`; for each tune, its `rows`, `sources`,
-`transformations`, `registers`, `timerA` to `timerD`, then `title`,
-`composer`, `writer`, `rate` and `repeat`, then the unstarted sources and
-the unused transformations (4.4, 4.5); after the last tune, the structure
-(4.3).
+**4.2.1 JSON.** Follow json.md 7.1. Check `format`, `version` and
+`tunes`. For each tune check row count, sources, transformations,
+register and sync columns, timers A to D, then title, composer, writer,
+rate and repeat. Apply 4.4 and 4.5 to older files.
 
-**4.2.2 CSV.** The reading performs the steps of csv.md 4.1 in order: the
-text split into blocks; the `multi` block; for each `tune` block, every
-block after it other than a timer block, in file order, then the timer
-blocks in file order, then the tune's `rate` and `repeat`, then the
-unstarted sources and the unused transformations (4.4, 4.5); after the last
-tune, the structure (4.3).
+**4.2.2 CSV.** Follow csv.md 4.1. Split into blocks and check `multi`.
+For each tune read other blocks before timer blocks, preserving file
+order within each group. Read the tune metadata, rate and repeat. Apply
+4.4 and 4.5 to older files.
 
-**4.3 Errors of the structure.** After the form is read, the structure
-is checked as json.md 8.3 and csv.md 5.3 define: every condition of
-SPEC.md 1.11 present is one line of one error, in the order of SPEC.md
-1.12, every line of a tune prefixed `tune N: `, N the tune number from
-1.
+**4.3 Errors of the structure.** After all tunes, check the structure
+(json.md 8.3, csv.md 5.3). Report all conditions from SPEC.md 1.11 as
+one error in SPEC.md 1.12 order. Prefix each tune line with `tune N: `,
+numbering from 1.
 
-**4.4 An unstarted source.** A source listed in JSON `sources` or a CSV
-`source` block must be started by a tune row. Otherwise, reading the tune
-produces an error of the form before the structure check: one line per
-source in list order, using the line of json.md 8.1 or csv.md 5.1 for a
-source no row starts.
+**4.4 An unstarted source.** Through version 12, report each unused JSON
+`sources` entry or CSV `source` block in list order before the structure
+check (json.md 8.1, csv.md 5.1). Versions 13 and 14 retain unused
+sources.
 
-**4.5 An unused transformation.** Transformation lookups are optional.
-A tune using only identity has an empty JSON `transformations` array
-and omits CSV `transformation` blocks. Each declared transformation must
-be used by a start or remap. Otherwise, report one error line per unused
-transformation in file order, after unstarted sources (4.4) and before
-structure validation. Use the unused-transformation line of json.md 8.1
-or csv.md 5.1.
+**4.5 An unused transformation.** In versions 7 to 12, each listed
+transformation must appear in a start or remap. Report unused entries in
+file order after 4.4 and before 4.3 (json.md 8.1, csv.md 5.1). Versions
+13 and 14 retain unused transformations. For an empty list emit
+`"transformations": []` in JSON and omit CSV `transformation` blocks.
 
 ---
 
@@ -262,25 +244,20 @@ exit 1, standard output empty:
 
 ## 8. ymxs-merge
 
-**8.1** The input is a sequence of JSON values, with optional white space
-between them, each a multi as json.md defines it, read and checked as
-`ymxs-check` reads one, with one difference: where a value fails to parse as
-JSON, the Java tree's `this is not JSON: ` line (json.md 8.1) has a second
-line, beginning ` at [Source: ` and ending `; line: L, column: C]`, L and C
-where the parser stopped, which `ymxs-check` omits (11.5). The reading ends
-at the first error found.
+**8.1** Read successive JSON multis separated by optional white space.
+Check each as for `ymxs-check`. Stop at the first error. On a parse
+failure Java appends a second line to `this is not JSON: ` (json.md
+8.1). It starts with ` at [Source: ` and ends with `; line: L, column:
+C]` at the parser position. `ymxs-check` omits it (11.5).
 
-**8.2** The output is one multi as JSON, its tunes the tunes of the
-input multis in input order, each as read.
+**8.2** Emit one JSON multi with all tunes in input order.
 
-**8.3** For an input in which zero values were read, the tool writes `no
-tune to merge: a multi is one tune at least` and exits with 1. An input
-value whose multi is empty is an error of the structure (4.3).
+**8.3** For zero input values, report `no tune to merge: a multi is one
+tune at least` and exit 1. An empty multi is a structure error (4.3).
 
-**8.4** On standard error, in this order: the warning lines of section 5
-for the merged multi, with `tune N: ` where the input had more than one
-tune in total; then, after the output, the progress line `N files with T
-tunes`, N the number of values read and T the number of tunes written.
+**8.4** On standard error report warnings for the merged multi (5).
+Include `tune N: ` for multiple tunes. After output, report `N files
+with T tunes`, counting JSON values as files and output tunes as T.
 
 ```
 ymxs-merge: 2 files with 2 tunes

@@ -72,28 +72,36 @@ comment's text is dropped; its zero byte is required as the others' are.
 F - 1; otherwise F records of sixteen bytes, byte r of record f being
 register r of frame f. Bytes after the frames are skipped.
 
-**2.5 An archive.** An input of 22 bytes or more whose byte 0 is other than
-0, bytes 2 to 4 `-lh` and byte 6 `-` is an LHA archive, and the dump is its
-first member. The header is level 0: byte 0 the header size, byte 1 the
-checksum, the sum of bytes 2 to the header size plus 1 modulo 256, bytes 2
-to 6 the method, 7 to 10 the packed size and 11 to 14 the unpacked size,
-both least significant byte first, byte 20 zero; the member's data begins at
-the header size plus 2. Method `-lh0-` is a stored member, the unpacked size
-in bytes copied from the data. Method `-lh5-` is LHA's `-lh5-` coding,
-defined by LHA: a dictionary of 8,192 bytes, a longest match of 256 bytes
-and a shortest of 3, and Huffman-coded blocks, each opening with a 16-bit
-code count and three code-length tables of 19, 510 and 14 symbols; the
-header's unpacked size is the byte count decoded. Bytes after the first
-member are skipped. For a stored member, an unpacked size above the bytes
-after the header is an archive that fails to unpack (3.1).
+**2.5 An archive.** Treat input as LHA if it has at least 22 bytes, byte
+0 is nonzero, bytes 2 to 4 are `-lh` and byte 6 is `-`. Read only the
+first member. Its level 0 header uses these offsets.
 
-**2.6 A YM3 dump.** Bytes 0 to 3 are `YM3!` or `YM3b`, and fourteen vectors
-of F bytes follow, vector r being register r of frames 0 to F - 1; under
-`YM3b` the 4 bytes after the vectors are L. F is the bytes after byte 3, less
-those 4 under `YM3b`, divided by 14, and a remainder is an error (section 3).
-Bytes after the frames, and after L under `YM3b`, are skipped. The name and
-the author are empty, D is 0, H is 50, L is 0 under `YM3!`, and R14 and R15
-of every frame are 0, so every slot of every frame is off (4.2).
+| Bytes | Field |
+|---|---|
+| 0 | Header size Hdr |
+| 1 | Sum of bytes 2 through Hdr + 1 modulo 256 |
+| 2 to 6 | Method |
+| 7 to 10 | Packed size, least significant byte first |
+| 11 to 14 | Unpacked size, least significant byte first |
+| 20 | Level, 0 |
+
+Data starts at Hdr + 2. Produce the unpacked byte count.
+
+- `-lh0-` copies stored bytes. Reject a count larger than the remaining
+  input (3.1).
+- `-lh5-` uses an 8,192-byte dictionary and matches of 3 to 256 bytes.
+  Each Huffman block starts with a 16-bit code count and three
+  code-length tables of 19, 510 and 14 symbols.
+
+**2.6 A YM3 dump.** After `YM3!` or `YM3b` read fourteen F-byte vectors,
+one per register in frame order 0 to F - 1. For `YM3b`, the final 4
+bytes encode L. Subtract the signature and any L field before dividing
+the remaining size by 14. Reject a remainder (3). Skip data beyond the
+frames and any L field.
+
+Both formats have empty name and author, D = 0 and H = 50. For
+`YM3!`, L = 0. R14 and R15 are 0 on every frame, so all slots are
+off (4.2).
 
 ---
 
@@ -184,102 +192,93 @@ the figure of dropped slots (section 9) rises by one.
 
 ## 6. The registers of a row
 
-**6.1** The value of register r, 0 to 13, in frame f is the frame's byte for
-r with the bits outside the register cleared: eight bits for R0, R2, R4, R11
-and R12, four for R1, R3, R5 and R13, five for R6, R8, R9 and R10, six for
-R7. A byte of 255 for R13 marks a frame that leaves R13 alone.
+**6.1** In frame f, byte 255 for R13 means skip R13. Otherwise mask
+register r (0 to 13) to its low bits.
 
-**6.2** Where a recording runs on voice v after the effects of frame f
-are resolved (7.5), bits v and v + 3 of the frame's value of R7 are set:
-bits 0 and 3 for voice A, 1 and 4 for B, 2 and 5 for C. Note: they mute
-the tone and the noise of voice v.
+| Registers | Bits |
+|---|---|
+| R0, R2, R4, R11, R12 | 8 |
+| R1, R3, R5, R13 | 4 |
+| R6, R8, R9, R10 | 5 |
+| R7 | 6 |
 
-**6.3** A register is *owned* in frame f where a square wave or a
-recording runs on a slot after the effects of frame f are resolved and
-the register is that slot's target.
+**6.2** After resolving effects (7.5), mute tone and noise on each
+recording voice v. Set R7 bits v and v + 3, 0 and 3 for A, 1 and 4 for
+B, 2 and 5 for C.
 
-**6.4** For each register r, R0 to R12, the reading keeps the *value last
-set*: absent before frame 0 and absent at the repeat row before its
-registers are read. In frame f: where r is owned, the value last set becomes
-absent and the row leaves r alone; otherwise, where the frame's value
-differs from the value last set, the row sets r to it, and it is the value
-last set. Note: row 0 and the repeat row set every unowned register, and the
-first row in which a register is unowned again sets it.
+**6.3** A register is *owned* in the resolved frame if it is the
+target of a running square wave or recording.
 
-**6.5** The row sets R13 to the frame's value in every frame that writes
-R13 (6.1).
+**6.4** Track the *value last set* for R0 to R12. Clear this history
+before frame 0 and before reading repeat-row registers.
+
+- For an owned register, forget the last value and omit the write.
+- Otherwise write and remember any new or previously absent value.
+
+This writes every unowned register initially, at repeat and on release.
+
+**6.5** Write R13 on every frame that specifies it (6.1).
 
 ---
 
 ## 7. The effects of a row
 
-The reading keeps, for each slot i, six values, each with its value before
-frame 0 in brackets: the slot *running* on its timer (off); the source it
-runs (absent); the prescaler and count last written (4 and 0); the end frame
-of a recording (absent); the kind and target of the last start (absent);
-whether the slot was running when the repeat row was reached (false). For
-each frame f from 0 to F - 1:
+Track the *running* effect per slot. Before frame 0 both slots are off,
+with prescaler 4 and count 0. The source, recording end frame and last
+start kind and target are absent. Initialise the flag for running at
+repeat to false. Process frames f from 0 to F - 1.
 
-**7.1 At the repeat row.** Where f is RR: the value last set of every
-register becomes absent (6.4), the kind and target of the last start of each
-slot become absent, and the reading records, for each slot, whether it is
+**7.1 At the repeat row.** When f = RR, clear register history (6.4) and
+each slot's last start kind and target. Record whether each slot is
 running.
 
-**7.2 The slots** of frame f are read (section 4); for a recording slot
-that is on, its source is resolved first (section 5), a dropped one
-making the slot off.
+**7.2 The slots.** Read both slots (4). Resolve active recording sources
+first (5). Turn off any dropped slot.
 
-**7.3 A square wave is preempted.** For slot 0 then slot 1, where i is that
-slot, on and other than a recording, and o the other slot as it is at that
-point (for i = 0, slot 1 as read in 7.2; for i = 1, slot 0 as these steps
-left it):
+**7.3 A square wave is preempted.** Process slot i = 0 then 1, skipping
+inactive and recording slots. Use the other slot o as updated so far.
 
-1. o *starts a recording* on the voice where o is on, a recording, and on
-   the voice of i.
-2. o *replaces* where o is on and step 1 is false.
-3. a recording *runs* on the voice where the slot running on o is a
-   recording on the voice of i, f is before its end frame, f is other than
-   RR, and step 2 is false.
-4. Where i is a square wave and o starts a recording on the voice or a
-   recording runs on it, i is off for this frame and the figure of preempted
-   frames (section 9) rises by one; otherwise the source of i is resolved, a
-   dropped one making the slot off.
+1. Slot o starts a recording on i's voice if active with a recording on
+   that voice.
+2. Slot o replaces its previous effect if active and step 1 is false.
+3. Its previous recording still runs on i's voice if on that voice, f
+   precedes its end, f differs from RR and step 2 is false.
+4. If i is a square wave and step 1 or 3 applies, turn i off this frame
+   and increment the preempted frame count (9). Otherwise resolve i's
+   source and turn i off if dropped.
 
-**7.4 The operation** on the timer of each slot i, slot 0 then slot 1:
+**7.4 The operation.** Process timers in slot order 0 then 1.
 
-1. Where i is off, f is RR, the slot running is a recording and f is before
-   its end frame: the figure of recordings cut at the repeat row (section 9)
-   rises by one.
-2. Where i is off, the slot running is a recording, f is before its end
-   frame and f is other than RR: the row leaves the timer alone, and the
-   recording runs on.
-3. Where i is off, step 2 is false, and the slot running is on or f is RR: a
-   `Stop`, and the slot running becomes off.
-4. Where i is on, it *starts* where f is RR, or i is a recording, or its
-   kind, its target or its source differs from the slot running's. A start
-   is a `Start` of the target, source, prescaler and count of i, with the
-   identity mapping (SPEC.md 3.6.3) under the whole table of its source
-   (SPEC.md 3.7.1), `timerReset` set where f is RR, the slot running is off,
-   or the slot running is a recording and f is at or after its end frame;
-   `placeReset` clear where f is other than RR, i is a square wave, the kind
-   of the last start is a square wave and its target is the target of i, and
-   set otherwise. The slot running becomes i, the source running its source,
-   the kind and target of the last start those of i; for a recording, its
-   end frame is f plus the frames of its source at its prescaler, its count
-   and H (SPEC.md 6.4).
-5. Where i is on, step 4 is false, and its prescaler or count differs from
-   the one last written: a `Change` of its prescaler and count with both
-   resets clear.
-6. Where i is on, its prescaler and count are the ones last written.
+1. If i is off at RR before its running recording ends, count one
+   recording cut at repeat (9).
+2. If i is off before the recording ends and f differs from RR, let the
+   recording continue unchanged.
+3. Otherwise, if i is off and either its previous effect is active or
+   f = RR, issue `Stop` and mark the slot off.
+4. For active i, start at RR, on every recording, or when kind, target
+   or source differs from the running slot. Apply the start rules below.
+5. For active i without a start, if prescaler or count changed, issue
+   `Change` with both values and both resets clear.
+6. For active i, remember its prescaler and count as last written.
 
-**7.5 Ownership.** After 7.4 for slot i: where the slot running is a
-square wave or a recording, its target's register is owned in frame f
-(6.3); where a recording, R7 has the bits of 6.2 set.
+**Start rules.** Issue `Start` with target, source, prescaler, count,
+identity mapping (SPEC.md 3.6.3) and whole table (SPEC.md 3.7.1).
 
-**7.6 After the last frame**, where RR is below F: for each slot whose
-operation at row RR is a `Stop`, where the slot was stopped when the repeat
-row was reached and is stopped after the last frame, the `Stop` is removed
-from row RR.
+- Set `timerReset` at RR, when previously off, or when the preceding
+  recording reached or passed its end frame.
+- Set `placeReset` except outside RR when both this and the last start
+  are square waves on the same target.
+
+Save the running slot, source and last start kind and target. For a
+recording add its duration in frames to f using the source, prescaler,
+count and H (SPEC.md 6.4).
+
+**7.5 Ownership.** After 7.4, mark running square and recording targets
+owned (6.3). For recordings set the R7 bits in 6.2.
+
+**7.6 After the last frame**, if RR < F, remove a slot's `Stop` at RR
+only if the slot was stopped on reaching RR and is stopped after the
+last frame.
 
 ---
 
@@ -295,15 +294,12 @@ ROW, unbounded (tools.md 9.3).
 **8.3** With both flags absent the tune repeats to row L, the loop frame,
 where L is 0 to F - 1, and to row 0 otherwise.
 
-**8.4** Each operation of section 7 then leaves out a field its timer
-keeps already (SPEC.md 1.7): a target, a prescaler or a count equal to
-the value the timer keeps before the row, in the first pass and, at the
-row the tune repeats to and after it, in the loop, which enters the repeat
-row with the values the last row leaves; and the cut of a start, the
-whole table of its source. A change left with no field and no reset is
-left out. A change at the repeat row keeps its prescaler and its count,
-which rule 1(d) reads. The values every timer keeps after each row are
-those of the operations of section 7.
+**8.4** Keep the timer values from section 7 (SPEC.md 1.7). Omit a
+target, prescaler or count only if it matches the kept value before the
+row on both the first pass and any loop. The loop enters RR with the
+final row's values. At RR always retain a change's prescaler and count
+(rule 1(d)). Omit whole-table cuts on starts and changes left without
+fields or resets.
 
 ---
 

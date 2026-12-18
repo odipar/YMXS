@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="270" viewBox="0 0 760 270">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="270" viewBox="0 0 760 270" role="img" aria-labelledby="title description">
+<title id="title">10. Sync at a start (SPEC.md 3.9.5)</title>
+<desc id="description">A start of a sync target, without and with the sync at a start.</desc>
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">10. A start of a sync target: the period before the start, and the sync at a start (SPEC.md 3.9.5)</text>
+<text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">10. Sync at a start (SPEC.md 3.9.5)</text>
 <text x="10.0" y="34.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">the timer starts at step 12 and ticks every 30 steps; the row's period is 4, the period before the start 9</text>
 <text x="70.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">without the sync at a start: period 9 until the first tick, one period after the start</text>
 <line x1="132.4" y1="115.0" x2="132.4" y2="62.0" stroke="#0b0b0b" stroke-width="1.5"/>

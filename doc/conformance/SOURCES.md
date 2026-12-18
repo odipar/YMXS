@@ -1,14 +1,12 @@
 # The tunes
 
-Each tune of the kit, which tune of its file the record is of, and the
-lines of that record. `ConformanceTest` reads every tune and records it
-again under `mvn test`, and compares the record line for line with the
-file in `records/`, so a change that moves a line fails there. The test
-wrote those files: it writes a record missing from `records/`, and fails.
+For each input, select the tune in the second column. The third column
+counts the header (SPEC.md 7.3) and the frame lines (7.5). A repeating
+tune has R + (R - RR) frame lines. A tune that plays once has R + 1,
+ending with `{"result":-1}`.
 
-The lines are the first line of SPEC.md 7.3 and the frames 7.5 defines
-where a host omits the count: R + (R - RR) for a tune that repeats, and
-R + 1 for one that plays once, whose last line is `{"result":-1}`.
+`ConformanceTest` compares each record line by line with `records/`.
+If a record is missing, the test writes it and fails.
 
 `ymxs-check` reports a warning on `four-timers`, `registers`, `several`,
 `transformations` and `sync`, and every other tune of this kit satisfies

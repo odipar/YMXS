@@ -1,24 +1,17 @@
 # Releases
 
-This file defines what a release contains, and each one published is listed
-below it.
-
 ## What a release contains
 
-`release/publish.sh` writes `dist/release` (tools.md), and
-`release/manifest.sh` the manifest in it:
+Download the zip for your operating system and processor. Each of the
+six packages contains the five tools. They run without Java on Windows,
+macOS and Linux, on x64 and arm64.
 
-- one zip a platform, over six: Windows, macOS and Linux, each on x64 and
-  arm64. A zip contains the five tools as executables, and one runs with
-  no Java installed
-- `MANIFEST.txt`: every zip's size and sha256, what it contains, and the
-  source commit the release was built from
+`release/publish.sh` writes `dist/release`. Its argument overrides the
+version in `pom.xml`. `release/manifest.sh` lists the source commit,
+contents, size and SHA256 of each zip in `MANIFEST.txt`.
 
-The version names every file. It is read out of `pom.xml`, or is
-the script's one argument.
-
-The Go tree is a separate module, `github.com/odipar/ymxs/go`, and a
-version of it is a tag of that directory: `go/v0.14.1` beside `v0.14.1`.
+The Go module `github.com/odipar/ymxs/go` has a separate tag,
+`go/v0.14.1` beside `v0.14.1`.
 
 A player pins a version of this format: the structure's version is 14, a
 writer writes 14 and a reader reads 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4

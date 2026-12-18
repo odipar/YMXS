@@ -1,46 +1,50 @@
-# The square sync
+# Synchronising a square wave
 
-This document is an account of the hard sync of a voice's square on the
-Atari ST: what the chip does, the sync of SPEC.md 3.9, how a writer sets
-its length, where the YMX repositories keep it, and what was measured
-under Hatari for odipar/YMXR#412 and odipar/YMXR#425. SPEC.md 3.9 defines
-the operation, and this document is informative: where the two differ,
-SPEC.md is the rule.
+A hard sync restarts a voice's square wave on a timer tick. The
+timer sets the repeat rate. The tone period shapes the sound between
+ticks. [SPEC.md](SPEC.md#39-a-sync) defines the operation. This guide
+explains the timing and the Hatari results for odipar/YMXR#412 and
+odipar/YMXR#425.
+
+Figures 3, 4 and 6 show the five-write sequence. Figures 8, 9 and 10
+show the earlier four-write sequence.
 
 ## The tone generator
 
-A voice of the YM2149 is a counter and a square. At each step, 8 cycles of
-the chip's clock, the count goes up by 1, and at a count of the period or
-more the square turns over and the count is 0 (figure 1). A period of 0
-counts as 1. On the ST the chip's clock is 2,005,311 Hz, a quarter of the
-68000's, so a step is 32 cycles of the 68000. A write of a period sets the
-number the next step compares the count with, and leaves the count and the
-level as they are.
+Each voice has a counter. Every 8 YM2149 clock cycles, the counter
+advances by 1. When it reaches or exceeds the period, the square
+changes level and the counter returns to 0. Period 0 counts as 1.
+
+On the ST the chip runs at 2,005,311 Hz, a quarter of the 68000 clock.
+One step spans 32 processor cycles. Writing the period changes the next
+comparison and preserves the count and level.
 
 ![Figure 1: the count and the square at a period of 4](square-sync/1-tone-counter.svg)
 
 ## A hard sync
 
-A hard sync restarts the square at each tick of a timer, at one count and
-one level, so the waveform repeats at the timer's rate and the period sets
-its shape between two restarts (figure 2). No register of the chip sets
-the count or the level. A sync sets both through the period: 2n steps at
-period 2 turn the square over n times and leave a count of 0 or 1.
+The chip lacks a direct write to the count or level. Instead, use
+period 2 for 2n steps. The square changes level n times and the count
+ends at 0 or 1.
 
 ![Figure 2: a square at period 7, and the same square restarted every 30 steps](square-sync/2-hard-sync.svg)
 
 ## The sync
 
-A sync of a voice with sync length n is five writes (SPEC.md 3.9.1): 2 to
-the fine register, 0 to the coarse register less than a step later, 15 to
-the coarse register exactly 2n steps after the first write, and then the
-fine value and the coarse value, each less than a step after the write
-before. From write 2 to write 3 the period is 2, and from write 1 where
-the coarse value before the sync is 0, so the square turns over at every
-second step. The periods from write 3 to write 5, 3,842 and then 3,840 and
-the fine value, are above the count, and after write 5 the count goes on
-at the new period from where the steps at period 2 left it (figure 3). The
-level after a sync is the level before it, turned over n times.
+For sync length n, perform the five writes of SPEC.md 3.9.1.
+
+| Write | Register | Value | When |
+|---|---|---|---|
+| 1 | Fine | 2 | Start |
+| 2 | Coarse | 0 | Less than a step after 1 |
+| 3 | Coarse | 15 | Exactly 2n steps after 1 |
+| 4 | Fine | New fine value | Less than a step after 3 |
+| 5 | Coarse | New coarse value | Less than a step after 4 |
+
+The period is 2 from write 2 until write 3. If the old coarse value
+was 0, this interval begins at write 1. Writes 3 and 4 raise the
+period to 3,842 and then 3,840 plus the fine value. Both exceed the
+count. After write 5 counting continues at the new period.
 
 ![Figure 3: the period and the square through a sync of length 1 and of length 2](square-sync/3-the-sync.svg)
 
@@ -366,7 +370,7 @@ check both.
 - **odipar/YMXR#425 and YMXR 0.25.0.** The five writes of 3.9.1: the
   period at 2 for 2n steps, write 3 exactly 64n cycles after write 1, so
   that a sync on an STE misses a step at a count of 0 at write 1 alone.
-- **RhYMe (sandord/rhyme#4294, open).** The lengths of the 3.9.4 note for
+- **RhYMe (sandord/rhyme#4294).** The lengths of the 3.9.4 note for
   the five writes, and the editor's engine playing the period at 2.
 
 ## The figures
@@ -374,5 +378,4 @@ check both.
 Figures 1 to 5, 7 and 10 are drawn from the tone counter of this
 document's first section, figure 6 from the margin rule of the 3.9.4 note,
 figure 8 from RhYMe's render and a recording of Hatari 2.6.1, and figure 9
-from Hatari traces of the two tunes on YMXR 0.21.0. Figures 3, 4 and 6 show
-the sync of five writes, and figures 8, 9 and 10 the sync of four.
+from Hatari traces of the two tunes on YMXR 0.21.0.

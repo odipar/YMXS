@@ -1,15 +1,21 @@
 # The YMXS format
 
-Version 14 defines tune data and playback on the Atari ST's YM2149 and
-MC68901: structure (1), chip values (2, 3), frames (4), ticks (5), writer
-rules and checks (6), recorder output (7), and later versions (8).
+Version 14 defines tune data and playback on the Atari ST's YM2149
+and MC68901.
 
-A form is an encoding of the structure: [json.md](json.md),
-[csv.md](csv.md), or a player's binary layout, defined by that player. A
-file includes its version beside the structure: a writer writes 14, and a
-reader reads 14 and the eleven versions before it, 13, 12, 11, 10, 9, 8,
-7, 6, 5, 4 and 3 (json.md 2.4). A reader reads the version before the
-structure; another version is an error of the form.
+| Task | Sections |
+|---|---|
+| Build a tune | [Structure](#1-the-tune-data-structure), [registers](#2-the-registers), [effects](#3-the-effects) |
+| Play a tune | [Frame](#4-what-a-frame-does), [tick](#5-what-a-tick-does) |
+| Check a tune | [Writer rules](#6-the-rules-a-writer-satisfies) |
+| Compare implementations | [Recorder output](#7-what-a-recorder-reports) |
+| Choose host behaviour | [Open choices](#8-what-a-later-version-defines) |
+
+A form encodes the structure as [JSON](json.md), [CSV](csv.md) or a
+binary layout defined by a player. Read the file version first.
+A writer writes 14, and a reader reads 14 and the eleven versions
+before it, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3 (json.md 2.4).
+Any other version is an error of the form.
 
 **Conventions.** A clause is cited by number, 4.3 or 3.2.1; a rule of
 section 6 as rule 1, a condition of one as rule 1(a). `Note:` begins an
@@ -20,16 +26,20 @@ them, `NAME` is a text, a capital letter after `Timer` is a timer's
 letter, one after `voice` a voice's letter, and each other capital letter,
 and `i`, is a decimal figure, each defined beside the text.
 
-**Roles.** A player performs sections 4 and 5 on the two chips. A recorder
-performs section 4 with every register a row sets and every timer
-operation recorded as an entry of section 7 in place of the chip. A check
-reports the errors of 1.11 in the order of 1.12 and the warnings of 6.5 in
-the order of 6.3. A writer produces a structure free of the conditions of
-1.11 that satisfies the rules of section 6. A reader reads a file of a
-form into the structure, and an emitter emits one from it. The host
-selects a tune (1.2), calls the player once a frame, and owns bits 7 and 6
-of R7, every timer outside the tune's (1.10), and each explicit timer at
-the rows the host has it (1.10, 4.7).
+**Roles.**
+
+| Role | Operation |
+|---|---|
+| Writer | Produce a structure free of errors (1.11) that satisfies section 6. |
+| Reader | Decode a file into the structure. |
+| Emitter | Encode the structure as a file. |
+| Check | Report errors in order (1.11, 1.12) and warnings in order (6.5, 6.3). |
+| Player | Perform frames and ticks on the chips (4, 5). |
+| Recorder | Record each frame's register writes and timer operations (7). |
+| Host | Select a tune (1.2) and call the player once per frame. |
+
+The host owns bits 7 and 6 of R7, timers outside the tune and each
+explicit timer while the host has it (1.10, 4.7).
 
 **Terms.** A *frame* is one call of the player (4.2); a *tick* one
 interrupt of a timer (5.1); a *row* one entry of a table (1.6). The rate
@@ -939,52 +949,48 @@ and the hard sync of a sync target the sync square gwEm describes there.
 
 ## 4. What a frame does
 
-**4.1 Before the first frame**, in order: claim the implicit timers of
-the tune (1.10) from the host, those alone; stop each, so that each is
-idle with no `Start` pending on it (3.5); set the place of each timer of
-the tune to row 0 (3.4.2); set the current row to row 0; leave every
-register at the value the chip has, until a row sets it. The host has
-each explicit timer until a row claims it (4.7).
+**4.1 Before the first frame**, in order
 
-Note: a tune whose timers exclude Timer C can be hosted from the 200 Hz
-clock of the operating system, which runs on Timer C, and a tune with
-Timer C explicit leaves the clock to the host at the rows the host has
-it.
+1. Claim only the tune's implicit timers (1.10). The host retains each
+   explicit timer until a row claims it (4.7).
+2. Stop each claimed timer. Each is idle without a pending `Start` (3.5).
+3. Set the place of every timer of the tune to row 0 (3.4.2).
+4. Select row 0. Preserve the chip registers until a row sets them.
 
-**4.2 A frame**, one call of the player by the host, in order:
+Note: the operating system runs its 200 Hz clock on Timer C. The host
+can use that clock while it has Timer C.
 
-1. Where the tune has ended (4.6), report -1 and stop.
+**4.2 A frame** is one host call. Process each group of timers in
+A, B, C, D order. Complete each step before the next.
+
+1. If the tune has ended (4.6), report -1 and return.
 2. Read the current row.
-3. For each timer the row claims, in the order A, B, C, D, claim it
-   (4.7); then for each timer the row acts on, in the order A, B, C, D,
-   perform its operation (4.3).
+3. Claim all timers listed for claim (4.7). Then perform the row's
+   timer operations (4.3).
 4. Write the registers the row sets (4.4).
-5. For each timer the row restores, in the order A, B, C, D, restore it
-   (4.7). Then, where the row is the last row of a tune that plays once,
-   the tune has ended (4.6); otherwise the current row is the row after
-   it (1.5).
+5. Restore all timers listed for restore (4.7). If this is the last
+   row of a tune that plays once, mark the tune ended (4.6).
+   Otherwise select the next row (1.5).
 6. Report 0.
 
-**4.3 The three operations.** An operation is performed on a timer of the
-tune (1.10) alone: an operation on another timer leaves that timer and its
-registers as they are, and a `Stop` on it breaks rule 3, except a `Stop`
-at the repeat row (rule 3(a)). Each `Start` and each `Change` on a timer
-of the tune sets the values the timer keeps at its frame (1.7).
+**4.3 The three operations.** Act only on timers of the tune (1.10).
+Leave all other timers and their registers unchanged. A `Stop` on
+another timer breaks rule 3 except at the repeat row (rule 3(a)).
+A `Start` or `Change` on a timer of the tune updates the values it
+keeps at this frame (1.7).
 
-A `Stop`: stop the timer, and discard the `Start` pending on it (3.5). It
-is idle, its source disconnected, and it raises its next tick after a later
-`Start`; the place is unchanged (3.4.3).
+**Stop.** Stop the timer, disconnect its source and discard any pending
+`Start` (3.5). Preserve the place (3.4.3). The timer remains idle
+until a later `Start`.
 
-A deferred `Start` on a running timer: the `Start` is pending on the timer
-(3.5), with the values the timer keeps after its row and its cut, and
-replaces the `Start` pending there, where one is. The operation leaves the
-timer, its source, its mapping, its cut, its rate and its place as they
-were; a tick performs the `Start` (5.2 step 4).
+**Deferred start on a running timer.** Replace any pending `Start`
+with this one. Save the cut and the values the timer keeps after this
+row. The current effect continues unchanged until a tick performs the
+pending start (5.2 step 4).
 
-Every other `Start`, and a pending `Start` a tick performs: discard the
-`Start` pending on the timer, where one is, then in order, with the
-target, the prescaler, the count and the parts the timer keeps after the
-row of the `Start` (1.7):
+**Other starts, including a start performed at a tick.** Discard any
+pending `Start`. Use the target, prescaler, count and parts kept after
+the row of the `Start` (1.7). Then perform these steps in order.
 
 1. If `timerReset` is set, stop the timer.
 2. Connect the source to the target on this timer through the parts and
@@ -1000,18 +1006,19 @@ row of the `Start` (1.7):
 5. Where step 3 started a whole period and the effect runs on a sync
    target (3.1.1), sync the voice of that target (3.9.5).
 
-A `Change` on a running timer, in order: step 1 of a `Start`; the part of
-each register the `Change` lists becomes the effect's, and the cut of the
-effect its cut where it has one; step 3 where the `Change` has a prescaler
-or a count or `timerReset` set, with the prescaler and the count of the
-effect, each replaced by that of the `Change` where it has one; step 4;
-step 5. A `Start` pending on the timer stays pending (3.5.5).
+**Change on a running timer.** Preserve any pending `Start` (3.5.5).
 
-A `Change` on an idle timer sets the values the timer keeps (1.7) and
-leaves the timer idle.
+1. Apply step 1 of a `Start`.
+2. Replace only the listed mapping parts and, if present, the cut.
+3. If the `Change` sets a prescaler, a count or `timerReset`, apply
+   step 3 of a `Start`. Use the new prescaler and count where supplied
+   and the current values for omitted fields.
+4. Apply steps 4 and 5 of a `Start` in order.
 
-Whether a tick occurs between two steps of an operation, or between an
-operation and 4.4, is left to a later version (8.5).
+**Change on an idle timer.** Update the kept values (1.7). The timer
+remains idle.
+
+Section 8.5 leaves tick timing between steps and before 4.4 open.
 
 **4.4 The registers.** Sync the voices the row syncs as 3.9.3 defines,
 then write the registers the row sets in this order, in any order within
@@ -1028,22 +1035,18 @@ with running effects (rule 1), and leaves a register a copy-from-frame
 effect runs on to the ticks (3.8.3). Each register the row sets has the
 row's value as its frame value (3.8.1).
 
-**4.5 The wrap.** Where a tune repeats, the row after its last row is its
-repeat row (1.5), performed as any row. A timer running when the last row
-is read runs on: the wrap leaves every timer, every place, every mapping,
-every cut, every pending `Start` and the values each timer keeps as they
-are. Rule 1(d) and rule 3(a) define what the repeat row performs on it.
-The claims and the restores of a row apply each time the row is read, in
-the pass and in every loop (4.7).
+**4.5 The wrap.** After the last row, process the repeat row as usual
+(1.5). The wrap preserves timer settings, including the place, mapping,
+cut, pending `Start` and kept values. Rules 1(d) and 3(a) apply at the
+repeat row. Perform claims and restores on every pass through a row
+(4.7). A tune of R rows repeating to RR reads R rows on the first pass
+and R - RR in each loop.
 
-**4.6 The end.** A tune that plays once ends with its last row: the frame
-that reads it reports 0, and every frame after leaves the row, the timers
-and the registers as they are and reports -1; R rows are read in frames 0
-to R - 1, and frame R on reports -1. Each timer stays as the last row left
-it, its mapping, its cut, a pending `Start` and the prescaler, the count
-and the mapping it keeps (1.7) included; what a host does with a timer
-running after the end is left to a later version (8.6). A tune of R rows
-repeating to RR reads R rows in its first pass and R - RR in every loop.
+**4.6 The end.** A tune that plays once reads R rows in frames 0 to
+R - 1. The last of these still reports 0. From frame R onwards, report
+-1 and leave the row, registers and timers unchanged. Preserve all
+effect settings, pending starts and kept values (1.7). Section 8.6 leaves
+the handling of a running timer after the end to the host.
 
 **4.7 A claim and a restore.** From a claim of a timer at step 3 of a
 frame the tune has the timer: its interrupts are the ticks of the tune
@@ -1063,33 +1066,29 @@ handler at the host's rate.
 
 ## 5. What a tick does
 
-**5.1** A tick is one interrupt of a timer, raised once a period at the rate
-of its prescaler and count (3.3.1). The player performs this section at a
-tick alone, on a timer the tune has (4.7).
+**5.1** A timer the tune has (4.7) raises one interrupt per period.
+Its prescaler and count set the rate (3.3.1). Perform 5.2 only at
+this interrupt, the *tick*.
 
-**5.2 A tick** of a timer running an effect, in order:
+**5.2 A tick** of a running effect proceeds in order.
 
-1. Read the row of the source at the place (3.4.2).
-2. Apply the effect's mapping to the row, then call the target with the
-   mapped values. The target writes its registers as 3.1.1 defines
-   (3.6.4).
-3. Where the source has a row after the row read under the cut (3.7.2), the
-   place is that row. While a `Start` is pending on the timer, the last row
-   of the cut has no row after it (3.5.2).
-4. Where the source has ended (3.7.2) and a `Start` is pending on the timer,
-   perform it (4.3), the place at L + 1, L the last row of the cut, until
-   its step 4.
-   Where the source has ended and none is pending, stop the timer: the
-   source has run out, the timer is idle, the place stays at L, and the
-   register keeps the last value written (3.6.4) until a row of the tune
-   sets it. A later `Start` on the timer with `placeReset` clear sets the
-   place to that number modulo the row count of the source it connects, and
-   into its cut (3.4.3).
+1. Read the source row at the place (3.4.2).
+2. Apply the mapping (3.6.4). Call the target with the mapped values
+   to write the registers (3.1.1).
+3. If a row follows under the cut (3.7.2), advance the place to that
+   row and return. A pending `Start` prevents a repeat at the last
+   row L of the cut (3.5.2).
+4. At the end, if a `Start` is pending, set the place to L + 1 and
+   perform that start (4.3). Its step 4 uses this place. Otherwise
+   stop the timer. The source has run out. The timer is idle and the
+   place remains L. The register keeps the last value written until a
+   tune row sets it (3.6.4). A later start with `placeReset` clear
+   uses L modulo the new source length, adjusted for its cut (3.4.3).
 
-**5.3** A tick reads its source alone; the tune's table is read at a frame
-(4). A tick leaves the registers of the timer as they are: the timer counts
-the next period from the count it has, and a count written by a `Change`
-applies as 3.3.5 defines.
+**5.3** Read tune rows only at frames (4). A tick reads a source row.
+In normal continuation the timer registers keep their values and the
+timer counts the next period from its current count setting. A count
+written by a `Change` applies as in 3.3.5.
 
 **5.4** Every tick has a source connected: a timer runs from a `Start`,
 and a `Change` on an idle timer leaves it idle (4.3).
@@ -1310,18 +1309,14 @@ lines are reported.
 
 ## 7. What a recorder reports
 
-**7.1** A recorder performs the frames of section 4 of one tune with every
-register a row sets and every timer operation recorded in place of the
-chip, and produces the record: the figures of the tune once, then one
-entry a frame in order. The ticks and their writes are outside the record,
-and so are the writes of a sync at a start (3.9.5). Of a multi, it
-performs the tune the host selects (1.2).
+**7.1** Record the tune the host selects (1.2). Perform section 4,
+recording each register set by a row and each timer operation. Omit
+ticks, tick writes and the writes of a sync at a start (3.9.5).
 
-**7.2 The record.** Lines of JSON, one entry a line: spaces inside strings
-alone, integers in decimal, the keys of each object in the order this
-section lists them, `true`, `false` and `null` as JSON defines them, a line
-feed, byte 10, ending every line. The first line is the figures of the tune
-(7.3), each line after it one frame (7.4).
+**7.2 The record.** Write one JSON object per line. Start with the tune
+data (7.3), then write one line per frame (7.4). Use decimal integers,
+the key order below and JSON `true`, `false` and `null`. Allow spaces
+only in strings. End each line with a line feed, byte 10.
 
 **7.3 The first line** is
 `{"rate":H,"timers":[...],"sources":[...],"transformations":[...]}`:

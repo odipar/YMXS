@@ -1,76 +1,42 @@
-# The conformance kit
+# Check a YMXS recorder
 
-**1.** The kit is eighteen tunes under `tunes/`, each a structure in the
-JSON form of [json.md](../json.md), and the record of one tune of each
-beside it in `records/`. The kit tests the two documents,
-[SPEC.md](../SPEC.md) and [json.md](../json.md): an implementer who has
-read them alone writes a recorder, and a record equal to the reference
-line for line shows that the documents define it.
+**1.** The kit is eighteen tunes with [JSON input](tunes) and
+[reference records](records). Use it to test an implementation based
+on [SPEC.md](../SPEC.md) and [json.md](../json.md) alone.
 
-**2. What the kit tests.** The recorder of SPEC.md 7 reads a tune and
-reports the figures of the tune once and one line a frame, each register a
-row sets and each timer operation recorded in place of the chip; the ticks
-are outside the record (7.1), so a recorder runs on any machine.
+**2. Coverage.** A recorder writes the tune data once and one line
+per frame (SPEC.md 7). It records register settings and timer operations.
+It omits tick output, so the test needs no sound chip.
 
-**3. The files.**
+**3. Files.** [TASK.md](TASK.md) lists the tune number and line count
+for each input. Compare `tunes/X.json` with `records/X.jsonl` using
+the selected tune. [SOURCES.md](SOURCES.md) describes each case.
 
-| file | what it is |
-|---|---|
-| `TASK.md` | the task an implementer receives, with the line count of each tune |
-| `tunes/X.json` | tune file X, one or two tunes in the form json.md defines |
-| `records/X.jsonl` | the record of the tune `SOURCES.md` names, outside a run |
-| `SOURCES.md` | a row a tune: which tune of the file the record is of, the lines of it, and what the tune reaches |
+**4. Cases.** Together the eighteen reach the four timers, all three
+operations and every register column. Cases include R7's six bits,
+play-once and repeating sources, multi-register targets, deferred
+starts, cuts, copy from frame and a multi with different rates.
 
-**4. What each tune reaches.** SOURCES.md has the table. Between them the
-eighteen reach the four timers, the three operations of SPEC.md 4.3, a
-source that repeats to row 0, one that repeats to a row above it, one that
-plays once, every register column, R7's six bits, a row that sets a
-register an effect runs on, a tune that wraps, a tune that plays once, a
-multi whose second tune runs at another rate, the targets of two and three
-registers with the sources of two and three values a row they run, a
-deferred start, cuts and changes of the cut (SPEC.md 3.7), copy from frame
-(SPEC.md 3.8), syncs at a frame and through the three `syncTone` targets
-at sync lengths of 1, 2, 3 and 8 (SPEC.md 3.9), a file of version 11 whose
-even syncs read as sync lengths of 2 (json.md 2.4), a file of version 13
-with the values a timer keeps across the wrap, a change on an idle timer
-and one on a timer outside the tune, `syncVoiceA`, a sync length a voice
-keeps and runs of -1 (SPEC.md 1.7, json.md 1.9), a file of version 14
-whose rows claim and restore two timers beside an implicit one, with a
-claim, a start and a restore on one row (SPEC.md 1.10, 4.7), and
-transformation cases:
+- Sync lengths include 1, 2, 3 and 8. Version 11 even syncs convert
+  to length 2.
+- Version 13 covers kept values, idle timers, `syncVoiceA` and runs
+  of -1. Version 14 covers explicit and implicit timers, including a
+  claim, start and restore on the same row.
+- The kit includes transformations of 16 entries and of 256, identity,
+  fades across a wrap, independent parts, keys above register limits,
+  duplicate names or entries, unused remaps and changed numbering.
 
-- Identity defaults and starts through lookup tables.
-- Fades by changes of the mapping, including one at the repeat row.
-- Separate mapping parts for a target of several registers.
-- Lookup transformations of 16 entries and of 256, with keys above
-  register limits.
-- Equal names with different entries and equal entries under different
-  names.
-- A remap on a timer no start runs, which reads as no operation.
-- File numbering different from recorder numbering (json.md 6.9).
+**5. Independent implementation.** Choose an implementer unfamiliar
+with the repository and existing implementations.
 
-The record contains frame operations and transformation entries; it
-excludes tick output.
+1. Copy only `TASK.md`, `tunes/`, `../SPEC.md` and `../json.md` to a
+   fresh directory. Withhold the reference files and `SOURCES.md`.
+2. Collect `record.py`, `READ.md` and `NOTES.md` as specified in the task.
+3. Run each case at the listed length and compare output byte for byte.
 
-**5. The exercise.** Initial condition: an implementer whose reading
-excludes this repository and every implementation of the structure.
-
-1. Copy `TASK.md`, `tunes/`, `../SPEC.md` and `../json.md` into a fresh
-   directory. `SOURCES.md` and `records/` stay behind: an implementer who
-   can read the answer is outside the exercise.
-2. The implementer produces `record.py`, `READ.md` and `NOTES.md` as
-   `TASK.md` defines.
-3. For each tune, run the recorder at the line count of `TASK.md` and
-   compare its output with `records/X.jsonl` byte for byte.
-
-**6. What passes.** All three:
-
-1. Output: every record line for line the reference.
-2. Sources: `READ.md` names documents alone; an implementation named
-   there, in this repository or on the web, fails the run.
-3. Notes: every entry of `NOTES.md` is marked *leaves output as it is*. An
-   entry marked *decides output* is a sentence the documents lack, a guess
-   that matches the reference included.
+**6. Pass criteria.** All records match. `READ.md` lists only documents.
+Every entry in `NOTES.md` is marked *leaves output as it is*. A guess
+that affects output fails even if the bytes match.
 
 **7. The runs.**
 
@@ -148,9 +114,6 @@ the empty table of SPEC.md 1.11.
 `TASK.md` gained its section 5, `READ.md` and `NOTES.md`, which the
 exercise (5) names and `TASK.md` lacked.
 
-**8. How the kit is kept true.** `ConformanceTest` reads every tune under
-`mvn test` and records it again, and compares the record with the file
-line for line; a record the tree does not have is written, and
-`SOURCES.generated.md` beside the kit lists what SOURCES.md then has to
-say. So the reader writes the kit, and a change that moved a line of it
-fails there.
+**8. Maintenance.** `ConformanceTest` compares records line by line.
+A missing record is written and fails the test. If the coverage table
+differs, check `SOURCES.generated.md` against `SOURCES.md`.

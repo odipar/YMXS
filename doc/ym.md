@@ -1,25 +1,30 @@
-# Reading a YM dump
+# Importing a YM dump
 
-`ym-to-ymxs` ([tools.md](tools.md) 9) converts a YM3!, YM3b, YM5! or YM6!
-register dump into a tune. This document defines the dump layout, the
-errors, and how frames become rows, sources and effects. Terms follow
-[SPEC.md](SPEC.md). Note: its figures were measured on dumps read this way.
+[`ym-to-ymxs`](tools.md#9-ym-to-ymxs) converts each frame to a tune
+row. For repeated passages see [repeat options](#8-the-tune). For
+a missing effect, check [slot decoding](#4-the-slots) and
+[preemption](#7-the-effects-of-a-row).
+
+The [YMXS specification](SPEC.md) defines the resulting tune.
+The original dump measurements used these import rules.
 
 ---
 
 ## 1. Definitions
 
-**1.1** A *dump* is F frames and the format its first four bytes name: a
-YM5! or YM6! dump has a header, D samples and three strings before the
-frames (2.1), and the frames of a YM3! or YM3b dump follow those four bytes
-(2.6). Every field of more than one byte is most significant byte first,
-except in an archive header (2.5).
+**1.1** The first four bytes identify the *dump* format. It contains
+F frames. Read multibyte fields most significant byte first except in
+archive headers (2.5).
 
-**1.2** A *frame* of a dump is one call of the dump's player: sixteen
-bytes, one a register R0 to R15 of the YM2149; R14 and R15, the I/O
-ports, are each the count of one effect (section 4). A frame of a YM3
-dump is fourteen bytes, R0 to R13, and its R14 and R15 are 0. The reading
-produces one row a frame.
+| Format | Before the frames | Registers per frame |
+|---|---|---|
+| YM5! or YM6! | Header, D samples and three strings (2.1) | R0 to R15 |
+| YM3! or YM3b | Four format bytes (2.6) | R0 to R13 |
+
+**1.2** A *frame* represents one call of the dump's player. The
+sixteen bytes of a YM5 or YM6 frame include two effect counts in
+the I/O ports R14 and R15 (section 4). For a fourteen-byte YM3 frame,
+use 0 for both ports.
 
 **1.3** A *slot* is one of two fields of a frame, in the high bits of
 four registers and the two I/O ports (section 4), *on* or *off* in a
@@ -320,15 +325,13 @@ that point unplayed.
 
 ---
 
-## 10. What is here
+## 10. Implementations and examples
 
-The Java reading is `src/main/java/org/ymxs/ym/`, the Go reading
-`go/ym/`; the depacker of 2.5 is a port of the LZH code of Arnaud
-Carré's ST-Sound library. Five tunes under `doc/tunes` were written by
-`ym-to-ymxs`, `circus`, `digidrum`, `retrigger`, `turrican-2` and
-`two-tunes`, and the tests read every one back. `src/test/resources/packed.ym`
-is 162 bytes of `-lh5-` archive whose dump is the tune of
-`doc/tunes/circus.json`. `ReadTest` builds a dump in the test, so the
-bytes of each frame are in the test; `PackedTest` compares the unpacked
-dump against a tune read another way; `PipeTest` runs the tools in a
-pipe.
+The [Java](../src/main/java/org/ymxs/ym) and [Go](../go/ym) importers
+use a port of Arnaud Carré's ST-Sound LZH code (2.5).
+
+[packed.ym](../src/test/resources/packed.ym) is a 162-byte `-lh5-`
+archive for [circus.json](tunes/circus.json). The five import examples
+in [tunes](tunes) are `circus`, `digidrum`, `retrigger`, `turrican-2`
+and `two-tunes`. `ReadTest` constructs frames, `PackedTest` checks the
+unpacked dump and `PipeTest` checks the command pipeline.

@@ -1,41 +1,49 @@
-# The tools
+# YMXS command guide
 
-Input, output, flags, exit codes and diagnostics for the five tools.
-Section 11 covers the Java and Go implementations and their differences;
-section 12 covers releases. Terms follow [SPEC.md](SPEC.md), with forms
-defined in [json.md](json.md) and [csv.md](csv.md).
+Choose a command below. Send input to standard input and redirect
+standard output to a file. Diagnostics go to standard error. Use
+`-silent` to hide progress while retaining errors and warnings.
+
+| Task | Command |
+|---|---|
+| Import a dump | [ym-to-ymxs](#9-ym-to-ymxs) |
+| Check a tune | [ymxs-check](#6-ymxs-check) |
+| Edit in a spreadsheet | [JSON and CSV converters](#7-ymxs-json-to-csv-and-ymxs-csv-to-json) |
+| Combine files | [ymxs-merge](#8-ymxs-merge) |
+| Connect the commands | [Pipeline example](#10-the-pipe) |
+
+See [SPEC.md](SPEC.md) for the structure, [json.md](json.md) and
+[csv.md](csv.md) for file formats, section 11 for Java and Go, and
+section 12 for releases.
 
 ---
 
 ## 1. Definitions
 
-**1.1** A *tool* reads one input from standard input, writes one output
-to standard output, and writes lines to standard error.
+**1.1** Each *tool* reads one input and writes one output using
+the standard streams above.
 
-**1.2** An *invocation* is one execution of a tool with a list of
-arguments and an input; it ends with an exit code (3.6).
+**1.2** An *invocation* runs a tool once with arguments and input.
+It returns an exit code (3.6).
 
 **1.3** A *line* on standard error ends with a line feed and begins with
 the tool's name and `: `, except the second and later lines of an error
 of several lines (4.1) and the lines of `bin/run` (11.2), which begin
 `run: `.
 
-**1.4** A *progress line* reports the figures of an invocation; sections
-6 to 9 define each tool's. A count in it is followed by its noun, singular
-for a count of 1 and plural for any other: `1 row`, `0 rows`, `2 rows`.
+**1.4** A *progress line* reports counts (sections 6 to 9).
+Use the singular only for 1, as in `1 row`, `0 rows`, `2 rows`.
 
-**1.5** An *error* is a fault of the input, of the call, or of a read or
-a write, and ends the invocation; after an error of the input, standard
-output is empty.
+**1.5** An *error* ends the invocation. Input errors leave standard
+output empty. Invalid arguments and failed reads or writes are also
+errors.
 
-**1.6** A *warning* is a finding of the check of section 5 in a tune the
-tool read, a rule of SPEC.md 6 the tune breaks; the invocation continues and
-the output is that of a tune free of warnings.
+**1.6** A *warning* reports a breach of a writer rule (SPEC.md 6).
+Processing continues with the same output (section 5).
 
-**1.7** The *text* of an input is its bytes decoded as UTF-8, and the
-bytes of an output are its text encoded as UTF-8. A *character count*
-is in UTF-16 code units: two for a character outside the Basic
-Multilingual Plane.
+**1.7** Decode input *text* and encode output text as UTF-8. Count
+characters in UTF-16 code units. A character outside the Basic
+Multilingual Plane counts as two.
 
 ---
 
@@ -64,9 +72,8 @@ below, and a Go executable built from the command directory (section 11).
 
 ## 3. An invocation
 
-**3.1 The arguments.** Every argument is a flag. All tools accept and
-remove `-silent` at any position. Each remaining argument must be a
-flag of that tool (9.2 for `ym-to-ymxs`); otherwise the call is wrong.
+**3.1 The arguments.** Remove `-silent` wherever it occurs. Every
+remaining argument must be a flag of the tool (9.2 for `ym-to-ymxs`).
 
 **3.2 A wrong call.** An invocation of `ymxs-check`, `ymxs-json-to-csv`,
 `ymxs-csv-to-json` or `ymxs-merge` with an argument other than `-silent`
@@ -75,21 +82,27 @@ defines a wrong call of `ym-to-ymxs`:
 
     <tool>: <tool> reads its input on standard input and writes it on standard output. Its one flag is -silent.
 
-**3.3 `-silent`.** With `-silent` a tool omits its progress lines; an error
-and a warning are written as before.
+**3.3 `-silent`.** Omit progress lines. Retain errors and warnings.
 
-**3.4 Reading.** A tool reads standard input to its end before writing
-to standard output or standard error, a wrong call excepted; where the
-read fails it writes `cannot read standard input: ` and the message of
-the failure, and exits with 2.
+**3.4 Reading.** For a valid call, read all input before writing to
+either stream. On failure report `cannot read standard input: ` and
+the failure message. Exit with 2.
 
-**3.5 Writing.** Where a write to standard output fails, the tool writes
-`cannot write standard output` and exits with 2.
+**3.5 Writing.** If the output write fails, report
+`cannot write standard output` and exit with 2.
 
 **3.6 The exit code.**
 
-| exit | the invocation |
+| Code | Result |
 |---|---|
+| 0 | Output written and any warnings reported |
+| 1 | Input error reported with empty standard output |
+| 2 | Invalid call or failed read or write |
+
+**3.7 The order.** Write the output once. Each command section lists
+the diagnostics before and after that write.
+
+---|---|
 | 0 | completed: the output is written, and every warning found is reported |
 | 1 | ended with an error of the input: the error is reported, and standard output is empty |
 | 2 | ended with a wrong call, or with a failed read or write |

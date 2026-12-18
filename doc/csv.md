@@ -40,9 +40,10 @@ digits `0` to `9`, -2,147,483,648 to 2,147,483,647, with any white space
 before and after it, which a reader removes.
 
 **1.8** Number tune blocks from 1. Within each tune, number sources
-and transformations separately from 1. Use block order throughout.
-Number tune rows, source rows and transformation entries from 0, in
-file order. Each entry number is its lookup key.
+and transformations separately from 1, all in block order. In
+`registers` and timer blocks, `row` selects the tune row, starting at
+0. In `value` and `entry` blocks, assign source rows and lookup keys
+from 0 in file order. Ignore their `row` and `key` cells on input.
 
 ---
 
@@ -142,10 +143,10 @@ For each start and each mapping change on its timer, require every
 identity value to fit its register. For a lookup require a valid key
 and an entry that fits the register (json.md 4.3, SPEC.md 3.6.5).
 
-A missing or empty set of `value` blocks leaves V = 0, a structure
-error (SPEC.md 1.11, 5.3). Through version 12 assume width 1 in this
-case. For a wider target stop at 4.1 step 6 with `a source of 1 values
-a row on setRn, which reads U` (5.1).
+If the `value` blocks supply no rows, V = 0. Report a structure error
+at each start of that source (SPEC.md 1.11, 5.3). Through version 12
+assume width 1 in this case. For a wider target stop at 4.1 step 6
+with `a source of 1 values a row on setRn, which reads U` (5.1).
 
 **3.7** Emit one `registers` row line per tune row that writes a
 register, syncs a voice or sets a sync length (6.2). Use the ranges in
@@ -195,7 +196,7 @@ Apply the first matching operation (json.md 6.2).
 |---|---|
 | `stop` = `1` | Stop |
 | `source` filled | Start |
-| Any other field before `stop` except `row` | Change |
+| Any field from `target` through `last` in 3.9 filled | Change |
 | Otherwise | Leave the effect unchanged |
 
 Independently apply `claim` and `restore` when set to `1`. Missing
@@ -250,8 +251,9 @@ Apply all matching version rules (5.1, json.md 2.4).
 | 3 and 4 | Skip `deferred` and treat it as clear. |
 | 3 | Require one value per source row and targets 0 to 13. |
 
-For a repeated row number on one timer, replace the entire earlier row
-line.
+For each timer and row number, check every line in file order. Use
+only the last line across blocks, including its empty cells, claims
+and restores. Only `registers` combines lines by column (3.8).
 
 **3.11** Each `transformation` block has one row line. The nth block
 in a tune opens transformation n.
@@ -284,8 +286,8 @@ together (5.3). Return the multi on success.
    the first heading.
 2. Require `multi` first with one row line. Check `format` = `ymxs`,
    then `version`, a whole number from 3 to 14 (json.md 2.4).
-3. Require `tune` next. Number tunes from 1. Apply steps 4 to 8 per tune
-   (3.2).
+3. If the file ends after `multi`, go to step 9 (5.3). Otherwise require
+   `tune` next. Apply steps 4 to 8 per tune, starting at tune 1 (3.2).
 4. Require one `tune` row line. Read `rows` as a whole number R. Below
    1 the table is empty (SPEC.md 1.11). Report R as supplied (5.1).
 5. Read the blocks in file order as below, then check source widths.
@@ -294,8 +296,9 @@ together (5.3). Return the multi on success.
    number and `repeat` as empty or a whole number.
 8. For versions 7 to 12 check mapping part counts (json.md 7.1 step 10).
    Through version 12 verify that each source has a start and each
-   transformation a selection (json.md 6.9).
-9. After all tunes, check the multi against SPEC.md 2 and 3 (5.3).
+   transformation a selection, then rebuild both lists and renumber
+   references (json.md 6.9). In later versions keep both lists intact.
+9. After all tunes, check the multi in SPEC.md 1.12 order (5.3).
 
 **Step 5.** Apply version restrictions in 3.10. Reject unlisted blocks.
 
@@ -462,16 +465,17 @@ line. Omit trailing blank lines.
 
 **6.2** Always emit `registers`, even with only the column line. Include
 all register columns. Add sync and length columns only for voices using
-each field. Emit rows as in 3.7.
+each field. Emit rows as in 3.7. Within `registers` and each timer
+block, emit lines in ascending `row` order.
 
 Emit one block per timer with operations, claims or restores. Include
 every column in 3.9 except unused `claim` and `restore` columns. Emit
 one line for each row acting on, claiming or restoring that timer.
 
 **6.3** Use decimal whole numbers. Only negative values have a sign.
-Quote cells per 2.5. Leave absent fields empty, including unchanged
-registers and lengths and a play-once `repeat`. Set flags with `1`,
-clear them with empty cells. Write supplied mapping parts in register
+Quote cells per 2.5. Leave absent fields, clear flags and a play-once
+`repeat` empty. Write `1` for set flags. Write every supplied value,
+even if it repeats the previous value. Write mapping parts in register
 order as `rN:k` pairs separated by single spaces.
 
 **6.4** Reading and re-emitting a valid emitted file must reproduce its
@@ -481,8 +485,8 @@ text exactly (SPEC.md 1.11).
 
 ## 7. The two forms
 
-**7.1** Preserve numbers and text between forms. For index i in a tune
-column, use the line with `row` i. Empty cells represent omitted values.
+**7.1** Preserve numbers and text between forms. Expand JSON runs
+before matching cell i to `row` i. Empty cells represent omitted values.
 Omit a register line only if the row sets neither registers nor syncs
 nor lengths. Omit a timer line if all its columns are unset. For voice
 `v` (`a` to `c`) use the capital letter V (`A` to `C`) in CSV headings.
@@ -505,10 +509,11 @@ nor lengths. Omit a timer line if all its columns are unset. For voice
 | Timer field | Same cell, empty for -1 |
 | `timerT.mapping.rN` | Include `rN:k` in `mapping` for k other than -1 (6.3) |
 
-**7.2** A file of either form, read and emitted in the other, then read
-and emitted in the first, is the text it was, except a file whose title,
-composer, writer, source name or transformation name has a line feed or a
-carriage return in it, which the emitter of this form reports (5.4).
+**7.2** For valid emitter output (6.4, json.md 9.9), converting to the
+other form and back must reproduce the original text. CSV cannot
+encode line feeds or carriage returns in text (5.4). For other input,
+preserve the decoded structure. Emit version 14, dropping skipped
+fields and using the layout of the destination form.
 
 ---
 
@@ -554,6 +559,6 @@ row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,l
 | Row | Timer A |
 |---|---|
 | 0 | Start with both resets set and `deferred` clear. Identity `r8:0` needs no `transformation` block. Cut 0 to 1 covers all of `square 13`. |
-| 1 | Change prescaler and count with resets clear. Fill only `row`, `prescaler` and `count`. |
+| 1 | Repeat prescaler 50 and set count 61 with both resets clear. Fill only `row`, `prescaler` and `count`. |
 | 2 | Omit the timer line. Only `registers` changes, setting R0 and R1. |
 | 3 | Stop. Fill only `row` and `stop`. |

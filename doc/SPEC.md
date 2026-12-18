@@ -371,11 +371,12 @@ checking a multi. Prefixes accumulate.
    check L below F.
 
 Use the rows and order of 3.8.4 for copy from frame. Within each check,
-visit values in each source row from index 0. For a transformation with
-1 to 256 entries, check the last key before lookup. Compare the selected
-entry with the register maximum only for an entry in 0 to 255. Skip
-lookups and key checks for other transformation lengths. Z is the row
-number of the first start specified in step 6 or 7.
+visit values in each source row from index 0. Skip negative values
+after reporting them. For a transformation with 1 to 256 entries,
+report keys above the last key and look up only valid keys. Compare
+only entries in 0 to 255 with the register maximum. Skip lookups and
+key checks for other transformation lengths. Z is the row number of
+the first start in step 6 or 7.
 
 ---
 
@@ -595,10 +596,10 @@ shows the first row for new length R' and place P at the frame.
 its frame.
 
 **3.5.5** A `Stop` or immediate `Start` discards the pending start. A
-new pending start replaces it. A `Change` updates the running effect
-only, preserving the pending values and cut. Changing the running cut
-moves the switch to its new last tick. Wrap (4.5) and end (4.6) preserve
-pending starts.
+new pending start replaces it. A `Change` updates the kept values
+(1.7) and the running effect (4.3). It leaves the saved start intact.
+Changing the running cut moves the switch to its new last tick. Wrap
+(4.5) and end (4.6) preserve pending starts.
 
 ### 3.6 Transformations and mappings
 
@@ -615,22 +616,19 @@ transformation, with its key range limited by its entry count.
 
 A part selects a transformation of the tune's list by number (1.9).
 
-**3.6.3 Mapping a source row.** Transformation lookups are optional. A
-*mapping* maps a register to a *part*, the number of a transformation, 0
-the identity. A `Start` or a `Change` sets the part of each register its
-mapping lists, as a value the timer keeps (1.7); the part of every other
-register is the one the timer keeps, the identity before a row sets it.
-Value i of a source row reaches register i of the target through the part
-of that register (3.1.1), and a part of a register the target leaves
-alone is skipped.
+**3.6.3 Mapping a source row.** A *mapping* assigns a *part* to each
+listed register. Part 0 selects identity. Part n selects transformation
+n. Initially every part is 0. A `Start` or `Change` updates only the
+listed parts (1.7). For value i use the part of register i in target
+order (3.1.1). Ignore parts outside the target during lookup.
 
-Each effect has a part for each register. A `Start` installs the parts
-the timer keeps after its row when it connects the source and target
-(1.7). A `Change` with a mapping replaces the part of each register it
-lists for subsequent ticks, preserving the effect's source, target, rate,
-cut and place, and the parts of the other registers; a `Change` without
-one preserves the parts. A deferred `Start` keeps the parts of its row
-while pending; a `Change` sets the running effect alone (4.3).
+A `Start` installs the parts kept after its row when it connects the
+source. A `Change` also updates the listed parts for subsequent ticks.
+A mapping alone preserves source, target, rate, cut and place (4.3).
+
+Note: suppose a pending start saved part n for R8. A change to part
+0 for R8 makes subsequent ticks use identity until the switch. The
+switch installs n for ticks. A later start omitting R8 inherits 0.
 
 **3.6.4 Applying a mapping at a tick.** Read the source row at the
 place. For each value i:
@@ -927,7 +925,9 @@ until a later `Start`.
 
 **Deferred start on a running timer.** Replace any pending `Start`.
 Save the source, cut, reset flags and values kept after this row.
-Continue the current effect until the switch (5.2 step 4).
+Continue the current effect until the switch (5.2 step 4). At the
+switch perform the steps below with the saved values. Do not update
+the kept values again or defer the start a second time.
 
 **Other starts, including a start performed at a tick.** Discard any
 pending `Start`. Use the target, prescaler, count and parts kept after
@@ -1096,7 +1096,9 @@ start.**
   (3.6.4).
 
 **6.3 The check.** Scan the rows once. Each timer starts with an empty
-model. Track its pending `Start` and its effect independently. An effect
+model. Track the values kept under 1.7 separately from this model.
+Resolve each start at its row, even if step 1 installs it later. Track
+the pending `Start` and the running effect independently. An effect
 records target, source, start row S and first idle row U (6.4). A
 repeating source has unbounded U until a deferred start bounds it. At
 row N, the effect runs if N < U. It is *reckoned* if U is bounded or
@@ -1122,7 +1124,8 @@ For each row N from 0 to the last, in order:
    - (b) `Stop`. Clear the pending start. Close and remove any effect
      present, even if idle. If absent, report rule 3 unless N is the
      repeat row.
-   - (c) `Change`. Preserve the model, run and pending start.
+   - (c) `Change`. Update the values kept for later starts. Preserve
+     the model, run and pending start.
 3. For each running effect except copy from frame, count N if the row
    sets its target register in R0 to R12. Then for each voice in
    `syncs`, A to C, report rule 1(f) for each timer running on either
@@ -1297,8 +1300,10 @@ started on Timer A on `setR8` at row 0, changed at row 1, stopped at row
     {"result":0,"w":{"0":251,"1":4},"e":{}}
     {"result":0,"w":{"0":89,"1":2,"7":56,"8":12},"e":{"A":{"stop":{}}}}
 
-Frame 4 reads row 0 again, so its line is the second line; one pass and
-one loop is eight frames (7.5).
+Row 1 records the repeated prescaler because the change supplies it.
+Row 2 omits Timer A because it continues without an operation.
+Frame 4 repeats the line for row 0. One pass and one loop span eight
+frames (7.5).
 
 ---
 

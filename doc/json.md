@@ -49,7 +49,9 @@ includes that member and *absent* otherwise.
 **1.9 Runs.** In versions 13 and 14, expand each negative element -n
 into n cells of -1 in `registers` (5.1), timer columns (6.1), `mapping`
 (6.7) and `syncSteps` (5.5). Each other element occupies one cell.
-After expansion the column must contain R cells (8.1).
+Expand each column separately to exactly R cells (8.1). Match cells
+by row after expansion. Never expand runs in `syncs`, source rows or
+transformation entries.
 
 Emit each maximal run as one element. For example, encode `-1,-1,-1`
 as `-3` and a single -1 as `-1`. Through version 12, values below -1
@@ -170,8 +172,9 @@ width throughout `values`. Each row is a whole number, a pair of whole
 numbers or a triple of whole numbers (8.1). Encode a pair or triple
 as an array and a single value as a number.
 
-Empty `values` is an empty source, a structure error (SPEC.md 1.11,
-8.3). Through version 12, read it as width 1. For wider targets, stop at
+Empty `values` means an empty source. Report a structure error at
+each start of that source (SPEC.md 1.11, 8.3). Through version 12,
+assume width 1 in this case. For wider targets, stop at
 step 8 of 7.1 with `a source of 1 values a row on setRn, which reads U`
 (8.1).
 
@@ -211,10 +214,10 @@ for voices A, B, C. Emit only columns used by at least one row. A
 `syncs` cell of 1 syncs the voice (SPEC.md 3.9). Zero skips sync and is
 the default for absent columns. Reject other values (8.1).
 
-**5.5 The sync lengths.** For `syncSteps`, -1 preserves the previous
-length and is the default for absent columns. Other whole numbers set
-the length (SPEC.md 1.6, 3.9.1). Values outside 1 to 16 are structure
-errors (8.3).
+**5.5 The sync lengths.** In versions 13 and 14, a `syncSteps` cell of
+-1 preserves the previous length and is the default for absent columns.
+Other whole numbers set the length (SPEC.md 1.6, 3.9.1). Lengths
+outside 1 to 16 are structure errors (8.3).
 
 Version 12 stores lengths per row, default 1. Set a length when it
 differs from the preceding length (initially 1). Also set it at the
@@ -249,8 +252,10 @@ from frame (SPEC.md 3.8). For a cut change check V for every start on T.
 | `claim` | 1 | a claim of Timer T at the row (SPEC.md 1.6, 4.7); -1 is clear |
 | `restore` | 1 | a restore of Timer T at the row (SPEC.md 1.6, 4.7); -1 is clear |
 
-**6.2** At row i use the first matching case. Include every supplied
-field. A cell of -1 means absent, or clear for resets and `deferred`.
+**6.2** At row i use the first matching case below. A field is supplied
+if its expanded cell differs from -1. For `mapping`, test each part
+separately. One or more supplied parts constitute a mapping.
+Zero counts as supplied, including source 0 and identity part 0.
 
 | Condition | Operation |
 |---|---|
@@ -263,8 +268,9 @@ Independently, `claim` and `restore` each apply when set to 1.
 
 **6.3** Check columns in 6.1 order as read (6.4, 6.6, 6.7), then check
 combinations in 6.4 order. Omitted columns read as -1 throughout. Emit
-only used timers and fields in the same order, including set flags,
-claims and restores. A timer with only stops needs only `stop`.
+only timers and fields used, in the same order, including set flags,
+claims and restores. Preserve repeated values. Leave omitted fields
+unset even when the timer keeps a value for playback.
 
 **6.4** Report these form errors (8.1).
 
@@ -338,6 +344,10 @@ timers A to D. Reject unused sources and transformations (8.1).
 - Append transformations on first selection by a start or remap, reading
   parts from 0. Merge equal names and entries.
 
+Replace each source and part number with its new list number. All
+references to merged entries use the same number. Preserve 0 for
+copy from frame and identity.
+
 Note: version 12 output already follows this order.
 
 ---
@@ -372,7 +382,7 @@ together (8.3). Return the multi on success.
     transformations are used (6.9).
 11. Build one row per index with its registers, timer operations, claims
     and restores.
-12. After all tunes, check the multi against SPEC.md 2 and 3 (8.3).
+12. After all tunes, check the multi in SPEC.md 1.12 order (8.3).
 
 **Step 6.** For each row reject the first applicable case (8.1).
 
@@ -546,13 +556,13 @@ inside each array or object. At depth d, *indent* by 2d spaces.
 | value | depth | layout |
 |---|---|---|
 | the file's object | 1 | one key a line (9.3) |
-| `tunes` | 2 | one tune a line (9.5) |
+| `tunes` | 2 | start each tune on a new line (9.5) |
 | a tune | 3 | one key a line (9.3) |
-| `sources` | 4 | one source a line (9.5) |
-| `transformations` | 4 | one transformation a line (9.5) |
+| `sources` | 4 | start each source on a new line (9.5) |
+| `transformations` | 4 | start each transformation on a new line (9.5) |
 | `registers`, `syncs`, `syncSteps`, `timerA` to `timerD` | 4 | one key a line (9.3) |
-| a source | 5 | one line (9.4) |
-| a transformation | 5 | one line (9.4) |
+| a source | 5 | inline members (9.4) |
+| a transformation | 5 | inline members (9.4) |
 | a column | 5 | 20 values a line (9.6) |
 | `values` | 6 | 20 values a line (9.6) |
 | `entries` | 6 | 20 values a line (9.6) |
@@ -565,9 +575,10 @@ inside each array or object. At depth d, *indent* by 2d spaces.
 except the last with a comma. Close on a new line at indent d - 1 with
 `}`. Use `{}` for empty objects.
 
-**9.4** Write other depth 5 objects on one line with comma-space
-separators, as in `{"name": "square 13", "repeat": 0, "values": [13,0]}`
-(10).
+**9.4** At depth 5 use the key format of 9.3 for each source and
+transformation. Separate members with comma-space.
+Break lines only inside `values` and `entries` as required by 9.6.
+For example, write `{"name": "square 13", "repeat": 0, "values": [13,0]}`.
 
 **9.5** Use the line breaks, commas and indentation of 9.3 for arrays at
 depths 2 to 4. Enclose elements in brackets. Write empty arrays as `[]`.
@@ -575,10 +586,11 @@ depths 2 to 4. Enclose elements in brackets. Write empty arrays as `[]`.
 **9.6** At depths 5 and 6 use brackets and comma separators without
 spaces. After every twentieth element followed by a comma, insert a line
 feed and indent d after the comma. Each run (1.9) counts as one element.
-Write `[]` for an empty array.
+A pair or triple in `values` counts as one element. Write its numbers
+with commas and no spaces. Write `[]` for an empty array.
 
-**9.7** A number is decimal, `-` before one below 0 and the one sign. `null`
-is the `repeat` of a table that plays once. A text is in quotation marks
+**9.7** Write decimal integers with a minus sign only for negative
+values. Use `null` for a play-once `repeat`. Enclose text in quotes
 with `"` as `\"`, `\` as `\\`, U+0008 as `\b`, U+000C as `\f`, U+000A as
 `\n`, U+000D as `\r`, U+0009 as `\t`, every other U+0000 to U+001F as
 `\u00XX`, XX two upper-case hexadecimal digits, and every other character as
@@ -646,14 +658,15 @@ timer columns and one mapping column. In `r8`, `[-3,12]` leaves R8
 unchanged for three rows then sets it to 12 (1.9). Omit `deferred`
 because it is always clear (6.3).
 
-| Row | Timer A |
+| Row | Timer A after expansion |
 |---|---|
-| 0 | Start on R8 with both resets. Identity needs no transformations. Cut 0 to 1 covers all of `square 13`. |
-| 1 | Set prescaler and count with both resets clear. |
-| 2 | Leave Timer A unchanged. All timer cells are -1. |
-| 3 | Stop. |
+| 0 | Start on R8 with both resets. `mapping.r8` = 0 selects identity. Cut 0 to 1 covers all of `square 13`. |
+| 1 | Repeat prescaler 50 and set count 61 with both resets clear. Preserve both fields. |
+| 2 | All timer cells are -1. The effect continues. |
+| 3 | `mapping.r8` is -1, so the stop is valid. Write R8 after the stop. |
 
-See `doc/tunes/example.csv` for the same tune in CSV (csv.md 8).
+Compare the frame record in SPEC.md 7.6 and `doc/tunes/example.csv`
+(csv.md 8).
 
 **10.3 A fade.** `doc/tunes/fade.json`, informative, uses the `Vn` volume
 transformations of SPEC.md 3.6.5. Its `transformations` array begins with

@@ -18,1131 +18,538 @@ The Go module is `github.com/odipar/ymxs/go`.
 
 ## Published
 
+Each release links to its build tag and the full historical notes. Use
+[SPEC.md](SPEC.md) for current behaviour.
+
+From structure 3 onwards, each release writes its structure version and
+reads versions 3 through that version. A version error lists those numbers
+in ascending order. In Go, `text.Version` tracks the writer.
+
+The 12 import cases use the eleven YMXR `ym/test` dumps and
+`src/test/resources/packed.ym`. For 0.8.0 through 0.12.0, all 12 matched
+the preceding release after conversion to the new format, including
+reports. Both previous CSV examples converted to the new tunes. Checker
+comparisons include exit, output and report. Test totals use `bin/suite`.
+
 ### 0.14.1, 2026-12-17
 
-<https://github.com/odipar/YMXS/releases/tag/v0.14.1>, built from the
-commit tagged `v0.14.1`.
+[v0.14.1](https://github.com/odipar/YMXS/releases/tag/v0.14.1) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L21-L45) · 302 tests passed, 0 skipped
 
 | Release | Structure |
 |---|---|
 | 0.14.1 | 14 |
 
-Spreadsheet CSV imports (#136) now skip these characters.
+Spreadsheet CSV imports (#136). Ignore trailing commas on headings, lines
+of commas and whitespace except a comma-only first source or
+transformation row, and one trailing carriage return per line. Skip one
+initial U+FEFF in JSON or CSV. Semicolon separators remain invalid.
 
-- Commas after headings and lines of commas and whitespace (csv.md 1.3,
-  1.4). Preserve a comma-only first data row in a `source` or
-  `transformation` block (2.1).
-- One trailing carriage return per CSV line (1.2).
-- One initial U+FEFF in CSV or JSON (csv.md 1.2, json.md 1.3).
-
-Semicolon separators remain invalid.
-
-All 28 tunes in `doc/tunes` and the conformance kit survived a LibreOffice
-CSV round trip. The 0.14.0 Go tools rejected all 28 saved files. For the
-original 28 tunes and twelve dumps through `ym-to-ymxs`, all five tools
-matched 0.14.0 output and reports byte for byte.
-
-`bin/suite` passed 302 tests with 0 skipped.
+All 28 example and kit tunes survived a LibreOffice round trip. The 0.14.0
+Go tools rejected all 28 saved files. All five tools matched 0.14.0 output
+and reports on the originals and twelve dump imports.
 
 ### 0.14.0, 2026-12-03
 
-<https://github.com/odipar/YMXS/releases/tag/v0.14.0>, built from the
-commit tagged `v0.14.0`.
+[v0.14.0](https://github.com/odipar/YMXS/releases/tag/v0.14.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L47-L66) · 295 tests passed, 0 skipped
 
-The structure's version is 14: a row has the timers it claims and the
-timers it restores (#133).
+Structure 14 adds explicit timer ownership (#133). Claim before use (frame
+step 3) and restore after writes (step 5). Explicit timers start with the
+host. Versions through 13 use implicit timers.
 
-- **Claims and restores.** A claim at step 3 of a frame makes a timer the
-  tune's, and a restore at step 5 stops it and makes it the host's again
-  (SPEC.md 1.10, 4.7). A timer some row claims or restores is explicit,
-  and the host has it before row 0.
-- **The check** reports seven conditions on them (1.11), and rule 3(c) a
-  `Stop` after a restore.
-- **JSON and CSV** have `claim` and `restore` columns after `stop`, and
-  the record has `claims` and `restores` (7.4). A file of version 13 or
-  before reads with every timer implicit.
-- **The kit** has an eighteenth tune, `claims`.
-
-Checks: `bin/suite` green on #133, 295 tests and 0 skipped.
+JSON and CSV add `claim` and `restore` after `stop`. Records use `claims`
+and `restores`. Seven new errors cover ownership, and rule 3(c) flags a
+stop after restore. Kit tune 18 is `claims`.
 
 ### 0.13.1, 2026-11-30
 
-<https://github.com/odipar/YMXS/releases/tag/v0.13.1>, built from the
-commit tagged `v0.13.1`.
+[v0.13.1](https://github.com/odipar/YMXS/releases/tag/v0.13.1) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L68-L101) · 283 tests passed, 0 skipped
 
-The structure's version is 13, as in 0.13.0.
+Structure 13. `ym-to-ymxs` omits unchanged timer fields. For 555 dumps
+(YMXR fixtures and corpus), JSON fell 3.9%, from 77,493,875 to 74,496,372
+bytes. Register columns still dominated. `ymxs-check` reports and exits
+matched. YMXR 0.24.0 produced 550 identical files and 5 up to 4 bytes
+shorter with identical frame traces.
 
-`ym-to-ymxs` writes each start and change without the fields its timer
-keeps already (ym.md 8.4; SPEC.md 1.7): a target, a prescaler or a count
-equal to the value the timer keeps before the row in every pass, and a
-cut of the whole table of the source. `Tunes.lean` in the Java tree and
-`ymxs.Lean` in the Go tree make the same tune.
+| JSON bytes | Before | After |
+|---|---:|---:|
+| DBA 2 | 228,431 | 146,179 |
+| Synergy Credits | 219,874 | 143,022 |
+| DBA 5 | 307,553 | 207,836 |
 
-- **Smaller files.** Over the 555 dumps of YMXR's `ym/test` and the corpus
-  the JSON is 74,496,372 bytes against 77,493,875, 3.9% smaller, since the
-  register columns are most of it. `DBA 2` of `ym/test` goes from 228,431
-  bytes to 146,179, and `Synergy Credits` from 219,874 to 143,022.
-- **The same tune.** On every dump `ymxs-check` reports the same lines and
-  exits the same, and YMXR 0.24.0's `ymxs-to-ymxr` writes the same tune
-  file from 550 and, from 5, a tune file up to 4 bytes shorter with the same
-  record under `ymxr-trace`, frame for frame.
-- **`doc/cuts.md`** describes a change of the cut in place of the separate
-  operation of versions 8 to 12 (#129).
+Against Go 0.13.0, 5 of 12 imports matched byte for byte and 7 shrank.
+Import reports and exits and checker reports matched. The checker also
+matched on 27 kit and example tunes. Both CSV examples converted
+correctly. The cut guide now uses changes instead of the versions 8 to 12
+operation (#129).
 
-Against the Go tools of 0.13.0: `ym-to-ymxs` reads the eleven dumps of
-YMXR's `ym/test` and `src/test/resources/packed.ym` with the same report
-and exit, and `ymxs-check` reports the same on the output of both; five
-files come out the same bytes and the other seven smaller, `DBA 2` 146,179
-bytes against 228,431 and `DBA 5` 207,836 against 307,553. `ymxs-check`
-reports the same on the 27 tunes of the kit and the examples of 0.13.0,
-and `ymxs-csv-to-json` reads its two CSV examples into the tunes under
-`doc/tunes`.
-
-Checks: `bin/suite` green, 283 tests and 0 skipped.
+Both `Tunes.lean` and `ymxs.Lean` drop a target, prescaler or count only
+if it matches on every pass. Whole-table cuts are implicit. See ym.md 8.4
+and SPEC.md 1.7.
 
 ### 0.13.0, 2026-11-30
 
-<https://github.com/odipar/YMXS/releases/tag/v0.13.0>, built from the
-commit tagged `v0.13.0`.
+[v0.13.0](https://github.com/odipar/YMXS/releases/tag/v0.13.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L103-L181) · 278 tests passed, 0 skipped
 
-The structure's version is 13, every proposal of the review of version 12
-(odipar/YMXS#122, #127): an operation is a start, a change or a stop, each
-timer keeps the values a row leaves, a tune lists its sources and
-transformations and selects them by number, a mapping is a part a
-register, a sync is a field of a target, a voice keeps its sync length,
-and JSON writes a run of -1 as one element. A writer writes 13, and a
-reader reads 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3.
+Structure 13 (#122, #127). Use `Start`, `Change` and `Stop`. Timers retain
+omitted fields, including per-register mappings. Select sources and
+transformations by list number. JSON compresses runs of -1. `SetTone` and
+`SetVoice` gain sync (targets 25 to 27 and 28 to 30). A voice retains its
+sync length.
 
-- **The operations.** `Start`, `Change` and `Stop` in place of `Start`,
-  `Retune`, `Stop`, `Remap` and `Recut` (SPEC.md 1.7, 4.3). A `Change`
-  has a prescaler, a count, a mapping and a cut, each present or absent,
-  and the two resets; a `Start` has a source number, a target present or
-  absent, `deferred` and a `Change`. Each timer keeps a target, a
-  prescaler, a count and a part a register, which a start and a change set
-  at their frame, and a start runs with those it keeps after its row, its
-  cut the whole table where it has none. A change on an idle timer sets
-  them and leaves the timer idle, so every tick has a source connected.
-  Rules 3, 4 and 5 go, every place is row 0 before the first frame, and
-  rules 6 and 7 are rules 3 and 4.
-- **Sources, transformations and mappings.** A tune lists its sources and
-  its transformations, started or not and selected or not; a start
-  selects a source by number, 0 copy from frame, and a part a
-  transformation, 0 the identity (1.9). A source is rows of one to three
-  values, and a mapping maps a register to its part (3.6.3). The
-  connections, the width types, `Mapping`, `Part` and `Identity` go, and
-  so do the first-start order and the equality of sources. New errors of
-  the structure: a source or a part outside its list, a start of no
-  target, no prescaler or no count where the timer keeps none, a change of
-  no field and no reset, and the shape and width of a source (1.11).
-- **Syncs.** `SyncTone` goes: `SetTone` and `SetVoice` have `sync`, and
-  targets 25 to 27 are `syncToneA` to `syncToneC` and 28 to 30
-  `syncVoiceA` to `syncVoiceC`, the period through a sync, then the volume
-  (3.1, 3.9). A voice keeps its sync length until a row sets another
-  (1.6).
-- **The forms.** A JSON timer object has a column a field some row sets,
-  `stop` among them, and no `shape`; `mapping` is an object of columns
-  `r0` to `r13`; `syncSteps` is -1 where a row leaves a length; and in a
-  column of registers, timers, mappings and sync lengths n cells of -1
-  are the one element -n (json.md 1.9, 5.5, 6.1, 6.7). A CSV timer block
-  has twelve columns, and a mapping cell is pairs `rN:k` (csv.md 3.9,
-  3.10). A file of version 3 to 12 reads into version 13: a start sets
-  every field, the part of every register of its target included; a
-  retune, a remap and a recut are changes; the lists are the first-start
-  and first-use lists of version 12 (json.md 6.8, 6.9). Two readings
-  differ from version 12: a retune on an idle timer leaves it idle, and a
-  remap on a timer no row starts reads as a row that leaves that timer
-  alone.
-- **The record.** A start has every field, the kept values resolved; a
-  `change` replaces a `retune`, a `remap` and a `recut`, with the fields
-  it has; and `lengths` are the kept lengths (SPEC.md 7.4).
-- **The Go module.** `ymxs.Operation` is a `Start`, a `Change` or a
-  `Stop`; `ymxs.Change` has a pointer for each field that may be absent
-  and a map of parts; `ymxs.Tune` has `Sources` and `Transformations`;
-  `ymxs.Kept` and `ymxs.KeptAfter` are the values a timer keeps;
-  `ymxs.SetTone` and `ymxs.SetVoice` have `Sync`. `text.Version` is 13,
-  `text.Change` 13, and `text.Version12` reads the layout of version 12
-  or before.
-- **The examples.** The kit has a seventeenth tune, `kept`, a file of
-  version 13 whose record shows the values kept across the wrap, and
-  every file under `doc/tunes` is version 13: their JSON is 83,939 bytes,
-  317,780 at 0.12.0.
+Readers upgrade versions 3 to 12. Old starts set every field, including
+identity mappings. Retunes, remaps and recuts become changes. Retuning an
+idle timer leaves it idle. Ignore remaps on timers never started.
 
-Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release
-writes in 12 dumps of 12 the tune that `ym-to-ymxs` of 0.12.0 writes, read
-and written again by this release, but for the identity part of every
-register of each start's target, which a start of version 12 sets and this
-release leaves to the timer; it reports the same. `ymxs-check` exits,
-writes and reports the same on 25 of the 26 tunes of the kit and the
-examples of 0.12.0, and on `transformations` reports one warning fewer,
-the rule 5 line of a remap on an idle timer. `ymxs-csv-to-json` reads the
-two CSV examples of 0.12.0, and `ymxs-merge` its ten JSON examples, into
-the tunes of version 13 under `doc/tunes`.
+Kit tune 17, `kept`, checks retention across wrap. Example JSON shrank
+from 317,780 to 83,939 bytes. All 12 imports matched 0.12.0 after
+conversion except omitted identity mappings. Reports matched. Of 26
+checks, 25 matched. `transformations` lost one rule 5 warning for an idle
+remap. Both CSV examples and all 10 merged JSON examples matched the
+upgraded tunes.
 
-Checks: `bin/suite` green, 278 tests and 0 skipped.
+- `Start` combines a source number, optional target, `deferred` and a
+  `Change`. Change fields are optional prescaler, count, mapping, cut and
+  two resets. Apply updates at the frame, even when idle. Start with the
+  resulting values and default to the whole source. Initial place is row
+  0. Drop rules 3 to 5 and renumber 6 and 7 as 3 and 4.
+- Lists include unused items. Source 0 copies from frame. Part 0 selects
+  identity. Each source row has one to three values. Reject invalid list
+  references, shape or width, empty changes and starts missing a required
+  target, prescaler or count after inheritance. Old files derive lists by
+  first start and first use.
+- JSON drops `shape`, includes only used fields (including `stop`), and
+  maps `r0` to `r13` separately. In register, timer, mapping and sync
+  length columns, -n encodes n unchanged cells. CSV has twelve timer
+  columns with `rN:k` pairs. Records resolve starts, list only changed
+  fields in `change` and report retained `lengths`.
+- Go drops connection and width types and `Mapping`, `Part` and
+  `Identity`. `ymxs.Change` uses pointers and a parts map. `Tune` adds
+  `Sources` and `Transformations`, `SetTone` and `SetVoice` add `Sync`.
+  Use `Kept` and `KeptAfter`. `text.Change` is 13 and `text.Version12`
+  reads older layouts.
 
 ### 0.12.0, 2026-11-28
 
-<https://github.com/odipar/YMXS/releases/tag/v0.12.0>, built from the
-commit tagged `v0.12.0`.
+[v0.12.0](https://github.com/odipar/YMXS/releases/tag/v0.12.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L183-L250) · 250 tests passed, 0 skipped
 
-The structure's version is 12: a row sets the sync length of each voice, 1
-to 16 steps of the tone generator, in place of `evenSyncs`, and a sync is
-four writes at fixed times (SPEC.md 3.9), so a writer sets the level of
-the square after each restart of a hard sync (odipar/YMXR#412). A writer
-writes 12, and a reader reads 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3.
+Structure 12 replaces `evenSyncs` with per-voice `syncSteps` (1 to 16,
+default 1). In version 11, even syncs convert to 2, others to 1. Reject
+length fields through 11 and even flags outside 11.
 
-- **The sync.** A sync of a voice writes 0 to the coarse register of its
-  period, exactly one step later 0 to the fine register, exactly n steps
-  later the fine value, and exactly one step later the coarse value, a
-  step being 8 cycles of the chip's clock and n the voice's sync length
-  (3.9.1). The writes and their times are the same where a value before or
-  after the sync is 0. In Tattersall's model the period across them is the
-  fine value before the sync for one step, 0 for n steps, and the new fine
-  value for one step (3.9.2). In 0.11.0 the zeros came in either order,
-  the n steps began at the write after which both registers were 0, and a
-  row set only whether n was odd or even.
-- **The structure.** `Row`'s fourth field is `syncSteps` in place of
-  `evenSyncs`, a map from a voice to its sync length, 1 to 16; a voice
-  left out has a length of 1 (SPEC.md 1.6). A frame syncs at the length of
-  its row (3.9.3). A sync target's first tick after step 4 of a frame
-  syncs at the length of the row the frame before it read, and the later
-  ticks until the next frame at the length of the row the latest frame
-  read; where the frame's row starts the effect, or a `Start` is pending
-  on the timer at step 4, the first tick syncs at the length of the
-  frame's row (3.9.4). A row's length is then part of the next row's
-  condition, and in the note of 3.9.4 a writer sets the lengths of all
-  rows together, with a margin of up to 5 steps either way of the steps
-  between two ticks for the latency of the timer's interrupt. A length
-  outside 1 to 16 is an error of the structure, `a sync length of D for
-  voice V: a sync is 1 to 16 steps`, reported after the lines of the row's
-  timers (1.11, 1.12).
-- **The forms.** JSON has `syncSteps`, a column of lengths for each voice
-  of a length other than 1 at some row (json.md 5.5), CSV has the cells
-  `syncStepsA` to `syncStepsC` after the sync cells of the `registers`
-  block (csv.md 3.7), and the record has `lengths` after `s`, each voice
-  of a length other than 1 (SPEC.md 7.4). In a file of version 11 or
-  before `syncSteps` and a sync length cell are errors of the form. A
-  reader reads a file of version 11 with each voice of `evenSyncs`, or of
-  an `evenSyncA` to `evenSyncC` cell of 1, at a sync length of 2 and the
-  others at 1 (json.md 2.4, csv.md 3.10), and in a file of another version
-  `evenSyncs` and an even sync cell are errors of the form. A reader
-  reports a version other than 3 to 12 as `version N, and this reads 3, 4,
-  5, 6, 7, 8, 9, 10, 11 or 12`.
-- **The Go module.** `ymxs.Row.SyncSteps` is a `map[Voice]int` in place of
-  `EvenSyncs`, each voice's sync length, and `ymxs.Steps(row, voice)` is
-  the length at the row, 1 for a voice absent from the map;
-  `ymxs.MostSteps` is 16. `text.Version` is 12, `text.Steps` is 12, the
-  first version with sync lengths, and `text.Even` is 11, the one version
-  with even syncs. `csv.StepsName` is the cell of a voice's sync length.
-- **The examples.** The kit has a sixteenth tune, `sync-steps`, at lengths
-  of 1, 2, 3, 8 and 16, at a frame and at a tick, and every tune file
-  under `doc/tunes` is version 12. `even-syncs` remains a file of version
-  11, and its record lists each even sync as a sync length of 2.
+For hard sync, write coarse 0, fine 0 one step later, new fine exactly n
+steps later and new coarse one step after that. A step lasts 8 chip
+cycles. Choose adjacent rows' lengths together with up to 5 steps of
+interrupt margin either way (YMXR #412).
 
-Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release
-writes in 12 dumps of 12 the tune that `ym-to-ymxs` of 0.11.0 writes, read
-and written again by this release, and reports the same. `ymxs-check`
-exits, writes and reports the same on the fifteen tunes of the kit and the
-ten example tunes of 0.11.0, `even-syncs` and the examples read as version
-11 and the others as version 10, and `ymxs-csv-to-json` reads the two CSV
-examples of 0.11.0 into the tunes of version 12 under `doc/tunes`.
+Kit tune 16, `sync-steps`, covers 1, 2, 3, 8 and 16 steps at frames and
+ticks. `even-syncs` stays at version 11. All 15 previous kit tunes and 10
+examples matched, including version 10 inputs.
 
-Checks: `bin/suite` green, 250 tests and 0 skipped.
+- Keep the timing even for zero values. Tattersall's model uses old fine
+  for one step, zero for n steps and new fine for one step. Frame syncs
+  use the current row. The first tick after frame step 4 uses the previous
+  row unless the effect started or a start was pending at step 4. Later
+  ticks use the current row.
+- Report `a sync length of D for voice V: a sync is 1 to 16 steps` after
+  timer errors. JSON has columns for voices ever using nondefault lengths.
+  CSV adds `syncStepsA` to `syncStepsC` after sync cells. Records add
+  nondefault `lengths` after `s`.
+- Go replaces `EvenSyncs` with `ymxs.Row.SyncSteps` (`map[Voice]int`).
+  `ymxs.Steps(row, voice)` defaults to 1. `ymxs.MostSteps` is 16. Use
+  `csv.StepsName`. `text.Steps` is 12 and `text.Even` is 11.
 
 ### 0.11.0, 2026-11-26
 
-<https://github.com/odipar/YMXS/releases/tag/v0.11.0>, built from the
-commit tagged `v0.11.0`.
+[v0.11.0](https://github.com/odipar/YMXS/releases/tag/v0.11.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L252-L299) · 245 tests passed, 0 skipped
 
-The structure's version is 11: a sync keeps a voice's period at 0 for an
-exact number of steps of the tone generator, odd or even as the row says
-(SPEC.md 3.9), so a writer sets the level of the square after each restart
-of a hard sync. A writer writes 11, and a reader reads 11, 10, 9, 8, 7, 6,
-5, 4 and 3.
+Structure 11 controls the restart level through `evenSyncs` (YMXR #399).
+Keep both period registers at zero for exactly n steps (8n chip cycles).
+Use an even n of at least 2 for selected voices and an odd n otherwise.
+The earlier 9-cycle minimum depended on generator phase. All 14 previous
+kit tunes and 10 examples matched.
 
-- **The sync.** From the write after which both registers of a voice's
-  period are 0 to the write of the period after which one is other than 0,
-  the tone generator steps exactly n times, 8n cycles of the chip's clock:
-  n odd for a voice outside the row's `evenSyncs`, and n even, at least 2,
-  for a voice among them (3.9.2). An odd sync turns the square to the
-  other level and an even sync leaves it at its level. The zeros come in
-  either order and the period fine then coarse (3.9.1). The wait of
-  0.10.0, at least 9 cycles of the chip's clock, left the count, and the
-  level with it, to the phase of the generator (odipar/YMXR#399).
-- **The structure.** `Row` has a fourth field, `evenSyncs`, the voices
-  whose syncs during the row are even: the sync of its frame and those of
-  the ticks until the next frame (SPEC.md 1.1, 1.6). Each voice a frame
-  syncs has its steps, and a tick due during the syncs occurs after them
-  (3.9.3).
-- **The forms.** JSON has `evenSyncs`, a column of 0 and 1 for each voice
-  some row lists (json.md 5.5), CSV has the cells `evenSyncA` to
-  `evenSyncC` in the `registers` block (csv.md 3.7), and the record has
-  `even` after `s` (SPEC.md 7.4). In a file of version 10 or before each
-  is an error of the form, and a version other than 3 to 11 reports
-  `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10 or 11`.
-- **The Go module.** `ymxs.Row.EvenSyncs` is a `[3]bool`, true at the
-  index of each voice whose syncs during the row are even. `text.Version`
-  is 11, and `text.Even` is 11, the first version with even syncs.
-- **The examples.** The kit has a fifteenth tune, `even-syncs`, every tune
-  file of the documents is version 11, and `doc/sync.md`, the plan of
-  version 10, goes; SPEC.md 3.9 credits Tattersall's model of the chip and
-  gwEm's sync square.
+Clear registers in either order. Restore fine before coarse. Odd syncs
+reverse the level, even ones preserve it. Each voice uses its row setting
+for frame sync and ticks until the next frame. Delay ticks until all frame
+syncs finish.
 
-Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release
-writes in 12 dumps of 12 the tune that `ym-to-ymxs` of 0.10.0 writes, read
-and written again by this release, and reports the same. `ymxs-check`
-exits, writes and reports the same on the fourteen tunes of the kit and
-the ten example tunes of 0.10.0, each read as version 10, and
-`ymxs-csv-to-json` reads the two CSV examples of 0.10.0 into the tunes of
-version 11 under `doc/tunes`.
-
-Checks: `bin/suite` green, 245 tests and 0 skipped.
+`Row` field four uses JSON 0/1 columns for listed voices and CSV
+`evenSyncA` to `evenSyncC`. Records add `even` after `s`. Go
+`ymxs.Row.EvenSyncs` uses `[3]bool`. `text.Even` is 11. Kit tune 15 is
+`even-syncs`. SPEC.md 3.9 replaces sync.md and credits Tattersall and
+gwEm.
 
 ### 0.10.0, 2026-11-25
 
-<https://github.com/odipar/YMXS/releases/tag/v0.10.0>, built from the
-commit tagged `v0.10.0`.
+[v0.10.0](https://github.com/odipar/YMXS/releases/tag/v0.10.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L301-L343) · 242 tests passed, 0 skipped
 
-The structure's version is 10: a sync of a voice writes 0 to the two
-registers of its period, waits at least 9 cycles of the chip's clock, and
-then writes the period, so the square's next edge falls one period after
-the wait (SPEC.md 3.9). A row syncs voices at its frame, and three
-targets, `syncToneA`, `syncToneB` and `syncToneC`, sync their voice at
-each tick: with copy from frame as the source, the hard sync of the sync
-square. A writer writes 10, and a reader reads 10, 9, 8, 7, 6, 5, 4 and 3.
+Structure 10 adds frame syncs and `SyncTone` targets 25 to 27. Clear both
+period registers, wait at least 9 chip cycles and write the period. The
+next edge follows one period later. All 13 previous kit tunes and 10
+examples matched.
 
-- **The structure.** `Row` has a third field, `syncs`, the voices the row
-  syncs, and `SyncTone(Voice voice)` is a fourth `TwoTarget`, numbered 25
-  to 27 (SPEC.md 1.1, 3.1.2). At a frame the syncs come before step 1 of
-  4.4, for each voice on whose period no effect runs, and at a tick the
-  writes of a sync are one step of the tick (3.9.3, 3.9.4).
-- **The rules.** Rule 1(f) warns of a row that syncs a voice while an
-  effect runs on the voice's period at step 4: the frame leaves that sync
-  to the effect, through a sync target.
-- **The forms.** JSON has `syncs`, a column of 0 and 1 for each voice some
-  row syncs (json.md 5.4), CSV has `syncA`, `syncB` and `syncC` cells in
-  the `registers` block, and the record has `s` after `w`, the voices the
-  row syncs (SPEC.md 7.4). In a file of version 9 or before a sync and the
-  targets 25 to 27 are errors of the form, and a version other than 3 to
-  10 reports `version N, and this reads 3, 4, 5, 6, 7, 8, 9 or 10`.
-- **The Go module.** `ymxs.Row.Syncs` is a `[3]bool`, true at the index
-  of each voice the row syncs, `ymxs.SyncTone` is a fourth two-register
-  target, and `ymxs.Voices` lists the three voices. `text.Version` is 10,
-  and `text.Sync` is 10, the first version with syncs.
-- **The examples.** The kit has a fourteenth tune, `sync`, and every tune
-  file of the documents is version 10.
+Sync before SPEC.md 4.4 step 1. If an effect uses the period at frame step
+4, warn under rule 1(f) and leave sync to the effect. All sync writes form
+one tick step.
 
-Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release
-writes in 12 dumps of 12 the tune that `ym-to-ymxs` of 0.9.0 writes, read
-and written again by this release, and reports the same. `ymxs-check`
-exits, writes and reports the same on the thirteen tunes of the kit and
-the ten example tunes of 0.9.0, each read as version 9, and
-`ymxs-csv-to-json` reads the two CSV examples of 0.9.0 into the tunes of
-version 10 under `doc/tunes`.
-
-Checks: `bin/suite` green, 242 tests and 0 skipped.
+`Row` field three uses JSON `syncs` (0/1 columns for affected voices), CSV
+`syncA` to `syncC` and record key `s` after `w`. Go adds `ymxs.Row.Syncs`
+(`[3]bool`), `ymxs.Voices` and the fourth two-register target
+`ymxs.SyncTone`. `text.Sync` is 10. Kit tune 14 is `sync`.
 
 ### 0.9.0, 2026-11-25
 
-<https://github.com/odipar/YMXS/releases/tag/v0.9.0>, built from the commit
-tagged `v0.9.0`.
+[v0.9.0](https://github.com/odipar/YMXS/releases/tag/v0.9.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L345-L389) · 235 tests passed, 0 skipped
 
-The structure's version is 9: copy from frame is a source of one row that
-repeats to row 0, whose value i at a tick is the frame value of register i
-of its target, the value the last row that set the register set (SPEC.md
-3.8), for issue 114. A fourth connection, `CopyFromFrame`, pairs it with a
-target of any width. While it runs on a register, the rows set the
-register's frame value and the frame leaves the register to the ticks,
-which write it through the mapping. A writer writes 9, and a reader reads
-9, 8, 7, 6, 5, 4 and 3.
+Structure 9 (#114). `CopyFromFrame` uses one row repeating at 0 for any
+target width. Select source 0 in JSON, CSV and the record. Earlier formats
+reject it. Frames update register values and ticks write them through the
+mapping. All 12 previous kit tunes and 10 examples matched.
 
-- **The structure.** `CopyFromFrame(Target target)` is a fourth
-  `Connection`, and copy from frame is outside the sources of a tune
-  (SPEC.md 1.1, 3.8).
-- **The rules.** Rule 1 excludes a register copy from frame runs on, at
-  the rows and at the wrap (1(e)), and rule 7 warns of a start before the
-  rows set a register its target writes, whose frame value is then 0.
-  Through a transformation a frame value is a key, and two errors of the
-  structure report the row that sets a key past the last of the
-  transformation and one whose entry is past the most of its register
-  (3.8.4).
-- **The forms.** JSON, CSV and the record select copy from frame as
-  source 0, and source 0 in a file of version 8 or before is an error of
-  the form (json.md 2.4); a version other than 3 to 9 reports `version N,
-  and this reads 3, 4, 5, 6, 7, 8 or 9`.
-- **The Go module.** `ymxs.CopyFromFrame` is a fourth connection and
-  `Copying` a start of it, and `ConnectionNumber`, `ConnectionSize`,
-  `ConnectionRepeats` and `ConnectionWhole` read a connection of any kind.
-  `text.Version` is 9, and `text.Frame` is 9, the first version with copy
-  from frame.
-- **The examples.** The kit has a thirteenth tune, `copy-from-frame`, and
-  every tune file of the documents is version 9.
+This fourth connection sits outside the source list. Rule 1(e) exempts
+these registers during playback and wrap. Rule 7 warns on starts before
+initialisation (default 0). Report rows with out-of-range keys or mapped
+results.
 
-Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release
-writes in 12 dumps of 12 the tune that `ym-to-ymxs` of 0.8.0 writes, read
-and written again by this release, and reports the same. `ymxs-check`
-exits, writes and reports the same on the twelve tunes of the kit and the
-ten example tunes of 0.8.0, each read as version 8, and
-`ymxs-csv-to-json` reads the two CSV examples of 0.8.0 into the tunes of
-version 9 under `doc/tunes`.
-
-Checks: `bin/suite` green, 235 tests and 0 skipped.
+Go adds `CopyFromFrame` and `Copying`. `ConnectionNumber`,
+`ConnectionSize`, `ConnectionRepeats` and `ConnectionWhole` accept any
+connection. `text.Frame` is 9. Kit tune 13 is `copy-from-frame`.
 
 ### 0.8.0, 2026-11-22
 
-<https://github.com/odipar/YMXS/releases/tag/v0.8.0>, built from the commit
-tagged `v0.8.0`.
+[v0.8.0](https://github.com/odipar/YMXS/releases/tag/v0.8.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L391-L442) · 227 tests passed, 0 skipped
 
-The structure's version is 8: a cut is the first row and the last row of
-its source that an effect reads (SPEC.md 3.7), for YMX issue 180. Each
-`Start` has one, and a fifth operation, `Recut`, sets the cut of the
-effect a timer runs, as a `Remap` sets its mapping. The tick after the
-last row of a cut reads the repeat row of the source where the cut
-includes it, and the first row of the cut where it does not, so a recut a
-frame moves a window over a wave table. A writer writes 8, and a reader
-reads 8, 7, 6, 5, 4 and 3; a reader reads every start of a file of version
-7 or before under the whole table of its source, rows 0 to R - 1, the
-reading of version 7.
+Structure 8 (YMX #180). `Start` sets inclusive cut bounds. `Recut` moves
+them during playback. Loop at the repeat row if inside the cut, otherwise
+at its first row. `cut.json` moves a 16-row window over a 32-row triangle
+by two rows per frame. All 11 previous kit tunes and 9 examples matched.
 
-- **The structure.** `Start` is a `Connection`, its timing, the deferred
-  flag, its mapping and its `Cut(int first, int last)`, and `Recut` is a
-  fifth operation (SPEC.md 1.1). `placeReset` set puts the place at the
-  first row of the cut, clear puts it into the cut, and a recut moves a
-  place outside the new cut to its first row (3.4.3, 4.3).
-- **The errors.** A cut outside the rows of its source and a cut that ends
-  before it begins are errors of the structure, of a start and of a recut,
-  the cut of a recut read against the source of every start on its timer
-  (1.11, 1.12). A recut on an idle timer breaks rule 5, and the reckoning
-  of a source that plays once reads the rows of the cut of its start (6.4,
-  6.5).
-- **The forms.** JSON and CSV have `first` and `last` columns, and `shape`
-  4 is a recut (json.md 6, csv.md 3.9); a version other than 3 to 8
-  reports `version N, and this reads 3, 4, 5, 6, 7 or 8`. The record's
-  start has `first` and `last`, and a recut is
-  `{"recut":{"first":F,"last":L}}` (SPEC.md 7.4).
-- **The Go module.** `ymxs.Start` has a field `Cut`, whose zero value is
-  the cut of row 0 alone; `Whole` is the cut of the whole table of a
-  source, and `WholeTable` a start under it. `Starting` has a sixth
-  parameter, the cut, and a caller of it changes with it; `Recut` is a
-  fifth effect, `CutOf` reads the cut of a start or a recut,
-  `check.Recutting` reads a recut against a tune, and `text.Version` is 8.
-- **The examples.** `doc/tunes/cut.json` moves a window of 16 rows over a
-  triangle of 32, two rows a frame, and the kit gains a tune of cuts and
-  recuts. The examples and the kit's tunes are version 8, and the kit's
-  records gain the cut of each start alone.
+Reset or an excluded place selects the first cut row. JSON and CSV add
+`first` and `last` and use shape 4 for recuts. Records add those start
+fields and `{"recut":{"first":F,"last":L}}`. Kit records change only for
+starts. A new kit tune exercises recuts.
 
-Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release
-writes in 12 dumps of 12 the tune that `ym-to-ymxs` of 0.7.1 writes, read
-and written again by this release, and reports the same. `ymxs-check`
-exits, writes and reports the same on the eleven tunes of the kit and the
-nine example tunes of 0.7.1, each read as version 7, and
-`ymxs-csv-to-json` reads the two CSV examples of 0.7.1 into the tunes of
-version 8 under `doc/tunes`.
-
-Checks: `bin/suite` green, 227 tests and 0 skipped.
+Go adds `Cut` as `Starting` argument six. Its zero value selects row 0
+alone. `Whole` selects the entire source and `WholeTable` starts it. Use
+`CutOf` for starts or recuts and `check.Recutting` to validate this fifth
+operation.
 
 ### 0.7.1, 2026-11-04
 
-<https://github.com/odipar/YMXS/releases/tag/v0.7.1>, built from the commit
-tagged `v0.7.1`.
+[v0.7.1](https://github.com/odipar/YMXS/releases/tag/v0.7.1) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L444-L466) · 214 tests passed, 0 skipped
 
-`ymxs-check` reads the remaps of a tune in time linear in the tune. Under
-0.7.0 each remap read every start on its timer again, and in the Go tree
-every row of the tune, then every source those starts connect, so a check
-grew with the remaps times the rows. Each timer's starts, targets and
-connections are now read once, at its first remap, and the lines of a
-mapping once a timer. On a structure of 16,384 rows, with a start every 8
-rows on Timers A, B and D and 18,432 remaps through four transformations,
-the Go `ymxs-check` runs in 0.38 s where 0.7.0's ran in 733 s, and the
-Java check in 0.88 s where 0.7.0's ran in 42.9 s.
-
-Every other output is as it was. Over the conformance kit and the tunes of
-`doc/tunes`, `ymxs-check`, `ymxs-json-to-csv` and `ymxs-csv-to-json` of
-this release and of 0.7.0 agree in exit and output in 62 runs of 62, and
-`ym-to-ymxs` in 12 dumps of 12: the one here and the eleven under YMXR's
-`ym/test`. The structure's version is 7 as before, and the Go module's API
-is as it was.
-
-Checks: `bin/suite` green, 214 tests and 0 skipped.
+Faster remap checks. With 16,384 rows, starts every 8 rows on A, B and D
+and 18,432 remaps through four transformations, Go fell from 733 s to 0.38
+s and Java from 42.9 s to 0.88 s. Against 0.7.0 the checker and converters
+matched exits and outputs in 62 of 62 kit and example runs. All 12 dump
+conversions matched.
 
 ### 0.7.0, 2026-11-01
 
-<https://github.com/odipar/YMXS/releases/tag/v0.7.0>, built from the commit
-tagged `v0.7.0`.
+[v0.7.0](https://github.com/odipar/YMXS/releases/tag/v0.7.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L468-L525) · 209 tests passed, 0 skipped
 
-The structure's version is 7: a transformation maps the values of a
-source on their way to the target (SPEC.md 3.6). A transformation is a
-name and 1 to 256 entries, each 0 to 255, and a source value through it
-is a key, at most its last key. Each `Start` has a mapping: empty for
-identity at every value, or one part per value, identity or a
-transformation. Lookups are optional. A new operation, `Remap`, sets the
-mapping of the effect a timer runs, as a `Retune` sets its rate. A fade
-is a `Remap` a frame. A writer writes 7, and a reader reads 7, 6, 5, 4
-and 3.
+Structure 7 adds transformations with 1 to 256 entries of 0 to 255. Check
+key bounds, mapping width and mapped register limits on starts and remaps.
+`fade.json` steps from `V15` through `V14` to `V0` with 16 entries each.
 
-- **The structure.** `Start` is one record of a `Connection`, its timing,
-  the deferred flag and its mapping, and `OneConnection`, `TwoConnection`
-  and `ThreeConnection` each pair a target with a source of its width
-  (SPEC.md 1.1).
-- **The errors.** A table of E entries, E outside 1 to 256, or with an
-  entry outside 0 to 255; a key above the last key, through a `Start` and
-  through a `Remap`; a mapping of another number of parts than its target
-  reads; an entry mapped above the register's most (SPEC.md 1.11). A remap
-  on an idle timer breaks rule 5. The lines of a transformation are
-  prefixed `transformation F, NAME: `, and those of a remap's values `start
-  of row S: `; a name in a line writes a line feed as `\n` and a carriage
-  return as `\r`.
-- **The forms.** JSON has `transformations` after `sources`, a `mapping`
-  column after `deferred`, and `shape` 3 for a remap; CSV has
-  `transformation` and `entry` blocks and a `mapping` cell (json.md 3.7,
-  csv.md 3.11, 3.12). A file of version 6 or before reads as before: a
-  reader skips the `mapping` column and, in JSON, `transformations`, and in
-  CSV a `transformation` or an `entry` block there is the error of a block
-  of any other name, as in 0.6.0. A source of other values a row than its
-  target reads is an error of the form, where the tools reported it
-  already (json.md 8.1, csv.md 5.1). The CSV emitter reports a value with a
-  line feed or a carriage return in it on one line.
-- **The Go module.** `ymxs.Start` is a struct of a `Connection`, the
-  timing, the deferred flag and the mapping, in place of `StartOne`,
-  `StartPair` and `StartTriple`; `ConnectionTarget` and `ConnectionSource`
-  read a connection; `StartTiming`, `StartDeferred`, `StartMapping`,
-  `TimerReset` and `PlaceReset` are gone, and a caller reads the fields.
-  `Starting` has a fifth parameter, the mapping, and a caller of it changes
-  with it; `Remap` is a fourth effect; `PartNumbers` returns an error for a
-  transformation the list lacks; `text.Version` is 7.
-- **The examples.** `doc/tunes/fade.json` starts through `V15` and remaps
-  through `V14` down to `V0`, each of 16 entries. The kit gains a tune
-  through transformations; the examples and the kit's tunes are version 7.
+All 12 imports matched except the version, empty `transformations` and
+mapping 0 at starts. Checker exits and reports matched on 10 kit tunes and
+8 examples. Both CSV conversions added only the new JSON fields.
 
-Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release and
-of 0.6.0 write the same tune in 12 dumps of 12, but for the version, an
-empty `transformations` and a `mapping` column of 0 at each start.
-`ymxs-check` exits and reports the same on the ten tunes of the kit and the
-eight example tunes of 0.6.0, each read as version 6, and
-`ymxs-csv-to-json` reads the two CSV examples of 0.6.0 into the same tune,
-its count of characters out larger by the new keys.
-
-Checks: `bin/suite` green, 209 tests and 0 skipped.
+- `Start` now combines connection, timing, deferral and mapping.
+  `OneConnection`, `TwoConnection` and `ThreeConnection` pair matching
+  widths. Width mismatches are format errors. CSV reports embedded line
+  breaks on one line.
+- JSON adds `transformations` after `sources` and `mapping` after
+  `deferred`. Shape 3 remaps. CSV adds mapping cells and `transformation`
+  and `entry` blocks. Through version 6 ignore mapping columns and the
+  JSON list but reject the CSV blocks.
+- Go replaces `StartOne`, `StartPair` and `StartTriple` with `Start`. Read
+  fields directly in place of `StartTiming`, `StartDeferred`,
+  `StartMapping`, `TimerReset` and `PlaceReset`. Use `ConnectionTarget`
+  and `ConnectionSource`. `Starting` adds mapping as argument five.
+  `Remap` is operation four. `PartNumbers` rejects missing
+  transformations. The kit adds a transformation tune.
 
 ### 0.6.0, 2026-10-30
 
-<https://github.com/odipar/YMXS/releases/tag/v0.6.0>, built from the commit
-tagged `v0.6.0`.
+[v0.6.0](https://github.com/odipar/YMXS/releases/tag/v0.6.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L527-L555) · 146 tests passed, 0 skipped
 
-The structure's version is 6: a deferred start with `placeReset` clear
-places the source it connects at R, the row count of the source that
-ended, modulo the row count of the source it connects, where version 5
-placed it at R - 1 (SPEC.md 3.5.3). The source it connects continues the
-count of the rows the one before it played: a square of two rows after
-another begins at row 0, where under version 5 it began at row 1 and
-played the half the square before it ended on a second time. A writer
-writes 6, and a reader reads 6, 5, 4 and 3.
-
-- **The forms.** A file of version 5 reads as version 6 (json.md 2.4).
-  A version other than 3 to 6 reports `version N, and this reads 3, 4, 5
-  or 6`.
-- **The table.** A note under 3.5.3 lists the row the source a `Start`
-  connects begins at, at its frame and deferred, for six pairs of row
-  counts, and `SpecTest` recomputes every row from the rule.
-- **The examples** under `doc/tunes` and the kit's `deferred` tune are
-  version 6; the kit's records are as they were.
-
-Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release and
-of 0.5.0 write the same tune but for the version in 12 dumps of 12, and
-`ymxs-check` exits and reports the same on the ten tunes of the kit and
-the eight example tunes, each read by 0.5.0 as version 5.
-
-Checks: `bin/suite` green, 146 tests and 0 skipped.
+Structure 6. With `placeReset` clear, a deferred start uses the previous
+row count R modulo the new length. Version 5 used R - 1, repeating the
+last half of a two-row square. Version 5 files now follow the new rule.
+Six length pairs cover immediate and deferred starts. All 12 imports
+matched except the version. Checker reports and exits matched for 10 kit
+tunes and 8 examples read as version 5.
 
 ### 0.5.0, 2026-10-29
 
-<https://github.com/odipar/YMXS/releases/tag/v0.5.0>, built from the commit
-tagged `v0.5.0`.
+[v0.5.0](https://github.com/odipar/YMXS/releases/tag/v0.5.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L557-L589) · 145 tests passed, 0 skipped
 
-The structure's version is 5: a start has `deferred` beside its two
-resets, and a start with `placeReset` clear sets the place to its number
-modulo the row count of the source it starts (SPEC.md 3.4.3, 3.5). A
-writer writes 5, and a reader reads 5, 4 and 3.
+Structure 5 adds `deferred` to starts, including the record and Go API. It
+defaults to false for structures 3 and 4. Without `placeReset`, reduce the
+place modulo the new source length. Rule 3 warns only if the timer never
+ran. Kit tune 10 is `deferred`. All 12 imports matched except that column
+and the version. Checker reports matched on 9 kit tunes and 7 examples
+read as version 4.
 
-- **The forms.** JSON and CSV have a `deferred` column, a part of a
-  start; a file of version 4 or 3 reads with every start's deferral
-  clear. A version other than 3 to 5 reports `version N, and this reads 3,
-  4 or 5`.
-- **The check.** Rule 3 reports one line, a start without the place's
-  reset on a timer that has run none. The lines for a changed target and
-  a changed row count are gone, since the place is defined for both. The
-  model of a timer has a pending start: the effect it follows plays its
-  source once from the deferred row, and the pending start begins where
-  that source has run out by the reckoning (SPEC.md 6.3, 6.4).
-- **The record.** A start's object has `"deferred":B` (SPEC.md 7.4), and
-  the conformance kit has a tenth tune, `deferred`.
-- **The Go module.** `ymxs.Starting` reads a fourth argument, the
-  deferral, and the three start values have a `Deferred` field;
-  `ymxs.StartDeferred` is new, and a caller of `Starting` changes with it.
-
-Over YMXR's `ym/test` and the dump here, `ym-to-ymxs` of this release and
-of 0.4.9 write the same tune but for the version and the `deferred`
-column in 12 dumps of 12, and `ymxs-check` reports the same on the nine
-older tunes of the kit and on the seven example tunes of 0.4.9, each read
-as version 4.
-
-Checks: `bin/suite` green, 145 tests and 0 skipped.
+Go `ymxs.Starting` adds a fourth argument. Three start types add
+`Deferred`. Read it with `ymxs.StartDeferred`.
 
 ### 0.4.9, 2026-09-30
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.9>, built from the commit
-tagged `v0.4.9`.
+[v0.4.9](https://github.com/odipar/YMXS/releases/tag/v0.4.9) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L591-L608) · 135 tests passed, 0 skipped
 
-The style check reads strings now, so a line a tool reports reads the
-plain verb. A CSV heading line whose table name has a comma in it reports
-`the table name "NAME" has a comma in it: a name is alone on its line,
-and the column names on the line after it` in both trees, where 0.4.8
-read `a name stands alone`, and csv.md's row reads the new text.
+Style checks now cover strings. Against 0.4.8, the checker and CSV
+converters matched exits, output and reports in all 18 kit runs. All 12
+dump imports matched.
 
-Every other output is as it was. Over the conformance kit, `ymxs-check`,
-`ymxs-json-to-csv` and `ymxs-csv-to-json` of this release and of 0.4.8
-agree in exit, output and report in 18 runs of 18, and `ym-to-ymxs` in
-12 dumps of 12: the one here and the eleven under YMXR's `ym/test`. The
-structure's version is 4 as before, and the Go module's API is as it was.
-
-Checks: `bin/suite` green, 135 tests and 0 skipped.
+Only the CSV heading diagnostic changed. Both implementations and csv.md
+now use `the table name "NAME" has a comma in it: a name is alone on its
+line, and the column names on the line after it`.
 
 ### 0.4.8, 2026-09-27
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.8>, built from the commit
-tagged `v0.4.8`.
+[v0.4.8](https://github.com/odipar/YMXS/releases/tag/v0.4.8) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L610-L659)
 
-The two trees read alike every input tools.md 11.5 listed, but the three
-that come from their JSON parsers, and a tool that crashed on an input
-reports a line instead. The structure's version is 4 as before. A file
-that json.md or csv.md defines reads here as it read in 0.4.7; several
-files outside them, which the Go tools of 0.4.7 read, are errors now.
+Structure 4. Java and Go now agree on the listed exceptions in tools.md
+11.5 except for three JSON parser differences. Valid 0.4.7 files remain
+compatible. Reject repeat arguments outside 32 bits and CSV integers
+outside 32 bits even on 64-bit Go. Count UTF-16 code units. Report target
+errors before source shape (0 to 13 in version 3, 0 to 24 otherwise).
 
-- **Inputs the Go tools of 0.4.7 read.** Each reports the line of json.md
-  8.1, csv.md 5.1 or ym.md 3 now, as the Java tools did: a CSV file of
-  version 3 with a row of several values; a JSON `repeat` of -1 on a tune
-  or a source, read as a table that plays once; a CSV `timerReset` or
-  `placeReset` that is not a whole number, read as 0; a stored LHA member
-  whose unpacked size is above the bytes after its header, read with zero
-  bytes after them, `LHA member is truncated` now.
-- **Lines where a tool crashed.** In the Go tools of 0.4.7: a title,
-  composer, writer or source name with a line feed in it, through
-  `ymxs-json-to-csv`; a `rows` below 0, in either form. In the Java tools:
-  text after a multi through `ymxs-merge`; the stored LHA member above. In
-  both: `ym-to-ymxs -r-1`, a wrong call with exit 2 now.
-- **The flags of `ym-to-ymxs`.** With `-r` and `-rROW` in either order the
-  tune repeats to ROW, the last ROW where several are passed; the Go tool
-  of 0.4.7 wrote a tune that plays once. A ROW outside 32 bits is a wrong
-  call, where the Go tool wrote it as the tune's `repeat`.
-- **Other lines.** A target above 13 in a file of version 3 reports
-  `target N, and version 3 reaches 0 to 13` in both forms, where the CSV
-  readers and the Go JSON reader of 0.4.7 reported the shape of its
-  source; a target outside 0 to 24 reports `no
-  target N: a tune reaches 0 to 24`. A CSV whole number outside 32 bits
-  is the whole-number line, where the Go tools read it as a 64-bit number
-  and reported a later line. A JSON root, tune or source that is not an
-  object reports the line of the first key read; a JSON start reads its
-  columns one after another, and a CSV `repeat` cell is read at its
-  source block, so a file with two errors reports the first in the order
-  json.md 7.1 and csv.md 4.1 define. A source value that is not a whole
-  number reports `NAME at row J is X` in the Java tree too.
-- **Report lines.** A count of 1 reads in the singular, `1 tune, 1 row, 0
-  sources`. A character count is in UTF-16 code units. A dump's name and
-  author, a CSV cell and a table name print as read.
-- **The Go module.** `csv.Write` returns `(string, error)`: a text with a
-  line feed in it is an error of the writing, where 0.4.7 panicked, and a
-  caller of `csv.Write` changes with it. `text.TargetOf`, `tool.Count`
-  and `tool.Characters` are new.
-- **The documents.** SPEC.md, json.md, csv.md and tools.md read what both
-  trees do. A third implementer read the conformance kit and produced
-  every record (conformance/README.md 7), and tools.md 11.4 lists the
-  inputs `ParityTest` runs on both trees.
+- Go rejects multivalue version 3 CSV rows, JSON `repeat` -1, noninteger
+  CSV resets and truncated stored LHA members (`LHA member is truncated`).
+- Errors replace crashes on line feeds in metadata and negative row counts
+  (Go), trailing text in `ymxs-merge` and truncated LHA (Java), and
+  `ym-to-ymxs -r-1` (both, exit 2). The last `-rROW` overrides `-r` in
+  either order.
+- Report nonobject JSON at the first key. Read start columns in sequence
+  and CSV `repeat` at its source block. See tools.md 11.4 for parity
+  cases.
+
+Go `csv.Write` returns `(string, error)` for failures such as embedded
+line feeds. Added `text.TargetOf`, `tool.Count` and `tool.Characters`. A
+third independent reader reproduced every kit record.
+
+Use `target N, and version 3 reaches 0 to 13` or `no target N: a tune
+reaches 0 to 24`. Java now reports `NAME at row J is X` for nonintegers.
+Use singular for 1 (`1 tune, 1 row, 0 sources`). Preserve dump name and
+author, table names and CSV cells in reports.
 
 ### 0.4.7, 2026-09-23
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.7>, built from the commit
-tagged `v0.4.7`.
+[v0.4.7](https://github.com/odipar/YMXS/releases/tag/v0.4.7) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L661-L677)
 
-Every file a tool is built from matches 0.4.6, so the five
-executables are that release's bytes and the Go module is its source. One
-test reads the line a tool reports today.
-
-- **A pipe test read the line before the four formats.** `PipeTest` runs
-  the tools one into the next and read `not a YM5! or YM6! dump` from
-  `ym-to-ymxs`, which 0.4.6 reworded to name YM3! and YM3b; the test now
-  reads the line as it is. It runs where `target/classpath.txt`
-  exists, which `bin/run` and the workflow write and `mvn test` alone
-  does not, so it and eight others skip on a bare local run: 116 tests
-  where the workflow runs 123. 0.4.6 was cut from such a run, and the
-  workflow found this after the release was published.
+Updated `PipeTest` for the four supported dump formats after CI caught the
+old wording in 0.4.6. This check requires `target/classpath.txt` from
+`bin/run` or CI. The release recorded 116 tests locally and 123 in CI.
+Tool inputs matched 0.4.6.
 
 ### 0.4.6, 2026-09-23
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.6>, built from the commit
-tagged `v0.4.6`.
+[v0.4.6](https://github.com/odipar/YMXS/releases/tag/v0.4.6) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L679-L709)
 
-`ym-to-ymxs` reads two formats more, so the five executables differ from
-0.4.5's. A structure reads as 0.4.5 has it, every file and every form.
+Added YM3! and YM3b import. Use vector length for frames, empty name and
+author, 0 samples, 50 Hz and zero R14 and R15. No effect slots run. For
+`capture.ym` (YM3!, 921 frames), Java, Go and YMXR produced identical
+42,968-byte JSON and the checker reported all writer rules satisfied.
 
-- **A YM3 dump reads.** `YM3!` and `YM3b` open with the frames: fourteen
-  vectors of one register each, R0 to R13, follow the four bytes of the
-  format, and under `YM3b` a long after them is the frame the dump
-  repeats to (ym.md 2.6). The frame count is the vectors' length, the
-  name and the author are empty, the sample count is 0, the rate is 50
-  Hz, and R14 and R15 are zero, so every slot of every frame is off and
-  the rows carry registers alone. A loop frame outside the rows falls
-  back to row 0, the rule 8.3 already defines for a YM5 dump. YMXR's
-  reader has read the two formats since its 0.4.14, so the same file read
-  in one repository and ended the reader here with `not a YM5! or YM6!
-  dump`. Measured on
-  `capture.ym`, a `YM3!` dump of 921 frames: the Java tree, the Go tree
-  and YMXR's reader write the same 42,968 bytes of JSON, and
-  `ymxs-check` reports every rule of SPEC.md 6 satisfied.
-- **The lines a table reports are read against both trees.** Every line a
-  table of SPEC.md, tools.md, json.md, csv.md or ym.md quotes is read
-  against the Java tree and the Go tree: the longest run of words between
-  the figures a tool writes into a line appears in both, and a table whose
-  header names the two trees is read a column a tree. A line reworded in
-  one tree and the document, or in the document alone, fails it.
-- **README.md opens with what YMXS is**, what the five tools do, the
-  release to download, a pipe to run on `packed.ym`, and the terms of
-  SPEC.md a reader meets first.
+Read fourteen R0 to R13 vectors after the four signature bytes. YM3b
+appends a repeat long. Diagnostic checks now compare the longest fixed
+phrase in each table message against both implementations, separately for
+language-specific columns. README.md adds first steps with `packed.ym`.
 
 ### 0.4.5, 2026-09-19
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.5>, built from the commit
-tagged `v0.4.5`.
+[v0.4.5](https://github.com/odipar/YMXS/releases/tag/v0.4.5) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L711-L740)
 
-A structure reads as 0.4.4 has it, every file and every form: what moves
-is one line a reader reports, and the documents a reader is written
-against.
+Both readers now include -1 (unchanged) in JSON shape errors. CSV uses an
+empty cell or 0, 1 or 2. Corrected source numbering, target and source
+kinds and clause references. File compatibility unchanged.
 
-- **A shape of -1 is named among the shapes a row has.** The JSON form
-  reads -1 as the row that leaves the effect of a timer alone (json.md
-  6.2), and the line a reader reported of another value named 0, 1 and 2
-  alone. Both trees name -1 now, and json.md's row has the line as it
-  is. The CSV form's cell is 0, 1 or 2, an empty cell being the row
-  that acts on no timer, so the line of that form reads as it did.
-- **A conformance kit, and two readers of it.** doc/conformance is nine
-  tunes in the JSON form, the record of one tune of each beside them, and
-  the task an implementer receives. Two implementers wrote a recorder
-  from SPEC.md and json.md alone and produced every record line for line;
-  their notes moved nine places of the two documents, three of them
-  contradictions. json.md's reading procedure read `version` as equal to
-  3, where 2.4 reads 4 and the version before it and every tune of the
-  kit is version 4: a reader following the procedure stopped on all of
-  them. SPEC.md 1.8 read that this version defines one kind of target and
-  one kind of source, where 1.1 and 3.1.1 define three of each. And 7.4's
-  `source` is the number in first-start order, where a file numbers its
-  sources in file order and only an emitter was bound to the first.
-- **A citation of a specification lands on a clause**, which `SpecTest`
-  reads over SPEC.md, json.md, csv.md and ym.md: 3.1.1 cited 2.5 for the
-  envelope period, which is in 2.2, and a 2.6 no document has.
+Two independent readers reproduced all nine kit records from SPEC.md and
+json.md. Nine clarifications resolved three contradictions. The procedure
+accepts versions 3 and 4 (all kit tunes use 4). There are three target and
+source kinds. Record source numbers follow first starts, file numbers
+follow file order. `SpecTest` now checks references, including envelope
+period (2.2, previously 2.5) and the missing 2.6.
 
 ### 0.4.4, 2026-09-18
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.4>, built from the commit
-tagged `v0.4.4`.
+[v0.4.4](https://github.com/odipar/YMXS/releases/tag/v0.4.4) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L742-L772)
 
-An empty text is not JSON, and a quoted block keeps its words. Every file
-a tool is built from matches 0.4.2 - `go/`, `bin/` and every
-document - so the five executables are that release's and the Go module is
-its bytes. The Java tree gains the reading of an empty text, which the Go
-tree already had.
+Empty JSON now reports `this is not JSON: EOF` in Java as in Go. Corrected
+handling of quoted code blocks across four repositories (53 blocks, 106
+fences, 188 lines). Go binaries and module match 0.4.2.
 
-- **An empty text is not JSON.** A reader handed an empty input reported
-  `format is null, and this form requires a text` in the Java tree and
-  `this is not JSON: EOF` in the Go tree: the Java reader read the empty
-  text as an empty object and then found the keys of that object missing,
-  where the Go reader found no JSON at all. The Java reader now reports
-  what the Go one does, and the two trees answer an empty input alike.
-- **The parity tests read the error paths**, which is the gap that hid it:
-  each repository of the family read something the others did not, and
-  none of the three read an empty input.
-- **A code span that wraps is quoted whole.** The style check blanked a
-  code span a line at a time while the rest of it reads a paragraph
-  joined, so a span broken by a wrap was two unpaired backticks and its
-  words were read as prose. doc/tools.md 11.2 has such a message, the
-  build lock's, and passed because the span fits one line; YMXR wrapped
-  the same sentence and the check fired on a word inside it.
-- **A fenced block is quoted as a code span is.** doc/tools.md 2.1 quotes
-  `bin/ymxs-check` whole, comment and all, and the check reads that script
-  where it is in the tree, under `sources`, so the fenced copy was a
-  second reading of a file the check already has. Over the four
-  repositories that is 53 blocks, 106 fences and 188 lines.
+Previously Java treated empty input as an empty object, reporting `format
+is null, and this form requires a text`. Parity checks add error paths.
+Style checks skip wrapped code spans and fenced blocks, including the
+complete checker script in tools.md 2.1.
 
 ### 0.4.3, 2026-09-18
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.3>, built from the commit
-tagged `v0.4.3`.
+[v0.4.3](https://github.com/odipar/YMXS/releases/tag/v0.4.3) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L774-L791)
 
-The document checks are one package. Every file a tool is built from matches
-0.4.2 - `go/`, `bin/` and every document - so the five
-executables are that release's and the Go module is its bytes.
+Shared document checks for links, wrap width and glossary rows across four
+repositories. Go binaries and module match 0.4.2.
 
-- **`org.ymxs.doc.Documents`** reads a link that resolves, one wrap width
-  and the rows a glossary is read from. Those were written in each of the
-  four repositories of the family, and the copies had drifted: this tree
-  counted a line with a bare URL in it against the wrap width, where ST4
-  left one. The package reads the best of the four, and two of them came
-  from here - the line a broken link is written at, and the count of
-  documents read that says the check is awake. It is carried from DTX,
-  where it is kept, as `org.ymxs.style` is.
-- `ShapeTest` reads the two it had.
+`org.ymxs.doc.Documents` replaces diverging checks such as the bare URL
+exception. `ShapeTest` uses the two applicable checks.
 
 ### 0.4.2, 2026-09-18
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.2>, built from the commit
-tagged `v0.4.2`.
+[v0.4.2](https://github.com/odipar/YMXS/releases/tag/v0.4.2) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L793-L818)
 
-The style check, two calls a reader outside this package reads a dump
-through, and a plan that shipped. The tools write the bytes 0.4.1 wrote:
-the ten dumps under YMXR's `ym/test` convert to the structures a build of
-the tag before writes, measured.
+Replaced the 88-phrase list with shared checks from DTX (370 lines across
+four repositories). Reworded 51 comment lines and four more with cleft
+sentences. Public `Lha.isArchive` and `Lha.unpack` remove the need for
+YMXR's 351-line Java copy.
 
-- **The struck list is a document.** The check was a list of 88 phrases in
-  a test class, matched as substrings over the documents alone.
-  `org.ymxs.style` reads `STRUCK.md` - a section a rule of AGENTS.md, an
-  entry a name, a pattern and the samples the pattern is and is not in -
-  and runs over every document and every code comment. The package is
-  carried from DTX, which wrote it, and the four repositories of the family
-  run the same 370 lines. Reading comments, which this check never did,
-  found 51 lines to reword, and the cleft four more: AGENTS.md has struck
-  the cleft since it was written and no list encoded it.
-- **`Lha.isArchive` and `Lha.unpack` are public.** They were
-  package-private, so YMXR carried a copy of the whole decoder to read a
-  packed dump - 351 lines of code identical to these but for the class
-  modifier - beside a Go tree that imports this module and calls the
-  exported pair. YMXR's copy goes when it reads this release.
-- **`doc/plan.md` goes.** It worked the voice target out before it became a
-  clause, and 0.4.0 made it SPEC.md 3.1.1.
+The shared check uses a separate pattern document and covers comments.
+SPEC.md 3.1.1 replaced the voice proposal in plan.md.
 
 ### 0.4.1, 2026-09-17
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.1>, built from the commit
-tagged `v0.4.1`.
+[v0.4.1](https://github.com/odipar/YMXS/releases/tag/v0.4.1) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L820-L843)
 
-The order a target writes its registers is the player's. One clause moves
-and every other file matches 0.4.0, so every file of this release
-reads under 0.4.0 and the other way round, and the JSON and CSV the tools
-write are the bytes 0.4.0 wrote.
+Write fine before coarse and buzzer period before shape. Other register
+order is player-specific. Only clause 3.1.1 changed. JSON and CSV match
+0.4.0 byte for byte.
 
-- `3.1.1`'s table read "registers, in the order it writes them", which
-  fixed an order for every target. The sound depends on two of those
-  orderings alone, and the text under the table already named both: a
-  voice's fine byte before its coarse nibble, so the period in effect
-  between the two writes is the new fine with the old coarse; and a
-  buzzer's shape after its period, since writing the shape restarts the
-  generator on the period in effect. Where a volume register comes among
-  them is unheard.
-- The table is the map from a value of the row to a register now, as its
-  column says, and those two orderings are written out below it. A
-  player that writes the rest in another order plays the tune this
-  structure defines: YMXR's tick writes the marker's column
-  last, which is R8 between R0 and R1 for a voice and R6 after R8 for a
-  noise.
+This preserves the temporary period with new fine and old coarse, and
+restarts the buzzer at the new period. Volume order is immaterial. YMXR
+can write the marker column last.
 
 ### 0.4.0, 2026-09-17
 
-<https://github.com/odipar/YMXS/releases/tag/v0.4.0>, built from the commit
-tagged `v0.4.0`.
+[v0.4.0](https://github.com/odipar/YMXS/releases/tag/v0.4.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L845-L874)
 
-A target that writes several registers, and a source of several values a
-row. The structure's version is 4: a writer writes 4, a reader reads 4 and
-3, and a 0.3.6 reader reports a file this writes as an error of the form.
-A version-3 file reads here as it read there.
-
-- targets 14 to 24, each writing its registers in one order and reading one
-  value of the row each: `setToneA/B/C` writes R0 R1, R2 R3, R4 R5;
-  `setVoiceA/B/C` those and the voice's volume; `setEnvelope` R11 R12;
-  `setBuzzer` those and the shape; `setNoiseA/B/C` the noise period and one
-  voice's volume. An effect runs a voice's period and its volume on one
-  timer where it needed two
-- a source of two or three values a row, whose table is one width from top
-  to bottom (SPEC.md 3.2.1)
-- a source fits its target by shape and not by a check: `Target` is sealed
-  over `OneTarget`, `TwoTarget` and `ThreeTarget`, a source over `Single`,
-  `Pair` and `Triple`, and a start over `StartOne`, `StartPair` and
-  `StartTriple`, each pairing a target with the source of that width.
-  `Timing` is the prescaler, the count and the two resets, which `Retune`
-  and every start share
-- in JSON a row is a number where the source is one value a row and an
-  array of two or three where it is more (json.md 2.4); in CSV a value
-  block names its cells `value` for one and `value1`, `value2`, `value3`
-  for more (csv.md 3.6)
-- the Go tree mirrors the Java tree interface for interface, and
-  `ParityTest` reads the same files through both
+Structure 4 adds multiregister targets 14 to 24. Tone writes the fine and
+coarse pair (R0/R1, R2/R3 or R4/R5). Voice adds volume. Envelope uses
+R11/R12 and buzzer adds shape. Noise uses noise period and volume.
 
 ### 0.3.6, 2026-09-17
 
-<https://github.com/odipar/YMXS/releases/tag/v0.3.6>, built from the commit
-tagged `v0.3.6`.
+[v0.3.6](https://github.com/odipar/YMXS/releases/tag/v0.3.6) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L876-L891)
 
-A check reads one citation more. The structure, the tools and the two forms
-are 0.3.5's, so every file of this release reads under 0.3.5 and the other
-way round, and the JSON and CSV the tools write are the bytes 0.3.5 wrote.
+Fixed bracket matching. All 75 citations resolved, up from 67. Formats and
+tools unchanged.
 
-- `everyClauseCitedInAnotherDocumentIsDefined` read a citation written as
-  `SPEC.md 7` and passed over one written through a link, the form
-  README.md uses, so the clauses a reader follows from there were read by
-  no check. The closing bracket is part of the pattern now: 75 citations
-  are read where 67 were, and each resolves.
-- ST4, DTX and YMXR read a citation the same way, so one check is in
-  the four repositories of the family.
+Linked citations now count alongside plain references in YMXS, YMXR, DTX
+and ST4.
 
 ### 0.3.5, 2026-09-16
 
-<https://github.com/odipar/YMXS/releases/tag/v0.3.5>, built from the commit
-tagged `v0.3.5`.
+[v0.3.5](https://github.com/odipar/YMXS/releases/tag/v0.3.5) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L893-L919)
 
-The documents, and the checks that read their figures back. The structure,
-the tools and the two forms are 0.3.4's, so every file of this release reads
-under 0.3.4 and the other way round, and the JSON and CSV the tools write
-are the bytes 0.3.4 wrote.
+Four documentation checks compare quoted tool output, examples, release
+data and references with their sources. Formats and tools unchanged.
 
-- **Four checks read a document against the thing it describes.** Every line
-  tools.md quotes of a run is a line a run writes, figures and all; the tune
-  json.md 10.1 and csv.md 8.1 quote is the file beside it, byte for byte;
-  the release the documents name is the one `pom.xml` names; and every
-  clause one document cites in another is one that document defines. Each
-  failed on the text as it was.
-- **The release the documents named was the one before this.** README.md
-  fetched `github.com/odipar/ymxs/go@v0.3.3` of a module the pom had at
-  0.3.4, and tools.md 12.5 and this document showed that tag beside it.
-- **A list of tunes became a search.** tools.md 11.4 read "each of the seven
-  files of `doc/tunes`" for a list `ParityTest` wrote out by name, so a tune
-  added later crossed neither way; the test finds them now.
-- **The check of SPEC.md 6.6 is read line by line.** `CheckTest` counted six
-  warnings of `doc/tunes/warnings.json`; it reads the six lines the clause
-  quotes.
-- **ym.md 1.4, 1.5 and 1.6 are a paragraph each**, as every clause
-  beside them, and README.md opens its second paragraph without a cleft.
+All four checks initially failed, including the outdated Go tag v0.3.3.
+`ParityTest` discovers example files instead of listing seven. `CheckTest`
+checks each of six `warnings.json` lines. Split ym.md 1.4 to 1.6 into
+paragraphs.
 
 ### 0.3.4, 2026-09-15
 
-<https://github.com/odipar/YMXS/releases/tag/v0.3.4>, built from the commit
-tagged `v0.3.4`.
+[v0.3.4](https://github.com/odipar/YMXS/releases/tag/v0.3.4) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L921-L941)
 
-The documents alone. The structure, the tools and the two forms are
-0.3.3's, so every file of this release reads under 0.3.3 and the other way
-round, and the JSON and CSV the tools write are the bytes 0.3.3 wrote.
+Documentation only. Described YMX's role after 0.10.1 and added
+introductory guidance. Formats and tools unchanged.
 
-- **YMX is the family this repository belongs to.** README.md names it: a
-  design document defining how YMXS, YMXR, DTX and ST4 fit together, where
-  YMX was a format and a player until 0.10.1.
-- **Read this first**, at the top of README.md, in the words the three
-  repositories share: who wrote what, and that the decision to use software
-  written that way is the reader's.
-- **The prose is shorter and playback is explained where a reader meets
-  it**: a frame at the tune's rate and a tick at each effect's, the order
-  of the two, and which documents to read for a player or a reader.
-- **A negation reads as what is there.** The rule is in AGENTS.md and its
-  patterns in `HouseStyleTest`, and the documents define what is there
-  rather than what is absent.
+The introduction credits contributors across the family and distinguishes
+tune frames from effect ticks. AGENTS.md and `HouseStyleTest` add rules on
+negative wording.
 
 ### 0.3.3, 2026-09-15
 
-<https://github.com/odipar/YMXS/releases/tag/v0.3.3>, built from the commit
-tagged `v0.3.3`.
+[v0.3.3](https://github.com/odipar/YMXS/releases/tag/v0.3.3) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L943-L984)
 
-The documents changed, and the lines the tools write for an error of a
-file. The structure's version is 3, as 0.3.0 set it, so every file of
-this release reads under 0.3.2 and the other way round, and the JSON and
-CSV the tools write are the bytes 0.3.2 wrote.
+Numbered the specifications, aligned diagnostics and corrected license
+scope. Structure 3 and emitted JSON and CSV match 0.3.2.
 
-- **Numbered specifications.** SPEC.md defines the conventions and roles,
-  explains the Java declarations for other languages and lists structure
-  errors in report order. It covers rate, count, both resets and the
-  MC68901 control codes. Frame and tick procedures specify initial
-  conditions, step order, end and wrap. The six rules include their
-  conditions. The checker section defines the model, reckoning and warning
-  text. A test compares the record and its three operation entries with an
-  example. The last section lists open points for later versions.
-  json.md and csv.md define field ranges, read order, error lines and
-  output layouts. tools.md covers flags, exit codes, messages, pipelines
-  and differences between Java and Go. ym.md defines the dump layout,
-  errors and frame conversion.
-- **One example tune in every form.** The four rows of
-  `doc/tunes/example.json` and `example.csv` start, retune and stop one
-  effect. See json.md and csv.md for the files and SPEC.md 7 for the
-  record.
-- **The lines for an error of a file changed.** Where a value is of the
-  wrong kind, both trees write `KEY is X, and this form requires a
-  whole number` (an array, an object, a text, a column, a row number
-  or null) in place of `..., and a whole number is asked`. json.md 8.1
-  and csv.md 5.1 list every line.
-- **The Go reader agrees with the Java reader in two more places.** A
-  `registers` or timer object whose value is `null` is an error in both
-  trees; it read as absent in Go. A source's `values` are read before
-  its `name` in both, so a source with neither reports `values` first.
-- **The license describes this repository.** LICENSE was YMX's file,
-  naming a compressor, 68000 players and a C# tree this repository does
-  not have. It now lists what is here, on the same terms, with the
-  notices of the LHA depacker kept as they were.
-- **Two constructs are struck from the house style:** a metaphor for
-  encoded, and a human act for satisfy. AGENTS.md logs both and the
-  test strikes them.
+Defined field ranges, parse order, layouts, errors, conversion, warning
+models and CLI behaviour. Checked three operations in a four-row JSON and
+CSV example (start, retune, stop).
+
+Both implementations use `KEY is X, and this form requires a whole number`
+with the required type substituted. Go rejects null register or timer
+objects and checks `values` before `name` as Java does. The license drops
+unrelated compressor, 68000 and C# references on unchanged terms. Added
+two style patterns.
 
 ### 0.3.2, 2026-09-13
 
-<https://github.com/odipar/YMXS/releases/tag/v0.3.2>, built from the commit
-tagged `v0.3.2`.
+[v0.3.2](https://github.com/odipar/YMXS/releases/tag/v0.3.2) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L986-L1007)
 
-A rule 0.3.1 added is gone: a tune it rejected is read here. The
-structure's version is 3, as 0.3.0 set it, so a file of this release reads
-under 0.3.0 and 0.3.1 and the other way round.
+Permit distinct sources with identical names. Two sources named `square`
+with `[12, 0]` and `[6, 0]` survived a JSON to CSV round trip in both
+implementations.
 
-- **Two sources under one name are no fault.** 0.3.1 made them an error of
-  the form, on the reasoning that a reader of the form could not tell them
-  apart. An effect names its source by the number of the table it is
-  in, in JSON and in CSV alike, and neither tree looks a source up by
-  name: every use of a name writes it out or puts it in a message.
-  A tune with two sources named `square`, one of `[12, 0]` and one of
-  `[6, 0]`, both started by a row, reads in both trees and comes back
-  through `ymxs-json-to-csv | ymxs-csv-to-json` with both names and both
-  sets of values.
-- **A source no row starts is still an error.** The structure reaches a
-  source through the row that starts it, so a form that declares one no
-  row starts loses it where the form is read, and that is data lost in
-  silence.
+Source numbers distinguish names. Unused sources remain invalid because
+the structure reaches each source through a start.
 
 ### 0.3.1, 2026-09-12
 
-<https://github.com/odipar/YMXS/releases/tag/v0.3.1>, built from the commit
-tagged `v0.3.1`.
+[v0.3.1](https://github.com/odipar/YMXS/releases/tag/v0.3.1) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L1009-L1050)
 
-Every tool reads a tune the way `ymxs-check` does. The structure's version
-is 3, as 0.3.0 set it, so a file of this release reads under that one and
-the other way round.
-
-- **Every tool that reads a tune reports the warnings of SPEC.md 6**, not
-  `ymxs-check` alone: a fault a writer left in is named where the tune is
-  used rather than only where it is checked. A warning is reported whether or
-  not `-silent` was passed, since that flag quiets what a tool reports of
-  its work.
-- **The rows of one run of rule 1 are one line.** A row that sets a
-  register an effect runs on reported a line a row, so a run of two
-  hundred rows reported two hundred warnings. It names the first row, the
-  last and the count.
-- **Rule 2 is read.** Where a second timer starts on a register another
-  runs on, the row it starts at is named. The order is the writer's to
-  fix, and the check does not judge it.
-- **Rule 1 reaches the wrap.** An effect running when the last row has
-  played runs on through the row the tune repeats to, and that row stops
-  it or starts a second effect there.
-- **A new rule 6: a row does not `Stop` a timer this tune has not
-  started.** The row a tune repeats to is the exception, since it stops
-  every effect the tune runs so that the wrap resumes from a known
-  setting.
-- **A rate no 68000 services is an error.** A 68000 at 8 MHz spends 44
-  cycles entering an interrupt and 20 leaving it, so at more than 125,000
-  ticks a second it spends every cycle it has on those two. Prescaler 4
-  with a count of 1 is 614,400.
-- **A source no row starts, and two sources under one name, are errors of
-  the form.** A form numbers its sources and names them, where the
-  structure reaches one through the row that starts it, so a source a tune
-  does not run was dropped where the form was read.
-- A JSON number past what an int reads is no value of this form. It read
-  as a truncated value in the Java tree and as itself in the Go tree, and
-  both report it now, in one wording.
-
-The new rules are silent across the 543 tunes of the corpus and the four
-`.ymx` files: what a writer of this repository writes keeps them.
+All tools now report writer warnings even with `-silent`. Rule 1 combines
+consecutive conflicts into one warning with first row, last row and count,
+including at the wrap. Rule 2 identifies the second timer's start on a
+shared register without prescribing order. Rule 6 warns on stops before a
+start except at repeat. Reject unused sources and duplicate source names.
+At 8 MHz the 68000 needs 44 cycles for interrupt entry and 20 for return,
+limiting service to 125,000 ticks per second. Prescaler 4 and count 1
+produce 614,400. The new rules flagged none of the 543 corpus tunes or
+four `.ymx` files. Both readers report overflowing JSON integers.
 
 ### 0.3.0, 2026-09-11
 
-<https://github.com/odipar/YMXS/releases/tag/v0.3.0>, built from the commit
-tagged `v0.3.0`.
+[v0.3.0](https://github.com/odipar/YMXS/releases/tag/v0.3.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L1052-L1075)
 
-**The structure's version is 3, and a file of version 2 is read by no tool
-here.** The count is the timer's data register.
+Structure 3 stores the timer byte (0 to 255) instead of 1 to 256 ticks.
+Version 2 files require conversion. Zero encodes 256. Values 1 to 255
+retain their meaning. Each reader rejects the other's exclusive endpoint.
+In YM dumps a zero count marks an empty slot. Corpus and five example
+tunes used only 31 to 255.
 
-- A timer's data register is a byte and every value of it is a count: the
-  timer loads the value and counts it down through zero, so 1 counts one
-  tick and 0 counts 256. The structure recorded the ticks, 1 to 256, which
-  made 0 a fault and 256 a value. `count` is the register now, 0 to 255.
-- `-1` marks a value a row does not set, as it did, so 0 needed no number
-  outside the byte to keep clear of it.
-- `Chip.ticks` reads the ticks off the count for the two figures that need
-  them: the rate, and the frames a source runs for.
-
-**No file this writes moves.** A YM dump's slot is empty where its count
-register is 0, so the reader never wrote a count of 256, and no tune of the
-corpus or the five under `doc/tunes` has a count outside 31 to 255.
-
-No file of either version is misread: 1 to 255 mean the same in both, and
-the two values that moved are each outside the other version's range, so a
-reader rejects rather than reading them wrong.
+Unset remains -1. `Chip.ticks` converts counts for rate and source
+duration. YM import leaves count-zero slots empty.
 
 ### 0.2.0, 2026-09-11
 
-<https://github.com/odipar/YMXS/releases/tag/v0.2.0>, built from the commit
-tagged `v0.2.0`.
+[v0.2.0](https://github.com/odipar/YMXS/releases/tag/v0.2.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L1077-L1101)
 
-**The structure's version is 2, and a file of version 1 is read by no tool
-here.** One word a thing for a row and a frame.
+Structure 2 distinguishes rows from playback frames. Rename `frames` to
+`rows` and the register data to `registers`. A nonrepeating tune ends one
+call after the last row. Version 1 files require conversion. The Java
+declarations in SPEC.md now compile.
 
-- A frame is one call of the player and a row is one entry of a table. The
-  tune's table advances one row a frame, so the two counts part at the end,
-  where a tune that plays once runs a frame past its last row. A file
-  records rows and a run counts frames.
-- The tune key `frames` was the row count under a frame's name, and it is
-  `rows`. The key `rows` was the columns a register, which are not rows,
-  and it is `registers`, the name the record uses for them.
-- CSV follows: the `tune` table's `frames` column is `rows`, and the
-  `### rows` table is `### registers`.
-- SPEC.md, json.md, csv.md and ym.md define the two words once and use
-  them. A dump's frames keep the name, since a dump records frames.
-
-**Section 1 of SPEC.md is Java that compiles.** It wrote a record with no
-body, an enum with an ellipsis for its constants and no imports, so a
-reader who pasted it read compiler errors. It is
-`src/main/java/org/ymxs/YMXS.java` with the javadoc off now, and `SpecTest`
-reads the two against each other.
+JSON and CSV share the new names, including `### registers` in CSV. Dumps
+retain frames. `SpecTest` compares SPEC.md 1 against
+`src/main/java/org/ymxs/YMXS.java` without Javadoc.
 
 ### 0.1.1, 2026-09-11
 
-<https://github.com/odipar/YMXS/releases/tag/v0.1.1>, built from the commit
-tagged `v0.1.1`.
+[v0.1.1](https://github.com/odipar/YMXS/releases/tag/v0.1.1) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L1103-L1128)
 
-The columns of a table are over the cells they name.
+CSV headings and column names occupy separate lines. Convert old CSV to
+JSON with 0.1.0 before upgrading. JSON and structure version 1 remain
+compatible.
 
-- A table opened with its name and its column names on one line, so the
-  name took the first column's place and every name after it was one
-  cell to the left of the cells it names. The name is alone on the
-  heading line now and the column names on the line after it. The two
-  tools between the forms write it and read it, doc/csv.md defines it,
-  and doc/tunes/circus.csv is one tune in it.
-- A column is still found by name, so column order follows the file as it
-  did.
-- Two lines a reader turns away rather than reading as something else: a
-  heading with a comma in it, which is a file of the form this replaced,
-  and a heading with no line after it, which is a table whose name is its
-  last line. Each is reported for what it is.
-
-**A CSV file 0.1.0 wrote is read by no version of this.** The line naming
-the shape reads as the shape it names, and `ymxs-csv-to-json` from 0.1.0
-rewrites one as JSON for reading here.
-
-JSON is unchanged, and so is the structure's version: it is 1 in both
-forms, and every JSON file 0.1.0 wrote reads here.
+Column order remains free. Reject commas in headings and headings without
+column names. `circus.csv` demonstrates the layout.
 
 ### 0.1.0, 2026-09-10
 
-<https://github.com/odipar/YMXS/releases/tag/v0.1.0>, built from the commit
-tagged `v0.1.0`.
+[v0.1.0](https://github.com/odipar/YMXS/releases/tag/v0.1.0) · [Full notes](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md?plain=1#L1130-L1148)
 
-The first release: the structure, the two forms, the checks and the five
-tools.
+First release. One tune structure, JSON and CSV encodings, structural
+checks and writer rules. Five Java and Go tools support pipes. Releases
+package the Go binaries by platform.
 
-- The tune data structure of SPEC.md, defined once in records and read by
-  functions outside it.
-- JSON (doc/json.md) and the tables (doc/csv.md), which write the same
-  tune and read into the same structure.
-- The rules a structure must satisfy, and the rules of SPEC.md 6 read
-  across a tune's rows.
-- `ym-to-ymxs`, `ymxs-check`, `ymxs-csv-to-json`, `ymxs-json-to-csv` and
-  `ymxs-merge`: each reads standard input and writes standard output, so
-  a conversion composes in a pipe.
-- The same five in Go under `go/`, which `ParityTest` runs against the
-  Java tree byte for byte. A release ships those, one zip a platform.
+`ym-to-ymxs`, `ymxs-check`, `ymxs-csv-to-json`, `ymxs-json-to-csv` and
+`ymxs-merge` use standard streams. `ParityTest` compares output byte for
+byte.

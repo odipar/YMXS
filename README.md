@@ -34,20 +34,21 @@ exit codes, repeat options and `ymxs-merge`.
 
 ## Reading and playback
 
-Open *Four rows, one square* in [JSON](doc/tunes/example.json) or
-[CSV](doc/tunes/example.csv). A **frame** advances the tune. A **tick**
-advances the active source. Several ticks can occur between frames.
+**Why does the volume keep changing when row 2 is blank for Timer A?**
+In *Four rows, one square* ([CSV](doc/tunes/example.csv),
+[JSON](doc/tunes/example.json)), row 0 starts Timer A. Each tick
+writes the next volume from source 1 to R8, alternating 13 and 0.
 
-![Selected tune columns and the two source rows that set R8](doc/frames.svg)
+![Timer A continues through row 2 until row 3 stops it and sets R8 to 12](doc/frames.svg)
 
-**Does a blank source cell stop Timer A?** No. Row 1 changes the
-count. Row 2 leaves the timer running. Only row 3 sets `stop`.
+The **frame** rate is 50 Hz. The **tick** rate depends on the timer.
+Row 1 changes the count from 60 to 61 at the same prescaler of 50.
+Row 2 changes the tone alone. Row 3 stops Timer A before writing
+volume 12. The tune then repeats from row 0.
 
-A [frame](doc/SPEC.md#4-what-a-frame-does) claims listed timers,
-applies operations, writes registers and restores listed timers before
-advancing, repeating or ending. A [tick](doc/SPEC.md#5-what-a-tick-does)
-maps the last source value, writes the target and advances within the
-[cut](doc/cuts.md) or processes its last row.
+See the [frame order](doc/SPEC.md#4-what-a-frame-does),
+[tick order](doc/SPEC.md#5-what-a-tick-does) and
+[record for these four rows](doc/SPEC.md#7-what-a-recorder-reports).
 
 ## Writing a tune
 

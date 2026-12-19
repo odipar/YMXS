@@ -146,20 +146,17 @@ file order after 4.4 and before 4.3 (json.md 8.1, csv.md 5.1). Versions
 
 ## 5. The warnings
 
-**5.1 The line.** `ymxs-check`, `ymxs-json-to-csv`, `ymxs-csv-to-json` and
-`ymxs-merge` run the check of 5.2 on every tune of the multi read, in tune
-order, and write one line a finding on standard error, with `-silent` as
-before (3.3); where the multi has more than one tune, `tune N: ` comes
-between `warning: ` and the finding. `ym-to-ymxs` omits the check (9.5).
+**5.1 The line.** Except for `ym-to-ymxs` (9.5), report one warning per
+finding on standard error in tune order, even with `-silent`. For
+multiple tunes insert `tune N: ` after `warning: `.
 
     <tool>: warning: <finding>
 
-**5.2 The check** is that of SPEC.md 6.3, performed on a structure free of
-the errors of 4.3; a finding is one line of SPEC.md 6.5, the lines in the
-order of SPEC.md 6.3.
+**5.2 The check.** After validation (4.3), use the order in SPEC.md 6.3
+and messages in 6.5.
 
-**5.3** `doc/tunes/warnings.json` is the tune of SPEC.md 6.6, and its
-six lines begin:
+**5.3** First two of six warnings for `doc/tunes/warnings.json`
+(SPEC.md 6.6)
 
 ```
 ymxs-check: warning: row 2: Timer B starts on R8, where Timer A runs: rule 2 leaves the order of two timers writing one register to the writer
@@ -170,24 +167,21 @@ ymxs-check: warning: row 6: Timer C stops an effect this timer has not started
 
 ## 6. ymxs-check
 
-**6.1** The input is JSON, read as json.md defines and checked (4.3).
+**6.1** Check the first JSON value (json.md, 4.3).
 
-**6.2** The output is the text read (1.7), encoded as UTF-8; the reading
-ends at the end of the first JSON value, and the text after it is skipped
-and written with the rest.
+**6.2** Emit the complete input text as UTF-8 (1.7), including
+unparsed text after that value.
 
-**6.3** After the output, on standard error in this order: the progress
-line of 6.4, the warning lines of section 5, the count line of 6.5.
+**6.3** After output, write progress (6.4), warnings (5) and the
+count (6.5) to standard error in that order.
 
-**6.4** The progress line is `N tunes, R rows, S sources`, N the number of
-tunes, R the sum of their row counts, S the sum of the counts of the
-sources their rows start.
+**6.4** Report `N tunes, R rows, S sources`. Sum rows and started
+source counts across all N tunes.
 
-**6.5** The count line is a second progress line: `every rule of SPEC.md 6
-is satisfied` where the check found zero warnings, and `W warnings`
-otherwise.
+**6.5** Report `W warnings` or `every rule of SPEC.md 6 is satisfied`
+for zero. Both reports are progress lines.
 
-For `doc/tunes/two-tunes.json`:
+For `doc/tunes/two-tunes.json`
 
 ```
 ymxs-check: 2 tunes, 2098 rows, 4 sources
@@ -206,31 +200,26 @@ ymxs-check: every rule of SPEC.md 6 is satisfied
 
 ## 7. ymxs-json-to-csv and ymxs-csv-to-json
 
-**7.1** `ymxs-json-to-csv` reads JSON, checks the structure (4.3), and
-writes the multi as CSV as csv.md defines the writing;
-`ymxs-csv-to-json` reads CSV, checks the structure, and writes the multi
-as JSON as json.md defines the writing.
+**7.1** Validate the input (4.3) and convert the multi in the direction
+indicated by the command (json.md, csv.md).
 
-**7.2** On standard error, in this order: the warning lines of section
-5, then, after the output, the progress line `N tunes, R rows, C
-characters in and D out`, N and R as in 6.4, C the character count of
-the input text and D that of the output. For `doc/tunes/example.json`
-and `doc/tunes/example.csv`:
+**7.2** Report warnings (5) before output, then progress after output.
+Use `N tunes, R rows, C characters in and D out` on standard error,
+with N and R as in 6.4 and C and D counting input and output characters.
+
+For `doc/tunes/example.json` and `doc/tunes/example.csv`
 
 ```
 ymxs-json-to-csv: 1 tune, 4 rows, 821 characters in and 511 out
 ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 ```
 
-**7.3** The multi `ymxs-json-to-csv` writes, read by `ymxs-csv-to-json`,
-equals the multi read, and the same with the two exchanged. A JSON text
-one of these tools wrote is written back byte for byte through the two
-in that order, and a CSV text through the two in the other order.
+**7.3** A round trip in either direction preserves the multi. For
+tool-generated input it also preserves the exact bytes.
 
-**7.4** A multi whose title, composer, writer, source name or
-transformation name has a line feed or a carriage return in it is an error
-of `ymxs-json-to-csv`, found after the reading and before any warning line,
-exit 1, standard output empty:
+**7.4** Before warnings, reject a line feed or carriage return in a
+title, composer, writer, source name or transformation name. Exit 1
+with empty standard output.
 
     ymxs-json-to-csv: a value with a line feed or a carriage return in it, which this form cannot write: <value>
 
@@ -266,11 +255,10 @@ with the `this is not JSON: ` error of 8.1, exit 1, standard output empty.
 
 ## 9. ym-to-ymxs
 
-**9.1** The input is a YM3!, YM3b, YM5! or YM6! register dump, in an LHA
-archive or bare, and the output is JSON of a multi of one tune, of version
-13 (json.md 2.4), every start with the mapping of no parts (SPEC.md 3.6.3)
-and each operation without the fields its timer keeps already (ym.md 8.4).
-[ym.md](ym.md) defines the reading and the errors of a dump.
+**9.1** Convert a bare or LHA-compressed YM3!, YM3b, YM5! or YM6!
+dump to a one-tune JSON multi (current writer version in json.md 2.4).
+Start with empty mappings (SPEC.md 3.6.3) and omit fields the timer
+already retains (ym.md 8.4). See [ym.md](ym.md) for import errors.
 
 **9.2 The flags.** Accept `-r`, `-rROW` and `-silent`. Choose the repeat
 point in this order.
@@ -314,10 +302,9 @@ Append these clauses in order only for positive counts N (ym.md 9).
 ym-to-ymxs: YM5! "Circus Attractions #2" by "Mad Max", 4 rows at 50 Hz, 0 sources, timers []
 ```
 
-**9.5** The tool writes the tune before any check, the check of 4.3 and of
-section 5 being the reading tools'; a dump whose slot rate is above 125,000
-ticks a second (SPEC.md 3.3.4) is written, and `ymxs-check` reports the
-error on reading it.
+**9.5** Import skips validation (4.3) and warnings (5). For example,
+import writes a rate above 125,000 ticks per second (SPEC.md 3.3.4).
+`ymxs-check` reports the error.
 
 ---
 

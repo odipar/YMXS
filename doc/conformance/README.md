@@ -1,8 +1,12 @@
 # Check a YMXS recorder
 
-**1.** The kit is eighteen tunes with [JSON input](tunes) and
-[reference records](records). Use it to test an implementation based
-on [SPEC.md](../SPEC.md) and [json.md](../json.md) alone.
+**1.** Test a recorder against the [JSON inputs](tunes) and
+[reference records](records) using [SPEC.md](../SPEC.md) and
+[json.md](../json.md).
+
+| Coverage | Files | Timers | Transformation lengths |
+|---|---:|---:|---|
+| Kit | 18 | 4 | 16, 256 |
 
 **2. Coverage.** Write tune data once, then register settings and timer
 operations per frame (SPEC.md 7). The record excludes ticks and needs no
@@ -10,21 +14,11 @@ sound chip.
 
 **3. Files.** [TASK.md](TASK.md) lists the tune number and line count
 for each input. Compare `tunes/X.json` with `records/X.jsonl` using
-the selected tune. [SOURCES.md](SOURCES.md) describes each case.
+the selected tune.
 
-**4. Cases.** Together the eighteen reach the four timers, all three
-operations and every register column. Cases include R7's six bits,
-play-once and repeating sources, multi-register targets, deferred
-starts, cuts, copy from frame and a multi with different rates.
-
-- Sync lengths include 1, 2, 3 and 8. Version 11 even syncs convert
-  to length 2.
-- Version 13 covers kept values, idle timers, `syncVoiceA` and runs
-  of -1. Version 14 covers explicit and implicit timers, including a
-  claim, start and restore on the same row.
-- The kit includes transformations of 16 entries and of 256, identity,
-  fades across a wrap, independent parts, keys above register limits,
-  duplicate names or entries, unused remaps and changed numbering.
+**4. Cases.** The inputs cover every register column and timer
+operation, including changes at wrap. See [cases](SOURCES.md) for
+specific features and warnings.
 
 **5. Independent implementation.** Choose an implementer unfamiliar
 with the repository and existing implementations.
@@ -43,10 +37,18 @@ that affects output fails even if the bytes match.
 <details>
 <summary>Earlier kit versions and changes to the specification</summary>
 
-**The first run**, 2026-09-19. A 360-line recorder based on SPEC.md and
-json.md matched all eight records, including the multi's second tune and
-the play-once `-1`. Of 15 notes, 7 marked *decides output* led to six
-changes, including three contradictions.
+Each implementer used the previous corrections. Matches count
+complete records. The last column counts notes marked *decides output*.
+
+| Run | Date | Recorder lines | Tunes | Matches | Notes | Decides output |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | 2026-09-19 | 360 | 8 | 8 | 15 | 7 |
+| 2 | 2026-09-19 | 253 | 9 | 8 | 6 | 3 |
+| 3 | 2026-09-27 | 502 | 9 | 9 | 21 | 2 |
+
+**Run 1.** The SPEC.md and json.md implementation matched the
+second tune of the multi and the play-once `-1`. Six clauses changed,
+including three contradictions.
 
 - json.md 7.1 step 3 read "Read `version`, a whole number equal to 3",
   where 2.4 reads version 4 and the version before it and every tune of
@@ -66,15 +68,10 @@ changes, including three contradictions.
 - 7.3 left the shape of a source of several values a row: one list, the
   values of row 0 then those of row 1 and so on.
 
-**The second run**, the same day, against the kit at nine tunes with the
-clauses of the first in it and a second implementer. The recorder was 253
-lines and produced eight of the nine records line for line; the ninth, of
-`several`, it produced at nine lines where `TASK.md` and the kit had
-eight, and the reader was right: that tune has four rows repeating to row
-0, which 7.5 reads as eight frames and a first line. The kit had recorded
-it a line short since the tune arrived, and records it whole now. Its
-notes had 6 entries with 3 marked *decides output*, and three clauses
-changed:
+**Run 2.** The recorder exposed an error in the `several` reference.
+Four rows repeating to row 0 require eight frames plus the header
+(7.5). The recorder emitted nine lines. The kit and `TASK.md` listed
+eight and now include the last line. Three clauses changed.
 
 - 7.4's `e` is the timers the row acts on, where 4.3 performs an
   operation on a timer of the tune alone. The clause reads that the record
@@ -91,10 +88,7 @@ that no document has for the shape that every write restarts, which is
 tune for what the run could not reach, `several`, whose three sources of
 two and three values a row run on targets of two and three registers.
 
-**The third run**, 2026-09-27, against the kit at nine tunes with the
-clauses of the first two in it and a third implementer. The recorder was
-502 lines and produced all nine records line for line. Its notes had 21
-entries with 2 marked *decides output*, and both clauses changed:
+**Run 3.** Both disputed clauses changed.
 
 - 3.1.2 numbered five of the eleven targets of several registers and left
   the other six to the order of the table above it; `several` starts one
@@ -118,5 +112,5 @@ exercise (5) names and `TASK.md` lacked.
 </details>
 
 **8. Maintenance.** `ConformanceTest` compares records line by line. It
-writes any missing record and fails. Compare `SOURCES.generated.md` with
-`SOURCES.md` for coverage differences.
+writes missing records and fails. It checks case names, tune numbers,
+line counts and warnings against the kit files.

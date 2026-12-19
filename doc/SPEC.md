@@ -1,7 +1,6 @@
 # The YMXS format
 
-Version 14 defines tune data and playback on the Atari ST's YM2149
-and MC68901.
+YMXS defines tune data and playback on the Atari ST's YM2149 and MC68901.
 
 | Task | Sections |
 |---|---|
@@ -13,9 +12,11 @@ and MC68901.
 
 A form encodes the structure as [JSON](json.md), [CSV](csv.md) or a
 binary layout defined by a player. Read the file version first.
-A writer writes 14, and a reader reads 14 and the eleven versions
-before it, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3 (json.md 2.4).
-Any other version is an error of the form.
+Reject any version outside the reader range (json.md 2.4).
+
+| Structure | Write | Read |
+|---|---|---|
+| YMXS | 14 | 3 to 14 |
 
 **Conventions.** A clause is cited by number, 4.3 or 3.2.1; a rule of
 section 6 as rule 1, a condition of one as rule 1(a). `Note:` begins an
@@ -313,14 +314,17 @@ Check kept values and explicit timer ownership in row order from row 0
 tunes in number order. Prefix each line with `tune N: ` only when
 checking a multi. Prefixes accumulate.
 
+| Report field | Line feed | Carriage return |
+|---|---|---|
+| NAME | `\n` | `\r` |
+
 **Per tune**
 
 1. Check the rate, then an empty table, then the repeat row.
 2. Visit transformations in number order (1.9). Prefix lines with
    `transformation F, NAME: `. Check the entry count, then entries
    outside 0 to 255 in key order. F is the transformation number and
-   NAME its name, each line feed in it written as the two characters
-   `\n` and each carriage return as `\r`.
+   NAME its escaped name.
 3. Visit rows in order. Prefix lines with `row N: `. N in each prefix
    is the tune or row number.
 4. For a repeat row in 0 to R - 1, check explicit timers A to D for
@@ -662,9 +666,12 @@ entries read by those rows; a key may exceed the register's maximum.
 Failures are errors of the structure (1.11); 1.12 defines report order
 and the checks omitted after another error.
 
-Note: to scale fixed volume levels, define `Vn` as the transformation
-whose entry k is k × n divided by 15, for keys 0 to 15. `V15` preserves
-these levels; `V0` writes silence. Integer division discards the remainder.
+For fixed volume, `V15` preserves the level and `V0` writes silence.
+Integer division discards the remainder.
+
+| Transformation | Keys k | Entry |
+|---|---|---|
+| `Vn` | 0 to 15 | `floor(k * n / 15)` |
 
 | part | key 12 | key 15 |
 |---|---|---|

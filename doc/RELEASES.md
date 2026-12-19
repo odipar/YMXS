@@ -9,12 +9,12 @@ tools. Java is optional.
 version in `pom.xml`. `release/manifest.sh` records each zip's source
 commit, contents, size and SHA256 in `MANIFEST.txt`.
 
-The Go module `github.com/odipar/ymxs/go` uses a separate tag,
-`go/v0.14.1` beside `v0.14.1`.
+Release numbers identify tools. A player pins a structure version.
+The Go module is `github.com/odipar/ymxs/go`.
 
-**Which version should a player read?** Release numbers identify tools. A
-player pins a format version. Writers emit structure version 14. Readers
-accept 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3.
+| Published | Release tag | Go tag | Write | Read |
+|---|---|---|---|---|
+| YMXS | `v0.14.1` | `go/v0.14.1` | 14 | 3 to 14 |
 
 ## Published
 
@@ -23,8 +23,11 @@ accept 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3.
 <https://github.com/odipar/YMXS/releases/tag/v0.14.1>, built from the
 commit tagged `v0.14.1`.
 
-Structure version 14 continues from 0.14.0. Spreadsheet CSV imports (#136)
-now skip these characters.
+| Release | Structure |
+|---|---|
+| 0.14.1 | 14 |
+
+Spreadsheet CSV imports (#136) now skip these characters.
 
 - Commas after headings and lines of commas and whitespace (csv.md 1.3,
   1.4). Preserve a comma-only first data row in a `source` or

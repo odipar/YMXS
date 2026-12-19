@@ -108,7 +108,7 @@ predecessors when applicable. Read timer blocks last (4.1 step 6).
 | column | cell | meaning |
 |---|---|---|
 | `format` | `ymxs` | this form |
-| `version` | the whole number 14, or 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 or 3 for a file of a version before it (json.md 2.4) | the version of the structure |
+| `version` | Whole number ([range](SPEC.md#the-ymxs-format), json.md 2.4) | Structure version |
 | `tunes` | a whole number | the number of tunes; an emitter emits it, and a reader skips it |
 
 **3.4** A `tune` block has one row line; R is the value of `rows`:
@@ -348,9 +348,8 @@ then all unused transformations in block order, one line each.
 
 - LINE is the input line. CELL is the cell from 2.3, preserving each `"`.
 - NAME is the block name as read. For lines beginning `source` or
-  `transformation`, use NAME for the source or transformation name,
-  each line feed in it written as the two characters `\n` and each
-  carriage return as `\r`.
+  `transformation`, escape the source or transformation name per
+  SPEC.md 1.12.
 - WHAT and COL are column names. OTHER is the other of `first` and `last`.
 - T is a timer letter. P counts mapping parts. `rN` identifies register
   0 to 13. `setRn` is the target name (SPEC.md 3.1.2).
@@ -445,11 +444,13 @@ tune line with `tune N: ` and report source errors at every start. In
 `transformation F, NAME: ` use the tune's list number F (3.11),
 following json.md 6.9 through version 12.
 
-**5.4** An emitter stops at the first text of the structure, in the order of
-3.1, with a line feed or a carriage return in it, and reports one line: `a
-value with a line feed or a carriage return in it, which this form cannot
-write: ` followed by the text, each line feed in it written as the two
-characters `\n` and each carriage return as `\r`.
+**5.4** In 3.1 order, stop at the first text containing a line feed or
+carriage return. Escape the value as for NAME in SPEC.md 1.12 and
+report one line.
+
+| Error | Message |
+|---|---|
+| Multiline value | `a value with a line feed or a carriage return in it, which this form cannot write: <value>` |
 
 **5.5** A file that breaks a rule of SPEC.md 6 reads into the structure as
 any other (json.md 8.4).

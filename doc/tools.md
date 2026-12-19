@@ -234,9 +234,7 @@ exit 1, standard output empty:
 
     ymxs-json-to-csv: a value with a line feed or a carriage return in it, which this form cannot write: <value>
 
-`<value>` is the text, each line feed in it written as the two characters
-`\n` and each carriage return as `\r`, so the report is one line (csv.md
-5.4).
+Escape `<value>` as in csv.md 5.4.
 
 ---
 
@@ -483,6 +481,4 @@ executables from a directory outside the repository,
 `ymxs-json-to-csv` and `ymxs-csv-to-json`, and reports the byte count of
 the JSON.
 
-**12.5** [RELEASES.md](RELEASES.md) lists the releases. The Go tree is the
-module `github.com/odipar/ymxs/go`, a version of it a tag of that
-directory, `go/v0.14.1` beside `v0.14.1`.
+**12.5** See [release and Go module tags](RELEASES.md).

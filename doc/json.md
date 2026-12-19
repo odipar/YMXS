@@ -74,9 +74,9 @@ keys, once each, in the order of the corresponding section.
 
 **2.3** An empty `tunes` array is an empty multi, a structure error (8.3).
 
-**2.4** A writer writes version 14. A reader reads version 14 and the
-eleven versions before it. Other versions are errors of the form (8.1).
-Apply every matching row below. Rejected fields are errors of the form.
+**2.4** Use the [version range](SPEC.md#the-ymxs-format). Apply every
+matching rule below. Unsupported versions and rejected fields are
+errors of the form (8.1).
 
 | Version | Reading rule |
 |---|---|
@@ -436,8 +436,7 @@ then all unused transformations in `transformations` order, one line each.
 - M counts transformations. P counts mapping parts. `rN` is a mapping
   key, N from 0 to 13. `setRn` is the target name (SPEC.md 3.1.2).
 - W is source width, 1 for an empty source (4.2). U is target width.
-- NAME is the source or transformation name, each line feed in it
-  written as the two characters `\n` and each carriage return as `\r`.
+- NAME is the source or transformation name escaped per SPEC.md 1.12.
 
 For X use JSON without whitespace between tokens. Preserve number
 spellings and encode strings per 9.7. Apply these exceptions.

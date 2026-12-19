@@ -20,27 +20,27 @@ ymxs-check < tune.json > checked.json
 ymxs-json-to-csv < checked.json > tune.csv
 ```
 
-Open `tune.csv` in a spreadsheet. Keep the block headings and column
-names. After saving, convert back to JSON and check the result.
+**Can I edit the CSV in a spreadsheet?** Yes. Keep headings and column
+names, save with comma separators and [convert back](doc/csv.md).
 
 ```bash
 ymxs-csv-to-json < tune.csv | ymxs-check > edited.json
 ```
 
-`ymxs-check` passes valid input through unchanged. Read warnings on
-standard error. For exit codes, repeat options and combining tunes
-with `ymxs-merge`, see the [command guide](doc/tools.md).
+**Why warn about valid input?** `ymxs-check` passes it through unchanged
+and reports [writer rule](doc/SPEC.md#6-the-rules-a-writer-satisfies)
+violations on standard error. See the [command guide](doc/tools.md) for
+exit codes, repeat options and `ymxs-merge`.
 
 ## Reading and playback
 
-Open [example.json](doc/tunes/example.json) beside
-[example.csv](doc/tunes/example.csv). Both encode *Four rows, one
-square*. Read down a register column to follow one setting over time.
-Read across a row to see the work for one frame.
+Read *Four rows, one square* in [JSON](doc/tunes/example.json) or
+[CSV](doc/tunes/example.csv). Follow a register down a column or a frame
+across a row.
 
-Timer A starts a square wave on voice A. Each tick alternates the
-volume between 13 and 0. The final row stops the timer and writes 12
-to R8. The next frame reads row 0 again.
+**Does a blank source cell stop Timer A?** No. Row 1 changes the count.
+Ticks still alternate voice A's volume between 13 and 0. Row 3 stops the
+timer and sets R8 to 12. Row 0 follows.
 
 ```mermaid
 flowchart TD

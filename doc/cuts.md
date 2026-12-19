@@ -1,13 +1,11 @@
 # Looping part of a source
 
-A *cut* selects the first and last source rows an effect reads.
-Both endpoints are inclusive. The effect selects the cut, so two
-timers can play different parts of the same source.
+A *cut* sets inclusive source bounds per effect. Two timers can loop
+different parts of one source. In [cut.json](tunes/cut.json) the cut moves
+two rows per frame.
 
-In [cut.json](tunes/cut.json) the cut moves two rows per frame.
-For a source that repeats to row 0, a cut from 64 to 95 loops over
-32 rows. Row 0 lies outside the cut, so the tick after row 95 reads
-row 64.
+**What if the repeat row lies outside the cut?** For a source repeating to
+0, a cut from 64 to 95 loops over 32 rows. After row 95 read row 64.
 
 ```mermaid
 flowchart TD

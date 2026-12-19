@@ -1,8 +1,7 @@
 # YMXS command guide
 
-Choose a command below. Send input to standard input and redirect
-standard output to a file. Diagnostics go to standard error. Use
-`-silent` to hide progress while retaining errors and warnings.
+Read standard input and redirect output to a file. Diagnostics use
+standard error. `-silent` hides progress but retains errors and warnings.
 
 | Task | Command |
 |---|---|
@@ -26,10 +25,9 @@ the standard streams above.
 **1.2** An *invocation* runs a tool once with arguments and input.
 It returns an exit code (3.6).
 
-**1.3** A *line* on standard error ends with a line feed and begins with
-the tool's name and `: `, except the second and later lines of an error
-of several lines (4.1) and the lines of `bin/run` (11.2), which begin
-`run: `.
+**1.3** Each standard error *line* ends in a line feed. Prefix it with the
+tool name and `: `. Omit the prefix on error continuations (4.1).
+`bin/run` uses `run: ` (11.2).
 
 **1.4** A *progress line* reports counts (sections 6 to 9).
 Use the singular only for 1, as in `1 row`, `0 rows`, `2 rows`.

@@ -26,18 +26,16 @@ sixteen bytes of a YM5 or YM6 frame include two effect counts in
 the I/O ports R14 and R15 (section 4). For a fourteen-byte YM3 frame,
 use 0 for both ports.
 
-**1.3** A *slot* is one of two fields of a frame, in the high bits of
-four registers and the two I/O ports (section 4), *on* or *off* in a
-frame; a slot that is on has a kind, a voice, a target, a data value, a
-prescaler and a count.
+**1.3** Two *slots* use the high bits of four registers and the two I/O
+ports (section 4). Each is *on* or *off* per frame. An active slot
+specifies kind, voice, target, data value, prescaler and count.
 
-**1.4** A *sample* is one of the D digidrum samples, S bytes of one level
-each.
+**1.4** Each of D digidrum *samples* contains S bytes, one level per byte.
 
 **1.5** A *level* is 0 to 15.
 
-**1.6** The *repeat row* RR is the row the tune repeats to (8.2); for a
-tune that plays once RR is F, past the last row.
+**1.6** The *repeat row* RR is the loop start (8.2). For play once, RR =
+F, past the last row.
 
 ---
 

@@ -4,9 +4,9 @@
 [reference records](records). Use it to test an implementation based
 on [SPEC.md](../SPEC.md) and [json.md](../json.md) alone.
 
-**2. Coverage.** A recorder writes the tune data once and one line
-per frame (SPEC.md 7). It records register settings and timer operations.
-It omits tick output, so the test needs no sound chip.
+**2. Coverage.** Write tune data once, then register settings and timer
+operations per frame (SPEC.md 7). The record excludes ticks and needs no
+sound chip.
 
 **3. Files.** [TASK.md](TASK.md) lists the tune number and line count
 for each input. Compare `tunes/X.json` with `records/X.jsonl` using
@@ -40,12 +40,13 @@ that affects output fails even if the bytes match.
 
 **7. The runs.**
 
-**The first run**, 2026-09-19, against the kit at eight tunes. The
-implementer wrote a recorder of 360 lines from SPEC.md and json.md alone
-and produced all eight records line for line, the multi's second tune and
-the `-1` line of the tune that plays once among them. Its notes had 15
-entries with 7 marked *decides output*, and six places changed, three of
-them outright contradictions.
+<details>
+<summary>Earlier kit versions and changes to the specification</summary>
+
+**The first run**, 2026-09-19. A 360-line recorder based on SPEC.md and
+json.md matched all eight records, including the multi's second tune and
+the play-once `-1`. Of 15 notes, 7 marked *decides output* led to six
+changes, including three contradictions.
 
 - json.md 7.1 step 3 read "Read `version`, a whole number equal to 3",
   where 2.4 reads version 4 and the version before it and every tune of
@@ -114,6 +115,8 @@ the empty table of SPEC.md 1.11.
 `TASK.md` gained its section 5, `READ.md` and `NOTES.md`, which the
 exercise (5) names and `TASK.md` lacked.
 
-**8. Maintenance.** `ConformanceTest` compares records line by line.
-A missing record is written and fails the test. If the coverage table
-differs, check `SOURCES.generated.md` against `SOURCES.md`.
+</details>
+
+**8. Maintenance.** `ConformanceTest` compares records line by line. It
+writes any missing record and fails. Compare `SOURCES.generated.md` with
+`SOURCES.md` for coverage differences.

@@ -50,37 +50,36 @@ count. After write 5 counting continues at the new period.
 
 ## Why write 3 comes 2n steps after write 1
 
-A write lands between two step edges, and no register of the chip shows
-where they fall, so a gap of g cycles between two writes, g under 32,
-contains a step edge g/32 of the time. A gap of exactly 64n cycles
-contains exactly 2n step edges at every phase of the edges. The player
-times write 3 exactly 64n cycles after write 1 on the bus, and write 2 28
-cycles after write 1, so of the 2n steps either one comes between writes 1
-and 2 and 2n - 1 after write 2, or all 2n come after write 2 (figure 4).
+The chip does not expose the step phase. A gap of g cycles below 32
+contains a step edge g/32 of the time. Exactly 64n cycles always contain
+2n edges. On the bus, write 2 follows write 1 by 28 cycles and write 3 by
+64n. Either one edge precedes write 2 and 2n - 1 follow it, or all 2n
+follow it (figure 4).
 
 ![Figure 4: writes 1, 2 and 3 at a sync length of 1, at two phases of the step edges](square-sync/4-whole-steps.svg)
 
-Between writes 1 and 2 the period is the coarse value before the sync with
-a fine value of 2. A step there turns the square over where the count
-reaches that period, and the 2n - 1 steps at period 2 after it then turn
-it over n - 1 times; where that step leaves the square as it is, the count
-is 1 or more, and the steps at period 2 turn it over n times. Where all 2n
-steps come after write 2, they turn the square over n times at every
-count. A sync therefore turns the square over n times at every count and
-phase. Writes 3 to 5 are 28 cycles apart, and the steps between them leave
-the square as it is: their periods are above the count, 0 or 1 at write 3.
+**Why does the square always turn over n times?** Between writes 1 and 2
+the old coarse value combines with fine 2.
 
-From YMXS 0.12.0 to 0.13.1 a sync was four writes, 32, 32n and 32 cycles
-apart on the bus: 0 to the coarse register, 0 to the fine register, the
-fine value and the coarse value, with the period at 0 for the n steps
-between writes 2 and 3, a turnover at each step. Each gap had to be a
-whole number of steps. During odipar/YMXR#413 the first gap of a tick's
-sync was 24 cycles on the bus, where Hatari's trace stamps, which mark the
-start of an instruction, read 32. That gap contained a step edge at about
-3 syncs in 4, and the square restarted at a level that changed from sync
-to sync. YMXR's test rig times each gap at the bus access, the stamp plus
-the cycles of the instruction: 32, 32n and 32 cycles in YMXR 0.21.0, and
-28, 64n - 28, 28 and 28 in YMXR 0.25.0.
+| Before write 2 | After write 2 at period 2 |
+|---|---|
+| One step reaches the period and toggles the square | The remaining 2n - 1 steps toggle it n - 1 more times. |
+| One step leaves the count at 1 or more without a toggle | The remaining steps toggle it n times. |
+| No step | All 2n steps follow, producing n toggles. |
+
+Writes 3 to 5 are 28 cycles apart. Their interim periods exceed the count
+of 0 or 1 at write 3, so the level stays constant.
+
+**Why measure at the bus?** YMXS 0.12.0 to 0.13.1 used four writes, coarse
+0, fine 0, new fine and new coarse. Gaps of 32, 32n and 32 cycles aligned
+to whole steps. Period 0 between writes 2 and 3 produced one turnover per
+step for n steps.
+
+In odipar/YMXR#413 Hatari instruction starts placed the first gap at 32
+cycles. Bus accesses were 24 cycles apart. Only about 3 in 4 syncs
+included an edge, so restart levels varied. The rig adds instruction
+cycles to each stamp. Bus gaps measured 32, 32n and 32 cycles in YMXR
+0.21.0 and 28, 64n - 28, 28 and 28 in YMXR 0.25.0.
 
 ## The restart level and the sync length
 
@@ -179,10 +178,9 @@ row's later ticks.
 
 ## The player
 
-In YMXR 0.25.0 one handler makes every sync of a tick, `ymxr_syn0` to
-`ymxr_syn3`, one a timer, and copy from frame runs it with the row's fine
-and coarse values in the immediates of writes 4 and 5. The path of a tick
-of copy from frame, shortened from `ticks.S`:
+YMXR 0.25.0 uses one sync handler per timer (`ymxr_syn0` to `ymxr_syn3`).
+Copy from frame patches fine and coarse into writes 4 and 5. This excerpt
+shortens `ticks.S`.
 
 ```
 tick:   bra.s   f1                         ; set by a start of copy from frame

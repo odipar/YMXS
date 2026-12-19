@@ -1,26 +1,23 @@
 # The tunes
 
-For each input, select the tune in the second column. The third column
-counts the header (SPEC.md 7.3) and the frame lines (7.5). A repeating
-tune has R + (R - RR) frame lines. A tune that plays once has R + 1,
-ending with `{"result":-1}`.
+Select the tune in column two. Column three counts the header (SPEC.md
+7.3) plus R + (R - RR) frames for a loop or R + 1 lines for play once,
+ending with `{"result":-1}` (7.5).
 
 `ConformanceTest` compares each record line by line with `records/`.
 If a record is missing, the test writes it and fails.
 
-`ymxs-check` reports a warning on `four-timers`, `registers`, `several`,
-`transformations` and `sync`, and every other tune of this kit satisfies
-every rule of SPEC.md 6. `registers` sets R8 on the row after the one that
-starts an effect on it (rule 1), and the frame's line records the write
-(7.4); `four-timers` and `several` wrap with timers running, and
-`transformations` with a timer running whose mapping its repeat row
-changes (rule 1(d)). `transformations` also remaps Timer D, a timer no
-start runs, which reads as no operation (json.md 6.8): the frame's line
-leaves Timer D out, and so does `timers` of the first line, and json.md
-6.9 numbers the transformation of that remap (7.3, 7.4). `sync` syncs
-voice A at row 5, where Timer A runs copy from frame on `syncToneA` (rule
-1(f)): the frame leaves the sync to the effect, and the frame's line
-records it (3.9, 7.4).
+**Which warnings are expected?** Only these cases break SPEC.md 6.
+
+- `registers` writes R8 one row after starting its effect. Record the
+  write (rule 1, 7.4).
+- `four-timers`, `several` and `transformations` wrap with active timers
+  (rule 1(d)). The last changes the mapping at the repeat row. Its unused
+  Timer D remap still numbers the transformation (json.md 6.9). Omit D
+  from `timers` and the frame record (json.md 6.8, SPEC.md 7.3, 7.4).
+- `sync` requests voice A sync at row 5 while Timer A copies frame values
+  on `syncToneA`. Record the sync but leave it to the effect (rule 1(f),
+  3.9, 7.4).
 
 | tune | of the file | lines | what it reaches |
 |---|---|---|---|

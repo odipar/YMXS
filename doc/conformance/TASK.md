@@ -7,12 +7,12 @@
 
     python3 record.py tunes/NAME.json T
 
-Select tune T, numbering from 1. Write the header (SPEC.md 7.3) and one
-line per frame (7.4). The table includes the header in the total (7.5).
+Number tunes from 1. For tune T, emit the header (SPEC.md 7.3) and one
+line per frame (7.4). Totals include the header (7.5).
 
-Use decimal integers, the specified key order and a final line feed on
-every line. In Python, insert keys in order and use
-`json.dumps(entry, separators=(",", ":"))` with the default `sort_keys`.
+Use decimal integers, specified key order and a line feed per line. Insert
+keys in order and use `json.dumps(entry, separators=(",", ":"))` with
+default `sort_keys`.
 
 **3. Inputs.** Record the listed tunes even if the checker warns.
 

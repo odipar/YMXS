@@ -2,20 +2,19 @@
 
 ## What a release contains
 
-Download the zip for your operating system and processor. Each of the
-six packages contains the five tools. They run without Java on Windows,
-macOS and Linux, on x64 and arm64.
+Each of six Windows, macOS and Linux packages (x64 or arm64) includes five
+tools. Java is optional.
 
 `release/publish.sh` writes `dist/release`. Its argument overrides the
-version in `pom.xml`. `release/manifest.sh` lists the source commit,
-contents, size and SHA256 of each zip in `MANIFEST.txt`.
+version in `pom.xml`. `release/manifest.sh` records each zip's source
+commit, contents, size and SHA256 in `MANIFEST.txt`.
 
-The Go module `github.com/odipar/ymxs/go` has a separate tag,
+The Go module `github.com/odipar/ymxs/go` uses a separate tag,
 `go/v0.14.1` beside `v0.14.1`.
 
-A player pins a version of this format: the structure's version is 14, a
-writer writes 14 and a reader reads 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4
-and 3, and a release's number names the tools rather than the format.
+**Which version should a player read?** Release numbers identify tools. A
+player pins a format version. Writers emit structure version 14. Readers
+accept 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 and 3.
 
 ## Published
 
@@ -24,31 +23,23 @@ and 3, and a release's number names the tools rather than the format.
 <https://github.com/odipar/YMXS/releases/tag/v0.14.1>, built from the
 commit tagged `v0.14.1`.
 
-The structure's version is 14, as in 0.14.0.
+Structure version 14 continues from 0.14.0. Spreadsheet CSV imports (#136)
+now skip these characters.
 
-The tools read a CSV file that a spreadsheet saved (#136).
+- Commas after headings and lines of commas and whitespace (csv.md 1.3,
+  1.4). Preserve a comma-only first data row in a `source` or
+  `transformation` block (2.1).
+- One trailing carriage return per CSV line (1.2).
+- One initial U+FEFF in CSV or JSON (csv.md 1.2, json.md 1.3).
 
-- **Filled lines.** A spreadsheet fills each line with commas to the
-  length of the longest. A reader skips the commas after the name of a
-  heading line, and a line of white space and commas alone is a blank
-  line (csv.md 1.3, 1.4). One such line is a row: the first after the
-  column line of a `source` or a `transformation` block, whose every cell
-  may be empty (2.1).
-- **Carriage returns.** A reader skips one at the end of a line of CSV
-  (1.2).
-- **The byte order mark.** A reader skips one, U+FEFF, at the start of a
-  CSV or a JSON file (csv.md 1.2, json.md 1.3).
+Semicolon separators remain invalid.
 
-A file with semicolons between its cells, as a spreadsheet saves it under
-some regional settings, is an error as before.
+All 28 tunes in `doc/tunes` and the conformance kit survived a LibreOffice
+CSV round trip. The 0.14.0 Go tools rejected all 28 saved files. For the
+original 28 tunes and twelve dumps through `ym-to-ymxs`, all five tools
+matched 0.14.0 output and reports byte for byte.
 
-Against the Go tools of 0.14.0: the 28 tunes of `doc/tunes` and the
-conformance kit, each opened and saved as CSV in LibreOffice, read as the
-same tunes, and 0.14.0 reads none of the 28 saved files. On the 28 tunes
-as they are in the repository, and on twelve dumps through `ym-to-ymxs`,
-the five tools write the same bytes and the same reports as 0.14.0.
-
-Checks: `bin/suite` green, 302 tests and 0 skipped.
+`bin/suite` passed 302 tests with 0 skipped.
 
 ### 0.14.0, 2026-12-03
 

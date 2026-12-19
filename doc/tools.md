@@ -272,37 +272,43 @@ archive or bare, and the output is JSON of a multi of one tune, of version
 and each operation without the fields its timer keeps already (ym.md 8.4).
 [ym.md](ym.md) defines the reading and the errors of a dump.
 
-**9.2 The flags.** `-r`, `-rROW` and `-silent`. `-r` writes a tune that
-plays once. `-rROW`, ROW a decimal integer with an optional `-` or `+`,
-writes a tune that repeats to row ROW, the last ROW where several are passed;
-with both `-r` and `-rROW`, in either order, the tune repeats to ROW. With
-both flags absent, the tune repeats to the row of ym.md 8.3. A call is
-wrong, exit 2, before standard input is read, where an argument begins
-`-r` and the rest is other than a decimal integer from 0 that fits 32
-bits, or where an argument is outside the three flags, X the
-argument:
+**9.2 The flags.** Accept `-r`, `-rROW` and `-silent`. Choose the repeat
+point in this order.
+
+1. If any `-rROW` occurs, use the last ROW, even if `-r` follows it.
+2. With `-r` alone, play once.
+3. Otherwise use the repeat row from ym.md 8.3.
+
+ROW is a nonnegative decimal integer that fits 32 bits. A leading `+` or
+`-` is optional. Before reading standard input, exit 2 for an invalid `-r`
+argument or an unknown flag. X is the offending argument.
 
     ym-to-ymxs: X is not a row number
     ym-to-ymxs: ym-to-ymxs reads a dump on standard input and writes JSON on standard output. Its flags are -rROW, -r and -silent, and "X" is none of them.
 
-**9.3 The range of ROW.** Every decimal integer from 0 that fits 32 bits
-is accepted, and ROW below 0 is a wrong call (9.2): rows are numbered from
-0 (SPEC.md 1.4). ROW at or above the row count is written as the tune's
-`repeat`, exit 0, and a tool reading the output reports the line of
-SPEC.md 1.11 for the repeat row.
+**9.3 The range of ROW.** Rows start at 0 (SPEC.md 1.4). Negative row
+numbers fail at argument validation (9.2). A ROW at or above the row count
+passes that check. The converter writes ROW as `repeat` and exits 0. The
+next tool to read the tune reports the repeat error in SPEC.md 1.11.
 
 **9.4 The progress line**, written after the output:
 
     <format> "<name>" by "<author>", <R> rows at <H> Hz, <S> sources, timers [<timers>]
 
-`<format>` is `YM3!`, `YM3b`, `YM5!` or `YM6!`; `<name>` and `<author>` the
-dump's name and author as they are, each empty for a YM3 dump (ym.md 2.6);
-R the row count, H the rate, S the number of sources the rows start,
-`<timers>` the timers some row starts a source on, A to D, separated by
-`, `, `[]` where empty. Three clauses follow, each where its figure is
-above 0, in this order: `, N slots this does not read`, `, N frames a
-recording kept a square wave off its voice`, `, N recordings cut at the
-row the tune repeats to` (ym.md 9).
+| Field | Value |
+|---|---|
+| `<format>` | `YM3!`, `YM3b`, `YM5!` or `YM6!` |
+| `<name>`, `<author>` | Unchanged dump metadata, both empty for YM3 (ym.md 2.6) |
+| R | Row count |
+| H | Frame rate |
+| S | Number of sources started by the rows |
+| `<timers>` | Timers that start sources, in A to D order, separated by `, `. An empty list appears as `[]`. |
+
+Append these clauses in order only for positive counts N (ym.md 9).
+
+- `, N slots this does not read`
+- `, N frames a recording kept a square wave off its voice`
+- `, N recordings cut at the row the tune repeats to`
 
 ```
 ym-to-ymxs: YM5! "Circus Attractions #2" by "Mad Max", 4 rows at 50 Hz, 0 sources, timers []
@@ -323,12 +329,14 @@ error on reading it.
 bin/ym-to-ymxs < tune.ym | bin/ymxs-check | bin/ymxs-json-to-csv > tune.csv
 ```
 
-**10.2** A tool that ends with an error of the input leaves standard
-output empty, so the next tool reads an empty input and reports its error:
-`ymxs-check` and `ymxs-json-to-csv` `this is not JSON: EOF`,
-`ymxs-csv-to-json` `the first table is not "### multi"`, `ymxs-merge` `no
-tune to merge: a multi is one tune at least`, `ym-to-ymxs` `a header field
-declares 4 bytes and 0 are left`. The exit code of a pipe is the shell's.
+**10.2** On an input error the tool writes zero bytes to standard output.
+The next tool in the pipeline reports an empty input. The shell determines
+the pipeline's exit code.
+
+- `ymxs-check` and `ymxs-json-to-csv` report `this is not JSON: EOF`.
+- `ymxs-csv-to-json` reports `the first table is not "### multi"`.
+- `ymxs-merge` reports `no tune to merge: a multi is one tune at least`.
+- `ym-to-ymxs` reports `a header field declares 4 bytes and 0 are left`.
 
 **10.3** Several JSON files concatenated are one input of `ymxs-merge`
 (8.1):
@@ -405,7 +413,7 @@ runner where a caller starts it, puts Go on the path:
 | a YM6! dump whose name has a `"`, a `\` and a control character in it and whose author has bytes above 127, and 12 bytes opening with `a"\` and a control character | `ym-to-ymxs`; the name and the author as they are (9.4), and the opening bytes as ym.md 3 defines |
 | `doc/tunes/fade.json` and `doc/conformance/tunes/transformations.json`, tunes through transformations | `ymxs-check`; `ymxs-json-to-csv`; `ymxs-csv-to-json` on that output, equal to `ymxs-merge` on the file and to `fade.json` byte for byte; the two concatenated through `ymxs-merge` |
 | a tune of version 7 with a transformation of the empty name | `ymxs-json-to-csv`, the name a row line of `""` (csv.md 2.5); `ymxs-csv-to-json` and `ymxs-json-to-csv` on that output, the CSV byte for byte |
-| a tune of version 7 in JSON with each condition version 7 adds to json.md 8.1, numbers of X written `1e1`, `1.50` and `-0`, and a transformation name with a line feed, and with a carriage return | `ymxs-check`, and `ymxs-json-to-csv` for the two names; exit 1 and the line of json.md 8.1, X with each number as written in the file, or of 7.4, the name written as 7.4 defines |
+| Version 7 JSON. Test each new json.md 8.1 error, X written as `1e1`, `1.50` or `-0`, and transformation names containing a line feed or carriage return. | Run `ymxs-check` and, for the names, `ymxs-json-to-csv`. Exit 1. Preserve X as written (json.md 8.1) or escape the name per 7.4. |
 | that tune in JSON as version 6 without its remap (json.md 6.8), with an entry of `"x"` and a `mapping` column of `"x"` | `ymxs-check`; exit 0, the `transformations` key and the `mapping` column skipped (json.md 2.4) |
 | that tune in CSV with each condition version 7 adds to csv.md 5.1, a `mapping` cell of an Arabic-Indic digit, and a `value` cell of Arabic-Indic digits | `ymxs-csv-to-json`; exit 1 and the line of csv.md 5.1 (csv.md 1.7) |
 | that tune in CSV with a `mapping` cell of `1`, U+00A0 and `1` | `ymxs-csv-to-json`; exit 1 and the line of SPEC.md 1.11 of a mapping of 2 parts on `setR8` (csv.md 1.3, 3.10) |
@@ -413,21 +421,21 @@ runner where a caller starts it, puts Go on the path:
 | that tune in CSV with an `entry` block of 16 row lines | `ymxs-csv-to-json`; exit 0 |
 | that tune in CSV with an `entry` block of 257 row lines, and with the block absent | `ymxs-csv-to-json`; exit 1 and the line `the transformation has E entries` of SPEC.md 1.11, E 257 or 0 (csv.md 3.12) |
 | that tune in CSV with an `entry` block of 16 row lines and a `value` cell of 16 | `ymxs-csv-to-json`; exit 1 and the line of SPEC.md 1.11 of a key above 15 |
-| that tune in CSV as version 6 and as version 4 with its `transformation` and `entry` blocks, with each of the two alone, the `entry` block alone also with an `entry` cell of `x`, and with the `entry` block first | `ymxs-csv-to-json`; exit 1 and the line of csv.md 5.1 of a block of any other name for the first of the two in file order, the line of the tools of 0.6.0 (csv.md 3.10, 4.1 step 5) |
+| CSV versions 6 and 4. Include `transformation` and `entry` blocks in either order or alone. Also test `entry` alone with a cell of `x`. | `ymxs-csv-to-json` exits 1. Report the first unknown block in file order as in 0.6.0 (csv.md 3.10, 4.1 step 5, 5.1). |
 | that tune in CSV as version 6 without the two blocks and its remap, with a `mapping` cell of `x` | `ymxs-csv-to-json`; exit 0, the `mapping` column skipped (csv.md 3.10) |
 | that tune in CSV as version 6 without the two blocks, its remap kept | `ymxs-csv-to-json`; exit 1 and the line of csv.md 5.1 of a `shape` cell of 3 in a file of version 6 or before |
-| that tune in JSON with each condition version 7 adds to SPEC.md 1.11, a change of the mapping read against the `Start` after it included, through transformations of 0, 1, 16, 255, 256 and 257 entries | `ymxs-check`; exit 1 and the lines of SPEC.md 1.11 in the order of 1.12; for 0 and 257 entries the line `the transformation has E entries` and the lines of its entries, with no line of a value through it |
+| Version 7 JSON. Test each new SPEC.md 1.11 error, including a mapping change checked against a later `Start`. Use transformations of 0, 1, 16, 255, 256 and 257 entries. | `ymxs-check` exits 1. Report errors in 1.12 order. For 0 and 257 entries report `the transformation has E entries` and individual entry errors. Skip checks on values mapped through that transformation. |
 | that tune in JSON through a transformation of 255 entries, each 0 to 255 | `ymxs-check`; exit 0 |
 | that tune in JSON through a table of 16 entries and one of 256, both named `half` | `ymxs-check`, exit 0; `ymxs-merge`, which writes two transformations (SPEC.md 3.6.2) |
 | that tune in JSON through two transformations listed in the other order than json.md 6.9 numbers them, an entry of 300 in one, and an entry above 255 in each | `ymxs-check`; exit 1 and the lines of the entries, prefixed `transformation F, NAME: `, F the number of json.md 6.9, in that number order (SPEC.md 1.12) |
-| that tune in JSON with a source of 0, 1 and 20 at the `Start` and at the change through a table of 16 entries, entry 0 of 40 and entry 1 of 300 | `ymxs-check`; exit 1, the line of entry 1, then at the `Start` the line of a key of 20 above 15 and the line of 0 mapped to 40, and at the change the two in row order (SPEC.md 1.12) |
-| a tune of version 7 in JSON with two sources of one row of 16 under two names, started on R8 at rows 0 and 1, a remap at row 2 through 16 entries, and the first started again at row 3 | `ymxs-check`; exit 1 and the line of a key above 15 for each source, prefixed `start of row 0: ` and `start of row 1: ` (SPEC.md 1.12) |
-| a tune of version 7 in JSON with a source or a transformation named with a line feed, and named with a carriage return, the name in a line prefixed `transformation F, NAME: ` or in a line of json.md 8.1 | `ymxs-check`, and `ymxs-json-to-csv` for the line prefixed `transformation F, NAME: `; exit 1 and that line as one line, the two characters `\n` in place of the line feed and `\r` in place of the carriage return (SPEC.md 1.12, json.md 8.1) |
-| a tune of version 7 in CSV with a source or a transformation named with a carriage return, the name in a line prefixed `transformation F, NAME: ` or in a line of csv.md 5.1, and a tune of version 3 in CSV with a source so named and a row of several values | `ymxs-csv-to-json`; exit 1 and that line as one line, the two characters `\r` in place of the carriage return (SPEC.md 1.12, csv.md 5.1) |
-| a tune of version 7 in JSON and in CSV with a source of one value a row started on a target of two registers, and of two values on a target of one, the row of the start setting a register above its most | `ymxs-check` on the JSON, `ymxs-csv-to-json` on the CSV; exit 1 and the one line `a source of W values a row on setRn, which reads U` of json.md 8.1 or csv.md 5.1, the line of the register unreported (SPEC.md 3.2.1) |
-| that tune in JSON and in CSV with the start of a source of one value a row on a target of two registers mapping through transformation 2, and the start of a source of two values on a target of one with a `count` of `x` | `ymxs-check` on the JSON, `ymxs-csv-to-json` on the CSV; exit 1 and the line of json.md 8.1 or csv.md 5.1 of the `mapping` or of the `count`, since a reader verifies the values a row after the columns of a start (json.md 7.1 step 8, csv.md 4.1 step 6) |
+| JSON. Map source values 0, 1 and 20 at a `Start` and a change. The 16-entry table maps 0 to 40 and 1 to 300. | `ymxs-check` exits 1. Report entry 1 first. At the `Start`, report key 20 above 15, then 0 mapped to 40. At the change, report the two errors in row order (SPEC.md 1.12). |
+| Version 7 JSON. Two named one-row sources each contain 16. Start them on R8 at rows 0 and 1, remap through 16 entries at row 2 and restart the first at row 3. | `ymxs-check` exits 1. Report a key above 15 once per source. Prefix the lines with `start of row 0: ` and `start of row 1: ` (SPEC.md 1.12). |
+| Version 7 JSON. Include a line feed or carriage return in a source or transformation name in `transformation F, NAME: ` or a json.md 8.1 diagnostic. | `ymxs-check` exits 1. Also run `ymxs-json-to-csv` for the prefixed line. Each diagnostic occupies one line. Escape the two characters as `\n` and `\r` (SPEC.md 1.12, json.md 8.1). |
+| Version 7 CSV. Include a carriage return in a source or transformation name in `transformation F, NAME: ` or a csv.md 5.1 diagnostic. Also test version 3 with that source name and a row of several values. | `ymxs-csv-to-json` exits 1. Escape the carriage return as `\r` so the diagnostic occupies one line (SPEC.md 1.12, csv.md 5.1). |
+| Version 7 JSON and CSV. Start a one-value source on a two-register target or the reverse. Set an out-of-range register on the same row. | `ymxs-check` and `ymxs-csv-to-json` exit 1. Report only `a source of W values a row on setRn, which reads U` (json.md 8.1, csv.md 5.1, SPEC.md 3.2.1). |
+| Repeat those cases with transformation 2 on the one-value source or `count` set to `x` on the two-value source. | `ymxs-check` and `ymxs-csv-to-json` exit 1. Report the `mapping` or `count` error (json.md 8.1, csv.md 5.1). Start fields precede the width check (json.md 7.1 step 8, csv.md 4.1 step 6). |
 | a tune of version 7 with a source of no rows started on a target of two registers: in JSON an empty `values`, and in CSV no `value` block and a `value` block of no row line | `ymxs-check` on the JSON, `ymxs-csv-to-json` on the CSV; exit 1 and the line `a source of 1 values a row on setNoiseB, which reads 2` of json.md 8.1 or csv.md 5.1 (json.md 4.2, csv.md 3.6) |
-| `doc/tunes/cut.json` with the cut of its start ending past its source, a change of the cut that ends before it begins, and a change of the cut ending past the source, in JSON and in CSV | `ymxs-check` on the JSON, `ymxs-csv-to-json` on the CSV; exit 1 and the lines of SPEC.md 1.11 in the order of 1.12, the last prefixed `start of row 0: ` |
+| `doc/tunes/cut.json` as JSON and CSV. End the initial cut past the source, then test changes ending before the first row or past the source. | `ymxs-check` and `ymxs-csv-to-json` exit 1. Report SPEC.md 1.11 errors in 1.12 order. Prefix the last with `start of row 0: `. |
 | `doc/tunes/cut.json` with a `Stop` before its last change of the cut | `ymxs-check`; one warning, the rule 3 line of the second `Stop`: a change on an idle timer leaves it idle and is within the rules (SPEC.md 4.3, 6.5) |
 
 **11.5 Where the trees differ.** Each row is one input on which the two

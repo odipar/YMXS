@@ -50,10 +50,9 @@ complete records. The last column counts notes marked *decides output*.
 second tune of the multi and the play-once `-1`. Six clauses changed,
 including three contradictions.
 
-- json.md 7.1 step 3 read "Read `version`, a whole number equal to 3",
-  where 2.4 reads version 4 and the version before it and every tune of
-  this kit is version 4: a reader that followed the step stopped on every
-  tune of it. The step reads 3 or 4.
+- json.md 7.1 step 3 required version 3. Section 2.4 also allowed version
+  4, used by every tune in that kit. A strict reader rejected the entire
+  kit. The corrected step accepted 3 or 4.
 - SPEC.md 1.8 read that this version defines one kind of target and one
   kind of source, which 1.1, 3.1.1 and 3.2.1 contradict. It lists the
   three of each.
@@ -97,14 +96,16 @@ two and three values a row run on targets of two and three registers.
   of a source of two or three values a row could also read as a list of
   rows. The clause reads one flat list, with an example.
 
-Six entries that left output as it is changed clauses too, each to what
-both trees do: SPEC.md read that a reader reads the version first, where
-json.md 7.1 reads `format` before it; json.md 2.2 skipped the unknown keys
-of the file object alone; 7.1 step 6 read `values` before `name`, where a
-line of `values` includes the name, and left the order of a row's checks;
-8.1's legend had `an object` for two keys whose value is an object; 8.1's
-version 3 line reads for an array of any length; and an empty `values` is
-the empty table of SPEC.md 1.11.
+Six other clarifications matched both implementations without changing
+output.
+
+- Check `format` before the version (json.md 7.1).
+- Skip unknown keys beyond the file object too (2.2).
+- Read `name` before `values` so errors can include the name. Step 6 of
+  7.1 also specifies the order of row checks.
+- In the 8.1 legend, two keys require object values.
+- The version 3 diagnostic applies to arrays of any length.
+- Empty `values` means an empty table (SPEC.md 1.11).
 
 `TASK.md` gained its section 5, `READ.md` and `NOTES.md`, which the
 exercise (5) names and `TASK.md` lacked.

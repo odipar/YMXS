@@ -51,6 +51,6 @@ compares complete records and excludes execution time.
 
 - `READ.md` lists every file and page consulted, including any
   implementation.
-- `NOTES.md` lists each ambiguity, section, missing rule, assumption
-  and proposed wording. Mark it **decides output** if it affects a
-  byte, or **leaves output as it is** otherwise.
+- In `NOTES.md`, list each ambiguity with the section, missing rule,
+  assumption and proposed wording. Mark the entry **decides output** if
+  the assumption affects a byte, or **leaves output as it is** otherwise.

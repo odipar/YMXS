@@ -19,10 +19,10 @@ informative. All other clauses are normative.
 SPEC.md; the key `writer` (3.1) is text of the structure. A *player* reads
 the structure alone.
 
-**1.3** A *file* is UTF-8 text whose first JSON value (RFC 8259) is an
-object (section 2); a reader reads that value alone. A reader skips one
-byte order mark, U+FEFF, at the start of the text. Note: tools.md 8 defines
-a tool that reads each of several values.
+**1.3** Read a *file* as UTF-8. Skip one initial byte order mark (U+FEFF)
+if present. Read only the first JSON value (RFC 8259), which must be an
+object (section 2). Note: tools.md 8 describes a tool for reading multiple
+values.
 
 **1.4** An *object* and an *array* are JSON's; a *text* is a JSON string; a
 *whole number* is a JSON number written as an optional `-` and digits,
@@ -588,12 +588,21 @@ feed and indent d after the comma. Each run (1.9) counts as one element.
 A pair or triple in `values` counts as one element. Write its numbers
 with commas and no spaces. Write `[]` for an empty array.
 
-**9.7** Write decimal integers with a minus sign only for negative
-values. Use `null` for a play-once `repeat`. Enclose text in quotes
-with `"` as `\"`, `\` as `\\`, U+0008 as `\b`, U+000C as `\f`, U+000A as
-`\n`, U+000D as `\r`, U+0009 as `\t`, every other U+0000 to U+001F as
-`\u00XX`, XX two upper-case hexadecimal digits, and every other character as
-it is.
+**9.7** Write integers in decimal. Use a minus sign only for negative
+values. Write `null` for a play-once `repeat`. Enclose text in double
+quotes and escape characters as follows.
+
+| Character | Output |
+|---|---|
+| Double quote | `\"` |
+| Backslash | `\\` |
+| U+0008 | `\b` |
+| U+000C | `\f` |
+| U+000A | `\n` |
+| U+000D | `\r` |
+| U+0009 | `\t` |
+| Other U+0000 to U+001F | `\u00XX` with two upper-case hexadecimal digits |
+| All others | Unchanged |
 
 **9.8** The file ends with one line feed, U+000A, after the closing
 `}`.

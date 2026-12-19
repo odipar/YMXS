@@ -10,9 +10,10 @@ two rows per frame.
 ```mermaid
 flowchart TD
     last["Write the last row of the cut"] --> pending{"Start pending?"}
-    pending -->|Yes| start["Perform the deferred start"]
+    pending -->|Yes| past["Set place to last + 1"]
+    past --> start["Apply the saved start<br/>and its place rule"]
     pending -->|No| loop{"Source repeats?"}
-    loop -->|No| stop["Stop the timer"]
+    loop -->|No| stop["Stop timer<br/>Keep place at last"]
     loop -->|Yes| inside{"Repeat row inside cut?"}
     inside -->|Yes| repeat["Continue at the repeat row"]
     inside -->|No| first["Continue at the first row of the cut"]
@@ -38,10 +39,10 @@ The *place* is the source row to read next.
 
 ### A change of the cut
 
-On a running timer, a `Change` of the cut alone preserves the place
-if it lies inside the new cut. Otherwise the next tick reads `first`.
-A pending start keeps its original cut. On an idle timer a `Change`
-leaves the timer idle. The next `Start` selects its cut.
+Changing only the cut on a running timer preserves the place if it falls
+inside the new cut. If it falls outside, the next tick reads `first`. A
+pending start retains its original cut. On an idle timer, a `Change`
+leaves the timer idle. The next `Start` selects the cut.
 
 ### Duration
 

@@ -81,9 +81,9 @@ quotes and double each internal quote. Emit other cells unchanged,
 except that a single empty cell on a row must be `""` (2.1).
 Note: an unquoted `###` at the start of a line opens a block.
 
-**2.6** A value of the structure containing a line feed or a carriage return
-is an error of the emitter (5.4). A reader reads a line feed as the end of a
-line in every position, a quoted cell included.
+**2.6** An emitter reports an error for any value containing a line feed
+or carriage return (5.4). A line feed always ends the line, even inside a
+quoted cell.
 
 ---
 
@@ -157,7 +157,7 @@ json.md 5.1.
 | `row` | a whole number from 0 to R minus 1 | the row of the tune |
 | `r0` to `r13` | empty, or a whole number in the range of the register | empty: the row leaves that register unchanged; a number: the value the row sets that register to |
 | `syncA`, `syncB`, `syncC` | empty, or 1 | empty: the row leaves the square of voice A, B or C as it is; 1: the row syncs that voice (SPEC.md 3.9) |
-| `syncStepsA`, `syncStepsB`, `syncStepsC` | empty, or a whole number from 1 to 16 | empty: the row leaves the sync length of voice A, B or C; a number: the sync length the row sets (SPEC.md 1.6, 3.9.1); in a file of version 12, empty or 1 is a length of 1 at the row, read as json.md 5.5 reads a file of version 12 |
+| `syncStepsA`, `syncStepsB`, `syncStepsC` | empty or an integer from 1 to 16 | A number sets the voice's sync length. An empty cell preserves it (SPEC.md 1.6, 3.9.1). In version 12, an empty cell or 1 sets length 1 for that row (json.md 5.5). |
 
 **3.8** Apply filled cells to the specified `row` in file order. For
 repeated register or length assignments, the last filled cell wins

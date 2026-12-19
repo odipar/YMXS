@@ -44,14 +44,18 @@ timer and sets R8 to 12. Row 0 follows.
 
 ```mermaid
 flowchart TD
-    host["Host call"] --> frame["Read tune row"]
-    frame --> timers["Claim timers and apply operations"]
-    timers --> writes["Write registers set by the row"]
-    writes --> restore["Restore timers listed in the row"]
-    timers -.->|running timer| tick["Timer interrupt"]
-    tick --> source["Read source row"]
-    source --> map["Apply mapping"]
+    host["Frame · Host call"] --> frame["Read tune row"]
+    frame --> claim["Claim listed timers"]
+    claim --> ops["Start, change or stop effects"]
+    ops --> writes["Write registers set by the row"]
+    writes --> restore["Restore listed timers"]
+    restore --> next["Advance, repeat or end"]
+    tick["Tick · Timer interrupt"] --> active["Use the running effect"]
+    active --> source["Read source at current place"]
+    source --> map["Apply the mapping"]
     map --> target["Write target registers"]
+    target --> place["Advance within the cut<br/>or handle its last row"]
+    ops -.->|source and mapping| source
 ```
 
 A **frame** follows the tune's rate. A **tick** follows the effect's
@@ -104,14 +108,11 @@ See [releases](doc/RELEASES.md) for packages and version history and
 
 ## License
 
-The format may be implemented freely; [SPEC.md](doc/SPEC.md) is the
-specification, and an independent reader, player or writer of it owes
-only the acknowledgement of condition 2 of [LICENSE](LICENSE):
-documentation that indicates YMXS was used. The structure, the tools and
-the tests under `src/` and `go/` may be used freely within your programs,
-for any platform, commercial releases included, on that same condition.
-LICENSE is the whole of the terms, with the notices that cover the LHA
-depacker.
+You may implement [SPEC.md](doc/SPEC.md) independently or use the
+structure, tools and tests in `src/` and `go/` on any platform, including
+in commercial releases. In both cases, acknowledge YMXS in your
+documentation (condition 2). See [LICENSE](LICENSE) for the full terms and
+the LHA depacker notices.
 
 ## Attribution
 

@@ -950,25 +950,22 @@ file. The structure's version is 3, as 0.3.0 set it, so every file of
 this release reads under 0.3.2 and the other way round, and the JSON and
 CSV the tools write are the bytes 0.3.2 wrote.
 
-- **The documents are a specification.** SPEC.md is numbered, citable
-  clauses: conventions and roles; the structure, with its Java block
-  read as a reader of another language needs it; every error of the
-  structure with its text and the order of a report; the rate, the
-  count and the two resets with the MC68901's control codes; a frame
-  and a tick as ordered steps with their initial conditions, end and
-  wrap; the six rules with their conditions; the check as a procedure
-  with its model and its reckoning, and every warning text; the record
-  a recorder produces, with its three operation entries, held to an
-  example by a test; and what a later version defines. json.md and
-  csv.md define every key and cell with its range, reading as steps,
-  every error with its line, and the layout an emitter emits. tools.md
-  defines each tool's flags, exit codes and lines, the pipe, and where
-  the Java and Go trees differ. ym.md defines a dump's layout, its
-  errors and the mapping frame by frame.
-- **One example tune in every form.** `doc/tunes/example.json` and
-  `example.csv` are new, four rows and one effect: a start, a retune
-  and a stop. json.md shows the file, csv.md the same tune as CSV, and
-  SPEC.md 7 the record a recorder produces of it.
+- **Numbered specifications.** SPEC.md defines the conventions and roles,
+  explains the Java declarations for other languages and lists structure
+  errors in report order. It covers rate, count, both resets and the
+  MC68901 control codes. Frame and tick procedures specify initial
+  conditions, step order, end and wrap. The six rules include their
+  conditions. The checker section defines the model, reckoning and warning
+  text. A test compares the record and its three operation entries with an
+  example. The last section lists open points for later versions.
+  json.md and csv.md define field ranges, read order, error lines and
+  output layouts. tools.md covers flags, exit codes, messages, pipelines
+  and differences between Java and Go. ym.md defines the dump layout,
+  errors and frame conversion.
+- **One example tune in every form.** The four rows of
+  `doc/tunes/example.json` and `example.csv` start, retune and stop one
+  effect. See json.md and csv.md for the files and SPEC.md 7 for the
+  record.
 - **The lines for an error of a file changed.** Where a value is of the
   wrong kind, both trees write `KEY is X, and this form requires a
   whole number` (an array, an object, a text, a column, a row number

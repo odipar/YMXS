@@ -18,14 +18,17 @@ Reject any version outside the reader range (json.md 2.4).
 |---|---|---|
 | YMXS | 14 | 3 to 14 |
 
-**Conventions.** A clause is cited by number, 4.3 or 3.2.1; a rule of
-section 6 as rule 1, a condition of one as rule 1(a). `Note:` begins an
-informative sentence. A range includes both ends. Integer division
-discards the remainder. In a reported text, `Rn` is a register, `setRn`
-and `setRm` are two targets by their names of 3.1.2, `setToneA` among
-them, `NAME` is a text, a capital letter after `Timer` is a timer's
-letter, one after `voice` a voice's letter, and each other capital letter,
-and `i`, is a decimal figure, each defined beside the text.
+**Conventions.** Cite clauses by number (4.3 or 3.2.1), section 6 rules as
+rule 1 and conditions as rule 1(a). `Note:` marks informative text. Ranges
+include both ends. Integer division discards the remainder.
+
+| Placeholder in a report | Meaning |
+|---|---|
+| `Rn` | Register |
+| `setRn`, `setRm` | Target names from 3.1.2, including `setToneA` |
+| `NAME` | Text |
+| Letter after `Timer` or `voice` | Timer or voice identifier |
+| Other capital letters and `i` | Decimal numbers defined beside the report |
 
 **Roles.**
 
@@ -649,12 +652,13 @@ Frame register writes use their row values directly. Target rules also
 apply to mapped writes: R7 preserves bits 7 and 6, and each R13 write
 restarts the envelope, even if the output is unchanged (2.4, 2.5).
 
-**3.6.5 Checking mappings.** Validate a `Start` against its source and
-the target the timer keeps after its row, through the parts the timer
-keeps after its row. For a `Change` with a mapping, repeat the checks
-against every `Start` on the same timer, including starts before and
-after the change, through the parts of the change for the registers it
-lists:
+**3.6.5 Checking mappings.** For a `Start`, use its source and the target
+and mapping parts kept by the timer after that row.
+For a `Change` with a mapping, check every `Start` on the same timer, both
+before and after the change. For each register listed in the `Change`, use
+the mapping part from the `Change`.
+
+Apply these checks.
 
 1. A part is 0 to the number of the tune's transformations (1.9).
 2. Through the identity, each source value fits its target register.
@@ -769,56 +773,57 @@ See [copy-from-frame.json](conformance/tunes/copy-from-frame.json) for
 
 ### 3.9 A sync
 
-**3.9.1 The writes.** A *sync* of a voice restarts the square of its tone
-generator at a period: the frame's at a frame (3.9.3), and the row's of a
-source at a tick (3.9.4) and at a start (3.9.5). A *step* of the tone
-generator is 8 cycles of the chip's clock, 32 cycles of an 8 MHz 68000 on
-an ST, and n is the voice's *sync length*, 1 to 16 (1.6). A sync is five
-writes, in this order and at these times:
+**3.9.1 The writes.** A *sync* restarts a voice's square wave. For a frame
+sync, use the voice's tone period from the frame (3.9.3). At a tick or
+start, use the mapped period from the source row (3.9.4, 3.9.5).
 
-1. 2 to the fine register of the voice's period: R0 for voice A, R2 for
-   voice B, R4 for voice C.
-2. Less than a step after write 1, 0 to its coarse register: R1, R3 or R5.
-3. Exactly 2n steps after write 1, 15 to the coarse register.
-4. Less than a step after write 3, the fine value of the period.
-5. Less than a step after write 4, the coarse value of the period.
+One tone generator *step* lasts 8 chip clock cycles, or 32 cycles of an 8
+MHz 68000 on an ST. Let n be the voice's *sync length*, from 1 to 16
+(1.6). Perform the five writes in order.
 
-The writes and their times are the same where a value of the two
-registers before the sync, or of the period, is 0.
+| Write | Time | Register | Value |
+|---|---|---|---|
+| 1 | Start of sync | Fine (R0, R2 or R4 for A, B or C) | 2 |
+| 2 | Less than one step after write 1 | Coarse (R1, R3 or R5) | 0 |
+| 3 | Exactly 2n steps after write 1 | Coarse | 15 |
+| 4 | Less than one step after write 3 | Fine | New fine value |
+| 5 | Less than one step after write 4 | Coarse | New coarse value |
 
-**3.9.2 The steps (informative).** In Steven Tattersall's model of the
-chip, reached by experiment ([YM2149
+Keep all five writes and their timing even if an old or new value is 0.
+
+**3.9.2 The steps (informative).** In Steven Tattersall's experimental
+model ([YM2149
 Sync-Square](https://clarets.org/steve/projects/2021_ym2149_sync_square.html),
-2021), the tone generator of a voice steps once every 8 cycles of the
-chip's clock: it adds 1 to a count, and where the count is at or above the
-period, a period of 0 counting as 1, it flips the square and sets the
-count to 0. Across the writes of 3.9.1 the period is:
+2021), the tone generator increments a counter once per step. If the count
+reaches or exceeds the period, the square wave flips and the count returns
+to 0. Treat period 0 as 1.
 
 | from | to | the period | steps |
 |---|---|---|---|
 | write 1 | write 2 | the coarse value before the sync, with a fine value of 2 | 0 or 1 |
 | write 2 | write 3 | 2, so the square flips at every second step | 2n - 1 or 2n |
 | write 3 | write 4 | 3,842, a coarse value of 15 and a fine value of 2 | 0 or 1 |
-| write 4 | write 5 | 3,840 and the new fine value | 0 or 1 |
+| write 4 | write 5 | 3,840 plus the new fine value | 0 or 1 |
 
-On an ST the 2n steps from write 1 to write 3 are either one between
-writes 1 and 2 and 2n - 1 from write 2, or 2n from write 2. A step between
-writes 1 and 2 flips the square where the count reaches the period there,
-and the 2n - 1 steps at 2 after it then flip it n - 1 times; where that
-step leaves the square, the count is 1 or more, and those steps flip it n
-times. Where the 2n steps all come from write 2, they flip the square n
-times at every count. A sync therefore flips the square n times at every
-count and phase. The steps from write 3 to write 5 leave the square as it
-is, since their periods are above the count, 0 or 1 at write 3, and the
-new period counts on from that count.
+On an ST, the square wave flips n times in the 2n steps between writes 1
+and 3, regardless of the initial count or phase.
 
-Note: on an STE the CPU's clock is 4.0053 times the chip's: 32 cycles of
-the CPU are 7.98 cycles of the chip there, and the 64n cycles from write 1
-to write 3 are 2n - 1 steps at about 0.27n% of the phases. Those 2n - 1
-steps all come from write 2 on, and they flip the square n times where the
-count at write 1 is 1 or more, and n - 1 times at a count of 0. The sync of
-YMXS 0.13.1, n steps at a period of 0, missed a step at about n * 0.13% of
-the syncs at every count.
+| Before write 2 | Steps at period 2 | Flips at period 2 |
+|---|---:|---:|
+| One step flips the wave and clears the count | 2n - 1 | n - 1 |
+| One step leaves the wave unchanged and the count at 1 or more | 2n - 1 | n |
+| No step | 2n | n |
+
+At write 3 the count is 0 or 1. The temporary periods through write 5
+exceed the count, so the wave does not flip again. Counting continues from
+the resulting value at the new period.
+
+Note: on an STE the CPU clock runs at 4.0053 times the chip clock. Thus 32
+CPU cycles span 7.98 chip cycles. For about 0.27n% of initial phases, the
+64n CPU cycles between writes 1 and 3 span only 2n - 1 steps, all after
+write 2. The wave then flips n times if the count at write 1 was at least
+1, or n - 1 times if it was 0. The earlier YMXS 0.13.1 sync used n steps
+at period 0 and missed a step in about n * 0.13% of syncs at every count.
 
 **3.9.3 At a frame.** Before step 1 of 4.4, process `syncs` in A, B, C
 order. Defer ticks due during the group until all syncs finish.
@@ -879,18 +884,23 @@ finish.
 Note: without this sync the previous period would persist until the
 first tick.
 
-**3.9.6 Uses (informative).** In `doc/conformance/tunes/sync.json` a row
-syncs the three voices; copy from frame runs on `syncToneA`, and on
-`syncToneC` through a mapping; a source of two rows runs on `syncToneB`;
-and a row syncs voice A while Timer A runs on it, which rule 1(f) reports.
-In `doc/conformance/tunes/sync-steps.json` copy from frame on `syncToneA`
-syncs at 2, 8, 1 and 3 steps on rows 1 to 4; rows 0 and 4 sync voice B at
-a frame at 3 and at 16 steps, row 4 voice C at 1; and row 5 has a sync
-length of voice C without a sync. `doc/conformance/tunes/even-syncs.json`
-is a file of version 11, whose even syncs read as sync lengths of 2
-(json.md 2.4). A sync of 1 step is the technique of gwEm ([Alive
-9](https://alive.atari.org/alive9/ymsamp.php), 2005) and of Tattersall,
-and the hard sync of a sync target the sync square gwEm describes there.
+**3.9.6 Uses (informative).** Examples in `doc/conformance/tunes/`
+illustrate three cases.
+
+- `sync.json` syncs all three voices in one row. A and C use copy from
+  frame on `syncToneA` and `syncToneC`, with a mapping on C. A two-row
+  source drives `syncToneB`. Rule 1(f) reports a frame sync on voice A
+  while Timer A runs on that voice.
+- `sync-steps.json` uses copy from frame on `syncToneA` with lengths 2, 8,
+  1 and 3 on rows 1 to 4. Rows 0 and 4 sync B for 3 and 16 steps
+  respectively. Row 4 also syncs C for 1 step. Row 5 sets C's length
+  without a sync.
+- `even-syncs.json` uses version 11. Read even syncs as length 2 (json.md
+  2.4).
+
+gwEm ([Alive 9](https://alive.atari.org/alive9/ymsamp.php), 2005) and
+Tattersall describe the 1-step technique. Hard sync on a sync target
+produces gwEm's sync square.
 
 ---
 

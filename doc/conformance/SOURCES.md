@@ -14,7 +14,7 @@
 | `several` | Targets and sources of width two and three (3.1.1, 3.2.1). Active timers at wrap (rule 1(d)). |
 | `multi` | Select the second tune (60 Hz) after the first (50 Hz). |
 | `deferred` | Record a deferred start in its row's frame (3.5, 7.4). |
-| `transformations` | Start a fade across wrap, change mapping at repeat (rule 1(d)), map three registers and use keys above register limits. Test duplicate names, equal entries under different names and numbering independent of file order (3.6.2, json.md 6.9). An unused Timer D remap numbers the transformation but leaves D out of `timers` and the frame record (json.md 6.8, SPEC.md 7.3, 7.4). |
+| `transformations` | Fade across wrap. Change the mapping at repeat (rule 1(d)). Map three registers and use keys above register limits. Check duplicate names, equal entries under different names and numbering independent of file order (3.6.2, json.md 6.9). A remap on unused Timer D assigns a transformation number. D stays out of `timers` and the frame record (json.md 6.8, SPEC.md 7.3, 7.4). |
 | `cuts` | Start, recut, defer a different source under a cut and use two cuts of one source on different timers (3.7). |
 | `copy-from-frame` | Copy on setR13, setBuzzer and mapped setVoiceB. Change mapping and cut. Record source 0 beside a stored source (3.8). |
 | `sync` | Sync all voices. Copy on syncToneA and mapped syncToneC. Use two rows on syncToneB. At row 5 record the voice A sync and leave it to Timer A (rule 1(f), 3.9). |

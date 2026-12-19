@@ -117,7 +117,7 @@ the frames (2.6) are the one error after the format.
 | `not a YM3!, YM3b, YM5! or YM6! dump: it opens with "XXXX"` | bytes 0 to 3 are none of the four, XXXX those bytes as ASCII characters, a byte above 127 as U+FFFD |
 | `the frames of a YM3! dump are B bytes, and a frame is 14 bytes` | the bytes of a YM3 dump after byte 3, less the 4 of `YM3b`, are 0 or leave a remainder on 14, B being those bytes; `YM3b` in place of `YM3!` for that format |
 | `the check string after YM5! is not there` | bytes 4 to 11 are not `LeOnArD!`; `YM6!` in place of `YM5!` for that format |
-| `a header field declares B bytes and L are left` | the input ends inside a header field: B is 4 for the field at offset 0, 8 for the field at offset 4, and 2 for every other field of 2.1 and for the size field of a sample (2.2), each of which is read two bytes at a time; L is the bytes left before the end of the input |
+| `a header field declares B bytes and L are left` | Input ends inside a header field with L bytes left. B is 4 at offset 0 and 8 at offset 4. Read the remaining fields in 2.1 and each sample size in 2.2 two bytes at a time (B = 2). |
 | `the extra data declares E bytes and L are left` | the input ends inside the extra data |
 | `digidrum N declares S bytes and the file is shorter than that` | sample N, numbered from 0, declares more bytes than are left |
 | `a header string with no zero after it` | the input ends inside one of the three strings |
@@ -166,12 +166,12 @@ byte with its low four bits cleared:
 
 ## 5. The sources
 
-**5.1** A source is identified by a kind and a data value, the slot's
-data value with bit 4 cleared for a square wave or a buzzer and all five
-bits for a recording; it is built at the first frame a slot of that kind
-and value is on, and every later such slot starts the same source. The
-tune lists its sources in the order of the frames that first start them,
-and a start selects one by number (SPEC.md 1.9).
+**5.1** Identify a source by kind and slot data. For a square wave or
+buzzer, clear bit 4 of the data. For a recording, keep all five bits.
+
+Create a source on the first frame with an active slot of that kind and
+value. Reuse it for later matches. Number sources in order of first start
+and select each by number (SPEC.md 1.9).
 
 | kind, data N | name | values | repeat |
 |---|---|---|---|

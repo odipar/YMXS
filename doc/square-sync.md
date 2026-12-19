@@ -83,31 +83,32 @@ cycles to each stamp. Bus gaps measured 32, 32n and 32 cycles in YMXR
 
 ## The restart level and the sync length
 
-A sync restarts the square at the level of the sync before where the
-square turns over an even number of times between the two: at its period
-from the end of the last sync's steps at period 2 to this sync, and n
-times at period 2. A writer sets n so that the number is even. Where a
-turnover at the period falls near the sync, one step of timing moves it
-before the sync or after it, and the number changes (figure 5). Two things
-move the sync against the turnovers:
+For the square wave to restart at the previous level, the total number of
+flips between syncs must be even. Count the flips at the normal period
+after the previous sync, then add n flips at period 2 during the new sync.
+Choose n to make the total even.
 
-- **The interval between two ticks.** A timer counts a whole number of
-  periods of its clock, so the steps between two ticks are a fraction, and
-  the whole steps between two syncs are its floor or its ceiling.
-- **The latency of the timer's interrupt.** A 68000 serves an interrupt
-  after the instruction it is running, and under Hatari a tick ran up to
-  about 5 steps after its timer's expiry.
+If a flip falls near the sync, a shift of one step can move the flip
+across the boundary (figure 5). Two factors affect that timing.
+
+- **Tick interval.** A timer counts whole MFP clock periods. In tone
+  generator steps the interval may be fractional. The actual number of
+  steps between syncs rounds either down or up.
+- **Interrupt latency.** The 68000 finishes the current instruction before
+  servicing an interrupt. Under Hatari a tick could run up to about 5
+  steps after timer expiry.
 
 ![Figure 5: a turnover at the step where the tick is due, and the level at a tick one step early and two steps late](square-sync/5-near-a-turnover.svg)
 
-The parity of n sets whether the sync turns the square over an odd or an
-even number of times, and each step of n ends the sync 2 steps later,
-which moves the turnovers of the stretch after it against the next sync.
-The note of SPEC.md 3.9.4 has a writer set each row's length so that the
-square restarts at the level of the sync before for every interval within
-5 steps either way of the timer's period, or within the widest margin a
-length meets on the row. Figure 6 is the margin of each length at row 702
-of `square-sync`, period 40: 5 is the shortest length at 5 steps.
+Changing n by one changes the parity of the flip count and delays the end
+of the sync by 2 steps. That delay also shifts later flips relative to the
+next sync.
+
+Choose a length for each row that preserves the restart level for
+intervals up to 5 steps shorter or longer than the timer period. If none
+does, use the widest margin available (SPEC.md 3.9.4). Figure 6 compares
+lengths at row 702 of `square-sync`, period 40. Length 5 is the shortest
+with a 5-step margin.
 
 ![Figure 6: the margin of each sync length at row 702 of square-sync](square-sync/6-margin-row-702.svg)
 
@@ -143,15 +144,15 @@ writer sets the lengths of all rows together.
 
 ## A start
 
-A sync target syncs its voice at a tick, and an MFP timer interrupts first
-one full period after its start. Until that tick the voice keeps the
-period it had before the start, 0 after a reset of the chip (figure 10,
-upper). So a start or a restart of a timer whose effect runs on a sync
-target syncs the voice at once, as a tick would at the start of the
-period, to the values the next tick writes (SPEC.md 3.9.5). The voice then
-plays the row's period from the start, and the first tick restarts the
-square one period after that sync, as each tick does after the one before
-(figure 10, lower).
+An MFP timer first interrupts one full period after it starts. If the
+player waits for that tick to sync the voice, the old tone period remains
+in effect until then. After a chip reset that period is 0 (figure 10,
+upper).
+
+When a timer starts or restarts on a sync target, sync the voice
+immediately to the values the next tick will write (SPEC.md 3.9.5). The
+new pitch then sounds from the start. The first tick restarts the square
+wave one timer period later (figure 10, lower).
 
 The sync is step 5 of a `Start` or a `Change` whose step 3 starts a whole
 period. At step 4 of the frame the operations of later timers and the

@@ -34,33 +34,20 @@ exit codes, repeat options and `ymxs-merge`.
 
 ## Reading and playback
 
-Read *Four rows, one square* in [JSON](doc/tunes/example.json) or
-[CSV](doc/tunes/example.csv). Follow a register down a column or a frame
-across a row.
+Open *Four rows, one square* in [JSON](doc/tunes/example.json) or
+[CSV](doc/tunes/example.csv). A **frame** advances the tune. A **tick**
+advances the active source. Several ticks can occur between frames.
 
-**Does a blank source cell stop Timer A?** No. Row 1 changes the count.
-Ticks still alternate voice A's volume between 13 and 0. Row 3 stops the
-timer and sets R8 to 12. Row 0 follows.
+![Selected tune columns and the two source rows that set R8](doc/frames.svg)
 
-```mermaid
-flowchart TD
-    host["Frame · Host call"] --> frame["Read tune row"]
-    frame --> claim["Claim listed timers"]
-    claim --> ops["Start, change or stop effects"]
-    ops --> writes["Write registers set by the row"]
-    writes --> restore["Restore listed timers"]
-    restore --> next["Advance, repeat or end"]
-    tick["Tick · Timer interrupt"] --> active["Use the running effect"]
-    active --> source["Read source at current place"]
-    source --> map["Apply the mapping"]
-    map --> target["Write target registers"]
-    target --> place["Advance within the cut<br/>or handle its last row"]
-    ops -.->|source and mapping| source
-```
+**Does a blank source cell stop Timer A?** No. Row 1 changes the
+count. Row 2 leaves the timer running. Only row 3 sets `stop`.
 
-A **frame** follows the tune's rate. A **tick** follows the effect's
-rate. The two paths show order within each event. A tick can occur
-more than once between host calls.
+A [frame](doc/SPEC.md#4-what-a-frame-does) claims listed timers,
+applies operations, writes registers and restores listed timers before
+advancing, repeating or ending. A [tick](doc/SPEC.md#5-what-a-tick-does)
+maps the last source value, writes the target and advances within the
+[cut](doc/cuts.md) or processes its last row.
 
 ## Writing a tune
 

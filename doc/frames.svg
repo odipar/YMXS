@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title description">
+<title id="title">Two independent row numbers</title>
+<desc id="description">Selected columns of example.csv. Row 0 starts source 1 on R8. Count changes from 60 to 61 on row 1. A blank timer row leaves it running. Row 3 stops it before writing 12. Source rows repeat independently on ticks.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="1280" height="720" rx="0" fill="#f6f7f4" stroke="none" stroke-width="2"/>
+<text x="44" y="69" font-size="43" font-weight="700" text-anchor="start" fill="#112945">A frame can start a repeating source</text>
+<text x="1236" y="65" font-size="21" font-weight="700" text-anchor="end" fill="#415773">YMXS    /    EXAMPLE</text>
+<path d="M44 96H1236" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="46" y="146" font-size="28" font-weight="700" text-anchor="start" fill="#134dc1">Tune rows</text>
+<text x="244" y="146" font-size="25" font-weight="400" text-anchor="start" fill="#112945">One host call per row at 50 Hz</text>
+<rect x="44" y="173" width="1192" height="287" rx="10" fill="#ffffff" stroke="#c5d0da" stroke-width="2"/>
+<text x="74" y="212" font-size="22" font-weight="700" text-anchor="start" fill="#415773">Row</text>
+<text x="189" y="212" font-size="22" font-weight="700" text-anchor="start" fill="#415773">Source</text>
+<text x="351" y="212" font-size="22" font-weight="700" text-anchor="start" fill="#415773">Prescaler</text>
+<text x="547" y="212" font-size="22" font-weight="700" text-anchor="start" fill="#415773">Count</text>
+<text x="717" y="212" font-size="22" font-weight="700" text-anchor="start" fill="#415773">R8</text>
+<text x="896" y="212" font-size="22" font-weight="700" text-anchor="start" fill="#415773">Timer A</text>
+<path d="M63 228H1215" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="98" y="263" font-size="25" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">0</text>
+<rect x="178" y="234" width="74" height="40" rx="7" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<text x="213" y="263" font-size="25" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">1</text>
+<rect x="340" y="234" width="74" height="40" rx="7" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<text x="375" y="263" font-size="25" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">50</text>
+<rect x="536" y="234" width="74" height="40" rx="7" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<text x="571" y="263" font-size="25" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">60</text>
+<text x="741" y="263" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<text x="896" y="263" font-size="25" font-weight="700" text-anchor="start" fill="#134dc1">Start on R8</text>
+<path d="M63 281H1215" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="98" y="316" font-size="25" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">1</text>
+<text x="213" y="316" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<rect x="340" y="287" width="74" height="40" rx="7" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<text x="375" y="316" font-size="25" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">50</text>
+<rect x="536" y="287" width="74" height="40" rx="7" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<text x="571" y="316" font-size="25" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">61</text>
+<text x="741" y="316" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<text x="896" y="316" font-size="25" font-weight="700" text-anchor="start" fill="#134dc1">Change count</text>
+<path d="M63 334H1215" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="98" y="369" font-size="25" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">2</text>
+<text x="213" y="369" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<text x="375" y="369" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<text x="571" y="369" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<text x="741" y="369" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<text x="896" y="369" font-size="25" font-weight="700" text-anchor="start" fill="#134dc1">Keep running</text>
+<path d="M63 387H1215" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="98" y="422" font-size="25" font-weight="700" text-anchor="middle" fill="#00665c" font-family="Menlo, Consolas, monospace">3</text>
+<text x="213" y="422" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<text x="375" y="422" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<text x="571" y="422" font-size="25" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">·</text>
+<rect x="706" y="393" width="74" height="40" rx="7" fill="#d8f4ea" stroke="none" stroke-width="2"/>
+<text x="741" y="422" font-size="25" font-weight="700" text-anchor="middle" fill="#00665c" font-family="Menlo, Consolas, monospace">12</text>
+<text x="896" y="422" font-size="25" font-weight="700" text-anchor="start" fill="#00665c">Stop, then set R8</text>
+<text x="45" y="500" font-size="23" font-weight="400" text-anchor="start" fill="#415773">A dot marks a blank cell. Row 0 follows row 3.</text>
+<rect x="44" y="529" width="1192" height="150" rx="13" fill="#ffead8" stroke="none" stroke-width="2"/>
+<text x="66" y="573" font-size="27" font-weight="700" text-anchor="start" fill="#a0390e">Source 1</text>
+<text x="66" y="614" font-size="23" font-weight="400" text-anchor="start" fill="#112945">One row per tick</text>
+<text x="66" y="646" font-size="23" font-weight="400" text-anchor="start" fill="#112945">while Timer A runs</text>
+<rect x="341" y="551" width="161" height="92" rx="10" fill="#ffffff" stroke="none" stroke-width="2"/>
+<text x="421" y="584" font-size="21" font-weight="700" text-anchor="middle" fill="#415773">Row 0</text>
+<text x="421" y="623" font-size="30" font-weight="700" text-anchor="middle" fill="#a0390e" font-family="Menlo, Consolas, monospace">13</text>
+<rect x="551" y="551" width="161" height="92" rx="10" fill="#ffffff" stroke="none" stroke-width="2"/>
+<text x="631" y="584" font-size="21" font-weight="700" text-anchor="middle" fill="#415773">Row 1</text>
+<text x="631" y="623" font-size="30" font-weight="700" text-anchor="middle" fill="#a0390e" font-family="Menlo, Consolas, monospace">0</text>
+<path d="M510 596H542m-11 -8l11 8l-11 8" stroke="#a0390e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M632 645V661H421" stroke="#a0390e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M421 661V645m-8 11l8 -11l8 11" stroke="#a0390e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M749 596H839m-11 -8l11 8l-11 8" stroke="#a0390e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="878" y="584" font-size="26" font-weight="700" text-anchor="start" fill="#a0390e">R8 · voice A volume</text>
+<text x="878" y="625" font-size="27" font-weight="400" text-anchor="start" fill="#112945">13, 0, 13, 0, …</text>
+</g>
+</svg>

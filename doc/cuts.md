@@ -1,23 +1,14 @@
 # Looping part of a source
 
 A *cut* sets inclusive source bounds per effect. Two timers can loop
-different parts of one source. In [cut.json](tunes/cut.json) the cut moves
-two rows per frame.
+different parts of one source. In [cut.json](tunes/cut.json), the
+first cuts move two rows per frame. The final cuts get shorter.
 
-**What if the repeat row lies outside the cut?** For a source repeating to
-0, a cut from 64 to 95 loops over 32 rows. After row 95 read row 64.
+![Selected cuts of the same 32-row source](cuts.svg)
 
-```mermaid
-flowchart TD
-    last["Write the last row of the cut"] --> pending{"Start pending?"}
-    pending -->|Yes| past["Set place to last + 1"]
-    past --> start["Apply the saved start<br/>and its place rule"]
-    pending -->|No| loop{"Source repeats?"}
-    loop -->|No| stop["Stop timer<br/>Keep place at last"]
-    loop -->|Yes| inside{"Repeat row inside cut?"}
-    inside -->|Yes| repeat["Continue at the repeat row"]
-    inside -->|No| first["Continue at the first row of the cut"]
-```
+**What if the repeat row lies outside the cut?** Repeat at `first`.
+For a source repeating to 0 with a cut from 64 to 95, row 64 follows
+row 95. The loop spans 32 rows.
 
 ## The structure
 
@@ -34,8 +25,9 @@ The *place* is the source row to read next.
 | Start with `placeReset` set | `first` |
 | Start with `placeReset` clear | Previous place modulo R, or `first` if the result lies outside the cut |
 | Tick before `last` | Next row |
-| End with a deferred start | `last + 1` before the new start applies its place rule |
-| End of a source that plays once without a pending start | `last` |
+| End with a deferred start | Set `last + 1` and apply the saved start's place rule before considering a repeat |
+| End without a pending start, source plays once | Stop the timer and keep `last` |
+| End without a pending start, source repeats | Repeat row if inside the cut, otherwise `first` |
 
 ### A change of the cut
 

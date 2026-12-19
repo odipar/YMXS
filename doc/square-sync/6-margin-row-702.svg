@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="262" viewBox="0 0 760 262">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="262" viewBox="0 0 760 262" role="img" aria-labelledby="title description">
+<title id="title">6. Sync margins at row 702, period 40, 479.38 steps between ticks</title>
+<desc id="description">The margin of each sync length at row 702 of square-sync.</desc>
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">6. Row 702 of square-sync, period 40, 479.38 steps between ticks: the margin of each sync length</text>
+<text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">6. Sync margins at row 702, period 40, 479.38 steps between ticks</text>
 <line x1="70.0" y1="162.5" x2="690.0" y2="162.5" stroke="#0b0b0b" stroke-width="1.0" stroke-dasharray="4,3"/>
 <text x="694.0" y="166.5" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">5 steps</text>
 <rect x="80.8" y="192.9" width="24.5" height="4.1" fill="#eb6834" rx="3.0"/>

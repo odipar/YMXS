@@ -1,110 +1,114 @@
-# The square sync
+# Synchronising a square wave
 
-This document is an account of the hard sync of a voice's square on the
-Atari ST: what the chip does, the sync of SPEC.md 3.9, how a writer sets
-its length, where the YMX repositories keep it, and what was measured
-under Hatari for odipar/YMXR#412 and odipar/YMXR#425. SPEC.md 3.9 defines
-the operation, and this document is informative: where the two differ,
-SPEC.md is the rule.
+A hard sync restarts a voice's square wave on a timer tick. The
+timer sets the repeat rate. The tone period shapes the sound between
+ticks. [SPEC.md](SPEC.md#39-a-sync) defines the operation. This guide
+explains the timing and the Hatari results for odipar/YMXR#412 and
+odipar/YMXR#425.
+
+Figures 3, 4 and 6 show the five-write sequence. Figures 8, 9 and 10
+show the earlier four-write sequence.
 
 ## The tone generator
 
-A voice of the YM2149 is a counter and a square. At each step, 8 cycles of
-the chip's clock, the count goes up by 1, and at a count of the period or
-more the square turns over and the count is 0 (figure 1). A period of 0
-counts as 1. On the ST the chip's clock is 2,005,311 Hz, a quarter of the
-68000's, so a step is 32 cycles of the 68000. A write of a period sets the
-number the next step compares the count with, and leaves the count and the
-level as they are.
+Each voice has a counter. Every 8 YM2149 clock cycles, the counter
+advances by 1. When it reaches or exceeds the period, the square
+changes level and the counter returns to 0. Period 0 counts as 1.
+
+On the ST the chip runs at 2,005,311 Hz, a quarter of the 68000 clock.
+One step spans 32 processor cycles. Writing the period changes the next
+comparison and preserves the count and level.
 
 ![Figure 1: the count and the square at a period of 4](square-sync/1-tone-counter.svg)
 
 ## A hard sync
 
-A hard sync restarts the square at each tick of a timer, at one count and
-one level, so the waveform repeats at the timer's rate and the period sets
-its shape between two restarts (figure 2). No register of the chip sets
-the count or the level. A sync sets both through the period: 2n steps at
-period 2 turn the square over n times and leave a count of 0 or 1.
+The chip lacks a direct write to the count or level. Instead, use
+period 2 for 2n steps. The square changes level n times and the count
+ends at 0 or 1.
 
 ![Figure 2: a square at period 7, and the same square restarted every 30 steps](square-sync/2-hard-sync.svg)
 
 ## The sync
 
-A sync of a voice with sync length n is five writes (SPEC.md 3.9.1): 2 to
-the fine register, 0 to the coarse register less than a step later, 15 to
-the coarse register exactly 2n steps after the first write, and then the
-fine value and the coarse value, each less than a step after the write
-before. From write 2 to write 3 the period is 2, and from write 1 where
-the coarse value before the sync is 0, so the square turns over at every
-second step. The periods from write 3 to write 5, 3,842 and then 3,840 and
-the fine value, are above the count, and after write 5 the count goes on
-at the new period from where the steps at period 2 left it (figure 3). The
-level after a sync is the level before it, turned over n times.
+For sync length n, perform the five writes of SPEC.md 3.9.1.
+
+| Write | Register | Value | When |
+|---|---|---|---|
+| 1 | Fine | 2 | Start |
+| 2 | Coarse | 0 | Less than a step after 1 |
+| 3 | Coarse | 15 | Exactly 2n steps after 1 |
+| 4 | Fine | New fine value | Less than a step after 3 |
+| 5 | Coarse | New coarse value | Less than a step after 4 |
+
+The period is 2 from write 2 until write 3. If the old coarse value
+was 0, this interval begins at write 1. Writes 3 and 4 raise the
+period to 3,842 and then 3,840 plus the fine value. Both exceed the
+count. After write 5 counting continues at the new period.
 
 ![Figure 3: the period and the square through a sync of length 1 and of length 2](square-sync/3-the-sync.svg)
 
 ## Why write 3 comes 2n steps after write 1
 
-A write lands between two step edges, and no register of the chip shows
-where they fall, so a gap of g cycles between two writes, g under 32,
-contains a step edge g/32 of the time. A gap of exactly 64n cycles
-contains exactly 2n step edges at every phase of the edges. The player
-times write 3 exactly 64n cycles after write 1 on the bus, and write 2 28
-cycles after write 1, so of the 2n steps either one comes between writes 1
-and 2 and 2n - 1 after write 2, or all 2n come after write 2 (figure 4).
+The chip does not expose the step phase. A gap of g cycles below 32
+contains a step edge g/32 of the time. Exactly 64n cycles always contain
+2n edges. On the bus, write 2 follows write 1 by 28 cycles and write 3 by
+64n. Either one edge precedes write 2 and 2n - 1 follow it, or all 2n
+follow it (figure 4).
 
 ![Figure 4: writes 1, 2 and 3 at a sync length of 1, at two phases of the step edges](square-sync/4-whole-steps.svg)
 
-Between writes 1 and 2 the period is the coarse value before the sync with
-a fine value of 2. A step there turns the square over where the count
-reaches that period, and the 2n - 1 steps at period 2 after it then turn
-it over n - 1 times; where that step leaves the square as it is, the count
-is 1 or more, and the steps at period 2 turn it over n times. Where all 2n
-steps come after write 2, they turn the square over n times at every
-count. A sync therefore turns the square over n times at every count and
-phase. Writes 3 to 5 are 28 cycles apart, and the steps between them leave
-the square as it is: their periods are above the count, 0 or 1 at write 3.
+**Why does the square always turn over n times?** Between writes 1 and 2
+the old coarse value combines with fine 2.
 
-From YMXS 0.12.0 to 0.13.1 a sync was four writes, 32, 32n and 32 cycles
-apart on the bus: 0 to the coarse register, 0 to the fine register, the
-fine value and the coarse value, with the period at 0 for the n steps
-between writes 2 and 3, a turnover at each step. Each gap had to be a
-whole number of steps. During odipar/YMXR#413 the first gap of a tick's
-sync was 24 cycles on the bus, where Hatari's trace stamps, which mark the
-start of an instruction, read 32. That gap contained a step edge at about
-3 syncs in 4, and the square restarted at a level that changed from sync
-to sync. YMXR's test rig times each gap at the bus access, the stamp plus
-the cycles of the instruction: 32, 32n and 32 cycles in YMXR 0.21.0, and
-28, 64n - 28, 28 and 28 in YMXR 0.25.0.
+| Before write 2 | After write 2 at period 2 |
+|---|---|
+| One step reaches the period and toggles the square | The remaining 2n - 1 steps toggle it n - 1 more times. |
+| One step leaves the count at 1 or more without a toggle | The remaining steps toggle it n times. |
+| No step | All 2n steps follow, producing n toggles. |
+
+Writes 3 to 5 are 28 cycles apart. Their interim periods exceed the count
+of 0 or 1 at write 3, so the level stays constant.
+
+**Why measure at the bus?** YMXS 0.12.0 to 0.13.1 used four writes, coarse
+0, fine 0, new fine and new coarse. Gaps of 32, 32n and 32 cycles aligned
+to whole steps. Period 0 between writes 2 and 3 produced one turnover per
+step for n steps.
+
+In odipar/YMXR#413 Hatari instruction starts placed the first gap at 32
+cycles. Bus accesses were 24 cycles apart. Only about 3 in 4 syncs
+included an edge, so restart levels varied. The rig adds instruction
+cycles to each stamp. Bus gaps measured 32, 32n and 32 cycles in YMXR
+0.21.0 and 28, 64n - 28, 28 and 28 in YMXR 0.25.0.
 
 ## The restart level and the sync length
 
-A sync restarts the square at the level of the sync before where the
-square turns over an even number of times between the two: at its period
-from the end of the last sync's steps at period 2 to this sync, and n
-times at period 2. A writer sets n so that the number is even. Where a
-turnover at the period falls near the sync, one step of timing moves it
-before the sync or after it, and the number changes (figure 5). Two things
-move the sync against the turnovers:
+For the square wave to restart at the previous level, the total number of
+flips between syncs must be even. Count the flips at the normal period
+after the previous sync, then add n flips at period 2 during the new sync.
+Choose n to make the total even.
 
-- **The interval between two ticks.** A timer counts a whole number of
-  periods of its clock, so the steps between two ticks are a fraction, and
-  the whole steps between two syncs are its floor or its ceiling.
-- **The latency of the timer's interrupt.** A 68000 serves an interrupt
-  after the instruction it is running, and under Hatari a tick ran up to
-  about 5 steps after its timer's expiry.
+If a flip falls near the sync, a shift of one step can move the flip
+across the boundary (figure 5). Two factors affect that timing.
+
+- **Tick interval.** A timer counts whole MFP clock periods. In tone
+  generator steps the interval may be fractional. The actual number of
+  steps between syncs rounds either down or up.
+- **Interrupt latency.** The 68000 finishes the current instruction before
+  servicing an interrupt. Under Hatari a tick could run up to about 5
+  steps after timer expiry.
 
 ![Figure 5: a turnover at the step where the tick is due, and the level at a tick one step early and two steps late](square-sync/5-near-a-turnover.svg)
 
-The parity of n sets whether the sync turns the square over an odd or an
-even number of times, and each step of n ends the sync 2 steps later,
-which moves the turnovers of the stretch after it against the next sync.
-The note of SPEC.md 3.9.4 has a writer set each row's length so that the
-square restarts at the level of the sync before for every interval within
-5 steps either way of the timer's period, or within the widest margin a
-length meets on the row. Figure 6 is the margin of each length at row 702
-of `square-sync`, period 40: 5 is the shortest length at 5 steps.
+Changing n by one changes the parity of the flip count and delays the end
+of the sync by 2 steps. That delay also shifts later flips relative to the
+next sync.
+
+Choose a length for each row that preserves the restart level for
+intervals up to 5 steps shorter or longer than the timer period. If none
+does, use the widest margin available (SPEC.md 3.9.4). Figure 6 compares
+lengths at row 702 of `square-sync`, period 40. Length 5 is the shortest
+with a 5-step margin.
 
 ![Figure 6: the margin of each sync length at row 702 of square-sync](square-sync/6-margin-row-702.svg)
 
@@ -140,15 +144,15 @@ writer sets the lengths of all rows together.
 
 ## A start
 
-A sync target syncs its voice at a tick, and an MFP timer interrupts first
-one full period after its start. Until that tick the voice keeps the
-period it had before the start, 0 after a reset of the chip (figure 10,
-upper). So a start or a restart of a timer whose effect runs on a sync
-target syncs the voice at once, as a tick would at the start of the
-period, to the values the next tick writes (SPEC.md 3.9.5). The voice then
-plays the row's period from the start, and the first tick restarts the
-square one period after that sync, as each tick does after the one before
-(figure 10, lower).
+An MFP timer first interrupts one full period after it starts. If the
+player waits for that tick to sync the voice, the old tone period remains
+in effect until then. After a chip reset that period is 0 (figure 10,
+upper).
+
+When a timer starts or restarts on a sync target, sync the voice
+immediately to the values the next tick will write (SPEC.md 3.9.5). The
+new pitch then sounds from the start. The first tick restarts the square
+wave one timer period later (figure 10, lower).
 
 The sync is step 5 of a `Start` or a `Change` whose step 3 starts a whole
 period. At step 4 of the frame the operations of later timers and the
@@ -175,10 +179,9 @@ row's later ticks.
 
 ## The player
 
-In YMXR 0.25.0 one handler makes every sync of a tick, `ymxr_syn0` to
-`ymxr_syn3`, one a timer, and copy from frame runs it with the row's fine
-and coarse values in the immediates of writes 4 and 5. The path of a tick
-of copy from frame, shortened from `ticks.S`:
+YMXR 0.25.0 uses one sync handler per timer (`ymxr_syn0` to `ymxr_syn3`).
+Copy from frame patches fine and coarse into writes 4 and 5. This excerpt
+shortens `ticks.S`.
 
 ```
 tick:   bra.s   f1                         ; set by a start of copy from frame
@@ -366,7 +369,7 @@ check both.
 - **odipar/YMXR#425 and YMXR 0.25.0.** The five writes of 3.9.1: the
   period at 2 for 2n steps, write 3 exactly 64n cycles after write 1, so
   that a sync on an STE misses a step at a count of 0 at write 1 alone.
-- **RhYMe (sandord/rhyme#4294, open).** The lengths of the 3.9.4 note for
+- **RhYMe (sandord/rhyme#4294).** The lengths of the 3.9.4 note for
   the five writes, and the editor's engine playing the period at 2.
 
 ## The figures
@@ -374,5 +377,4 @@ check both.
 Figures 1 to 5, 7 and 10 are drawn from the tone counter of this
 document's first section, figure 6 from the margin rule of the 3.9.4 note,
 figure 8 from RhYMe's render and a recording of Hatari 2.6.1, and figure 9
-from Hatari traces of the two tunes on YMXR 0.21.0. Figures 3, 4 and 6 show
-the sync of five writes, and figures 8, 9 and 10 the sync of four.
+from Hatari traces of the two tunes on YMXR 0.21.0.

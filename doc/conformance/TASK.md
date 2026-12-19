@@ -1,73 +1,56 @@
-# The task
+# Implement a YMXS recorder
 
-Implement a recorder of a structure from the specification.
+**1. Read** `SPEC.md` for the tune structure and frame rules, and
+`json.md` for the input encoding. Use only these documents.
 
-**1. The documents.** `SPEC.md` in this directory defines the structure:
-what a tune is, what each register reaches, how a rate is reckoned, what a
-frame does with a row, and the record of section 7. `json.md` beside it
-defines the form the tunes of this kit are written in. Read both.
-
-**2. What to produce.** `record.py` in this directory, run as
+**2. Write** `record.py` in this directory. Run it as
 
     python3 record.py tunes/NAME.json T
 
-It prints the record `SPEC.md` 7 defines for tune T of that file, T being
-1 for the first tune: the first line of 7.3, then one line a frame (7.4),
-ending with a line feed. The lines are as many as the table below has,
-the count 7.5 defines where a host omits it.
+Number tunes from 1. For tune T, emit the header (SPEC.md 7.3) and one
+line per frame (7.4). Count the header plus R + (R - RR) frames
+for a loop or R + 1 frames for play once, ending with `{"result":-1}`
+(7.5).
 
-The output is compared with the reference byte for byte: each line as 7.2
-lays it out, integers in decimal, the keys of each object in the order
-section 7 lists them, and a line feed ending each line. In Python that is
-`json.dumps(entry, separators=(",", ":"))` over dicts filled in that
-order, `sort_keys` left at its default.
+Use decimal integers, specified key order and a line feed per line. Insert
+keys in order and use `json.dumps(entry, separators=(",", ":"))` with
+default `sort_keys`.
 
-**3. The tunes.** Each is a `.json` under `tunes/`; `SOURCES.md` lists
-what each reaches and is left out of a run against this kit, since the
-record of a tune beside it has the lines a recorder produces.
-`four-timers.json`, `registers.json`, `several.json`,
-`transformations.json` and `sync.json` break a rule of `SPEC.md` 6, which
-a checker reports as a warning, and every other tune satisfies every rule:
-`registers.json` sets a register an effect runs on, and the frame's line
-records the write (7.4); `four-timers.json` and `several.json` wrap with
-timers running; `transformations.json` wraps with a timer running whose
-mapping its repeat row changes, and remaps a timer no start runs;
-`sync.json` syncs a voice an effect runs on, and the frame's line records
-the sync (7.4).
+**3. Inputs.** Record the listed tunes even if the checker warns.
 
-| file | the tune of it | lines |
-|---|---|---:|
-| `four-rows.json` | 1 | 9 |
-| `one-row.json` | 1 | 3 |
-| `plays-once.json` | 1 | 6 |
-| `four-timers.json` | 1 | 13 |
-| `sources.json` | 1 | 11 |
-| `registers.json` | 1 | 7 |
-| `wrap.json` | 1 | 9 |
-| `several.json` | 1 | 9 |
-| `multi.json` | 2 | 6 |
-| `deferred.json` | 1 | 17 |
-| `transformations.json` | 1 | 12 |
-| `cuts.json` | 1 | 11 |
-| `copy-from-frame.json` | 1 | 11 |
-| `sync.json` | 1 | 17 |
-| `even-syncs.json` | 1 | 17 |
-| `sync-steps.json` | 1 | 17 |
-| `kept.json` | 1 | 17 |
-| `claims.json` | 1 | 11 |
+Warnings concern SPEC.md 6. Record writes in `registers` and sync in
+`sync` even when effects use the same registers. `four-timers` and
+`several` wrap with active timers. `transformations` changes a mapping
+at the repeat row and remaps a timer without a start.
 
-**4. The rules.**
+| File | Tune | Lines | Warning |
+|---|---:|---:|---|
+| `four-rows.json` | 1 | 9 | - |
+| `one-row.json` | 1 | 3 | - |
+| `plays-once.json` | 1 | 6 | - |
+| `four-timers.json` | 1 | 13 | Yes |
+| `sources.json` | 1 | 11 | - |
+| `registers.json` | 1 | 7 | Yes |
+| `wrap.json` | 1 | 9 | - |
+| `several.json` | 1 | 9 | Yes |
+| `multi.json` | 2 | 6 | - |
+| `deferred.json` | 1 | 17 | - |
+| `transformations.json` | 1 | 12 | Yes |
+| `cuts.json` | 1 | 11 | - |
+| `copy-from-frame.json` | 1 | 11 | - |
+| `sync.json` | 1 | 17 | Yes |
+| `even-syncs.json` | 1 | 17 | - |
+| `sync-steps.json` | 1 | 17 | - |
+| `kept.json` | 1 | 17 | - |
+| `claims.json` | 1 | 11 | - |
 
-- `SPEC.md` and `json.md` define the format. A reader of this kit reads
-  the tunes those two define and produces the record of section 7.
-- The lines a reader writes are compared with the reference whole. A line
-  that differs in one byte fails the tune.
-- How fast a recorder runs, and how it is called, are outside this kit.
+**4. Comparison.** A difference of one byte fails the case. The test
+compares complete records and excludes execution time.
 
-**5. Also produce.** `READ.md`: every file and page read, listed; where
-an implementation of anything was read, the list names it.
+**5. Submit two files with the recorder.**
 
-`NOTES.md`: every place the specification left a choice. For each, the
-section, what it omits, what was assumed, and the wording proposed. Mark
-each entry **decides output** or **leaves output as it is**, by whether
-the assumption changed a byte emitted.
+- `READ.md` lists every file and page consulted, including any
+  implementation.
+- In `NOTES.md`, list each ambiguity with the section, missing rule,
+  assumption and proposed wording. Mark the entry **decides output** if
+  the assumption affects a byte, or **leaves output as it is** otherwise.

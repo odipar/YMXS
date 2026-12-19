@@ -1,28 +1,20 @@
 # Releases
 
-This file defines what a release contains, and each one published is listed
-below it.
-
 ## What a release contains
 
-`release/publish.sh` writes `dist/release` (tools.md), and
-`release/manifest.sh` the manifest in it:
+Each of six Windows, macOS and Linux packages (x64 or arm64) includes five
+tools. Java is optional.
 
-- one zip a platform, over six: Windows, macOS and Linux, each on x64 and
-  arm64. A zip contains the five tools as executables, and one runs with
-  no Java installed
-- `MANIFEST.txt`: every zip's size and sha256, what it contains, and the
-  source commit the release was built from
+`release/publish.sh` writes `dist/release`. Its argument overrides the
+version in `pom.xml`. `release/manifest.sh` records each zip's source
+commit, contents, size and SHA256 in `MANIFEST.txt`.
 
-The version names every file. It is read out of `pom.xml`, or is
-the script's one argument.
+Release numbers identify tools. A player pins a structure version.
+The Go module is `github.com/odipar/ymxs/go`.
 
-The Go tree is a separate module, `github.com/odipar/ymxs/go`, and a
-version of it is a tag of that directory: `go/v0.14.1` beside `v0.14.1`.
-
-A player pins a version of this format: the structure's version is 14, a
-writer writes 14 and a reader reads 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4
-and 3, and a release's number names the tools rather than the format.
+| Published | Release tag | Go tag | Write | Read |
+|---|---|---|---|---|
+| YMXS | `v0.14.1` | `go/v0.14.1` | 14 | 3 to 14 |
 
 ## Published
 
@@ -31,31 +23,26 @@ and 3, and a release's number names the tools rather than the format.
 <https://github.com/odipar/YMXS/releases/tag/v0.14.1>, built from the
 commit tagged `v0.14.1`.
 
-The structure's version is 14, as in 0.14.0.
+| Release | Structure |
+|---|---|
+| 0.14.1 | 14 |
 
-The tools read a CSV file that a spreadsheet saved (#136).
+Spreadsheet CSV imports (#136) now skip these characters.
 
-- **Filled lines.** A spreadsheet fills each line with commas to the
-  length of the longest. A reader skips the commas after the name of a
-  heading line, and a line of white space and commas alone is a blank
-  line (csv.md 1.3, 1.4). One such line is a row: the first after the
-  column line of a `source` or a `transformation` block, whose every cell
-  may be empty (2.1).
-- **Carriage returns.** A reader skips one at the end of a line of CSV
-  (1.2).
-- **The byte order mark.** A reader skips one, U+FEFF, at the start of a
-  CSV or a JSON file (csv.md 1.2, json.md 1.3).
+- Commas after headings and lines of commas and whitespace (csv.md 1.3,
+  1.4). Preserve a comma-only first data row in a `source` or
+  `transformation` block (2.1).
+- One trailing carriage return per CSV line (1.2).
+- One initial U+FEFF in CSV or JSON (csv.md 1.2, json.md 1.3).
 
-A file with semicolons between its cells, as a spreadsheet saves it under
-some regional settings, is an error as before.
+Semicolon separators remain invalid.
 
-Against the Go tools of 0.14.0: the 28 tunes of `doc/tunes` and the
-conformance kit, each opened and saved as CSV in LibreOffice, read as the
-same tunes, and 0.14.0 reads none of the 28 saved files. On the 28 tunes
-as they are in the repository, and on twelve dumps through `ym-to-ymxs`,
-the five tools write the same bytes and the same reports as 0.14.0.
+All 28 tunes in `doc/tunes` and the conformance kit survived a LibreOffice
+CSV round trip. The 0.14.0 Go tools rejected all 28 saved files. For the
+original 28 tunes and twelve dumps through `ym-to-ymxs`, all five tools
+matched 0.14.0 output and reports byte for byte.
 
-Checks: `bin/suite` green, 302 tests and 0 skipped.
+`bin/suite` passed 302 tests with 0 skipped.
 
 ### 0.14.0, 2026-12-03
 
@@ -963,25 +950,22 @@ file. The structure's version is 3, as 0.3.0 set it, so every file of
 this release reads under 0.3.2 and the other way round, and the JSON and
 CSV the tools write are the bytes 0.3.2 wrote.
 
-- **The documents are a specification.** SPEC.md is numbered, citable
-  clauses: conventions and roles; the structure, with its Java block
-  read as a reader of another language needs it; every error of the
-  structure with its text and the order of a report; the rate, the
-  count and the two resets with the MC68901's control codes; a frame
-  and a tick as ordered steps with their initial conditions, end and
-  wrap; the six rules with their conditions; the check as a procedure
-  with its model and its reckoning, and every warning text; the record
-  a recorder produces, with its three operation entries, held to an
-  example by a test; and what a later version defines. json.md and
-  csv.md define every key and cell with its range, reading as steps,
-  every error with its line, and the layout an emitter emits. tools.md
-  defines each tool's flags, exit codes and lines, the pipe, and where
-  the Java and Go trees differ. ym.md defines a dump's layout, its
-  errors and the mapping frame by frame.
-- **One example tune in every form.** `doc/tunes/example.json` and
-  `example.csv` are new, four rows and one effect: a start, a retune
-  and a stop. json.md shows the file, csv.md the same tune as CSV, and
-  SPEC.md 7 the record a recorder produces of it.
+- **Numbered specifications.** SPEC.md defines the conventions and roles,
+  explains the Java declarations for other languages and lists structure
+  errors in report order. It covers rate, count, both resets and the
+  MC68901 control codes. Frame and tick procedures specify initial
+  conditions, step order, end and wrap. The six rules include their
+  conditions. The checker section defines the model, reckoning and warning
+  text. A test compares the record and its three operation entries with an
+  example. The last section lists open points for later versions.
+  json.md and csv.md define field ranges, read order, error lines and
+  output layouts. tools.md covers flags, exit codes, messages, pipelines
+  and differences between Java and Go. ym.md defines the dump layout,
+  errors and frame conversion.
+- **One example tune in every form.** The four rows of
+  `doc/tunes/example.json` and `example.csv` start, retune and stop one
+  effect. See json.md and csv.md for the files and SPEC.md 7 for the
+  record.
 - **The lines for an error of a file changed.** Where a value is of the
   wrong kind, both trees write `KEY is X, and this form requires a
   whole number` (an array, an object, a text, a column, a row number

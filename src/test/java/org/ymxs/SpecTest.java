@@ -33,6 +33,16 @@ import org.junit.jupiter.api.Test;
  */
 final class SpecTest {
 
+    @Test
+    void tablesHaveHeadersAndConsistentWidths() throws IOException {
+        Figures.checkTables(Files.readString(Path.of("README.md")), "README.md");
+        try (Stream<Path> files = Files.walk(Path.of("doc"))) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".md")).toList()) {
+                Figures.checkTables(Files.readString(file), file.toString());
+            }
+        }
+    }
+
     /**
      * Every line a table of a document reports reads the same in the two
      * trees: a line reworded in one tree and the document, or in the
@@ -201,9 +211,8 @@ final class SpecTest {
         int from = spec.indexOf("**3.6.5");
         assertTrue(from >= 0, SPEC + " has no 3.6.5");
         String section = spec.substring(from, spec.indexOf("\n---\n", from));
-        assertTrue(section.replaceAll("\\s+", " ")
-                .contains("the transformation whose entry k is k × n divided by 15"),
-                "3.6.5 defines Vn as entry k, k × n divided by 15");
+        assertEquals(List.of("0 to 15", "`floor(k * n / 15)`"),
+                Figures.row(section, "Transformation", "`Vn`"));
         Matcher header = Pattern.compile("^\\| part((?: \\| key \\d+)+) \\|$",
                 Pattern.MULTILINE).matcher(section);
         assertTrue(header.find(), "3.6.5's table has a column a key");
@@ -378,11 +387,10 @@ final class SpecTest {
         Matcher line = Pattern.compile("\n    " + Pattern.quote(tool) + "(.*)<value>\n")
                 .matcher(section(Path.of("doc/tools.md"), "**7.4**", "## 8."));
         assertTrue(line.find(), "tools.md 7.4 has no line of " + tool);
-        String emitter = section(Path.of("doc/csv.md"), "**5.4**", "**5.5**")
-                .replaceAll("\\s+", " ");
-        assertTrue(emitter.contains("`" + line.group(1) + "` followed by the text, each line"
-                + " feed in it written as the two characters `\\n` and each carriage return as"
-                + " `\\r`"), "csv.md 5.4 reads " + emitter);
+        String emitter = section(Path.of("doc/csv.md"), "**5.4**", "**5.5**");
+        assertEquals(List.of("`" + line.group(1) + "<value>`"),
+                Figures.row(emitter, "Error", "Multiline value"));
+        assertTrue(emitter.contains("SPEC.md 1.12"));
     }
 
     /** {@code at} from the first {@code from} to the first {@code to}
@@ -520,14 +528,9 @@ final class SpecTest {
             wrong.add("SPEC.md 1.11 lacks the line of a source of another width than its"
                     + " target, an error of the structure");
         }
-        Pattern name = Pattern.compile("NAME [^.;]*each line feed in it written as the two"
-                + " characters");
-        for (String[] one : new String[][] {{"SPEC.md 1.12", spec112}, {"json.md 8.1", json81},
-                {"csv.md 5.1", csv51}}) {
-            if (!name.matcher(one[1].replaceAll("\\s+", " ")).find()) {
-                wrong.add(one[0] + " defines NAME without \"each line feed in it written as"
-                        + " the two characters\"");
-            }
+        assertEquals(List.of("`\\n`", "`\\r`"), Figures.row(spec112, "Report field", "NAME"));
+        for (String section : List.of(json81, csv51)) {
+            assertTrue(section.replaceAll("\\s+", " ").contains("SPEC.md 1.12"));
         }
         assertTrue(wrong.isEmpty(), String.join("\n", wrong));
     }

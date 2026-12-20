@@ -1,9 +1,10 @@
 # YMXS command guide
 
-[Import](#9-ym-to-ymxs), [check](#6-ymxs-check),
-[convert for a spreadsheet](#7-ymxs-json-to-csv-and-ymxs-csv-to-json)
-or [merge](#8-ymxs-merge). See the [pipeline](#10-the-pipe) for
-examples, section 11 for Java and Go, section 12 for releases.
+[Check](#6-ymxs-check) a RhYMe export, [edit it in a
+spreadsheet](#7-ymxs-json-to-csv-and-ymxs-csv-to-json) or
+[merge tunes](#8-ymxs-merge). See the [pipeline](#10-the-pipe)
+for examples, [YM import](#9-ym-to-ymxs) for dumps, section 11
+for Java and Go, section 12 for releases.
 
 ---
 
@@ -180,8 +181,11 @@ ymxs-json-to-csv: 1 tune, 4 rows, 821 characters in and 511 out
 ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 ```
 
-**7.3** Both round trips preserve the multi and, for tool-generated
-input, the exact bytes.
+**7.3** Both round trips preserve the multi and, for input from the
+current tools, the exact bytes. The RhYMe export of
+[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) uses version 13.
+Converting to CSV and back preserves the tune but emits version 14
+(csv.md 7.2).
 
 **7.4** Before warnings, reject LF or CR in title, composer, writer,
 source name or transformation name (exit 1, empty output).
@@ -272,10 +276,12 @@ rates above 125,000 ticks per second. `ymxs-check` rejects them
 
 ## 10. The pipe
 
-**10.1** Connect standard output to the next tool's input.
+**10.1** Pipe standard output to the next tool. From the repository
+root, check Steen's [*Hydrophobic Sealant*](tunes/hydrophobic.ymxs)
+and convert the original JSON to CSV. Diagnostics go to the terminal.
 
 ```bash
-bin/ym-to-ymxs < tune.ym | bin/ymxs-check | bin/ymxs-json-to-csv > tune.csv
+bin/ymxs-check < doc/tunes/hydrophobic.ymxs | bin/ymxs-json-to-csv > tune.csv
 ```
 
 **10.2** On input error, the next tool receives zero bytes. The shell
@@ -286,10 +292,12 @@ sets pipeline status. For empty input the diagnostics are
 - `ymxs-merge` reports `no tune to merge: a multi is one tune at least`.
 - `ym-to-ymxs` reports `a header field declares 4 bytes and 0 are left`.
 
-**10.3** Concatenate inputs for `ymxs-merge` (8.1).
+**10.3** Concatenate JSON inputs for `ymxs-merge` (8.1). After
+[editing the loop](../README.md#change-where-the-music-loops),
+put the original first and the looping version second.
 
 ```bash
-{ bin/ym-to-ymxs < one.ym; bin/ym-to-ymxs < two.ym; } | bin/ymxs-merge > both.json
+cat doc/tunes/hydrophobic.ymxs loop.ymxs | bin/ymxs-merge > set.ymxs
 ```
 
 ---

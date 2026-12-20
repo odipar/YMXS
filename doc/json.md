@@ -1,11 +1,16 @@
 # JSON
 
-[YMXS version 14](SPEC.md) in JSON stores register writes and
-timer operations by column. Compare [example.json](tunes/example.json)
-with [the annotated example](#10-the-example) and
+[YMXS JSON](SPEC.md) stores register writes and timer operations
+by column. Emit version 14. See [example.json](tunes/example.json),
+[the annotated example](#10-the-example) and
 [CSV equivalents](csv.md#7-the-two-forms).
 
 All clauses are normative except section 10 and `Note:` sentences.
+
+Note: in Steen's [*Hydrophobic Sealant*](tunes/hydrophobic.ymxs)
+(version 13), the tune has `"repeat": null` but source 1 has
+`"repeat": 0`. The song plays once. The source repeats its two
+volume levels, 15 and 0, while active.
 
 ---
 
@@ -49,6 +54,10 @@ including numbers below -1 through version 12 (5.3, 6.8).
 Expand each column independently to exactly R cells (8.1) before
 matching rows. Emit maximal runs, e.g. `-3` for `-1,-1,-1` and `-1`
 for a single -1.
+
+Note: in *Hydrophobic Sealant*, `registers.r8` begins `15,-5,12`.
+The frame writes 15 on row 0 and 12 on row 6. On rows 1 to 5,
+Timer A controls the volume. See [the same rows in CSV](csv.md#8-the-example).
 
 ---
 

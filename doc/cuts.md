@@ -4,9 +4,10 @@ A *cut* sets inclusive source bounds per effect. Two timers can loop
 different parts of one source. In [cut.json](tunes/cut.json), the
 first cuts move two rows per frame. The final cuts get shorter.
 
-![Selected cuts of the same 32-row source](cuts.svg)
+![The 16-row cut moves along the 32-row source, then narrows to 8 and 4 rows](cuts.svg)
 
 **What if the repeat row lies outside the cut?** Repeat at `first`.
+On tune row 1, source row 2 follows 17 because 0 lies outside the cut.
 For a source repeating to 0 with a cut from 64 to 95, row 64 follows
 row 95. The loop spans 32 rows.
 
@@ -31,9 +32,10 @@ The *place* is the source row to read next.
 
 ### A change of the cut
 
-Keep the place if it lies inside the new cut. Otherwise set it to
-`first`. A pending start retains its cut. On an idle timer, `Change`
-leaves the timer idle. The next `Start` selects the cut.
+If `placeReset` is set or the place lies outside the new cut, move to
+`first`. Otherwise keep the place. A pending start retains its cut.
+On an idle timer, `Change` leaves the timer idle. The next `Start`
+selects the cut.
 
 ### Duration
 

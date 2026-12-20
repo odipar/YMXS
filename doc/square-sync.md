@@ -98,13 +98,14 @@ A one-step shift can move a flip across the boundary (figure 5).
 Increasing n by one reverses parity and delays subsequent flips by
 2 steps. Prefer lengths that preserve the level within ±5 steps of
 the timer period. Otherwise maximise that margin (SPEC.md 3.9.4).
-At row 702 of `square-sync` (period 40), length 5 is the shortest
-with a 5-step margin.
+At row 702 of `square-sync` (period 40), even lengths restart the
+square at the opposite level. Length 5 is the shortest with a 5-step
+margin.
 
 ![Figure 6: the margin of each sync length at row 702 of square-sync](square-sync/6-margin-row-702.svg)
 
-On `square-sync`, the tune of odipar/YMXR#412 (768 rows, voice A synced by
-copy from frame on Timer A):
+In `square-sync` (odipar/YMXR#412, 768 rows), Timer A syncs voice A
+by copy from frame.
 
 | sync | lengths | rows at 5 steps of margin | rows under 1 step | rows at 0 |
 |---|---|---|---|---|
@@ -127,31 +128,40 @@ the square restarted at a different level in 20 passes with lengths
 
 ## The first tick after a frame
 
-With copy from frame, the first tick writes the current period but
-ends an interval at the previous period. Use the previous row's
-length for that tick and the current length thereafter. Use the
-current length immediately if this row starts the effect or a start
-is pending at frame step 4. Choose lengths across rows together
-(figure 7, SPEC.md 3.9.4).
+During continuous copy from frame, the first tick ends the interval
+at the old period and writes the new period. Use the previous row's
+sync length for that tick and the current length for later ticks.
+Choose lengths across rows together
+([SPEC.md 3.9.4](SPEC.md#39-a-sync)).
 
-![Figure 7: the ticks around a frame, and the length each one syncs at](square-sync/7-first-tick.svg)
+![Figure 7. During continuous playback the first tick uses the old length with the new period](square-sync/7-first-tick.svg)
+
+Use the **current** length from the first tick if any of these apply.
+
+- The frame started the effect.
+- `Start` or `Change` synced the voice at a start in this frame.
+- A start was pending at frame step 4.
 
 ## A start
 
 The first MFP tick comes one full period after start. Until then the
-old tone period would sound (0 after reset, figure 10 upper).
+old tone period would sound (0 after reset).
 
 If step 3 of `Start` or `Change` starts a full timer period on a sync
 target, sync immediately at operation step 5 using the next tick's
 values and the row's length (SPEC.md 3.9.5). The new pitch sounds
-at once. The first tick restarts the square one timer period later
-(figure 10 lower).
+at once. The first tick restarts the square one timer period later.
 
 Waiting until frame step 4 would introduce a variable delay for later
 timers and earlier voices. The interval to the first tick would then
 lose the whole-period timing used to choose the sync length.
 
-![Figure 10: a start of a sync target, without and with the sync at a start](square-sync/10-start.svg)
+<details>
+<summary>Figure 10. Starting a note with the earlier four-write sync</summary>
+
+![Without a start sync, period 9 persists until the first tick. With a start sync, period 4 sounds immediately.](square-sync/10-start.svg)
+
+</details>
 
 <a id="where-each-part-is-kept"></a>
 <a id="history"></a>

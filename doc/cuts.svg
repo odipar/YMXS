@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="576" viewBox="0 0 1280 576" role="img" aria-labelledby="title description">
 <title id="title">Selected cuts from the moving triangle wave</title>
 <desc id="description">Each labelled bar is a cut of the same source. Tune rows 0, 1, 8, 9 and 10 select source rows 0 to 15, 2 to 17, 16 to 31, 16 to 23 and 20 to 23 respectively.</desc>
 <g font-family="Arial, Helvetica, sans-serif">
-<rect x="0" y="0" width="1280" height="720" rx="0" fill="#fcfbf7" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1280" height="576" rx="0" fill="#fcfbf7" stroke="none" stroke-width="2"/>
 <text x="44" y="69" font-size="43" font-weight="700" text-anchor="start" fill="#222723">Moving the cut changes the loop</text>
 <text x="1236" y="65" font-size="21" font-weight="700" text-anchor="end" fill="#505952">YMXS    /    CUT.JSON</text>
 <path d="M44 96H1236" stroke="#ccd2cc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -40,10 +40,5 @@
 <rect x="275" y="498" width="926" height="46" rx="4" fill="#efefea" stroke="none" stroke-width="2"/>
 <rect x="855" y="498" width="114" height="46" rx="4" fill="#006049" stroke="none" stroke-width="2"/>
 <text x="913" y="529" font-size="22" font-weight="700" text-anchor="middle" fill="#ffffff">20 to 23</text>
-<path d="M44 582H1236" stroke="#ccd2cc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="48" y="628" font-size="24" font-weight="700" text-anchor="start" fill="#006049">End of loop</text>
-<text x="267" y="628" font-size="23" font-weight="400" text-anchor="start" fill="#222723">On tune row 1, source row 2 follows 17 because 0 is outside the cut.</text>
-<text x="48" y="674" font-size="24" font-weight="700" text-anchor="start" fill="#1b332d">New cut</text>
-<text x="267" y="674" font-size="23" font-weight="400" text-anchor="start" fill="#222723">Keep the next row if it lies inside the cut. Otherwise use the new first row.</text>
 </g>
 </svg>

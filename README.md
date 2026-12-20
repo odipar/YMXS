@@ -34,17 +34,21 @@ exit codes, repeat options and `ymxs-merge`.
 
 ## Reading and playback
 
-**Why does the volume keep changing when row 2 is blank for Timer A?**
-In *Four rows, one square* ([CSV](doc/tunes/example.csv),
-[JSON](doc/tunes/example.json)), row 0 starts Timer A. Each tick
-writes the next volume from source 1 to R8, alternating 13 and 0.
+**Why does the volume keep changing on row 2?** In *Four rows, one
+square* ([CSV](doc/tunes/example.csv), [JSON](doc/tunes/example.json)),
+the host plays one row per **frame** at 50 Hz. Each Timer A interrupt
+is a **tick**. While Timer A runs, each tick writes the next value
+from source 1 to R8, alternating 13 and 0.
 
-![Timer A continues through row 2 until row 3 stops it and sets R8 to 12](doc/frames.svg)
+| Row | Timer A in the CSV | Result |
+|---|---|---|
+| 0 | Start at prescaler 50, count 60 | Begin the square wave. |
+| 1 | Change count to 61 | Slow the ticks at the same prescaler. |
+| 2 | No `timerA` entry | Change only the tone period (R0 and R1). The square continues. |
+| 3 | Stop | Stop Timer A before writing 12 to R8. Repeat from row 0. |
 
-The **frame** rate is 50 Hz. The **tick** rate depends on the timer.
-Row 1 changes the count from 60 to 61 at the same prescaler of 50.
-Row 2 changes the tone alone. Row 3 stops Timer A before writing
-volume 12. The tune then repeats from row 0.
+To change the tick rate, edit `count` in `timerA`. To change the
+volume levels, edit the two rows in `value`.
 
 See the [frame order](doc/SPEC.md#4-what-a-frame-does),
 [tick order](doc/SPEC.md#5-what-a-tick-does) and

@@ -2,30 +2,29 @@
 
 # YMXS - edit Atari ST music
 
-With YMXS you can edit Atari ST music in a spreadsheet or export
-it from a tracker as JSON. Each row can change the pitch or volume
-of a voice, start a drum or stop an effect.
+YMXS lets you edit a tune in a spreadsheet. Each row describes
+what changes in the music, such as a new pitch, a quieter voice
+or the start of a drum sample. You can also export YMXS as JSON
+from a tracker.
 
 **AI wrote most of YMXS.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
 
 ## Getting started
 
-The [YMXR package][all] includes all the editing tools and the
-player. For editing alone, use the [YMXS package][tools].
-Unzip the package for Windows, macOS or Linux (x64 or arm64) and
-add its directory to your `PATH`.
+If you have [YMXR][all], you're ready to edit. For editing alone,
+download [YMXS][tools], unzip it and add its directory to your `PATH`.
 
 [player]: https://github.com/odipar/YMXR#converting-and-playing
-[all]: https://github.com/odipar/YMXR/releases
+[all]: https://github.com/odipar/YMXR#getting-started
 [tools]: https://github.com/odipar/YMXS/releases
 
 ## Change where the music loops
 
-Save a YM3, YM5 or YM6 file or [this sample][sample] as `tune.ym`.
-Open a terminal in the same folder. On Windows, use Command Prompt.
-Already have `tune.json` from [YMX](https://github.com/odipar/YMX)?
-Skip the first command.
+Start with a YM file named `tune.ym` or save [the sample][sample]
+under that name. Run these commands in the same folder. On Windows,
+use Command Prompt. If you have `tune.json` already, skip the first
+command.
 
 [sample]: https://github.com/odipar/YMXR/blob/adf66b1907b0dadc1b92d9577aa28b3ef643fa36/ym/test/Turrican%20-%20world%204-3.ym
 
@@ -34,20 +33,20 @@ ym-to-ymxs < tune.ym > tune.json
 ymxs-json-to-csv < tune.json > tune.csv
 ```
 
-Open `tune.csv` in a text editor or spreadsheet. In the `tune` block,
-set `repeat` to the row where the loop should begin. Use `0` for the
-first row or clear the cell to play once.
+Open `tune.csv` in a spreadsheet. To play the intro once, set
+`repeat` in the `tune` block to the row where the main theme starts.
+Use the tune's row numbers, which start at `0`. Clear `repeat` to
+play the tune once.
 
 Keep the headings and column names. Save as comma-separated text,
-then convert back to JSON and check the result.
+then convert back to JSON.
 
 ```bash
 ymxs-csv-to-json < tune.csv | ymxs-check > edited.json
 ```
 
-`ymxs-check` reports [warnings](doc/SPEC.md#6-the-rules-a-writer-satisfies)
-in the terminal and passes a valid tune through unchanged.
-[Play `edited.json` with YMXR][player].
+Review any [warnings](doc/SPEC.md#6-the-rules-a-writer-satisfies)
+in the terminal, then [play `edited.json` with YMXR][player].
 
 <a id="reading-and-playback"></a>
 

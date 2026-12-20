@@ -2,18 +2,17 @@
 
 # YMXS - edit Atari ST music
 
-YMXS lets you edit a tune in a spreadsheet. Each row describes
-what changes in the music, such as a new pitch, a quieter voice
-or the start of a drum sample. You can also export YMXS as JSON
-from a tracker.
+Edit a **RhYMe** export in a spreadsheet. From one song you can
+make a version that loops on the title screen and another that
+plays once over the credits.
 
 **AI wrote most of YMXS.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
 
 ## Getting started
 
-If you have [YMXR][all], you're ready to edit. For editing alone,
-download [YMXS][tools], unzip it and add its directory to your `PATH`.
+[YMXR][all] includes the editing tools. For editing alone, download
+[YMXS][tools], unzip it and add its directory to your `PATH`.
 
 [player]: https://github.com/odipar/YMXR#converting-and-playing
 [all]: https://github.com/odipar/YMXR#getting-started
@@ -21,49 +20,39 @@ download [YMXS][tools], unzip it and add its directory to your `PATH`.
 
 ## Change where the music loops
 
-Start with a YM file named `tune.ym` or save [the sample][sample]
-under that name. Run these commands in the same folder. On Windows,
-use Command Prompt. If you have `tune.json` already, skip the first
-command.
-
-[sample]: https://github.com/odipar/YMXR/blob/adf66b1907b0dadc1b92d9577aa28b3ef643fa36/ym/test/Turrican%20-%20world%204-3.ym
+Steen's [*Hydrophobic Sealant*](doc/tunes/hydrophobic.ymxs) plays once.
+Download the RhYMe export and convert it from YMXS JSON to CSV.
+Run the commands in the same folder. On Windows, use Command Prompt.
 
 ```bash
-ym-to-ymxs < tune.ym > tune.json
-ymxs-json-to-csv < tune.json > tune.csv
+ymxs-json-to-csv < hydrophobic.ymxs > tune.csv
 ```
 
-Open `tune.csv` in a spreadsheet. To play the intro once, set
-`repeat` in the `tune` block to the row where the main theme starts.
-Use the tune's row numbers, which start at `0`. Clear `repeat` to
-play the tune once.
+Open `tune.csv` in a spreadsheet. In the `tune` block, change the
+empty `repeat` cell to `0` to loop from the beginning. To skip an
+intro on repeats, enter the row where the main theme starts.
 
 Keep the headings and column names. Save as comma-separated text,
-then convert back to JSON.
+then convert back to YMXS.
 
 ```bash
-ymxs-csv-to-json < tune.csv | ymxs-check > edited.json
+ymxs-csv-to-json < tune.csv | ymxs-check > loop.ymxs
 ```
 
-Review any [warnings](doc/SPEC.md#6-the-rules-a-writer-satisfies)
-in the terminal, then [play `edited.json` with YMXR][player].
+Review any [warnings](doc/SPEC.md#6-the-rules-a-writer-satisfies),
+then [compare the two versions in YMXR][player].
 
 <a id="reading-and-playback"></a>
 
 ## How a tune works
 
-In *Four rows, one square* ([CSV](doc/tunes/example.csv),
-[JSON](doc/tunes/example.json)), the player reads one row per
-**frame**, 50 times a second. Row 0 starts Timer A. Each timer
-interrupt, or **tick**, switches the volume of voice A between
-13 and 0.
+In *Hydrophobic Sealant*, the player reads one row per **frame**,
+50 times a second. Find row 1 in `timerA`. It starts source 1,
+`square 15`, on the volume register of voice A.
 
-Row 1 slows the ticks. Row 2 changes the pitch. It has no timer
-command, so the effect continues until row 3 stops it and sets the
-volume to 12. The tune then repeats.
-
-In the CSV, `count` in `timerA` controls the tick rate. The two
-rows in `value` set the volume levels. See [what the player writes][trace].
+Each timer interrupt, or **tick**, switches the volume between 15
+and 0. Row 2 has no timer command, so the effect continues.
+[Inspect those frames in YMXR][trace].
 
 [trace]: https://github.com/odipar/YMXR#reading-and-playback
 
@@ -83,7 +72,8 @@ rows in `value` set the volume levels. See [what the player writes][trace].
 | Share a timer with the host | [Claims](doc/conformance/tunes/claims.json) | [Frames](doc/SPEC.md#4-what-a-frame-does) |
 
 See the [command guide](doc/tools.md) for checking and merging tunes.
-The [YM import rules](doc/ym.md) cover effects and repeat options.
+You can also [import YM5 or YM6 files](doc/tools.md#9-ym-to-ymxs)
+with their [effects and loops](doc/ym.md).
 
 </details>
 

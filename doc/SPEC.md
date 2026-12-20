@@ -57,10 +57,9 @@ in frames per second (1.3) and effect rates in ticks per second (3.3.1).
 | *Error of the form* | A condition in json.md 8.1 or csv.md 5.1 |
 | *Warning* | A breach of rule 1, 2, 3 or 4 (6.5) |
 
-For timer ownership see *explicit* and *implicit* timers (1.10), *claim*
-and *restore* (4.7). See 3.8 for *copy from frame* and *frame value*,
-3.9 for *sync*, *step* and *sync length*, 6.2 for *runs*, *idle* and
-*run out*, and 6.3 for a *run*.
+See 1.10 and 4.7 for timer ownership, 3.8 for *copy from frame* and
+*frame value*, 3.9 for *sync*, *step* and *sync length*, 6.2 for
+*running*, *idle* and *run out*, and 6.3 for a *run*.
 
 ---
 
@@ -152,23 +151,21 @@ public interface YMXS {
 }
 ```
 
-**1.2 A multi.** Number the tunes of a nonempty list from 1. The
-host selects one by number. A structure error in any tune (1.11)
-prevents playback of the entire multi.
+**1.2 A multi.** The host selects a tune by number from 1. Require
+at least one tune. Any structure error blocks the whole multi (1.11).
 
-**1.3 A tune.** Supply title, composer and writer for display, frame
-rate, sources, transformations (1.9) and a row table. The rate sets
-host calls per second, from 1 to 2,147,483,647 (1.11).
+**1.3 A tune.** Supply display text (title, composer, writer), rate
+(1 to 2,147,483,647 host calls per second), sources, transformations
+(1.9) and a row table.
 
-**1.4 A table.** Number R ≥ 1 rows from 0. An optional repeat row
-must lie in 0 to R - 1 (1.11). Read one tune row per frame (4) and
-one source row per tick (5).
+**1.4 A table.** Number R ≥ 1 rows from 0. Read one tune row per
+frame (4) and one source row per tick (5).
 
-**1.5 Row order.** Advance from n to n + 1. After R - 1, return to
-the repeat row if present, otherwise end the table.
+**1.5 Row order.** Advance by one. After R - 1 return to the repeat
+row (0 to R - 1) if present, otherwise end the table.
 
-**1.6 A row.** Allow one write per register and one operation per
-timer at most. Preserve omitted registers. Timers without operations
+**1.6 A row.** Allow at most one write per register and one operation
+per timer. Preserve omitted registers. Timers without operations
 continue unless restored (4.7).
 
 | Field | Frame step (4.2) | Action |
@@ -179,66 +176,68 @@ continue unless restored (4.7).
 | `registers` | 4 | Write listed registers (4.4). |
 | `restores` | 5 | Return listed timers to the host (4.7). |
 
-`syncSteps` sets a length from 1 to 16 per listed voice (3.9.1).
-Initial length is 1. Omission and wrap preserve it. The length
-*after row N* includes row N's update. Use it for frame sync and
-starts (3.9.3, 3.9.5). The first tick may use the previous length
-(3.9.4).
+`syncSteps` sets lengths (1 to 16, initially 1) per voice. Omission
+and wrap preserve them. Frame syncs and starts use the length after
+the current row's update (3.9.1, 3.9.3, 3.9.5). The first tick may
+use the previous length (3.9.4).
 
-**1.7 An effect and the three operations.** Each of the four timers
-identifies at most one running effect. An effect connects a source to a
-target through a mapping and cut at the rate set by the prescaler and
-count (3.3, 3.6 to 3.8).
+**1.7 Effects.** Each of the four timers runs at most one effect.
+An effect connects a source to a target through a mapping and cut.
+Prescaler and count set its rate (3.3).
 
-| `Operation` (1.1) | Action (4) |
+| `Operation` (1.1) | Action (4.3) |
 |---|---|
-| `Start` | Connect `source` (1.9) to the timer's target. Replace a running effect at the frame, or at the last tick of its cut if `deferred` (3.5). |
-| `Change` | Update the specified fields of the running effect. |
+| `Start` | Connect `source` at this frame. If `deferred` and running, switch at the last tick of the current cut (3.5). |
+| `Change` | Update specified fields of the running effect. |
 | `Stop` | Stop the timer. |
 
 A `Start` has an optional `target`, a `deferred` flag and a `change`.
-Both `change` and `Change` specify optional `prescaler`, `count` and
-`cut`, the parts of `mapping`, and `timerReset` and `placeReset` (3.4).
+Both `change` and `Change` specify optional `prescaler`, `count`
+and `cut`, `mapping` parts and two reset flags (3.4).
 
-Initially each timer has an unset target, prescaler and count, and
-identity (part 0) for every register (3.6.3). At the frame, keep each
-supplied target, prescaler, count and mapping part, even for an idle
-timer or deferred start. `Stop` and wrap preserve them.
+Keep these values per timer, separate from the running effect.
 
-Values *after row N* include that row's operation. A `Start` uses the
-values kept after its row and its specified cut, defaulting to the whole
-source (3.7.1).
-
-**1.8 Targets, sources and mappings.** A named source table has one to
-three values per row (3.2). Match its width to the target (1.11).
-
-| Registers written | Target (3.1) |
+| Field | Initial value |
 |---|---|
-| One | `SetRegister` |
-| Two | `SetTone`, `SetNoise`, `SetEnvelope` |
-| Three | `SetVoice`, `SetBuzzer` |
+| Target, prescaler, count | Unset |
+| Mapping part per register | Identity (0) |
 
-With `sync` set, `SetTone` and `SetVoice` sync the voice when writing
-its period (3.9). Source 0 copies the frame values of the target
-registers into one row (3.8). Each mapping part selects a transformation
-for one register (3.6). Apply register i's part to value i. The cut
-bounds the source rows read at ticks (3.7).
+At each frame replace supplied values, even on idle timers or deferred
+starts. Omission, `Stop` and wrap preserve them. Values *after row N*
+include that row's updates. Each start uses those values and its
+specified cut, defaulting to the whole source (3.7.1).
+
+**1.8 Targets, sources and mappings.** Match source width to target
+width (3.1, 3.2). At ticks read within the cut (3.7). Map value i
+through the part for target register i (3.6).
+
+| Width | Target |
+|---|---|
+| 1 | `SetRegister` |
+| 2 | `SetTone`, `SetNoise`, `SetEnvelope` |
+| 3 | `SetVoice`, `SetBuzzer` |
+
+With `sync` set, `SetTone` and `SetVoice` sync the voice on period
+writes (3.9).
 
 **1.9 Sources and transformations.** Number each list from 1 in order,
-including unused entries and duplicates, even with identical names
-and contents. `Start` selects a source by number (0 for copy from
-frame). A mapping part selects a transformation by number (0 for
-identity).
+including unused entries and duplicates even with identical names
+and contents. `Start` selects a source, each mapping part a
+transformation. Source 0 copies one row of frame values (3.8).
+Part 0 selects identity.
 
-**1.10 Timers.** List timers in A to D order. Include each timer
-with a claim or restore (*explicit*). Include other timers only if
-a row starts them (*implicit*). Changes and stops alone do not qualify.
+**1.10 Timers.** List explicit and implicit timers in A to D order.
 
-The host initially owns each explicit timer. Process rows from 0. A
-claim transfers ownership to the tune *at row N*. A restore returns it
-to the host *after row N*. Otherwise ownership continues. For a loop,
-ownership after the last row must match ownership before the repeat row
-(1.11).
+| Condition, first match | Timer | Initial owner |
+|---|---|---|
+| Any claim or restore | *Explicit* | Host |
+| Any start | *Implicit* | Tune (4.1) |
+| Changes or stops alone, or unused | Outside the tune | Host |
+
+Process rows from 0. A claim transfers ownership to the tune
+*at row N*. A restore returns it to the host *after row N*.
+Otherwise ownership continues. At wrap require the same owner
+after the last row as before the repeat row (1.11).
 
 **1.11 Errors of the structure.** Reject a structure with any condition
 below. Report all applicable lines in 1.12 order, skipping dependent
@@ -298,19 +297,17 @@ checks as specified there.
 | Valid repeat row. Tune owns explicit Timer X after the last row, host before repeat | `the tune has Timer X after the last row, and the host before the repeat row` |
 | Valid repeat row. Host owns explicit Timer X after the last row, tune before repeat | `the host has Timer X after the last row, and the tune before the repeat row` |
 
-Check kept values and explicit timer ownership in row order from row 0
-(1.10). A duplicate claim or restore leaves ownership unchanged.
+Track kept values and timer ownership from row 0 (1.7, 1.10).
+Duplicate claims and restores leave ownership unchanged. For rate
+checks use the prescaler and count kept after the row.
 
-- For a `Start`, use the target and parts kept after its row. Use its
-  cut or the whole source (1.7). Treat copy from frame as one row with
-  the values in 3.8.4. Apply both copy checks to starts and mapping
-  changes on the same timer.
-- For a mapping `Change`, check every `Start` on that timer, earlier or
-  later. Use each start's source, target and kept parts, replacing the
-  parts listed by the change (3.6.5).
-- For a cut `Change`, check the source of every such start (3.7.1).
-- For any `Start` or a `Change` supplying a prescaler or count, check
-  the rate using both values kept after that row.
+- Check each start with its source, cut (default whole source) and
+  target and parts kept after its row.
+- Check mapping and cut changes against every start on the timer,
+  earlier or later. For mappings replace only the changed parts
+  (3.6.5). For cuts check each source (3.7.1).
+- For starts and mapping changes check copy from frame as one row
+  with the values in 3.8.4.
 
 **1.12 The order of the report.** Report an empty multi first. Visit
 tunes in number order. Prefix each line with `tune N: ` only when
@@ -322,47 +319,45 @@ checking a multi. Prefixes accumulate.
 
 **Per tune**
 
-1. Check the rate, then an empty table, then the repeat row.
+1. Check rate, empty table, then repeat row.
 2. Visit transformations in number order (1.9). Prefix lines with
-   `transformation F, NAME: `. Check the entry count, then entries
-   outside 0 to 255 in key order. F is the transformation number and
-   NAME its escaped name.
-3. Visit rows in order. Prefix lines with `row N: `. N in each prefix
-   is the tune or row number.
-4. For a repeat row in 0 to R - 1, check explicit timers A to D for
-   different owners after the last row and before the repeat row.
+   `transformation F, NAME: ` (number and escaped name). Check entry
+   count, then entries outside 0 to 255 in key order.
+3. Visit rows in order. Prefix lines with `row N: `. Use the tune
+   number for N in the tune prefix and row number here.
+4. For repeat rows in 0 to R - 1 check explicit timers A to D for
+   ownership mismatch at wrap.
 
 **Per row**
 
 1. Check registers R0 to R13.
-2. Check each timer with a `Start` or `Change`, A to D, as below.
-   Prefix lines with `Timer X: `, X the timer letter.
+2. Check timers A to D with a `Start` or `Change` as below. Prefix
+   lines with `Timer X: ` (X is the timer letter).
 3. Check sync lengths outside 1 to 16, voices A to C.
-4. For each explicit timer claimed, used or restored, A to D, prefix
-   lines with `Timer X: `. Check for duplicate claim, operation under
+4. For each explicit timer claimed, used or restored, A to D, apply
+   the same timer prefix. Check duplicate claim, operation under
    host ownership, then duplicate restore.
 
 **Per timer**
 
-1. Report an empty `Change`. For a `Start`, check source 0 to S, then
-   missing kept target, prescaler and count, in that order.
-2. Check any supplied count.
-3. Check rate for a `Start` or a `Change` supplying prescaler or count.
-   Require a kept prescaler and a kept count in 0 to 255 for this check.
-4. For a `Start` with source 0 to S and a kept target, apply the source
-   checks below.
-5. Check mapping parts outside 0 to G in register order R0 to R13.
-   Skip value checks through invalid parts.
-6. For a mapping `Change`, visit each distinct combination of source,
-   target and parts started on this timer, in first start order. Require
-   source 0 to S, a kept target and matching width. Prefix lines with
-   `start of row Z: ` for the first such start. In source row order,
-   check keys above the last key and mapped values above the register
-   maximum.
-7. For a cut `Change`, check L below F. Visit distinct sources 0 to S
-   started on this timer with a kept target, in first such start order.
-   For each nonempty source, prefix lines with `start of row Z: ` for
-   that first start. Check F, then L, against 0 to R - 1.
+1. Report an empty `Change`. For `Start` check source 0 to S, then
+   missing kept target, prescaler and count in order.
+2. Check supplied count.
+3. Check rate on every `Start` and on `Change` supplying prescaler
+   or count. Skip unless both are kept and count is in 0 to 255.
+4. For `Start` with source 0 to S and kept target, check source below.
+5. Check parts outside 0 to G in R0 to R13 order. Skip value checks
+   through invalid parts.
+6. For a mapping `Change` visit each distinct combination of source,
+   target and parts started on this timer with matching width.
+   In source row order check keys above the last key and mapped
+   values above the register maximum.
+7. For a cut `Change` check L below F. For each distinct nonempty
+   source started on this timer check F then L against 0 to R - 1.
+
+In steps 6 and 7 consider only starts with source 0 to S and a kept
+target. Visit combinations or sources in first start order. Prefix
+their errors with `start of row Z: ` using that first start's row Z.
 
 **Source checks for step 4**
 
@@ -381,8 +376,7 @@ visit values in each source row from index 0. Skip negative values
 after reporting them. For a transformation with 1 to 256 entries,
 report keys above the last key and look up only valid keys. Compare
 only entries in 0 to 255 with the register maximum. Skip lookups and
-key checks for other transformation lengths. Z is the row number of
-the first start in step 6 or 7.
+key checks for other transformation lengths.
 
 ---
 
@@ -429,10 +423,10 @@ bit 4 is set (16 to 31). Then use the envelope level.
 Every frame (4.4) or tick (3.1.1) write to the eight-bit R7 sets
 bits 5 to 0 and preserves the host's I/O direction bits 7 and 6.
 
-**2.5 The envelope shape.** Every R13 write restarts the envelope, even
-with the same value. Write R13 whenever a row sets it unless copy from
-frame leaves it to ticks (3.8.3). Every `setR13` tick writes the mapped
-value (3.1.1, 3.6.4).
+**2.5 Envelope shape.** Write R13 whenever set unless copy from
+frame leaves it to ticks (3.8.3). Every `setR13` tick writes the
+mapped value (3.1.1, 3.6.4). Each write restarts the envelope even
+at unchanged shape.
 
 ---
 
@@ -454,15 +448,13 @@ part for register i in target order (3.6). Width must match (3.2.1).
 | `syncToneA`, `syncToneB`, `syncToneC` | 25 to 27 | R0 R1, R2 R3, R4 R5 | 2 |
 | `syncVoiceA`, `syncVoiceB`, `syncVoiceC` | 28 to 30 | R0 R1 R8, R2 R3 R9, R4 R5 R10 | 3 |
 
-Preserve bits 7 and 6 on `setR7`. R6 sets noise for all voices, so the
-latest write applies to all three. Volume bit 4 selects the envelope
-(2.3).
-Choose write order subject to these constraints.
+On `setR7` preserve bits 7 and 6. The last R6 write sets noise for
+all three voices. Volume bit 4 selects the envelope (2.3). Choose
+write order subject to these constraints.
 
 - Write a 12-bit tone period fine first, briefly combining new fine
   with old coarse (2.2).
-- For a buzzer, write the 16-bit envelope period before the shape,
-  which restarts the generator (2.5).
+- For a buzzer write the 16-bit envelope period before shape (2.5).
 - For *sync targets* (`SetTone` or `SetVoice` with `sync` set), use
   the five period writes in 3.9.1. Write `SetVoice` volume last.
 
@@ -499,9 +491,9 @@ the prescaler.
 | `BY_100` | 100 | 6 |
 | `BY_200` | 200 | 7 |
 
-**3.3.3** The timer data register stores C from 0 to 255 (1.11).
-Between ticks the timer counts C divided clock steps for 1 to 255
-and 256 steps for 0. This step count is `counted(C)`.
+**3.3.3** Timer data byte C ranges from 0 to 255 (1.11). Count
+`counted(C)` divided clock steps per period, C for 1 to 255 or
+256 for 0.
 
 **3.3.4** Rates above 125,000 ticks per second are errors (1.11).
 The minimum is 48 (C = 0, divisor 200). C = 1 at divisor 4 yields
@@ -511,40 +503,36 @@ Note: an 8 MHz 68000 spends 44 cycles entering and 20 leaving each
 interrupt. 8,000,000 / 64 = 125,000.
 
 **3.3.5 Running timer.** A new count loads at zero for the next
-period. A new prescaler applies immediately to the remaining steps.
-With `timerReset`, stop first and begin a full period with both new
-values (3.4.1).
+period. A new prescaler applies immediately to remaining steps
+unless `timerReset` restarts the period (3.4.1).
 
-**3.3.6** Section 8.4 leaves MC68901 implementation open, including
-the register writes for 4.3, count and prescaler order within a step,
-claims and restores.
+**3.3.6** MC68901 writes, including count and prescaler order,
+claims and restores, are implementation choices (4.3, 8.4).
 
 ### 3.4 The two resets
 
-**3.4.1 `timerReset`.** If set, stop the timer before writing count and
-prescaler (4.3). Discard elapsed steps and start a full period at the
-write. If clear, a running timer continues its period (3.3.5). Both
-settings have the same effect on a stopped timer.
+**3.4.1 `timerReset`.** If set, stop before writing count and
+prescaler (4.3). A stopped timer starts a full period at the write
+regardless of the flag. Otherwise continue the current period (3.3.5).
 
-**3.4.2 The place.** Each timer's place is the source row to read at the
-next tick. It starts at 0 (4.1). Only a tick (5.2) or step 4 of `Start`
-or `Change` (4.3) can move it.
+**3.4.2 The place.** Each timer's place selects the next source row,
+initially 0 (4.1). Only ticks (5.2) and step 4 of `Start` or `Change`
+(4.3) move it. `Stop` preserves it.
 
-**3.4.3 `placeReset`.** If set, use the first row of the cut, 0 for the
-whole table. If clear, reduce the place modulo the new source length. If
-the result falls outside the cut, use its first row. `Stop` preserves
-the place.
+**3.4.3 `placeReset`.** If set, use the cut's first row (0 for the
+whole table). Otherwise use place modulo new source length, or the
+first row of the cut if the result lies outside it.
 
-For equal lengths with the place inside the cut, the place is unchanged.
-This includes a `Change` with the same bounds. Two ticks of a two-row
-source remain one period apart across such a `Start`. For a new four-row
-source without a cut, place 5 becomes 1.
+With the flag clear, equal lengths preserve a place inside the cut,
+including a `Change` with unchanged bounds. Across such a `Start`
+two ticks of a two-row source remain one period apart if the rate
+and timer phase stay unchanged. For a new four-row source without
+a cut, place 5 becomes 1.
 
 ### 3.5 A deferred start
 
-**3.5.1** On a running timer, a deferred `Start` becomes *pending*.
-Save the start with the values kept after its row (1.7). Each timer
-can have one pending start.
+**3.5.1** On a running timer save a deferred `Start` as *pending*
+with the values kept after its row (1.7).
 
 **3.5.2** Play from place P through the current cut's last row L.
 On that tick perform the saved start before any repeat (5.2 step 4).
@@ -565,59 +553,55 @@ rows for new length R' and place P at the frame.
 | 2 | 4 | P | 2 | 0 |
 | 4 | 16 | P | 4 | 0 |
 
-**3.5.4** On a stopped timer, perform a deferred `Start` immediately at
-its frame.
+**3.5.4** On a stopped timer start immediately, even if deferred.
 
-**3.5.5** A `Stop` or immediate `Start` discards the pending start. A
-new pending start replaces it. A `Change` updates the kept values
-(1.7) and the running effect (4.3). It leaves the saved start intact.
-Changing the running cut moves the switch to its new last tick. Wrap
-(4.5) and end (4.6) preserve pending starts.
+**3.5.5** Each timer has one pending slot.
+
+| Event | Pending start |
+|---|---|
+| `Stop` or immediate `Start` | Discard |
+| Another deferred start while running | Replace |
+| `Change` | Preserve. Update kept values and running effect (1.7, 4.3). A cut change moves the switch to the new last tick. |
+| Wrap (4.5) or end (4.6) | Preserve |
 
 ### 3.6 Transformations and mappings
 
 **3.6.1 Lookup tables.** A *transformation* has a name for display,
-reports and equality, and E entries for playback. Require 1 to 256
-entries of 0 to 255 (1.11). A source value k selects `entries[k]`.
-Valid *keys* run from 0 to E - 1, the *last key*.
+reports and equality. Require E = 1 to 256 entries of 0 to 255
+(1.11). A *key* k selects `entries[k]`. Keys range from 0 to E - 1,
+the *last key*.
 
-**3.6.2 Comparing parts.** Part 0 selects *identity*. Part n selects
-transformation n (1.9). Even if every entry k equals k, the key range
-still applies.
+**3.6.2 Parts.** Part 0 selects *identity*. Part n selects
+transformation n (1.9). Its key range applies even if every
+entry k equals k.
 
 **3.6.3 Mapping a source row.** A *mapping* sets one *part* per
-listed register. All parts start at 0. `Start` and `Change` update
-only listed parts (1.7). When connecting the source, install the parts
-kept after the start row. A mapping change applies on subsequent ticks
+listed register. Each starts at 0. `Start` installs the parts kept
+after its row (1.7). A mapping change affects subsequent ticks
 without changing source, target, rate, cut or place (4.3).
 
-For example, a pending start saved part n for R8. Change R8 to part 0.
+Example. A pending start saved part n for R8. Change R8 to part 0.
 Ticks use identity until the switch, then n. A later start omitting
 R8 inherits 0.
 
-**3.6.4 At a tick.** For each source value k at the current place,
-use the corresponding target register's part. Write k for identity
-or `entries[k]` for a lookup. Ignore parts outside the target. Preserve
-source and transformation data. Frame writes bypass lookup.
+**3.6.4 At a tick.** For source value k use the corresponding target
+register's part. Write k for identity or `entries[k]` for lookup.
+Ignore other parts. Preserve source and transformation data.
+Frame writes bypass lookup.
 
-Apply target write order (3.1.1). Preserve R7 bits 7 and 6. Every R13
-write restarts the envelope, even for an unchanged result (2.4, 2.5).
+Follow target write order (3.1.1). Preserve R7 bits 7 and 6.
+Each R13 write restarts the envelope (2.4, 2.5).
 
-**3.6.5 Checking mappings.** Check all rows of the source.
+**3.6.5 Checking mappings.** Check all source rows, even outside
+the cut. At each start use its source and the target and parts
+kept after that row. Check each changed part against every start
+on the same timer, including later starts (1.11, 1.12).
 
-- At a `Start`, use its source and the target and parts kept after
-  that row.
-- For each register in a `Change` mapping, check the new part against
-  every start on that timer, including later starts.
+Require part 0 through the transformation count. Identity values
+must fit the register. Lookup keys may exceed the register maximum
+if they index an entry that fits the register.
 
-Require part 0 through the transformation count. For identity the
-source value must fit the register. For a lookup the key must index
-the table and the selected entry must fit the register. The key may
-exceed the register maximum. See 1.11 for errors and 1.12 for order
-and checks skipped after errors.
-
-For fixed volume, `V15` preserves the level and `V0` writes silence.
-Integer division discards the remainder.
+For fixed volume `V15` preserves level and `V0` writes silence.
 
 | Transformation | Keys k | Entry |
 |---|---|---|
@@ -633,84 +617,75 @@ Integer division discards the remainder.
 
 **3.6.6 Uses (informative).**
 
-- **Sample volume.** Share one sample across `setR8`, `setR9` and
-  `setR10`. Separate transformations scale the levels or convert byte
-  keys to fixed volume.
-- **Fades.** Select successive volume tables, one per frame. Keep the
-  envelope bit clear for fixed volume (2.3). The next tick uses the new
-  levels at the same rate and place.
-- **Pitch.** On `setVoiceA`, apply `Vn` to R8 alone. As on `setR8`, this
-  changes only volume. Identity on R0 and R1 preserves the source pitch
-  changes.
+- Share a sample across `setR8`, `setR9` and `setR10`. Separate
+  tables scale levels or convert byte keys to fixed volume.
+- Fade by changing tables each frame with the envelope bit clear
+  (2.3). The next tick uses the new levels at the same rate and place.
+- On `setVoiceA` apply `Vn` to R8 alone as on `setR8`. Identity on
+  R0 and R1 preserves pitch changes.
 
 ### 3.7 Cuts
 
-**3.7.1 A cut.** For R source rows, require 0 ≤ F ≤ L < R (1.11). A
-`Start` defaults to the *whole table*, 0 to R - 1 (1.7). A `Change` can
-replace the running cut (4.3). Effects sharing a source can use
-different cuts (3.2.3).
+**3.7.1 A cut.** For R source rows require 0 ≤ F ≤ L < R (1.11).
+`Start` defaults to the *whole table*, 0 to R - 1 (1.7). `Change`
+can replace the running cut independently per timer (3.2.3, 4.3).
 
-**3.7.2 Next row.** Advance by one through L. A pending start at L
-precedes any repeat (3.5.2). Otherwise stop for a source that plays
-once. For a repeating source use its repeat row if within F to L,
-else F. This includes whole tables (1.5).
+**3.7.2 Next row.** Advance by one through L. At L apply a pending
+start first (3.5.2). Otherwise stop for play once, or loop to the
+repeat row if within F to L, else F (1.5).
 
-**3.7.3 Place.** Step 4 of `Start` selects a row in the cut (3.4.3).
-After `Change`, keep the place if still in range, else use the new F.
+**3.7.3 Place.** On `Start` or `Change` use F if `placeReset` is set.
+Otherwise `Start` uses the modulo rule (3.4.3) and `Change` preserves
+the place if in range, else uses F.
 
 **3.7.4 Uses (informative).**
 
-- A 256-row wave table repeating to 0 loops over 32 rows under cut 64 to
-  95. Move or narrow the cut each frame without changing rate or
-  mapping. Keep the place if still in range.
-- For a sample that plays once, change L during playback to end at L.
-- To shorten a loop while retaining its attack, keep the repeat row
-  inside the cut.
+- A 256-row wave repeating to 0 loops over 32 rows with cut 64 to
+  95. Move or narrow the cut each frame at the same rate and mapping.
+- For play once change L to end the sample there.
+- To shorten a loop but retain its attack keep the repeat row in range.
 
-In [cut.json](tunes/cut.json), `setR8` reads a 32-row triangle. The cut
-starts at 0 to 15 on row 0, moves two rows per frame to 16 to 31, then
-narrows to 16 to 23 and 20 to 23.
+In [cut.json](tunes/cut.json), `setR8` reads a 32-row triangle. From
+0 to 15 on row 0 the cut moves two rows per frame to 16 to 31,
+then narrows to 16 to 23 and 20 to 23.
 
 ### 3.8 Copy from frame
 
-**3.8.1 Frame values.** Initialise each to 0 (rule 4). At frame step 4
-update only registers set by the row (4.4). Preserve values at wrap.
+**3.8.1 Frame values.** Initialise each to 0 (rule 4). Update only
+registers set at frame step 4 (4.4). Preserve values at wrap.
 
-**3.8.2 Source 0.** Repeat one row at 0 in every tune (1.9). Place
-is always 0 and the cut is 0 to 0. Every tick reads the last row, so
-a pending start runs on the next tick (3.5.2).
+**3.8.2 Source 0.** Repeat one row at 0 in every tune (1.9).
+Place is 0, cut 0 to 0. A pending start runs on the next tick
+(3.5.2). Match any target width. Read frame values in target order,
+e.g. R8 for `setR8` or R0, R1, R8 for `setVoiceA`. Apply the current
+mapping, including changes (3.6.4).
 
-Match any target width. Read frame values in target order, e.g. R8
-for `setR8` or R0, R1, R8 for `setVoiceA`. Apply current mapping parts
-including any `Change` (3.6.4).
+**3.8.3 Frame writes.** While copy runs at step 4 update frame
+values only (rule 1(e)). Ticks write mapped values. This applies
+even after a start sync on the same row (3.9.5). Write normally
+on stop (6.2 d).
 
-**3.8.3 Frame writes.** For registers under copy from frame at step 4,
-update frame values only. The next tick writes the mapped values.
-This applies from the start row, even if a start sync wrote earlier
-(3.9.5). Write normally on a stop row (6.2 d). Rule 1(e) exempts
-registers under copy from frame.
+**3.8.4 Checks.** Use R = 1 (1.11, 1.12). Visit tune rows in order,
+then target registers in target order. Report invalid values on
+their tune row. In-range values fit identity. For lookup report
+keys above the last key or entries above the register maximum.
 
-**3.8.4 Checks.** Use R = 1 (1.11, 1.12). Scan tune rows in order,
-then target registers in target order. Report invalid register values
-on their tune row. For each in-range value, identity fits. For lookup
-report keys above the last key or entries above the register maximum.
-
-**3.8.5 Uses (informative).** On `setR13`, each tick restarts the
-envelope with the shape set by the tune (2.5). This produces a sync
-buzzer. With `setBuzzer`, the period follows the tune too. A fixed
-one-row `setR13` source would require another `Start` to change shape.
-See [copy-from-frame.json](conformance/tunes/copy-from-frame.json) for
-`setR13`, `setBuzzer` and mapped `setVoiceB`.
+**3.8.5 Uses (informative).** For a sync buzzer use `setR13`.
+Each tick restarts the envelope with the tune's shape (2.5).
+A fixed one-row source needs another `Start` to change shape.
+With `setBuzzer` the period follows the tune too. See
+[copy-from-frame.json](conformance/tunes/copy-from-frame.json)
+for both and mapped `setVoiceB`.
 
 ### 3.9 A sync
 
-**3.9.1 The writes.** A *sync* restarts a voice's square wave. For a frame
-sync, use the voice's tone period from the frame (3.9.3). At a tick or
-start, use the mapped period from the source row (3.9.4, 3.9.5).
+**3.9.1 The writes.** A *sync* restarts a voice's square wave.
+Use the voice's tone period from the frame for a frame sync (3.9.3)
+and the mapped source period at a tick or start (3.9.4, 3.9.5).
 
-One tone generator *step* lasts 8 chip clock cycles, or 32 cycles of an 8
-MHz 68000 on an ST. Let n be the voice's *sync length*, from 1 to 16
-(1.6). Perform the five writes in order.
+One tone generator *step* lasts 8 chip clock cycles or 32 cycles
+of an 8 MHz 68000 on an ST. For *sync length* n (1 to 16, 1.6)
+perform all five writes on time, even for old or new values of 0.
 
 | Write | Time | Register | Value |
 |---|---|---|---|
@@ -719,8 +694,6 @@ MHz 68000 on an ST. Let n be the voice's *sync length*, from 1 to 16
 | 3 | Exactly 2n steps after write 1 | Coarse | 15 |
 | 4 | Less than one step after write 3 | Fine | New fine value |
 | 5 | Less than one step after write 4 | Coarse | New coarse value |
-
-Keep all five writes and their timing even if an old or new value is 0.
 
 **3.9.2 The steps (informative).** In Steven Tattersall's experimental
 model ([YM2149
@@ -756,20 +729,19 @@ write 2. The wave then flips n times if the count at write 1 was at least
 1, or n - 1 times if it was 0. The earlier YMXS 0.13.1 sync used n steps
 at period 0 and missed a step in about n * 0.13% of syncs at every count.
 
-**3.9.3 At a frame.** Before step 1 of 4.4, process `syncs` in A, B, C
-order. Defer ticks due during the group until all syncs finish.
+**3.9.3 At a frame.** Before 4.4 step 1 process `syncs` in A to C
+order. Defer ticks until the group finishes.
 
-- If an effect runs on either period register at step 4 (6.2 d), skip
-  the frame sync. This includes copy from frame. The row breaks rule
-  1(f). Only a sync target can sync that voice here (3.9.4, 3.9.5).
-- Otherwise use the length after this row (1.6). For each period
-  register use the row's new value if present, else its previous frame
-  value (3.8.1). Step 1 leaves the result in place.
+- If any effect runs on either period register at step 4 (6.2 d),
+  including copy from frame, skip the frame sync (rule 1(f)).
+  Only a sync target can sync that voice here (3.9.4, 3.9.5).
+- Otherwise use the updated length (1.6). For each period register
+  use the row's value if set, else the previous frame value (3.8.1).
+  Step 1 leaves the result in place.
 
-**3.9.4 At a tick.** At tick step 2 (5.2), sync to the mapped period in
-the source row (3.1.1). Defer other timers' ticks due during these
-writes until they finish. `syncToneV` reads two values and `syncVoiceV`
-three, including for copy from frame (3.8.2).
+**3.9.4 At a tick.** At 5.2 step 2 sync to the mapped source period
+(3.1.1). Defer other ticks until the writes finish. `syncToneV`
+reads two values and `syncVoiceV` three, even for copy (3.8.2).
 
 | Tick after frame step 4 | Sync length (1.6) |
 |---|---|
@@ -779,55 +751,49 @@ three, including for copy from frame (3.8.2).
 | First in all other cases | Previous row |
 | Later ticks before the next frame | Current row |
 
-Note: with copy from frame the first tick writes the new period and ends
-the interval at the old period (3.8.3). If the frame already synced the
-voice at a start, that interval uses the new period.
+Note: with copy from frame the first tick writes the new period.
+The preceding interval uses the old period unless a start sync
+already set the new one (3.8.3).
 
-Note: for hard sync, run copy from frame on `syncToneA`. The timer sets
-restart times and tune rows set pitch between restarts. To restart at
-the previous level, choose lengths together across rows.
+Note: for hard sync use copy from frame on `syncToneA`. The timer
+sets restart times and tune rows set pitch. To restore the previous
+level at each restart choose lengths across rows as follows.
 
-1. Count flips from the end of one sync's steps at period 2 to the end
-   of the next's. Starting at count 1, count each time the counter
-   reaches the tune period between syncs. Add n flips for the next sync
-   of length n. An even total restores the previous level.
-2. In normal playback a row's length applies from the second tick
-   through the first tick after the next frame. The second tick follows
-   a sync at the previous row's length. Check both that preceding length
-   and the current one. If the timer starts a full period on this row,
+1. Count flips from the end of one sync's steps at period 2 to
+   the end of the next's. Start the counter at 1. Count each flip
+   when it reaches the tune period between syncs. Add n flips for
+   the next sync of length n. An even total restores the level.
+2. Normally a row's length applies from the second tick through
+   the first tick after the next frame. Check the preceding sync
+   length too. The second tick follows a sync at the previous
+   row's length. If the timer starts a full period on this row,
    the first tick follows a start sync at the current length (3.9.5).
-3. For a fractional tick interval, test both the floor and ceiling in
-   whole steps. Allow the widest margin the row permits, up to 5 steps
-   either way. The 68000 completes its current instruction before
-   serving an interrupt. Its longest instructions last about 5 steps.
+3. For fractional tick intervals test both floor and ceiling in whole
+   steps. Allow the widest margin possible up to 5 steps either way.
+   The 68000 finishes its current instruction before interrupt
+   service. The longest instructions last about 5 steps.
 
-**3.9.5 At a start.** At step 5 of `Start` or `Change` (4.3), sync the
-target voice at the length after the latest frame row (1.6). Use the
-period the next tick will write. Read the source at the current place
-through its mapping (3.1.1, 3.6.4) without advancing. For copy from
-frame at a frame, combine supplied and retained frame values as in
-3.9.3.
+**3.9.5 At a start.** At step 5 of `Start` or `Change` (4.3) sync at
+the length after the latest frame row (1.6). Use the next tick's
+period. Map the source at the current place without advancing
+(3.1.1, 3.6.4). For copy at a frame combine supplied and retained
+values as in 3.9.3.
 
-Time the sync like a tick at the start of the period. The first tick
-follows one period later. Defer ticks due during the writes until they
-finish.
+Time the sync like a tick at period start. Defer ticks during the
+writes. The first tick follows one period later.
 
-Note: without this sync the previous period would persist until the
-first tick.
+Note: without this sync the old period persists until the first tick.
 
-**3.9.6 Uses (informative).** Examples in `doc/conformance/tunes/`
-illustrate three cases.
+**3.9.6 Uses (informative).** See `doc/conformance/tunes/`.
 
-- `sync.json` syncs all three voices in one row. A and C use copy from
-  frame on `syncToneA` and `syncToneC`, with a mapping on C. A two-row
-  source drives `syncToneB`. Rule 1(f) reports a frame sync on voice A
-  while Timer A runs on that voice.
-- `sync-steps.json` uses copy from frame on `syncToneA` with lengths 2, 8,
-  1 and 3 on rows 1 to 4. Rows 0 and 4 sync B for 3 and 16 steps
-  respectively. Row 4 also syncs C for 1 step. Row 5 sets C's length
-  without a sync.
-- `even-syncs.json` uses version 11. Read even syncs as length 2 (json.md
-  2.4).
+- `sync.json` syncs all three voices in one row. `syncToneA` and
+  `syncToneC` use copy, C with a mapping. `syncToneB` uses two rows.
+  A frame sync on A while Timer A runs there breaks rule 1(f).
+- `sync-steps.json` copies on `syncToneA` with lengths 2, 8, 1 and 3
+  on rows 1 to 4. Rows 0 and 4 sync B for 3 and 16 steps respectively.
+  Row 4 also syncs C for 1 step. Row 5 sets C's length without sync.
+- `even-syncs.json` uses version 11. Read even syncs as length 2
+  (json.md 2.4).
 
 gwEm ([Alive 9](https://alive.atari.org/alive9/ymsamp.php), 2005) and
 Tattersall describe the 1-step technique. Hard sync on a sync target
@@ -837,74 +803,64 @@ produces gwEm's sync square.
 
 ## 4. What a frame does
 
-**4.1 Before the first frame**, in order
+**4.1 Before the first frame** perform these steps in order.
 
-1. Claim only the tune's implicit timers (1.10). The host retains each
-   explicit timer until a row claims it (4.7).
-2. Stop each claimed timer. Each is idle without a pending `Start` (3.5).
-3. Set the place of every timer of the tune to row 0 (3.4.2).
-4. Select row 0. Preserve the chip registers until a row sets them.
+1. Claim implicit timers only (1.10). The host retains explicit
+   timers until claimed (4.7).
+2. Stop each claimed timer. Clear pending starts (3.5).
+3. Set every tune timer's place to 0 (3.4.2).
+4. Select row 0. Preserve chip registers until set.
 
-Note: the operating system runs its 200 Hz clock on Timer C. The host
-can use that clock while it has Timer C.
+Note: the host can use the operating system's 200 Hz clock while
+it owns Timer C.
 
-**4.2 A frame** is one host call. Process each group of timers in
-A, B, C, D order. Complete each step before the next.
+**4.2 A frame** is one host call. Complete each step in order.
+Process each timer group in A, B, C, D order.
 
-1. If the tune has ended (4.6), report -1 and return.
+1. If ended (4.6), report -1 and return.
 2. Read the current row.
-3. Claim all timers listed for claim (4.7). Then perform the row's
-   timer operations (4.3).
-4. Write the registers the row sets (4.4).
-5. Restore all timers listed for restore (4.7). If this is the last
-   row of a tune that plays once, mark the tune ended (4.6).
-   Otherwise select the next row (1.5).
+3. Apply all claims (4.7), then all timer operations (4.3).
+4. Perform frame syncs and register writes (4.4).
+5. Apply all restores (4.7). At the last row of a play-once tune
+   mark the tune ended (4.6). Otherwise select the next row (1.5).
 6. Report 0.
 
-**4.3 The three operations.** Act only on timers of the tune (1.10).
-Leave all other timers and their registers unchanged. A `Stop` on
-another timer breaks rule 3 except at the repeat row (rule 3(a)).
-A `Start` or `Change` on a timer of the tune updates the values it
-keeps at this frame (1.7).
+**4.3 The three operations.** Leave timers outside the tune and
+their registers unchanged (1.10). A `Stop` on such a timer breaks
+rule 3 except at the repeat row (3(a)). For tune timers update kept
+values at the frame on `Start` or `Change` (1.7).
 
-**Stop.** Stop the timer, disconnect its source and discard any pending
-`Start` (3.5). Preserve the place (3.4.3). The timer remains idle
-until a later `Start`.
+**Stop.** Stop the timer, disconnect the source and discard any
+pending start. Preserve place (3.4.3). Remain idle until `Start`.
 
-**Deferred start on a running timer.** Replace any pending `Start`.
-Save the source, cut, reset flags and values kept after this row.
-Continue the current effect until the switch (5.2 step 4). At the
-switch perform the steps below with the saved values. Do not update
-the kept values again or defer the start a second time.
+**Deferred start while running.** Replace the pending start with
+the source, cut, resets and values kept after this row. Continue
+playback until the switch (5.2 step 4). Then execute the saved
+start once, without updating kept values again.
 
-**Other starts, including a start performed at a tick.** Discard any
-pending `Start`. Use the target, prescaler, count and parts kept after
-the row of the `Start` (1.7). Then perform these steps in order.
+**Start at a frame or switch.** Clear the pending slot. Use target,
+prescaler, count and parts kept after the original start row (1.7).
 
 1. If `timerReset` is set, stop the timer.
-2. Connect the source, target, mapping and cut (3.6, 3.7). Ticks use
+2. Connect source, target, mapping and cut (3.6, 3.7). Ticks use
    them from this step (5).
-3. Write the prescaler and count. Start a full period if stopped,
+3. Write prescaler and count. Start a full period if stopped,
    otherwise continue the current period (3.3.5).
-4. With `placeReset` set, use the cut's first row. Otherwise reduce
-   the place modulo the new source length. If outside the cut, use
-   its first row (3.4.3).
-5. If step 3 started a full period on a sync target, sync that voice
+4. With `placeReset` set use the cut's first row. Otherwise use place
+   modulo new source length, or the first row if outside (3.4.3).
+5. If step 3 started a full period on a sync target, sync the voice
    (3.1.1, 3.9.5).
 
-**Change on a running timer.** Preserve any pending `Start` (3.5.5).
+**Change.** Preserve any pending start (3.5.5). On an idle timer
+update only kept values. On a running timer proceed in order.
 
-1. Apply step 1 of a `Start`.
-2. Replace only the listed mapping parts and, if present, the cut.
-3. If the `Change` sets a prescaler, a count or `timerReset`, apply
-   step 3 of a `Start`. Use the new prescaler and count where supplied
-   and the current values for omitted fields.
-4. Apply steps 4 and 5 of a `Start` in order.
+1. Apply step 1 of `Start`.
+2. Replace only supplied mapping parts and cut.
+3. If prescaler, count or `timerReset` is set, apply step 3 of
+   `Start` with current values for omitted fields.
+4. Apply steps 4 and 5 of `Start` in order.
 
-**Change on an idle timer.** Update the kept values (1.7). The timer
-remains idle.
-
-Section 8.5 leaves tick timing between steps and before 4.4 open.
+Tick timing between steps and before 4.4 is open (8.5).
 
 **4.4 The registers.** Perform frame syncs first (3.9.3). Then process
 set registers in these groups, in any order within a group.
@@ -920,31 +876,26 @@ write for registers under copy from frame (3.8.3). Other running
 effects do not suppress writes (rule 1). Leave unset registers alone
 except during sync.
 
-**4.5 The wrap.** After the last row, process the repeat row as usual
-(1.5). The wrap preserves timer settings, including the place, mapping,
-cut, pending `Start` and kept values. Rules 1(d) and 3(a) apply at the
-repeat row. Perform claims and restores on every pass through a row
-(4.7). A tune of R rows repeating to RR reads R rows on the first pass
-and R - RR in each loop.
+**4.5 The wrap.** For R rows repeating to RR read R rows on the
+first pass, then R - RR per loop (1.5). Preserve all timer settings,
+place, mapping, cut, pending starts and kept values. Process claims
+and restores on every pass (4.7). Apply rules 1(d) and 3(a) at RR.
 
-**4.6 The end.** A tune that plays once reads R rows in frames 0 to
-R - 1. The last of these still reports 0. From frame R onwards, report
--1 and leave the row, registers and timers unchanged. Preserve all
-effect settings, pending starts and kept values (1.7). Section 8.6 leaves
-the handling of a running timer after the end to the host.
+**4.6 The end.** For play once report 0 on frames 0 to R - 1.
+From frame R report -1. Leave row, registers, timers, effects,
+pending starts and kept values unchanged (1.7). The host controls
+running timers after playback (8.6).
 
-**4.7 A claim and a restore.** Both operations preserve the place and
-kept values (1.7).
+**4.7 Claims and restores.** Preserve place and kept values (1.7).
+MC68901 writes are implementation choices (8.4).
 
-- **Claim (step 3).** The tune acquires an idle timer with no pending
-  `Start`. Its interrupts are now tune ticks (5).
-- **Restore (step 5).** Stop the timer, discard any pending `Start` and
-  return the timer to the host. An effect still running at restore ran
-  during step 4 (6.2).
+- **Claim (step 3).** Acquire an idle timer without a pending
+  `Start`. Its interrupts become tune ticks (5).
+- **Restore (step 5).** Stop the timer, discard any pending `Start`
+  and return it to the host. An effect running at restore was active
+  at step 4 (6.2).
 
-Section 8.4 leaves the MC68901 writes open.
-
-Note: save the host settings at claim and restore them on return to
+Note: save host settings at claim and restore them on return to
 resume interrupts at the host rate on the host handler.
 
 ---
@@ -954,7 +905,7 @@ resume interrupts at the host rate on the host handler.
 **5.1** A *tick* is an interrupt from a timer the tune owns (4.7).
 It occurs once per period (3.3.1).
 
-**5.2** At each tick of a running effect, in order
+**5.2** At each tick of a running effect proceed in order.
 
 1. Read the source row at the place.
 2. Apply the mapping and write the target registers (3.6.4, 3.1.1).
@@ -977,112 +928,99 @@ count setting (3.3.5).
 
 ## 6. The rules a writer satisfies
 
-**6.1** Check the four rules only after the structure passes 1.11.
-Report breaches as warnings (6.3, 6.5). Playback still uses the values
-specified by each row or tick.
+**6.1** After the structure passes 1.11 check the four rules.
+Warnings (6.3, 6.5) leave frame and tick behaviour unchanged.
 
-**6.2 Terms of the rules.**
+**6.2 Effect lifetime.**
 
-- (a) An effect begins at step 2 of `Start` (4.3). It ends at the first
-  `Stop`, replacement at step 2 of another `Start`, restore (4.7) or
-  final tick of a nonrepeating cut (5.2 step 4). A pending `Start`
-  forces the current source to play once (3.5.2). `Change` preserves the
-  running effect.
-- (b) The effect runs on each register its target writes (3.1.1),
-  through its mapping (3.6.4).
+- (a) Begin at `Start` step 2 (4.3). End at the first `Stop`,
+  replacement at that step, restore (4.7) or final nonrepeating
+  tick (5.2 step 4). A pending `Start` prevents repeat (3.5.2).
+  `Change` preserves the effect.
+- (b) The effect runs on every target register through its mapping
+  (3.1.1, 3.6.4).
 - (c) The timer is idle between effects.
-- (d) At frame step 4 (4.2), an immediate start is active and a stopped
-  effect has ended. A restore ends the effect at step 5. Pending starts
+- (d) At frame step 4 (4.2) immediate starts are active and stopped
+  effects have ended. Restores follow at step 5. Pending starts
   begin at tick step 4 (5.2).
-- (e) Start and stop rows are the rows of `Start` and `Stop`. For a
-  pending start, use the first row read after the tick that performs it.
+- (e) Use the `Start` and `Stop` rows as start and stop rows. For a
+  pending start use the first row read after the switch tick.
 
-**Rule 1: leave registers in use by an effect unchanged.**
+**Rule 1. Leave registers in use by an effect unchanged.**
 
-- 1(a) Test at frame step 4. A write on the start row breaks the rule. A
-  write on the stop row sets the value after the effect (6.2 d).
-- 1(b) If another effect starts on the same register on the stop row,
-  leave the register unchanged.
-- 1(c) R13 is exempt. Frame and tick writes both restart the envelope.
-- 1(d) An effect still running at wrap continues into the next pass
-  (4.5). Apply 1(a) there too. On the repeat row, use `Stop` (3(a)),
-  `Start`, or `Change` with a prescaler, count or `timerReset`. Other
-  changes produce the same warning as omitting the operation (6.3).
-- 1(e) Copy from frame is exempt. The row supplies the frame value
-  (3.8).
-- 1(f) A frame sync conflicts with any effect running on either period
-  register at step 4, including copy from frame. Skip that sync (3.9.3).
+- 1(a) Test at frame step 4. A write on the start row breaks the
+  rule. A write on the stop row sets the value after the effect (6.2 d).
+- 1(b) If another effect starts on that register on the stop row,
+  leave it unchanged.
+- 1(c) R13 is exempt. Frame and tick writes restart the envelope.
+- 1(d) Apply 1(a) across wrap (4.5). For effects still running,
+  use `Stop` (3(a)), `Start` or `Change` with prescaler, count or
+  `timerReset` on the repeat row. Other changes trigger the same
+  warning as omission (6.3).
+- 1(e) Copy from frame is exempt. The row supplies the value (3.8).
+- 1(f) Skip frame sync if any effect runs on either period register
+  at step 4, including copy from frame (3.9.3).
 
-**Rule 2: the writer determines the order of two timers writing one
-register.**
+**Rule 2. The writer controls two timers sharing a register.**
 
-- 2(a) If a second timer starts on a register already in use, write each
-  tick's value in arrival order at its timer's rate.
-- 2(b) The writer controls the values and order. Report the second start
-  row (6.5).
+- 2(a) Write ticks in arrival order at each timer's rate.
+- 2(b) The writer controls values and order. Report the second
+  start row (6.5).
 
-**Rule 3: allow one `Stop` after each `Start`.**
+**Rule 3. Allow one `Stop` after each `Start`.**
 
-- 3(a) On the repeat row, allow `Stop` on any timer, even before its
-  first start.
+- 3(a) At repeat allow `Stop` on any timer, even before first start.
 - 3(b) Allow `Stop` after a source runs out (5.2 step 4).
-- 3(c) A restore counts as a stop (4.7). Another `Stop` before the next
-  `Start` breaks the rule.
+- 3(c) A restore counts as a stop (4.7). Another `Stop` before the
+  next `Start` breaks the rule.
 
-Note: stopping every effect at the repeat row makes the settings on that
-row apply after each wrap.
+Note: stopping every effect at repeat applies that row's settings
+after each wrap.
 
-**Rule 4: set each target register before or on a copy from frame
-start.**
+**Rule 4. Set each target register by the start of copy from frame.**
 
-- 4(a) Until first set, the frame value is 0 (3.8.1). A tick maps that 0
-  (3.6.4).
+- 4(a) The start row counts. Until first set, ticks map the initial
+  frame value 0 (3.8.1, 3.6.4).
 
-**6.3 The check.** Scan the rows once. Each timer starts with an empty
-model. Track the values kept under 1.7 separately from this model.
-Resolve each start at its row, even if step 1 installs it later. Track
-the pending `Start` and the running effect independently. An effect
-records target, source, start row S and first idle row U (6.4). A
-repeating source has unbounded U until a deferred start bounds it. At
-row N, the effect runs if N < U. It is *reckoned* if U is bounded or
-step 1 set S.
+**6.3 The check.** Scan rows once from 0. Visit timers A to D in
+each pass and emit warnings in encounter order. Per timer track
+kept values (1.7) separately from the effect and pending start.
+Initially both slots are empty. Resolve starts at their original
+row even if installed later.
 
-A *run* extends from S to removal or the last row. At close, report one
-rule 1 line if step 3 counted any writes (6.5). Process timers A to D in
-each pass. Emit lines in encounter order.
+An effect records target, source, start row S and first idle row U
+(6.4). A repeating source has unbounded U until deferral. At row N
+the effect runs if N < U. It is *reckoned* if U is bounded or step 1
+set S. A *run* spans S through removal or the last row. At close
+report rule 1 for writes counted in step 3 (6.5).
 
-For each row N from 0 to the last, in order:
+For each row N perform these steps.
 
-1. If the timer's effect has run out at N and a `Start` is pending,
-   remove it from the pending slot. Perform it from the rule 2 checks
-   in step 2(a) with S = N.
-2. Process the row's operations in timer order.
-   - (a) `Start`. For copy from frame, report rule 4 for each target
-     register unset through N, in target order (3.1.1). If deferred on a
-     running effect, replace the pending start, bound U (6.4) and finish
-     this operation. Otherwise clear the pending start. Report rule 2
-     for each other timer running on the target register. Close and
-     remove any previous run on this timer. Install the new effect with
-     S = N and U from 6.4.
-   - (b) `Stop`. Clear the pending start. Close and remove any effect
-     present, even if idle. If absent, report rule 3 unless N is the
-     repeat row.
-   - (c) `Change`. Update the values kept for later starts. Preserve
-     the model, run and pending start.
-3. For each running effect except copy from frame, count N if the row
-   sets its target register in R0 to R12. Then for each voice in
-   `syncs`, A to C, report rule 1(f) for each timer running on either
-   period register, including copy from frame. Finally, for each
-   restored timer, clear the pending start and close and remove any
-   effect (4.7).
+1. If the effect has run out and a start is pending, clear the slot
+   and perform that start from the rule 2 checks below with S = N.
+2. Process operations in timer order.
+   - (a) `Start`. For copy report rule 4 for each target register
+     unset through N, in target order (3.1.1). If deferred while
+     running, replace the pending start, bound U (6.4) and finish
+     this operation. Otherwise clear the slot. Report rule 2 once
+     per other running timer sharing any target register. Close
+     and remove the old run. Install with S = N and U from 6.4.
+   - (b) `Stop`. Clear the slot. Close and remove any effect, even
+     if idle. If absent report rule 3 except at the repeat row.
+   - (c) `Change`. Update kept values only. Preserve the model,
+     run and pending start.
+3. For each running effect except copy, count N once if the row
+   sets any target register from R0 to R12. For each voice in
+   `syncs` from A to C report rule 1(f) for each timer running on
+   either period register, including copy. Finally for each restored
+   timer clear the pending slot and close and remove its effect (4.7).
 
-After the last row:
+After the last row, finish as follows.
 
-4. Close every remaining run. Retain the effects and pending starts.
-5. For a repeating tune, check effects running at the last row except
-   copy from frame. Report rule 1(d) if the repeat row omits the
-   operation or uses `Change` without prescaler or count and with
-   `timerReset` clear.
+4. Close remaining runs. Retain effects and pending starts.
+5. For repeating tunes check effects running at the last row except
+   copy. Report rule 1(d) if the repeat row omits the operation or
+   uses `Change` without prescaler or count and with `timerReset` clear.
 
 **6.4 The reckoning.** Estimate the first idle row U of a play-once
 effect from its `Start` at row S. Use the cut width W = last - first + 1,
@@ -1104,39 +1042,47 @@ its rate`.
 Note: 153,600 is a sixteenth of 2,457,600 for a start within a frame.
 Adding 2,457,599 rounds a partial frame up.
 
-**6.5 What a check reports.** Each warning is one line of the table. X
-and Y are timer letters, V a voice's letter; N the row of the operation, S
-the start row, F and L the first and last row of a run that set the
-register, K how many did, T the repeat row. Where the third column names
-the suffix, the line ends with the suffix of 6.4 under the condition
-named.
+**6.5 What a check reports.** Emit one line per warning. X and Y
+are timers, V a voice, N the operation row, S the start row and T
+the repeat row. K counts conflicting rows in one run, first F
+and last L. For rules 1 and 1(d) use the first register in X's
+target for Rn, even if only a later register conflicts. For rule 2
+use the first register in X's target shared with Y (3.1.1).
+
+Append the suffix in 6.4 for rule 1 if X's effect is reckoned.
+For rule 2 append it if Y's effect is reckoned or step 1 of 6.3
+performed the start.
 
 | rule | condition | reported as |
 |---|---|---|
-| 1 | one row of the run, row F, sets the register while the effect runs (6.3), alone among the rows of the run | `row F: Timer X runs on Rn, and this row sets it`, with the suffix where the effect is reckoned |
-| 1 | several rows of the run set the register while the effect runs (6.3), the first at row F, the last at row L, K of them | `rows F to L: Timer X runs on Rn from row S, and K of them set it`, with the suffix where the effect is reckoned |
-| 1(f) | row N syncs voice V, and the effect of Timer X runs at step 4 on Rn, the first register of the voice's period its target writes | `row N: Timer X runs on Rn, and this row syncs voice V: the frame leaves the sync to the effect`, with the suffix where the effect is reckoned |
-| 1(d) | the tune repeats to row T, the effect of Timer X runs when the last row has been read, and row T leaves Timer X alone or performs a `Change` on it with no prescaler, no count and `timerReset` clear | `the tune repeats to row T, and Timer X runs on Rn when its last row has played: the wrap resumes with the timer running from the pass before`, with the suffix where the effect is reckoned |
-| 2 | a `Start` on Timer X at row N runs on a target writing Rn, on which the effect of Timer Y runs | `row N: Timer X starts on Rn, where Timer Y runs: rule 2 leaves the order of two timers writing one register to the writer`, with the suffix where the effect of Timer Y is reckoned or step 1 of 6.3 performs the `Start` |
-| 3 | a `Stop` at row N on a timer whose effect is absent from the model, N other than the repeat row | `row N: Timer X stops an effect this timer has not started` |
-| 4 | a `Start` of copy from frame on Timer X at row N on setRm, which writes Rn, and rows 0 to N leave Rn unset | `row N: Timer X starts copy from frame on setRm before a row sets Rn: its frame value is 0` |
+| 1 | K = 1 | `row F: Timer X runs on Rn, and this row sets it` |
+| 1 | K > 1 | `rows F to L: Timer X runs on Rn from row S, and K of them set it` |
+| 1(f) | Sync on V at frame step 4. Use the first period register Rn in X's target. | `row N: Timer X runs on Rn, and this row syncs voice V: the frame leaves the sync to the effect` |
+| 1(d) | X still running at wrap without the required operation at T (6.3 step 5) | `the tune repeats to row T, and Timer X runs on Rn when its last row has played: the wrap resumes with the timer running from the pass before` |
+| 2 | X starts on Rn while Y runs on it | `row N: Timer X starts on Rn, where Timer Y runs: rule 2 leaves the order of two timers writing one register to the writer` |
+| 3 | `Stop` with effect absent from model outside the repeat row | `row N: Timer X stops an effect this timer has not started` |
+| 4 | Copy starts on setRm with Rn unset through N | `row N: Timer X starts copy from frame on setRm before a row sets Rn: its frame value is 0` |
 
-For rules 1 and 2, test N < U (6.3). For rule 3, test presence in the
-model. A `Stop` after U is valid (3(b)). Report a run at close, even
-after warnings for later rows. Count a replacement row toward the new
-run (1(a)).
+Rules 1 and 2 test N < U (6.3). Rule 3 tests presence, so `Stop`
+after U is valid (3(b)). Report runs at close even after warnings
+for later rows. Count replacement rows toward the new run (1(a)).
 
-Report tunes in number order. Prefix warnings with `tune N: ` only for a
-multi of several tunes. Errors retain that prefix even for a one-tune
-multi (1.12).
+Report tunes in number order. Prefix warnings with `tune N: ` only
+for multiple tunes. Errors retain the prefix for a one-tune multi
+(1.12).
 
-**6.6 The example.** `doc/tunes/warnings.json`: eight rows at 50 Hz
-repeating to row 1; source 1 `square 15`, values 15 and 0 repeating to
-row 0, and source 2 `square 12`, values 12 and 0 repeating to row 0. Row
-0 sets R7 to 56 and starts source 1 on Timer A on `setR8`, divisor 200,
-count 100, both resets set; rows 1 to 4 set R8 to 12; row 2 starts
-source 2 on Timer B on `setR8`, divisor 200, count 120, both resets set;
-row 6 performs a `Stop` on Timer C. The check reports, in this order:
+**6.6 The example.** `doc/tunes/warnings.json` has eight rows at
+50 Hz repeating to row 1. Both starts use `setR8`, divisor 200,
+both resets and sources repeating to row 0.
+
+| Row | Action |
+|---|---|
+| 0 | Set R7 to 56. Start Timer A, source 1 `square 15` (15, 0), count 100. |
+| 1 to 4 | Set R8 to 12. |
+| 2 | Start Timer B, source 2 `square 12` (12, 0), count 120. |
+| 6 | Stop Timer C. |
+
+The check reports these lines in order.
 
     row 2: Timer B starts on R8, where Timer A runs: rule 2 leaves the order of two timers writing one register to the writer
     row 6: Timer C stops an effect this timer has not started
@@ -1145,27 +1091,26 @@ row 6 performs a `Stop` on Timer C. The check reports, in this order:
     the tune repeats to row 1, and Timer A runs on R8 when its last row has played: the wrap resumes with the timer running from the pass before
     the tune repeats to row 1, and Timer B runs on R8 when its last row has played: the wrap resumes with the timer running from the pass before
 
-The rule 1 lines follow the rule 2 and rule 3 lines since their runs close
-after the last row, Timer A before Timer B; the start row 2 of Timer B
-counts among its rows; row 1 leaves both timers alone, so both rule 1(d)
-lines are reported.
+Runs close after the last row, A before B, so rule 1 follows
+rules 2 and 3. B includes its start row 2. Row 1 omits both timers,
+hence both rule 1(d) warnings.
 
 ---
 
 ## 7. What a recorder reports
 
-**7.1** Record the tune the host selects (1.2). Perform section 4,
-recording each register set by a row and each timer operation. Omit
-ticks, tick writes and the writes of a sync at a start (3.9.5).
+**7.1** Record section 4 for the selected tune (1.2). Include row
+registers and operations. Omit ticks, tick writes and start sync
+writes (3.9.5).
 
-**7.2 The record.** Write one JSON object per line. Start with the tune
-data (7.3), then write one line per frame (7.4). Use decimal integers,
-the key order below and JSON `true`, `false` and `null`. Allow spaces
-only in strings. End each line with a line feed, byte 10.
+**7.2 The record.** Write one JSON object per line, header (7.3)
+then frames (7.4). Use the key order below, decimal integers and
+JSON `true`, `false` and `null`. Allow spaces only in strings. End
+each line with byte 10 (line feed).
 
 **7.3 The first line.** Write
 `{"rate":H,"timers":[...],"sources":[...],"transformations":[...]}`.
-Use `[]` for each empty list.
+Use `[]` for empty lists.
 
 | Field | Contents |
 |---|---|
@@ -1191,13 +1136,12 @@ table order. Use `{}` for empty `w` or `e`.
 | `"restores":[...]` | Timers restored by the row |
 | `"e":{...}` | Key by timer. Include operations on timers outside the tune (4.3). |
 
-Use letters in order `"A"` to `"C"` for voices and `"A"` to `"D"` for
-timers. Use register keys `"0"` to `"13"` in numeric order, `"2"` before
-`"10"`. Record the row even where an effect runs on the register (6.1)
-or copy from frame leaves the write to a tick (3.8.3). Record a deferred
-`Start` on its row. Tick timing cannot change the record (7.1).
+Order voices `"A"` to `"C"` and timers `"A"` to `"D"`. Sort register
+keys `"0"` to `"13"` numerically (`"2"` before `"10"`). Record writes during
+effects (6.1) or copy from frame (3.8.3). Record deferred starts
+on their original row. Tick timing cannot change the record (7.1).
 
-For each timer in `e`, write one operation object.
+Write one operation object per timer in `e`.
 
 | operation | object |
 |---|---|
@@ -1205,25 +1149,22 @@ For each timer in `e`, write one operation object.
 | `Change` | `{"change":{"prescaler":P,"count":C,"timerReset":B,"placeReset":B,"mapping":{...},"first":F,"last":L}}` |
 | `Stop` | `{"stop":{}}` |
 
-Use target names (3.1.2), source numbers (0 for copy from frame, 1.9),
-prescaler divisors P (3.3.2), counts C (3.3.3) and inclusive cut bounds
-F and L (3.7). Each B is `true` or `false` (3.4, 3.5).
+Use target names (3.1.2), source S (0 for copy, 1.9), prescaler
+divisor P (3.3.2), count C (3.3.3) and inclusive bounds F, L (3.7).
+Each B is `true` or `false` (3.4, 3.5). Part 0 selects identity and
+n selects transformation n (3.6.3).
 
-- `start` includes every field. Use the target, prescaler, count and
-  mapping parts kept after this row (1.7). Default the cut to the whole
-  source. For M write 0 if all target parts are identity. Otherwise
-  write an array of part numbers in target register order (3.1.1),
-  including each identity part.
+- `start` includes all fields. Use target, prescaler, count and
+  parts kept after this row (1.7). Default to the whole source.
+  Write M as 0 for all identity parts, otherwise as an array of
+  all parts in target order, including zeros (3.1.1).
 - `change` always includes both resets. Include other fields only
-  when supplied. In `mapping` list only supplied parts, keyed by
-  register in numeric order, as in `{"8":6,"10":6}`.
+  when supplied. Key supplied mapping parts by register in numeric
+  order, e.g. `{"8":6,"10":6}`.
 
-In both mappings, 0 means identity and n selects transformation n
-(3.6.3).
-
-**7.5 The length.** Write the header, then the requested number of
-frames from frame 0. For play once, write `{"result":-1}` at frame R
-if requested and stop there (4.6). Default frame counts for R rows are
+**7.5 The length.** After the header write the requested frames
+from frame 0. For play once stop after `{"result":-1}` at frame R
+if reached (4.6). For R rows use these defaults.
 
 | Tune | Frames | Coverage |
 |---|---|---|
@@ -1233,9 +1174,9 @@ if requested and stop there (4.6). Default frame counts for R rows are
 For the same tune and frame count, records must match line for line.
 
 **7.6 The example.** One pass of `doc/tunes/example.json` (json.md 10,
-csv.md 8): four rows at 50 Hz repeating to row 0, one source `square 13`,
-started on Timer A on `setR8` at row 0, changed at row 1, stopped at row
-3, whose stop row sets R8 to 12 within rule 1(a):
+csv.md 8) spans four rows at 50 Hz repeating to row 0. Timer A
+plays source 1 `square 13` on `setR8`. The stop on row 3 permits
+the R8 write of 12 (rule 1(a)).
 
     {"rate":50,"timers":["A"],"sources":[{"rows":[13,0],"repeat":0}],"transformations":[]}
     {"result":0,"w":{"0":163,"1":2,"2":238,"7":56},"e":{"A":{"start":{"target":"setR8","source":1,"prescaler":50,"count":60,"timerReset":true,"placeReset":true,"deferred":false,"mapping":0,"first":0,"last":1}}}}

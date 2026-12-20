@@ -163,7 +163,7 @@ lose the whole-period timing used to choose the sync length.
 | YMXS 0.11.0, YMXR 0.20.0 | Odd or even sync per row | `evenSyncs`, version 14 coarse column bit 4 |
 | YMXS 0.12.0 | Per-voice lengths 1 to 16, four writes, previous length on first tick, 5-step margin | SPEC.md 1.6, 3.9.1, 3.9.4, odipar/YMXS#123 and odipar/YMXS#124 |
 | YMXS 0.12.0 | Length fields | JSON `syncSteps`, CSV `syncStepsA` to `syncStepsC`, record `lengths` |
-| YMXR 0.21.0 | One column per voice, length minus 1 in bits 3 to 0 | Version 15, YMXR SPEC.md 1.12.2 |
+| YMXR 0.21.0 | One column per voice, length minus 1 in bits 3 to 0 | Version 15, [YMXR SPEC.md §1.12.2](https://github.com/odipar/YMXR/blob/a234a0020e0cc9095b8df8bdf127e302d2086b4d/doc/SPEC.md#112-sync) |
 | YMXR 0.21.0 | One bus-timed sync per tick, current row set for all sync targets in one level 7 interval, first program row at frame start | odipar/YMXR#413 and odipar/YMXR#414 |
 | RhYMe song format 1.84 | Square synchronization timer mode, chip sync in editor, structure 12 export with 3.9.4 lengths | sandord/rhyme#4270 (private) |
 | YMXR #418 | Full-period starts sync immediately. YMXS 0.12.0 retained the old period until the first tick. | SPEC.md 3.9.5, odipar/YMXR#418 |

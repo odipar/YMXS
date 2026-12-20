@@ -2,59 +2,58 @@
 
 # YMXS - edit Atari ST music
 
-Edit a **RhYMe** export in a spreadsheet. From one song you can
-make a version that loops on the title screen and another that
-plays once over the credits.
+Use a spreadsheet to turn a **RhYMe** export into a title screen
+loop. Keep the original for the credits.
 
 **AI wrote most of YMXS.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
 
 ## Getting started
 
-[YMXR][all] includes the editing tools. For editing alone, download
-[YMXS][tools], unzip it and add its directory to your `PATH`.
+If you have [YMXR][all], use the included tools. For editing
+alone, unzip [YMXS][tools] and add the tools folder to your `PATH`.
 
-[player]: https://github.com/odipar/YMXR#converting-and-playing
-[all]: https://github.com/odipar/YMXR#getting-started
+[player]: https://github.com/odipar/YMXR/blob/42592e19b40099d7d3b651a0957a978d77e09e06/README.md#compare-two-versions
+[all]: https://github.com/odipar/YMXR/releases
 [tools]: https://github.com/odipar/YMXS/releases
+[song]: https://raw.githubusercontent.com/odipar/YMXS/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
 
 ## Change where the music loops
 
-Steen's [*Hydrophobic Sealant*](doc/tunes/hydrophobic.ymxs) plays once.
-Download the RhYMe export and convert it from YMXS JSON to CSV.
-Run the commands in the same folder. On Windows, use Command Prompt.
+Open a terminal in the folder containing Steen's
+[*Hydrophobic Sealant*][song] (`hydrophobic.ymxs`). On Windows, use
+Command Prompt. Convert the RhYMe export from JSON to CSV.
 
 ```bash
 ymxs-json-to-csv < hydrophobic.ymxs > tune.csv
 ```
 
-Open `tune.csv` in a spreadsheet. In the `tune` block, change the
-empty `repeat` cell to `0` to loop from the beginning. To skip an
-intro on repeats, enter the row where the main theme starts.
+In a spreadsheet, edit two cells under `### tune` in `tune.csv`.
 
-Keep the headings and column names. Save as comma-separated text,
-then convert back to YMXS.
+- Set `title` to `Sealant loop` to distinguish the two versions on the ST.
+- Enter `0` in the blank `repeat` cell to loop from the beginning.
+  To skip an intro, enter the row number where the main theme starts.
+
+Leave the `### source` blocks and headings unchanged. Save as
+comma-separated text and convert back to YMXS.
 
 ```bash
 ymxs-csv-to-json < tune.csv | ymxs-check > loop.ymxs
 ```
 
 Review any [warnings](doc/SPEC.md#6-the-rules-a-writer-satisfies),
-then [compare the two versions in YMXR][player].
+then [combine both versions in `SET.PRG`][player].
 
 <a id="reading-and-playback"></a>
 
 ## How a tune works
 
-In *Hydrophobic Sealant*, the player reads one row per **frame**,
-50 times a second. Find row 1 in `timerA`. It starts source 1,
-`square 15`, on the volume register of voice A.
+The player reads one row per **frame**, 50 times a second in
+*Hydrophobic Sealant*. In the `timerA` block of `tune.csv`, row 1
+starts source 1 (`square 15`) on the volume register of voice A.
 
 Each timer interrupt, or **tick**, switches the volume between 15
-and 0. Row 2 has no timer command, so the effect continues.
-[Inspect those frames in YMXR][trace].
-
-[trace]: https://github.com/odipar/YMXR#reading-and-playback
+and 0. [Why is row 2 missing?](doc/csv.md#8-the-example)
 
 <details>
 <summary>More examples and playback rules</summary>

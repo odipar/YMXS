@@ -1,10 +1,10 @@
 # YMXS command guide
 
-[Check](#6-ymxs-check) a RhYMe export, [edit it in a
-spreadsheet](#7-ymxs-json-to-csv-and-ymxs-csv-to-json) or
-[merge tunes](#8-ymxs-merge). See the [pipeline](#10-the-pipe)
-for examples, [YM import](#9-ym-to-ymxs) for dumps, section 11
-for Java and Go, section 12 for releases.
+See [the spreadsheet example](../README.md#change-where-the-music-loops).
+For command details see [checking](#6-ymxs-check),
+[CSV conversion](#7-ymxs-json-to-csv-and-ymxs-csv-to-json),
+[merging](#8-ymxs-merge), [YM import](#9-ym-to-ymxs) and
+[pipes](#10-the-pipe). See section 11 for Java and Go, 12 for releases.
 
 ---
 
@@ -292,9 +292,9 @@ sets pipeline status. For empty input the diagnostics are
 - `ymxs-merge` reports `no tune to merge: a multi is one tune at least`.
 - `ym-to-ymxs` reports `a header field declares 4 bytes and 0 are left`.
 
-**10.3** Concatenate JSON inputs for `ymxs-merge` (8.1). After
+**10.3** To save both versions in one YMXS file after
 [editing the loop](../README.md#change-where-the-music-loops),
-put the original first and the looping version second.
+concatenate the inputs in playback order (8.1).
 
 ```bash
 cat doc/tunes/hydrophobic.ymxs loop.ymxs | bin/ymxs-merge > set.ymxs

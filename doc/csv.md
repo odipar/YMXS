@@ -496,11 +496,10 @@ dropping skipped fields.
 
 ## 8. The example
 
-**Why is row 2 missing?** In the CSV for Steen's
-[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs), row 2 has no writes
-or timer operations.
-[Convert the export](../README.md#change-where-the-music-loops)
-and match lines across blocks by `row` (7.1).
+**Why is row 2 missing?** In the CSV for
+[*Hydrophobic Sealant*](../README.md#change-where-the-music-loops),
+row 2 lasts one frame. Timer A continues without a new command.
+Match lines across blocks by `row` (7.1).
 
 | Tune row | `registers` | `timerA` |
 |---|---|---|
@@ -509,9 +508,8 @@ and match lines across blocks by `row` (7.1).
 | 3 to 5 | No lines | Start sources 2, 3 and 4 in order |
 | 6 | Set R0, R1, R7 and R8 | Stop before the register writes |
 
-Row 2 still lasts one frame. In `registers`, the blank `r8` cell
-on row 1 and the four absent lines account for [one JSON run](json.md#1-terms)
-of five skipped writes.
+In `registers`, the empty `r8` cell on row 1 and the four missing
+lines correspond to [one JSON run](json.md#1-terms) of five skipped writes.
 
 **8.1** `doc/tunes/example.csv` encodes the tune in json.md 10.
 

@@ -449,74 +449,77 @@ spellings and encode strings per 9.7. Apply these exceptions.
 
 **Form errors**
 
+A dot separates an object from its key. Test types on present keys
+unless the condition includes missing keys. Apply 1.4 to whole numbers.
+
 | condition | the line |
 |---|---|
-| the text is not JSON | `this is not JSON: ` followed by the parser's report |
-| `format` absent or not a text | `format is X, and this form requires a text` |
-| `format` a text other than `ymxs` | `a tree of X, and this reads ymxs` |
-| `version` absent or not a whole number | `version is X, and this form requires a whole number` |
-| `version` other than 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 and 14 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14` |
-| a row of `values` that is an array, in a file of version 3 | `source NAME has a row of several values, and version 3 has one value a row` |
-| `tunes`, `sources` or `values` absent or not an array | `KEY is X, and this form requires an array` |
+| Invalid JSON | `this is not JSON: ` followed by the parser's report |
+| Missing or non-text `format` | `format is X, and this form requires a text` |
+| `format` text other than `ymxs` | `a tree of X, and this reads ymxs` |
+| `version` missing or not a whole number | `version is X, and this form requires a whole number` |
+| `version` outside 3 to 14 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14` |
+| Version 3. Array row in `values` | `source NAME has a row of several values, and version 3 has one value a row` |
+| Missing or non-array `tunes`, `sources` or `values` | `KEY is X, and this form requires an array` |
 | Versions 7 to 14. Missing or non-array `transformations` or `entries` | `KEY is X, and this form requires an array` |
-| `rows` or `rate` absent or not a whole number | `KEY is X, and this form requires a whole number` |
-| `title`, `composer`, `writer` or a source's `name` absent or not a text | `KEY is X, and this form requires a text` |
+| `rows` or `rate` missing or not a whole number | `KEY is X, and this form requires a whole number` |
+| Missing or non-text `title`, `composer`, `writer` or source `name` | `KEY is X, and this form requires a text` |
 | Versions 7 to 14. Missing or non-text transformation `name` | `KEY is X, and this form requires a text` |
-| `repeat` present, not `null` and not a whole number | `repeat is X, and this form requires a row number or null` |
-| Value or array element in `values` other than a whole number | `NAME at row J is X, and this form requires a whole number`, X that element |
-| an element of `entries` not a whole number, in a file of version 7 to 14 | `NAME at entry K is X, and this form requires a whole number`, X that element |
-| a row of `values` an array of N elements, N other than 2 and 3 | `a row of N values in source NAME, and a row is a number or two or three values` |
-| rows of one source of N values and of K, N other than K | `source NAME has rows of N and of K values, and a source has one shape` |
-| `registers` present and not an object | `registers is X, and this form requires a column a register` |
-| `timerT` present and not an object | `timerT is X, and this form requires a column a part of an effect` |
-| a `claim` key of `timerT`, in a file of version 13 or before | `timerT claim, and version N has no claims` |
-| a `restore` key of `timerT`, in a file of version 13 or before | `timerT restore, and version N has no restores` |
-| register column `rN` not an array | `rN is X, and this form requires a column` |
-| register column `rN` of L cells other than R | `rN is L values long, and the tune has R rows` |
-| a value of register column `rN` not a whole number | `rN at row I is X, and this form requires a whole number` |
-| `syncs` present in a file of version 9 or before | `syncs, and version N has no syncs` |
-| `syncs` present and not an object | `syncs is X, and this form requires a column a voice` |
-| sync column `V` not an array | `syncs V is X, and this form requires a column` |
-| sync column `V` of L cells other than R | `syncs V is L values long, and the tune has R rows` |
-| a value of sync column `V` not a whole number | `syncs V at row I is X, and this form requires a whole number` |
-| a value of sync column `V` other than 0 and 1 | `syncs V at row I is N, and a sync is 0 or 1` |
-| `syncSteps` present in a file of version 11 or before | `syncSteps, and version N has no sync lengths` |
-| `syncSteps` present and not an object | `syncSteps is X, and this form requires a column a voice` |
-| sync length column `V` not an array | `syncSteps V is X, and this form requires a column` |
-| sync length column `V` of L cells other than R | `syncSteps V is L values long, and the tune has R rows` |
-| a value of sync length column `V` not a whole number | `syncSteps V at row I is X, and this form requires a whole number` |
-| `evenSyncs` present in a file of a version other than 11 | `evenSyncs, and version N has no even syncs` |
-| `evenSyncs` present and not an object | `evenSyncs is X, and this form requires a column a voice` |
-| even sync column `V` not an array | `evenSyncs V is X, and this form requires a column` |
-| even sync column `V` of L cells other than R | `evenSyncs V is L values long, and the tune has R rows` |
-| a value of even sync column `V` not a whole number | `evenSyncs V at row I is X, and this form requires a whole number` |
-| a value of even sync column `V` other than 0 and 1 | `evenSyncs V at row I is N, and an even sync is 0 or 1` |
-| Through version 12. Missing `shape` or a column selected by it | `Timer T has no "COL" column` |
-| a timer column not an array | `Timer T's COL is X, and this form requires a column` |
-| a timer column of L cells other than R | `Timer T's COL is L values long, and the tune has R rows` |
-| a value of a timer column other than `mapping` not a whole number | `Timer T's COL at row I is X, and this form requires a whole number` |
-| `shape` other than -1, 0, 1 and 2 in a file of version 6 or before | `row I sets shape N on Timer T, and a shape is -1, 0, 1 or 2` |
-| `shape` other than -1, 0, 1, 2 and 3 in a file of version 7 | `row I sets shape N on Timer T, and a shape is -1, 0, 1, 2 or 3` |
-| any other `shape` outside -1 to 4, in a file of version 8 to 12 | `row I sets shape N on Timer T, and a shape is -1, 0, 1, 2, 3 or 4` |
+| `repeat` present, neither `null` nor a whole number | `repeat is X, and this form requires a row number or null` |
+| Scalar or array element in `values` not a whole number | `NAME at row J is X, and this form requires a whole number`, X that element |
+| Versions 7 to 14. Entry not a whole number | `NAME at entry K is X, and this form requires a whole number`, X that element |
+| `values` array row of length N outside 2 to 3 | `a row of N values in source NAME, and a row is a number or two or three values` |
+| Source row widths N ≠ K | `source NAME has rows of N and of K values, and a source has one shape` |
+| Non-object `registers` | `registers is X, and this form requires a column a register` |
+| Non-object `timerT` | `timerT is X, and this form requires a column a part of an effect` |
+| Through version 13. `timerT.claim` present | `timerT claim, and version N has no claims` |
+| Through version 13. `timerT.restore` present | `timerT restore, and version N has no restores` |
+| Non-array `registers.rN` | `rN is X, and this form requires a column` |
+| `registers.rN` length L ≠ R | `rN is L values long, and the tune has R rows` |
+| `registers.rN` cell not a whole number | `rN at row I is X, and this form requires a whole number` |
+| Through version 9. `syncs` present | `syncs, and version N has no syncs` |
+| Non-object `syncs` | `syncs is X, and this form requires a column a voice` |
+| Non-array `syncs.V` | `syncs V is X, and this form requires a column` |
+| `syncs.V` length L ≠ R | `syncs V is L values long, and the tune has R rows` |
+| `syncs.V` cell not a whole number | `syncs V at row I is X, and this form requires a whole number` |
+| `syncs.V` value outside 0 to 1 | `syncs V at row I is N, and a sync is 0 or 1` |
+| Through version 11. `syncSteps` present | `syncSteps, and version N has no sync lengths` |
+| Non-object `syncSteps` | `syncSteps is X, and this form requires a column a voice` |
+| Non-array `syncSteps.V` | `syncSteps V is X, and this form requires a column` |
+| `syncSteps.V` length L ≠ R | `syncSteps V is L values long, and the tune has R rows` |
+| `syncSteps.V` cell not a whole number | `syncSteps V at row I is X, and this form requires a whole number` |
+| Except version 11. `evenSyncs` present | `evenSyncs, and version N has no even syncs` |
+| Non-object `evenSyncs` | `evenSyncs is X, and this form requires a column a voice` |
+| Non-array `evenSyncs.V` | `evenSyncs V is X, and this form requires a column` |
+| `evenSyncs.V` length L ≠ R | `evenSyncs V is L values long, and the tune has R rows` |
+| `evenSyncs.V` cell not a whole number | `evenSyncs V at row I is X, and this form requires a whole number` |
+| `evenSyncs.V` value outside 0 to 1 | `evenSyncs V at row I is N, and an even sync is 0 or 1` |
+| Through version 12. Missing `shape` or selected column | `Timer T has no "COL" column` |
+| Non-array timer column | `Timer T's COL is X, and this form requires a column` |
+| Timer column length L ≠ R | `Timer T's COL is L values long, and the tune has R rows` |
+| Timer cell outside `mapping` not a whole number | `Timer T's COL at row I is X, and this form requires a whole number` |
+| Through version 6. `shape` outside -1 to 2 | `row I sets shape N on Timer T, and a shape is -1, 0, 1 or 2` |
+| Version 7. `shape` outside -1 to 3 | `row I sets shape N on Timer T, and a shape is -1, 0, 1, 2 or 3` |
+| Versions 8 to 12. `shape` outside -1 to 4 | `row I sets shape N on Timer T, and a shape is -1, 0, 1, 2, 3 or 4` |
 | Versions 13 and 14. Flag outside {1, -1} (6.4) | `timerT COL at row I is N, and COL is 1 or -1` |
-| Versions 13 and 14. `stop` = 1 with another operation field COL, first in 6.1 order | `row I stops Timer T and sets COL, and a stop sets no field` |
-| Versions 13 and 14. `source` = -1 with `target` or `deferred` supplied. COL is the first supplied | `row I sets COL on Timer T without a source, and COL is a field of a start` |
-| Versions 13 and 14. Only one cut bound supplied. COL is that bound, OTHER the missing bound | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
+| Versions 13 and 14. `stop` = 1 with another operation field COL (first in 6.1 order) | `row I stops Timer T and sets COL, and a stop sets no field` |
+| Versions 13 and 14. `source` = -1 with `target` or `deferred` (COL is first supplied) | `row I sets COL on Timer T without a source, and COL is a field of a start` |
+| Versions 13 and 14. Cut bound COL supplied without OTHER | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
 | `source` outside 1 to S through version 8 or 0 to S in versions 9 to 12 | `row I starts source N, and the tune runs S` |
 | Versions 7 to 12. Start or remap `mapping` other than 0 or an array of whole numbers | `Timer T's mapping at row I is X, and this form requires 0 or an array of whole numbers` |
 | Versions 7 to 12. Empty or all-zero `mapping` array on start or remap | `Timer T's mapping at row I is X, and a mapping of the identity in every part is 0` |
-| an element of `mapping` outside 0 to M, in a file of version 7 to 12 | `row I maps through transformation N, and the tune has M` |
-| `target` above 13 in a file of version 3 | `target N, and version 3 reaches 0 to 13` |
-| `target` above 24 in a file of version 4 to 9, L the version | `target N, and version L reaches 0 to 24` |
-| `target` above 27 in a file of version 10 to 12, L the version | `target N, and version L reaches 0 to 27` |
-| any other `target` outside 0 to 30 | `no target N: a tune reaches 0 to 30` |
-| `prescaler` other than the seven divisors | `no prescaler divides by N: a timer's are 4, 10, 16, 50, 64, 100 and 200` |
-| `mapping` present and not an object, in a file of version 13 or 14 | `Timer T's mapping is X, and this form requires a column a register` |
-| a column `rN` of `mapping` not an array, in a file of version 13 or 14 | `Timer T's mapping rN is X, and this form requires a column` |
-| Versions 13 and 14. `mapping` column `rN` has L cells, L ≠ R | `Timer T's mapping rN is L values long, and the tune has R rows` |
-| Versions 13 and 14. `mapping` column `rN` contains a value other than a whole number | `Timer T's mapping rN at row I is X, and this form requires a whole number` |
+| Versions 7 to 12. `mapping` element outside 0 to M | `row I maps through transformation N, and the tune has M` |
+| Version 3. `target` > 13 | `target N, and version 3 reaches 0 to 13` |
+| Version L from 4 to 9. `target` > 24 | `target N, and version L reaches 0 to 24` |
+| Version L from 10 to 12. `target` > 27 | `target N, and version L reaches 0 to 27` |
+| Otherwise `target` outside 0 to 30 | `no target N: a tune reaches 0 to 30` |
+| `prescaler` outside the seven divisors | `no prescaler divides by N: a timer's are 4, 10, 16, 50, 64, 100 and 200` |
+| Versions 13 and 14. Non-object `mapping` | `Timer T's mapping is X, and this form requires a column a register` |
+| Versions 13 and 14. Non-array `mapping.rN` | `Timer T's mapping rN is X, and this form requires a column` |
+| Versions 13 and 14. `mapping.rN` length L ≠ R | `Timer T's mapping rN is L values long, and the tune has R rows` |
+| Versions 13 and 14. `mapping.rN` cell not a whole number | `Timer T's mapping rN at row I is X, and this form requires a whole number` |
 | Through version 12. Start with source width W ≠ target width U | `a source of W values a row on setRn, which reads U` |
-| Versions 7 to 12. P > 0 mapping parts and P ≠ target width U. For a remap use the first mismatching start on its timer in row order | `row I: Timer T: a mapping of P parts on setRn, which reads U` |
+| Versions 7 to 12. Mapping width P > 0 and P ≠ U. For a remap use the first mismatching start on that timer in row order | `row I: Timer T: a mapping of P parts on setRn, which reads U` |
 | Through version 12. Unstarted source | `source N, NAME, is started by no row, and a source a tune does not run is dropped where this form is read` |
 | Versions 7 to 12. Unused transformation | `transformation N, NAME, is used by no row, and a transformation a tune does not map through is dropped where this form is read` |
 
@@ -678,8 +681,8 @@ Compare the frame record in SPEC.md 7.6 and `doc/tunes/example.csv`
 
 **10.3 A fade.** `doc/tunes/fade.json`, informative, uses the `Vn` volume
 transformations of SPEC.md 3.6.5. Its `transformations` array begins with
-`V15` and ends with `V0`, each entry list on one line. The mapping below
-is the parts of the registers of the target, in its register order.
+`V15` and ends with `V0`, each entry list on one line. The table lists
+mapping parts in target register order.
 
 | tune rows | operation | mapping |
 |---|---|---|
@@ -688,6 +691,6 @@ is the parts of the registers of the target, in its register order.
 | 16 | stop Timer A | unused (`-1`) |
 | 16 | start `chord` on `setVoiceA`, Timer B | `[0,0,6]`: the identity for R0 and R1, the tone, and `V10` for R8, the volume |
 
-The chord uses another timer because the file was written before version
-13, where a remap fitted every start on its timer; at version 13 a change
-of the part of R8 fits `setR8` and `setVoiceA` alike (SPEC.md 3.6.6).
+The example predates version 13. It uses Timer B because each remap
+had to match every start on the timer. From version 13, changing R8
+on one timer works for both `setR8` and `setVoiceA` (SPEC.md 3.6.6).

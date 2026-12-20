@@ -103,24 +103,25 @@ any order within a tune. Attach `value` to the latest preceding `source`
 and `entry` to the latest preceding `transformation`. Require both
 predecessors when applicable. Read timer blocks last (4.1 step 6).
 
-**3.3** The `multi` block has one row line:
+**3.3** Emit one `multi` row. All numeric cells in section 3 use whole
+numbers (1.7).
 
-| column | cell | meaning |
+| Column | Cell | Meaning |
 |---|---|---|
-| `format` | `ymxs` | this form |
-| `version` | Whole number ([range](SPEC.md#the-ymxs-format), json.md 2.4) | Structure version |
-| `tunes` | a whole number | the number of tunes; an emitter emits it, and a reader skips it |
+| `format` | `ymxs` | Format identifier |
+| `version` | [Supported version](SPEC.md#the-ymxs-format) (json.md 2.4) | Structure version |
+| `tunes` | Tune count | Ignore on input |
 
-**3.4** A `tune` block has one row line; R is the value of `rows`:
+**3.4** Emit one `tune` row per tune.
 
-| column | cell | meaning |
+| Column | Cell | Meaning |
 |---|---|---|
-| `title` | text | the tune's title |
-| `composer` | text | the tune's composer |
-| `writer` | text | the program or the person that produced the tune |
-| `rate` | a whole number, 1 upward | the tune's rate: the frames a second the player is called at |
-| `rows` | a whole number R, 1 upward | the row count |
-| `repeat` | a whole number from 0 to R minus 1, or empty | the repeat row; an empty cell marks a tune that plays once |
+| `title` | Text | Title |
+| `composer` | Text | Composer |
+| `writer` | Text | Program or person that produced the tune |
+| `rate` | ≥ 1 | Player calls per second |
+| `rows` | R ≥ 1 | Row count |
+| `repeat` | 0 to R - 1 or empty | Repeat row or play once |
 
 **3.5** Each `source` block has one row line. The nth block in a tune
 opens source n. V counts source rows (3.6).
@@ -148,22 +149,22 @@ at each start of that source (SPEC.md 1.11, 5.3). Through version 12
 assume width 1 in this case. For a wider target stop at 4.1 step 6
 with `a source of 1 values a row on setRn, which reads U` (5.1).
 
-**3.7** Emit one `registers` row line per tune row that writes a
-register, syncs a voice or sets a sync length (6.2). Use the ranges in
-json.md 5.1.
+**3.7** Emit one `registers` line for each tune row with a write, sync
+or sync length (6.2). Empty cells omit the operation, except for
+version 12 lengths (3.8).
 
-| column | cell | meaning |
+| Column | Filled cell | Operation |
 |---|---|---|
-| `row` | a whole number from 0 to R minus 1 | the row of the tune |
-| `r0` to `r13` | empty, or a whole number in the range of the register | empty: the row leaves that register unchanged; a number: the value the row sets that register to |
-| `syncA`, `syncB`, `syncC` | empty, or 1 | empty: the row leaves the square of voice A, B or C as it is; 1: the row syncs that voice (SPEC.md 3.9) |
-| `syncStepsA`, `syncStepsB`, `syncStepsC` | empty or an integer from 1 to 16 | A number sets the voice's sync length. An empty cell preserves it (SPEC.md 1.6, 3.9.1). In version 12, an empty cell or 1 sets length 1 for that row (json.md 5.5). |
+| `row` | 0 to R - 1 (required) | Select tune row |
+| `r0` to `r13` | Register range (json.md 5.1) | Write that register |
+| `syncA`, `syncB`, `syncC` | `1` | Sync the voice (SPEC.md 3.9) |
+| `syncStepsA`, `syncStepsB`, `syncStepsC` | 1 to 16 | Set sync length (SPEC.md 1.6, 3.9.1) |
 
-**3.8** Apply filled cells to the specified `row` in file order. For
-repeated register or length assignments, the last filled cell wins
-across all `registers` blocks. A sync cell of 1 syncs the voice. Reject
-lengths outside 1 to 16 as structure errors (5.3). In version 12, empty
-and 1 both mean length 1 (json.md 5.5).
+**3.8** Apply filled cells in file order. For repeated register or
+length assignments at the same row, use the last filled cell across
+all `registers` blocks. Reject lengths outside 1 to 16 as structure
+errors (5.3). In version 12 an empty cell or 1 sets length 1 for that
+row (json.md 5.5).
 
 **3.9** In `timerA` to `timerD`, write one line per tune row that acts
 on, claims or restores Timer T (6.2). In versions 13 and 14 an empty
@@ -173,22 +174,24 @@ R counts tune rows. S and M count source and transformation blocks.
 V counts rows of the started source, 1 for copy from frame. For a
 cut change check the bounds against every source started on T.
 
-| column | cell | meaning |
+| Column | Filled cell | Meaning |
 |---|---|---|
-| `row` | a whole number from 0 to R minus 1 | the row of the tune |
-| `source` | a whole number from 0 to S | the number of the source of a start, 0 for copy from frame (SPEC.md 3.8) |
-| `target` | a whole number from 0 to 30 | the target of a start (SPEC.md 3.1.2): 0 to 13 is `setRn`, 14 to 24 the targets of two and three registers, and 25 to 30 the targets of a sync |
-| `prescaler` | 4, 10, 16, 50, 64, 100 or 200 | the divisor of the prescaler of a start or a change |
-| `count` | a whole number from 0 to 255 | the count of a start or a change, the value of the timer's data register |
-| `timerReset` | `1` | `timerReset` of a start or a change set; an empty cell is clear |
-| `placeReset` | `1` | `placeReset` of a start or a change set; an empty cell is clear |
-| `deferred` | `1` | `deferred` of a start set (SPEC.md 3.5); an empty cell is clear |
-| `mapping` | pairs `rN:k` separated by white space (3.10), N 0 to 13 and k a whole number from 0 to M | the parts of the mapping of a start or a change (json.md 6.7): pair `rN:k` the part of register Rn, transformation k, 0 the identity |
-| `first` | Whole number from 0 to V - 1 | First row of the cut (SPEC.md 3.7.1) |
-| `last` | Whole number from `first` to V - 1 | Last row of the cut |
-| `stop` | `1` | a stop |
-| `claim` | `1` | a claim of Timer T at the row (SPEC.md 1.6, 4.7); an empty cell is clear |
-| `restore` | `1` | a restore of Timer T at the row (SPEC.md 1.6, 4.7); an empty cell is clear |
+| `row` | 0 to R - 1 (required) | Tune row |
+| `source` | 0 to S | Start source. Use 0 for copy from frame (SPEC.md 3.8). |
+| `target` | 0 to 30 | Start target (SPEC.md 3.1.2). Use 0 to 13 for `setRn`, 14 to 24 for two or three registers, 25 to 30 for sync. |
+| `prescaler` | 4, 10, 16, 50, 64, 100 or 200 | Prescaler divisor |
+| `count` | 0 to 255 | Timer data register |
+| `timerReset` | `1` | Set `timerReset` |
+| `placeReset` | `1` | Set `placeReset` |
+| `deferred` | `1` | Defer start (SPEC.md 3.5) |
+| `mapping` | `rN:k` pairs (3.10) | Map Rn (N = 0 to 13) through transformation k (1 to M) or identity (0) (json.md 6.7) |
+| `first` | 0 to V - 1 | First cut row (SPEC.md 3.7.1) |
+| `last` | `first` to V - 1 | Last cut row |
+| `stop` | `1` | Stop |
+| `claim` | `1` | Claim Timer T (SPEC.md 1.6, 4.7) |
+| `restore` | `1` | Restore Timer T (SPEC.md 1.6, 4.7) |
+
+A start or change can set the divisor, count, resets, mapping and cut.
 
 Apply the first matching operation (json.md 6.2).
 
@@ -359,56 +362,56 @@ then all unused transformations in block order, one line each.
 
 | condition | the line |
 |---|---|
-| a heading line with no name | `a table with no name: LINE` |
-| a heading line whose name has a `,` in it | `the table name "NAME" has a comma in it: a name is alone on its line, and the column names on the line after it` |
-| a heading line followed by a heading line or by the end of the text | `the "### NAME" table names no columns: the line after the name is the column names` |
-| a line that is not blank before the first heading line | `a row before any table opens: LINE` |
-| no block, or a first block not named `multi` | `the first table is not "### multi"` |
-| a `multi` block of K row lines other than 1 | `the multi table has K rows, and one row opens it` |
-| a `format` cell other than `ymxs` | `a text of CELL, and this reads ymxs` |
-| a `version` cell other than 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 and 14 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14` |
+| Empty heading name | `a table with no name: LINE` |
+| Comma in heading name | `the table name "NAME" has a comma in it: a name is alone on its line, and the column names on the line after it` |
+| Heading followed by another heading or end of file | `the "### NAME" table names no columns: the line after the name is the column names` |
+| Nonblank line before first heading | `a row before any table opens: LINE` |
+| First block missing or other than `multi` | `the first table is not "### multi"` |
+| `multi` row count K ≠ 1 | `the multi table has K rows, and one row opens it` |
+| `format` other than `ymxs` | `a text of CELL, and this reads ymxs` |
+| `version` outside 3 to 14 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14` |
 | Version 3. Filled `value2` or `value3` cell in a `value` block | `source NAME has a row of several values, and version 3 has one value a row` |
-| a block after `multi` and before the first `tune` block | `a "### NAME" table before any tune opens` |
-| a `tune` block of K row lines other than 1 | `tune N is opened by K rows, and one row opens it` |
-| a `source` block of K row lines other than 1 | `tune N opens a source with K rows, and one row opens it` |
-| a `value` block before any `source` block of its tune | `tune N opens values before any source` |
-| Versions 7 to 14. A `transformation` block has K row lines, K ≠ 1 | `tune N opens a transformation with K rows, and one row opens it` |
-| Versions 7 to 14. An `entry` precedes the first `transformation` in its tune | `tune N opens entries before any transformation` |
-| a source whose rows have N values and K values, N other than K | `source NAME has rows of N and of K values, and a source has one shape` |
-| a `row` cell of a `registers` block outside 0 to R minus 1 | `tune N sets a row at row X, and the tune runs R rows` |
+| Block between `multi` and first `tune` | `a "### NAME" table before any tune opens` |
+| `tune` row count K ≠ 1 | `tune N is opened by K rows, and one row opens it` |
+| `source` row count K ≠ 1 | `tune N opens a source with K rows, and one row opens it` |
+| `value` before first `source` in tune | `tune N opens values before any source` |
+| Versions 7 to 14. `transformation` row count K ≠ 1 | `tune N opens a transformation with K rows, and one row opens it` |
+| Versions 7 to 14. `entry` before first `transformation` in tune | `tune N opens entries before any transformation` |
+| Source row widths N ≠ K | `source NAME has rows of N and of K values, and a source has one shape` |
+| `registers` row X outside 0 to R - 1 | `tune N sets a row at row X, and the tune runs R rows` |
 | Through version 9. Column WHAT (`syncA` to `syncC`) present in `registers` | `WHAT, and version N has no syncs` |
 | Filled `syncA` to `syncC` cell other than `1`, WHAT its column | `WHAT at row X is CELL, and a sync is 1 or empty` |
 | Through version 11. Column WHAT (`syncStepsA` to `syncStepsC`) present in `registers` | `WHAT, and version N has no sync lengths` |
 | Except version 11. Column WHAT (`evenSyncA` to `evenSyncC`) present in `registers` | `WHAT, and version N has no even syncs` |
 | Filled `evenSyncA` to `evenSyncC` cell other than `1`, WHAT its column | `WHAT at row X is CELL, and an even sync is 1 or empty` |
-| Block within a tune outside the list for its version in 4.1 step 5 | `tune N opens a "### NAME" table, which this form does not have` |
-| a block whose name begins `timer` and is not `timerA` to `timerD` | `tune N opens a "### NAME" table, and a timer is timerA to timerD` |
-| a `claim` column of a timer block, in a file of version 13 or before | `timerT claim, and version N has no claims` |
-| a `restore` column of a timer block, in a file of version 13 or before | `timerT restore, and version N has no restores` |
-| a `row` cell of a timer block outside 0 to R minus 1 | `tune N sets an effect at row X, and the tune runs R rows` |
-| a `shape` cell other than 0, 1 and 2, in a file of version 6 or before | `row I sets shape N of an effect, and a shape is 0, 1 or 2` |
-| a `shape` cell other than 0, 1, 2 and 3, in a file of version 7 | `row I sets shape N of an effect, and a shape is 0, 1, 2 or 3` |
-| any other `shape` cell outside 0 to 4, in a file of version 8 to 12 | `row I sets shape N of an effect, and a shape is 0, 1, 2, 3 or 4` |
+| Block outside version list in 4.1 step 5 | `tune N opens a "### NAME" table, which this form does not have` |
+| Block name beginning `timer` other than `timerA` to `timerD` | `tune N opens a "### NAME" table, and a timer is timerA to timerD` |
+| Through version 13. Timer column `claim` present | `timerT claim, and version N has no claims` |
+| Through version 13. Timer column `restore` present | `timerT restore, and version N has no restores` |
+| Timer row X outside 0 to R - 1 | `tune N sets an effect at row X, and the tune runs R rows` |
+| Through version 6. `shape` outside 0 to 2 | `row I sets shape N of an effect, and a shape is 0, 1 or 2` |
+| Version 7. `shape` outside 0 to 3 | `row I sets shape N of an effect, and a shape is 0, 1, 2 or 3` |
+| Versions 8 to 12. `shape` outside 0 to 4 | `row I sets shape N of an effect, and a shape is 0, 1, 2, 3 or 4` |
 | Versions 13 and 14. Filled flag COL other than `1` (3.10) | `timerT COL at row I is CELL, and COL is 1 or empty` |
 | Versions 13 and 14. `stop` = `1` with another operation field COL, first in 3.9 order excluding `row` | `row I stops Timer T and sets COL, and a stop sets no field` |
 | Versions 13 and 14. Empty `source` with filled `target` or `deferred`. COL is the first filled | `row I sets COL on Timer T without a source, and COL is a field of a start` |
-| Versions 13 and 14. Only one cut bound filled. COL is that bound, OTHER the empty bound | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
+| Versions 13 and 14. Cut bound COL filled without OTHER | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
 | `source` outside 1 to S through version 8 or 0 to S in versions 9 to 12 | `row I starts source N, and the tune runs S` |
 | Versions 7 to 12. Missing `mapping` number or part other than a whole number | `mapping is "CELL", and this form requires a whole number a part` |
 | Versions 7 to 12. Several `mapping` parts, all zero | `mapping is "CELL", and a mapping of the identity in every part is 0` |
 | Versions 13 and 14. Malformed `rN:k` pair (3.10) or white space alone in `mapping` | `mapping is "CELL", and this form requires pairs rN:k` |
 | Versions 13 and 14. Repeated register rN in `mapping` | `mapping is "CELL", and it sets rN twice` |
-| a part of a `mapping` cell outside 0 to M, in a file of version 7 to 12 | `row I maps through transformation N, and the tune has M` |
-| a `target` cell above 13 in a file of version 3 | `target N, and version 3 reaches 0 to 13` |
-| a `target` cell above 24 in a file of version 4 to 9, K the version | `target N, and version K reaches 0 to 24` |
-| a `target` cell above 27 in a file of version 10 to 12, K the version | `target N, and version K reaches 0 to 27` |
-| any other `target` cell outside 0 to 30 | `no target N: a tune reaches 0 to 30` |
-| a `prescaler` cell other than the seven divisors | `no prescaler divides by N: a timer's are 4, 10, 16, 50, 64, 100 and 200` |
+| Versions 7 to 12. `mapping` part outside 0 to M | `row I maps through transformation N, and the tune has M` |
+| Version 3. `target` > 13 | `target N, and version 3 reaches 0 to 13` |
+| Version K from 4 to 9. `target` > 24 | `target N, and version K reaches 0 to 24` |
+| Version K from 10 to 12. `target` > 27 | `target N, and version K reaches 0 to 27` |
+| Otherwise `target` outside 0 to 30 | `no target N: a tune reaches 0 to 30` |
+| `prescaler` outside the seven divisors | `no prescaler divides by N: a timer's are 4, 10, 16, 50, 64, 100 and 200` |
 | Through version 12. Start with source width W ≠ target width U | `a source of W values a row on setRn, which reads U` |
-| a cell read as a whole number that is not one | `WHAT is "CELL", and this form requires a whole number` |
-| Versions 7 to 12. P > 0 mapping parts and P ≠ target width U. For a remap use the first mismatching start on its timer in row order | `row I: Timer T: a mapping of P parts on setRn, which reads U` |
-| a source no row starts, in a file of version 12 or before | `source N, NAME, is started by no row, and a source a tune does not run is dropped where this form is read` |
-| a transformation no row uses, in a file of version 7 to 12 | `transformation N, NAME, is used by no row, and a transformation a tune does not map through is dropped where this form is read` |
+| Invalid whole number (5.2) | `WHAT is "CELL", and this form requires a whole number` |
+| Versions 7 to 12. Mapping width P > 0 and P ≠ U. For a remap use the first mismatching start on that timer in row order | `row I: Timer T: a mapping of P parts on setRn, which reads U` |
+| Through version 12. Unstarted source | `source N, NAME, is started by no row, and a source a tune does not run is dropped where this form is read` |
+| Versions 7 to 12. Unused transformation | `transformation N, NAME, is used by no row, and a transformation a tune does not map through is dropped where this form is read` |
 
 **5.2** For a whole-number error, WHAT is the column name. Through
 version 12 use `true or false` for `timerReset`, `placeReset` and

@@ -83,31 +83,22 @@ cycles to each stamp. Bus gaps measured 32, 32n and 32 cycles in YMXR
 
 ## The restart level and the sync length
 
-For the square wave to restart at the previous level, the total number of
-flips between syncs must be even. Count the flips at the normal period
-after the previous sync, then add n flips at period 2 during the new sync.
-Choose n to make the total even.
+To restart at the same level, choose n so that the normal flips
+since the last sync plus n flips at period 2 total an even number.
 
-If a flip falls near the sync, a shift of one step can move the flip
-across the boundary (figure 5). Two factors affect that timing.
+A one-step shift can move a flip across the boundary (figure 5).
 
-- **Tick interval.** A timer counts whole MFP clock periods. In tone
-  generator steps the interval may be fractional. The actual number of
-  steps between syncs rounds either down or up.
-- **Interrupt latency.** The 68000 finishes the current instruction before
-  servicing an interrupt. Under Hatari a tick could run up to about 5
-  steps after timer expiry.
+- Whole MFP clock periods can span a fractional number of tone steps.
+  The actual interval rounds up or down.
+- The 68000 finishes its current instruction before servicing the
+  interrupt. In Hatari this delayed ticks by up to about 5 steps.
 
 ![Figure 5: a turnover at the step where the tick is due, and the level at a tick one step early and two steps late](square-sync/5-near-a-turnover.svg)
 
-Changing n by one changes the parity of the flip count and delays the end
-of the sync by 2 steps. That delay also shifts later flips relative to the
-next sync.
-
-Choose a length for each row that preserves the restart level for
-intervals up to 5 steps shorter or longer than the timer period. If none
-does, use the widest margin available (SPEC.md 3.9.4). Figure 6 compares
-lengths at row 702 of `square-sync`, period 40. Length 5 is the shortest
+Increasing n by one reverses parity and delays subsequent flips by
+2 steps. Prefer lengths that preserve the level within ±5 steps of
+the timer period. Otherwise maximise that margin (SPEC.md 3.9.4).
+At row 702 of `square-sync` (period 40), length 5 is the shortest
 with a 5-step margin.
 
 ![Figure 6: the margin of each sync length at row 702 of square-sync](square-sync/6-margin-row-702.svg)
@@ -122,60 +113,63 @@ copy from frame on Timer A):
 | four writes, YMXS 0.12.0 | 1 or 2 | 623 of 768 | 54 | 14 |
 | four writes, YMXS 0.12.0 | 1 to 16 | 756 of 768 | 0 | 0 |
 
-With the five writes at 1 to 16 the 11 other rows meet 3 or 4 steps. The
-longest length is 12, 19 rows have a length of 9 to 12, and a tick's
-length is 3.10 on average, 6.2 steps at period 2; with the four writes 95
-rows had a length of 9 to 16, and a tick's length was 4.09, as many steps
-at period 0. With the four writes, a simulation of 100 passes of tick
-lateness drawn from a Hatari run restarted the square at another level in
-20 passes at lengths of 1 to 8 and in 1 at 1 to 16.
+With five writes and lengths 1 to 16, the other 11 rows had margins
+of 3 or 4 steps. The longest sync used length 12.
+
+| Sequence | Long syncs | Mean n per tick | Mean steps at temporary period |
+|---|---|---:|---|
+| Five writes | 19 rows at 9 to 12 | 3.10 | 6.2 at period 2 |
+| Four writes | 95 rows at 9 to 16 | 4.09 | 4.09 at period 0 |
+
+In 100 simulated passes with four writes and Hatari tick delays,
+the square restarted at a different level in 20 passes with lengths
+1 to 8 and in 1 pass with lengths 1 to 16.
 
 ## The first tick after a frame
 
-Under copy from frame a tick writes the row's period, so the stretch the
-first tick after a frame ends ran at the row before's period. That tick
-syncs at the row before's length, and the ticks after it at the row's
-(figure 7, SPEC.md 3.9.4). Where the frame's row starts the effect, or a
-start is pending on the timer at step 4, the first tick syncs at the row's
-length. A row's length is then part of the next row's condition, and a
-writer sets the lengths of all rows together.
+With copy from frame, the first tick writes the current period but
+ends an interval at the previous period. Use the previous row's
+length for that tick and the current length thereafter. Use the
+current length immediately if this row starts the effect or a start
+is pending at frame step 4. Choose lengths across rows together
+(figure 7, SPEC.md 3.9.4).
 
 ![Figure 7: the ticks around a frame, and the length each one syncs at](square-sync/7-first-tick.svg)
 
 ## A start
 
-An MFP timer first interrupts one full period after it starts. If the
-player waits for that tick to sync the voice, the old tone period remains
-in effect until then. After a chip reset that period is 0 (figure 10,
-upper).
+The first MFP tick comes one full period after start. Until then the
+old tone period would sound (0 after reset, figure 10 upper).
 
-When a timer starts or restarts on a sync target, sync the voice
-immediately to the values the next tick will write (SPEC.md 3.9.5). The
-new pitch then sounds from the start. The first tick restarts the square
-wave one timer period later (figure 10, lower).
+If step 3 of `Start` or `Change` starts a full timer period on a sync
+target, sync immediately at operation step 5 using the next tick's
+values and the row's length (SPEC.md 3.9.5). The new pitch sounds
+at once. The first tick restarts the square one timer period later
+(figure 10 lower).
 
-The sync is step 5 of a `Start` or a `Change` whose step 3 starts a whole
-period. At step 4 of the frame the operations of later timers and the
-syncs of earlier voices would come between the start of the timer and the
-sync, a stretch that varies with the row, and the first tick would not be
-a whole number of periods from the sync. The stretch to the first tick
-follows a sync at the row's length, the condition a writer sets on the
-row's later ticks.
+Waiting until frame step 4 would introduce a variable delay for later
+timers and earlier voices. The interval to the first tick would then
+lose the whole-period timing used to choose the sync length.
 
 ![Figure 10: a start of a sync target, without and with the sync at a start](square-sync/10-start.svg)
 
-## Where each part is kept
+<a id="where-each-part-is-kept"></a>
+<a id="history"></a>
 
-| repository | part | where |
+## Sync support by release
+
+| Release | Result | Reference |
 |---|---|---|
-| YMXS 0.12.0 | a row's sync length of each voice, 1 to 16 | SPEC.md 1.6 and 3.9 |
-| YMXS 0.12.0 | the forms of a sync length | JSON `syncSteps`, CSV `syncStepsA` to `syncStepsC`, the record's `lengths` |
-| YMXS after 0.13.1 | the five writes of a sync | SPEC.md 3.9.1 and 3.9.2 |
-| YMXR 0.21.0 | the tune file's sync length columns, one a voice, the length less 1 in bits 3 to 0 | YMXR's specification, section 1.12.2, version 15 |
-| YMXR 0.25.0 | the handler of a tick of a target of a sync | `68k/player/ticks.S`, macro `TICKW` |
-| YMXR 0.25.0 | the sync at a frame and at a start | `68k/player/sync.S`, `ymxr_ssync` |
-| RhYMe | the lengths of an export, and the same lengths in the editor's engine | sandord/rhyme#4270, a private repository |
-| RhYMe | the lengths and the engine's sync for the five writes | sandord/rhyme#4294 |
+| YMXS 0.11.0, YMXR 0.20.0 | Odd or even sync per row | `evenSyncs`, version 14 coarse column bit 4 |
+| YMXS 0.12.0 | Per-voice lengths 1 to 16, four writes, previous length on first tick, 5-step margin | SPEC.md 1.6, 3.9.1, 3.9.4, odipar/YMXS#123 and odipar/YMXS#124 |
+| YMXS 0.12.0 | Length fields | JSON `syncSteps`, CSV `syncStepsA` to `syncStepsC`, record `lengths` |
+| YMXR 0.21.0 | One column per voice, length minus 1 in bits 3 to 0 | Version 15, YMXR SPEC.md 1.12.2 |
+| YMXR 0.21.0 | One bus-timed sync per tick, current row set for all sync targets in one level 7 interval, first program row at frame start | odipar/YMXR#413 and odipar/YMXR#414 |
+| RhYMe song format 1.84 | Square synchronization timer mode, chip sync in editor, structure 12 export with 3.9.4 lengths | sandord/rhyme#4270 (private) |
+| YMXR #418 | Full-period starts sync immediately. YMXS 0.12.0 retained the old period until the first tick. | SPEC.md 3.9.5, odipar/YMXR#418 |
+| YMXS after 0.13.1 | Five writes | SPEC.md 3.9.1 and 3.9.2 |
+| YMXR 0.25.0 | Five-write tick, frame and start sync | odipar/YMXR#425, `TICKW` in `68k/player/ticks.S`, `ymxr_ssync` in `68k/player/sync.S` |
+| RhYMe | Five-write lengths (3.9.4) and period 2 in the editor | sandord/rhyme#4294 |
 
 ## The player
 
@@ -198,40 +192,36 @@ rowl:   move.w  #len,(first+2).l           ; the row's length, to the bra.w
         (the end of interrupt and rte)
 ```
 
-- **The length.** The `bra.w` jumps into the 15 pads so that n - 1 of them
-  run, and with the `nop`, the branch and write 3 that is 64n cycles from
-  write 1 to write 3. A table, `ymxr_sdisp`, maps the length less 1 to the
-  branch's displacement.
-- **The registers.** The register numbers, the row's fine and coarse
-  values and the sync length are words of the code, which a start and the
-  frame write, so the five writes use no register of the 68000. Write 3 is
-  a constant, so a tick writes the same registers in the same order at
-  every value of the row.
-- **The first tick.** At a frame the `bra.w` has the row before's length,
-  and the frame writes the row's into the immediate at `rowl`, in a
-  stretch at interrupt level 7. The first tick after the frame syncs at
-  the row before's length and copies the row's into the `bra.w` for the
-  ticks after it.
-- **The cycles.** A tick of copy from frame is 192 cycles at a length of 1
-  and 64 more a step, 1,152 at 16, and a tick of a source's row 332 and
-  1,292. With the four writes, YMXR 0.24.2's were 172 and 652, and 312 and
-  792, at 32 cycles a step; 0.21.0's 380 and 860, and 394 and 874. On
-  `square-sync` a tick of copy from frame is 326 cycles on average at the
-  lengths above, against 271 with the four writes of 0.24.2 at theirs.
-- **The level.** The tick runs at its timer's interrupt level, 6, from its
-  first instruction to its `rte` on the path of copy from frame. Its
-  in-service bit is set until the end-of-interrupt write before `rte`, so
-  every lower timer of the MFP waits for the whole tick.
+`ymxr_sdisp` maps n - 1 to a `bra.w` displacement. With the `nop`,
+branch and write 3, executing n - 1 of 15 pads puts write 3 exactly
+64n cycles after write 1.
 
-The frame's syncs and the sync at a start make the same five writes from
-the 68000's registers, `ymxr_ssync` in `sync.S`: writes 1 and 2 are 16
-cycles apart there, and write 3 again 64n cycles after write 1.
+Starts and frames patch register numbers, fine and coarse values
+and length into the code. The five writes use no 68000 registers.
+Write 3 is constant. Register order is independent of row values.
+
+At level 7 the frame patches `rowl` with the new length, leaving the
+previous length in `bra.w`. The first tick uses that branch and
+patches it for later ticks.
+
+| Release | Cycles per extra step | Copy from frame, n = 1 | Copy, n = 16 | Source row, n = 1 | Source, n = 16 |
+|---|---:|---:|---:|---:|---:|
+| 0.25.0 | 64 | 192 | 1,152 | 332 | 1,292 |
+| 0.24.2 | 32 | 172 | 652 | 312 | 792 |
+| 0.21.0 | 32 | 380 | 860 | 394 | 874 |
+
+On `square-sync`, copy from frame averaged 326 cycles with five
+writes and 271 with four (0.24.2), each at its corresponding lengths.
+
+Copy ticks run at level 6 through `rte`. The in-service bit blocks
+lower MFP timers until the end-of-interrupt write before `rte`.
+Frame and start syncs use 68000 registers (`ymxr_ssync`, `sync.S`).
+Writes 1 and 2 are 16 cycles apart. Write 3 still follows 1 by 64n.
 
 ## Timing under Hatari
 
-The measurements of this section and the two after it ran on YMXR 0.21.0,
-with the sync of four writes. What makes a tick late, measured on
-`square-sync` under Hatari 2.6.1:
+This section and the next two cover four writes in YMXR 0.21.0.
+Tick delays on `square-sync` in Hatari 2.6.1 follow.
 
 | source | how late | what covers it |
 |---|---|---|
@@ -242,36 +232,31 @@ with the sync of four writes. What makes a tick late, measured on
 
 ## Measured
 
-The export of `square-sync` from sandord/rhyme#4270 at lengths of 1 to 16
-converts through YMXR 0.21.0's tools to a program, and its lengths equal
-those of the rule's reference computation on all 768 rows. RhYMe's engine
-renders the song, and Hatari 2.6.1 plays the program (figure 8):
+All 768 lengths (1 to 16) in the RhYMe export (sandord/rhyme#4270)
+matched the reference calculation. Comparing the editor render with
+the converted YMXR 0.21.0 program in Hatari 2.6.1 (figure 8) showed
 
-- Both restart voice A's square at a level other than the sync before's at
-  rows 192 and 384 alone, where the timer restarts, and the relative
-  polarity of the two squares stays the same through the song.
-- The two recordings correlate at a median |r| of 0.990 over half seconds,
-  the least 0.958.
+- Voice A changed restart level only on timer restarts at rows 192
+  and 384. Relative polarity stayed constant.
+- Half-second recordings correlated at median |r| 0.990, minimum 0.958.
 
 ![Figure 8: RhYMe's render and the Atari ST player's sound at 4.2 s and at 14.1 s](square-sync/8-rhyme-and-hatari.svg)
 
-The share of the CPU the ticks of `square-sync` use:
+**CPU share of `square-sync` ticks**
 
 | rows | ticks a second | ticks, share of the CPU | write 1 to write 4 | the pads past a length of 1 |
 |---|---|---|---|---|
 | all | 246 | 1.47% | 0.60% | 0.30% |
 | 576 to 767 | 523 | 3.32% | 1.46% | 0.84% |
 
-A play call costs fewer cycles than in 0.20.0 on every sync tune of YMXR's
-kit, `sync-targets` 5,750 on average and 7,178 at most against 7,694 and
-10,618.
+Play cost fell on every kit sync tune from 0.20.0. On `sync-targets`
+mean cycles fell from 7,694 to 5,750 and peak from 10,618 to 7,178.
 
 ## Two sync timers
 
-A tune of two sync timers, built from `square-sync`, syncs voice B from
-Timer B by copy from frame, at the count of Timer A times 3/4 and the
-period of voice A times 3/2, with its lengths set by the same rule. Under
-Hatari each timer's tick waits for the other's (figure 9):
+A `square-sync` variant added voice B on Timer B via copy from frame,
+using 3/4 of Timer A's count, 3/2 of voice A's period and the same
+length rule. In Hatari each tick waited for the other (figure 9).
 
 | | latest tick | ticks more than 5 steps late | restarts at another level, at the timer's restarts too |
 |---|---|---|---|
@@ -279,16 +264,15 @@ Hatari each timer's tick waits for the other's (figure 9):
 | voice A, with B | 21.4 steps | 84 | 19 |
 | voice B, with A | 30.5 steps | 147 | 60 |
 
-Every tick more than 5 steps late expires within 30 steps after the other
-voice's sync starts, or a step before it. Each restart at another level
-away from the timer's restarts follows an interval more than 5 steps off
-the timer's period: 17 of voice A and 59 of voice B. Timer B ranks below
-Timer A in the MFP, so a tick of B waits for the whole of a tick of A.
+Every tick over 5 steps late expired between one step before and
+30 steps after the other sync began. Outside timer restarts, all
+level changes (17 on A, 59 on B) followed intervals over 5 steps
+off the timer period. Lower-priority B waits for A's entire tick.
 
 ![Figure 9: the latest tick in each tenth of a second, for voice A alone and for the two voices](square-sync/9-two-timers.svg)
 
-A player that masks the other timers only from write 1 to write 4 was
-measured and not adopted:
+Shorter masking redistributed delays. YMXR retained whole-tick
+masking in this comparison.
 
 | masked | voice A, restarts | voice B, restarts | cycles of a tick of copy from frame |
 |---|---|---|---|
@@ -296,26 +280,24 @@ measured and not adopted:
 | write 1 to write 4 | 47 to 48 | 34 to 36 | 468 |
 | entry to write 4 | 11 to 16 | 40 to 43 | not measured |
 
-Two syncs at once cannot both be exact, so the masking moves the wait from
-one voice to the other. Two ways remain for a later version: a writer that
-predicts the ticks that meet, from the two timers on one clock of the MFP,
-and sets the lengths for them; or a tick that reads a free-running timer
-for the time since its last sync and sets a length of 1 or 2 from it.
+Simultaneous syncs cannot both be exact. These measurements exclude
+collision prediction on the shared MFP clock and selection of length
+1 or 2 by elapsed time on a free-running timer.
 
 ## On an STE
 
-An STE clocks the chip from a separate oscillator, 8,010,613 Hz divided by
-4, and the 68000 at 8,021,247 Hz, so a step is 32.0425 cycles of the
-68000. The 64n cycles from write 1 to write 3 then contain 2n - 1 step
-edges at about 0.27n% of the phases, where a step comes less than 0.085n
-cycles before write 1. Those 2n - 1 steps all come after write 2, and they
-turn the square over n times where the count at write 1 is 1 or more, and
-n - 1 times at a count of 0. The sync of four writes missed a step at
-period 0 at about n * 0.13% of the syncs, at every count.
+Separate oscillators drive the chip (8,010,613 Hz divided by 4) and
+68000 (8,021,247 Hz). One step spans 32.0425 CPU cycles.
 
-Measured under Hatari 2.6.1 for odipar/YMXR#425, on a program that syncs
-voice A every 147 to 175 steps at a count of 140 to 150 at write 1, the
-share of 20,000 syncs that restarted the square at the other level:
+In about 0.27n% of phases, a step falls less than 0.085n cycles
+before write 1. Only 2n - 1 edges then fit the 64n cycles to write 3,
+all after write 2. The square flips n times for initial count ≥ 1
+and n - 1 times at count 0. Four writes missed a period 0 step in
+about n * 0.13% of syncs at any count.
+
+Hatari 2.6.1 (odipar/YMXR#425), voice A every 147 to 175 steps,
+count 140 to 150 at write 1. The table reports restarts at the
+other level over 20,000 syncs.
 
 | sync | n | STF | STE |
 |---|---|---|---|
@@ -325,9 +307,9 @@ share of 20,000 syncs that restarted the square at the other level:
 | four writes, 32, 32n and 32 cycles apart | 15 | 1 sync | 2.011% |
 | five writes, write 3 64n cycles after write 1 | 1, 3, 9 and 15 | 0 | 0 |
 
-A second program puts about 3% of its syncs at a count of 0 at write 1,
-with a step less than a cycle before it. Of those syncs, the share that
-turned the square over n - 1 times:
+In a second program about 3% of syncs began at count 0 with a step
+less than a cycle before write 1. Of these, the following shares
+produced n - 1 flips.
 
 | sync | n | STF | STE |
 |---|---|---|---|
@@ -338,43 +320,17 @@ turned the square over n - 1 times:
 | five writes | 3 | 1 of 640 | 25.5% |
 | five writes | 15 | 3 of 625 | 100% |
 
-Hatari's STF truncates the chip's clock to 250,663 Hz, a step of 32.0001
-cycles, and the 1 and 3 syncs follow from that; an STF divides one
-oscillator, and a step there is exactly 32 cycles. Where the count at
-write 1 spreads evenly over a period P, the five writes miss P / 2 times
-less often than the four on an STE. Hatari's tone generator is the model
-of this document's first section, and Hatari adds a wait of 4 cycles to
-each instruction that writes the chip: a recording of a real STE would
-check both.
+The 1 and 3 misses on Hatari's STF follow from truncating the chip
+clock to 250,663 Hz (32.0001 cycles per step). A physical STF uses
+one oscillator and exactly 32 cycles.
 
-## History
-
-- **YMXS 0.11.0 and YMXR 0.20.0.** A sync is odd or even by the row
-  (`evenSyncs`, and in YMXR version 14 bit 4 of a coarse column).
-- **YMXS 0.12.0 (odipar/YMXS#123, odipar/YMXS#124).** A row's sync length
-  of each voice, 1 to 16; the four writes of 3.9.1; the first tick after a
-  frame at the row before's length; the note of 3.9.4 with its margin of 5
-  steps.
-- **YMXR 0.21.0 (odipar/YMXR#413, odipar/YMXR#414).** Version 15's sync
-  length columns; one sync sequence for every tick; the gaps timed on the
-  bus; the row made current at the targets of a sync in one stretch at
-  level 7; the program's first row at the start of a frame.
-- **RhYMe (sandord/rhyme#4270).** The square synchronization timer
-  mode at song format 1.84, the editor's engine playing the sync of the
-  chip, and the export of structure 12 with the lengths of the 3.9.4 note.
-- **odipar/YMXR#418.** A `Start` or a `Change` that starts a whole period
-  of a timer running a sync target syncs the voice at once (SPEC.md
-  3.9.5); in YMXS 0.12.0 the voice kept the period it had before the start
-  until the first tick.
-- **odipar/YMXR#425 and YMXR 0.25.0.** The five writes of 3.9.1: the
-  period at 2 for 2n steps, write 3 exactly 64n cycles after write 1, so
-  that a sync on an STE misses a step at a count of 0 at write 1 alone.
-- **RhYMe (sandord/rhyme#4294).** The lengths of the 3.9.4 note for
-  the five writes, and the editor's engine playing the period at 2.
+For counts at write 1 uniformly distributed over period P on an STE,
+the five-write miss rate is the four-write rate divided by P / 2.
+Hatari uses the tone model above and adds a 4-cycle wait per chip
+write instruction. Both assumptions remain unverified on a real STE.
 
 ## The figures
 
-Figures 1 to 5, 7 and 10 are drawn from the tone counter of this
-document's first section, figure 6 from the margin rule of the 3.9.4 note,
-figure 8 from RhYMe's render and a recording of Hatari 2.6.1, and figure 9
-from Hatari traces of the two tunes on YMXR 0.21.0.
+Figures 1 to 5, 7 and 10 use the tone counter model. Figure 6 uses
+the 3.9.4 margin rule. Figure 8 compares RhYMe and Hatari 2.6.1
+recordings. Figure 9 uses Hatari traces of both YMXR 0.21.0 tunes.

@@ -32,13 +32,13 @@ with the repository and existing implementations.
 Every entry in `NOTES.md` is marked *leaves output as it is*. A guess
 that affects output fails even if the bytes match.
 
-**7. The runs.**
+**7. Recorder results.**
 
 <details>
-<summary>Earlier kit versions and changes to the specification</summary>
+<summary>Three earlier kits and the ambiguities they exposed</summary>
 
-Each implementer used the previous corrections. Matches count
-complete records. The last column counts notes marked *decides output*.
+Each run included previous corrections. Matches count complete
+records. The last column counts notes marked *decides output*.
 
 | Run | Date | Recorder lines | Tunes | Matches | Notes | Decides output |
 |---|---|---:|---:|---:|---:|---:|
@@ -46,69 +46,50 @@ complete records. The last column counts notes marked *decides output*.
 | 2 | 2026-09-19 | 253 | 9 | 8 | 6 | 3 |
 | 3 | 2026-09-27 | 502 | 9 | 9 | 21 | 2 |
 
-**Run 1.** The SPEC.md and json.md implementation matched the
-second tune of the multi and the play-once `-1`. Six clauses changed,
-including three contradictions.
+**Run 1.** The recorder matched the multi's second tune and play-once
+`-1`. Six rules needed clarification. The first three conflicted.
 
-- json.md 7.1 step 3 required version 3. Section 2.4 also allowed version
-  4, used by every tune in that kit. A strict reader rejected the entire
-  kit. The corrected step accepted 3 or 4.
-- SPEC.md 1.8 read that this version defines one kind of target and one
-  kind of source, which 1.1, 3.1.1 and 3.2.1 contradict. It lists the
-  three of each.
-- json.md 7.1 step 6 read `values` as an array of whole numbers, where
-  4.1 has a row of two or three as an array. The step reads 4.1.
-- 7.4's `source` is the number in first-start order (1.9) where a file
-  numbers the sources in it in file order (json.md 1.7), and no clause
-  bound a reader to the first: four lines of `four-timers` turn on it. 7.4
-  and json.md 3.4 define the order now.
-- 7.5 left the count where a host names none to the arithmetic of the
-  sentence after it. The clause reads the count.
-- 7.3 left the shape of a source of several values a row: one list, the
-  values of row 0 then those of row 1 and so on.
+- json.md 7.1 step 3 required version 3. Section 2.4 also allowed 4,
+  the version of every kit tune.
+- SPEC.md 1.8 listed one target and source kind. Sections 1.1,
+  3.1.1 and 3.2.1 defined three of each.
+- json.md 7.1 step 6 allowed only whole numbers in `values`. Under
+  4.1 two- and three-value rows are arrays.
+- Four `four-timers` lines depended on first-start numbering for
+  `source` in that version (1.9, 7.4, json.md 3.4), distinct from
+  file order (json.md 1.7).
+- 7.5 defines the default length when the host omits it.
+- 7.3 lists source values in row order from row 0.
 
-**Run 2.** The recorder exposed an error in the `several` reference.
-Four rows repeating to row 0 require eight frames plus the header
-(7.5). The recorder emitted nine lines. The kit and `TASK.md` listed
-eight and now include the last line. Three clauses changed.
+**Run 2.** The ninth tune `several` tested three sources with two-
+and three-register targets. Its four rows repeat to 0. The recorder
+correctly emitted eight frames plus the header (nine lines, 7.5).
+The reference and `TASK.md` omitted the last line.
 
-- 7.4's `e` is the timers the row acts on, where 4.3 performs an
-  operation on a timer of the tune alone. The clause reads that the record
-  has the row's operations in it whichever timer they name.
-- 7.3 left the values a row of a source of several: they are the values
-  the target that runs it reads (3.1.1).
-- 1.9 read source equality as values "equal in number and order", which
-  leaves a source of one value a row and one of two as equal. It
-  compares a row at a time.
+- 7.4 includes every row operation in `e`, even on timers outside
+  the tune that playback skips (4.3).
+- 7.3 uses target width (3.1.1). Source equality in 1.9 compared
+  rows, distinguishing one value per row from two.
+- Correct references for 3.1.1 are 2.1 for R6, 2.2 for envelope
+  period and 2.5 for shape restart. The earlier references used
+  2.2, 2.5 and nonexistent 2.6 respectively.
 
-3.1.1 cited 2.5 for the envelope period, which is in 2.2, and a 2.6
-that no document has for the shape that every write restarts, which is
-2.5; R6 is in 2.1's table rather than 2.2. The kit gained a ninth
-tune for what the run could not reach, `several`, whose three sources of
-two and three values a row run on targets of two and three registers.
+**Run 3.** Two ambiguities affected output. Of eleven multi-register
+targets, 3.1.2 numbered only five. `several` used `setVoiceC`, one of
+the other six. Section 3.1.2 now lists all eleven. The 7.3 example
+shows `rows` as one flat list.
 
-**Run 3.** Both disputed clauses changed.
+Six json.md clarifications matched both implementations.
 
-- 3.1.2 numbered five of the eleven targets of several registers and left
-  the other six to the order of the table above it; `several` starts one
-  of the six, `setVoiceC`. The clause lists the eleven.
-- 7.3 read `rows` as one list of the values in row order, which a reader
-  of a source of two or three values a row could also read as a list of
-  rows. The clause reads one flat list, with an example.
-
-Six other clarifications matched both implementations without changing
-output.
-
-- Check `format` before the version (json.md 7.1).
-- Skip unknown keys beyond the file object too (2.2).
-- Read `name` before `values` so errors can include the name. Step 6 of
-  7.1 also specifies the order of row checks.
-- In the 8.1 legend, two keys require object values.
+- Check `format` before version (7.1).
+- Skip unknown keys in nested objects too (2.2).
+- Read `name` before individual `values` rows for diagnostics.
+  Step 6 of 7.1 defines row check order.
+- Two keys require objects (8.1).
 - The version 3 diagnostic applies to arrays of any length.
 - Empty `values` means an empty table (SPEC.md 1.11).
 
-`TASK.md` gained its section 5, `READ.md` and `NOTES.md`, which the
-exercise (5) names and `TASK.md` lacked.
+`TASK.md` section 5 now lists the required `READ.md` and `NOTES.md`.
 
 </details>
 

@@ -91,8 +91,8 @@ To use the module in another Go project, run
 go get github.com/odipar/ymxs/go@v0.14.1
 ```
 
-See [releases](doc/RELEASES.md) for packages and version history and
-[YMX](https://github.com/odipar/YMX) for the other projects.
+See [releases](doc/RELEASES.md) for packages and file compatibility.
+[YMX](https://github.com/odipar/YMX) lists the other projects.
 
 ## License
 

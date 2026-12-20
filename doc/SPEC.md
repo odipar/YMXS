@@ -152,39 +152,38 @@ public interface YMXS {
 }
 ```
 
-**1.2 A multi.** A nonempty list of tunes, numbered from 1 in list order.
-The host selects a tune by number. An error of the structure (1.11) in
-any tune excludes the multi from playback.
+**1.2 A multi.** Number the tunes of a nonempty list from 1. The
+host selects one by number. A structure error in any tune (1.11)
+prevents playback of the entire multi.
 
-**1.3 A tune.** A tune has a title, composer and writer for display, a
-frame rate, sources, transformations (1.9) and a row table. The host
-calls the player 1 to 2,147,483,647 times per second at the specified
-rate. A rate below 1 is an error (1.11).
+**1.3 A tune.** Supply title, composer and writer for display, frame
+rate, sources, transformations (1.9) and a row table. The rate sets
+host calls per second, from 1 to 2,147,483,647 (1.11).
 
-**1.4 A table.** Number R rows from 0. Require R ≥ 1 and an optional
-repeat row in 0 to R - 1 (1.11). Read one tune row per frame (4) and one
-source row per tick (5).
+**1.4 A table.** Number R ≥ 1 rows from 0. An optional repeat row
+must lie in 0 to R - 1 (1.11). Read one tune row per frame (4) and
+one source row per tick (5).
 
-**1.5 The row after a row.** After row n, read n + 1. After R - 1,
-return to the repeat row if present. Otherwise playback of the table
-ends.
+**1.5 Row order.** Advance from n to n + 1. After R - 1, return to
+the repeat row if present, otherwise end the table.
 
-**1.6 A row.** Apply at most one write per register and one operation
-per timer. Omitted registers retain their values. Timers without an
-operation continue unchanged unless restored (4.7).
+**1.6 A row.** Allow one write per register and one operation per
+timer at most. Preserve omitted registers. Timers without operations
+continue unless restored (4.7).
 
-| Field | Action |
-|---|---|
-| `claims` | Claim the listed timers from the host at step 3 (4.7). |
-| `operations` | Apply the operation for each listed timer. |
-| `registers` | Write the value for each listed register. |
-| `syncs` | Sync the square of each listed voice at step 4 (3.9). |
-| `syncSteps` | Set the length for each listed voice to 1 to 16 (3.9.1). |
-| `restores` | Return the listed timers to the host at step 5 (4.7). |
+| Field | Frame step (4.2) | Action |
+|---|---|---|
+| `claims` | 3 | Claim listed timers (4.7). |
+| `operations` | 3 | Apply listed operations (4.3). |
+| `syncs` | 4 | Sync listed voices (3.9). |
+| `registers` | 4 | Write listed registers (4.4). |
+| `restores` | 5 | Return listed timers to the host (4.7). |
 
-Each voice starts with sync length 1. Its length *after row N* includes
-any update on that row. Omission and wrap preserve the length. Use it
-for the frame sync, the ticks in 3.9.4 and the start in 3.9.5.
+`syncSteps` sets a length from 1 to 16 per listed voice (3.9.1).
+Initial length is 1. Omission and wrap preserve it. The length
+*after row N* includes row N's update. Use it for frame sync and
+starts (3.9.3, 3.9.5). The first tick may use the previous length
+(3.9.4).
 
 **1.7 An effect and the three operations.** Each of the four timers
 identifies at most one running effect. An effect connects a source to a
@@ -225,16 +224,15 @@ registers into one row (3.8). Each mapping part selects a transformation
 for one register (3.6). Apply register i's part to value i. The cut
 bounds the source rows read at ticks (3.7).
 
-**1.9 The sources and the transformations of a tune.** Number each list
-from 1, including unused and duplicate entries. Equal names and contents
-do not merge entries. A `Start` selects a source and a mapping part
-selects a transformation by number. Reserve 0 for copy from frame and
-identity respectively.
+**1.9 Sources and transformations.** Number each list from 1 in order,
+including unused entries and duplicates, even with identical names
+and contents. `Start` selects a source by number (0 for copy from
+frame). A mapping part selects a transformation by number (0 for
+identity).
 
-**1.10 The timers of a tune.** List timers A to D in order. Include a
-timer if any row starts, claims or restores it. A timer with only
-changes and stops is outside the tune. A claim or restore makes a timer
-*explicit*. All other included timers are *implicit*.
+**1.10 Timers.** List timers in A to D order. Include each timer
+with a claim or restore (*explicit*). Include other timers only if
+a row starts them (*implicit*). Changes and stops alone do not qualify.
 
 The host initially owns each explicit timer. Process rows from 0. A
 claim transfers ownership to the tune *at row N*. A restore returns it
@@ -390,51 +388,46 @@ the first start in step 6 or 7.
 
 ## 2. The registers
 
-**2.1** A row sets a register to 0 to its most; outside that is an error
-of the structure (1.11). R14 and R15 of the YM2149 are its I/O ports and
-belong to the host; a tune reaches these fourteen:
+**2.1** A row may set R0 to R13. Values outside 0 to the listed
+maximum are structure errors (1.11). The host controls the YM2149
+I/O ports R14 and R15.
 
-| register | reaches | most |
+| Register | Field | Maximum |
 |---|---|---|
-| R0 | voice A's tone period, the low byte | 255 |
-| R1 | voice A's tone period, the high four bits | 15 |
-| R2 | voice B's tone period, the low byte | 255 |
-| R3 | voice B's tone period, the high four bits | 15 |
-| R4 | voice C's tone period, the low byte | 255 |
-| R5 | voice C's tone period, the high four bits | 15 |
-| R6 | the noise period | 31 |
-| R7 | mixing, six bits | 63 |
-| R8 | voice A's volume | 31 |
-| R9 | voice B's volume | 31 |
-| R10 | voice C's volume | 31 |
-| R11 | the envelope period, the low byte | 255 |
-| R12 | the envelope period, the high byte | 255 |
-| R13 | the envelope shape | 15 |
+| R0 | Tone period A, low byte | 255 |
+| R1 | Tone period A, high four bits | 15 |
+| R2 | Tone period B, low byte | 255 |
+| R3 | Tone period B, high four bits | 15 |
+| R4 | Tone period C, low byte | 255 |
+| R5 | Tone period C, high four bits | 15 |
+| R6 | Noise period | 31 |
+| R7 | Mixer, six bits | 63 |
+| R8 | Volume A | 31 |
+| R9 | Volume B | 31 |
+| R10 | Volume C | 31 |
+| R11 | Envelope period, low byte | 255 |
+| R12 | Envelope period, high byte | 255 |
+| R13 | Envelope shape | 15 |
 
-**2.2 A period over two registers.** A voice's tone period is twelve bits,
-the low byte in R0, R2 or R4 and the high four bits in R1, R3 or R5; the
-envelope period is sixteen, the low byte in R11 and the high in R12. A row
-sets either register of a pair alone (1.6).
+**2.2 Periods.** A row can set either register of a twelve-bit tone
+period or the sixteen-bit envelope period independently (1.6).
 
-**2.3 Volume.** In R8, R9 and R10, bits 3 to 0 are the level; bit 4 set
-selects the level of the envelope generator instead, so 16 to 31 follow
-the envelope.
+**2.3 Volume.** In R8 to R10, use bits 3 to 0 as the level unless
+bit 4 is set (16 to 31). Then use the envelope level.
 
-**2.4 Mixing.** R7 is eight bits, of which a tune sets six:
+**2.4 Mixing.** A set bit in R7 silences the indicated input.
 
-| bit | selects |
+| Bit | Input |
 |---|---|
-| 0 | the tone of voice A |
-| 1 | the tone of voice B |
-| 2 | the tone of voice C |
-| 3 | the noise of voice A |
-| 4 | the noise of voice B |
-| 5 | the noise of voice C |
-| 6 and 7 | the directions of the two I/O ports, which belong to the host |
+| 0 | Tone A |
+| 1 | Tone B |
+| 2 | Tone C |
+| 3 | Noise A |
+| 4 | Noise B |
+| 5 | Noise C |
 
-A set bit among bits 5 to 0 silences what it selects. A tune's value for
-R7 is bits 5 to 0. Every write of R7, at a frame (4.4) or by a target at
-a tick (3.1.1), writes bits 5 to 0 and leaves bits 7 and 6 as they were.
+Every frame (4.4) or tick (3.1.1) write to the eight-bit R7 sets
+bits 5 to 0 and preserves the host's I/O direction bits 7 and 6.
 
 **2.5 The envelope shape.** Every R13 write restarts the envelope, even
 with the same value. Write R13 whenever a row sets it unless copy from

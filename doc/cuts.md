@@ -31,22 +31,19 @@ The *place* is the source row to read next.
 
 ### A change of the cut
 
-Changing only the cut on a running timer preserves the place if it falls
-inside the new cut. If it falls outside, the next tick reads `first`. A
-pending start retains its original cut. On an idle timer, a `Change`
+Keep the place if it lies inside the new cut. Otherwise set it to
+`first`. A pending start retains its cut. On an idle timer, `Change`
 leaves the timer idle. The next `Start` selects the cut.
 
 ### Duration
 
-For a source that plays once, the warning check uses the length at
-the start, `last - first + 1` rows. Later changes leave that estimate
-unchanged (SPEC.md 6.4).
+For play-once sources, warnings use the initial cut length
+`last - first + 1` despite later changes (SPEC.md 6.4).
 
 ### Cut errors
 
-Three errors of the structure (SPEC.md 1.11) read the cut of a `Start`
-against the source that `Start` connects. F is the first row of the cut,
-L its last row, R the rows of the source:
+For a `Start`, check endpoints F and L against the selected source's
+R rows (SPEC.md 1.11).
 
 | condition | reported as |
 |---|---|
@@ -54,25 +51,25 @@ L its last row, R the rows of the source:
 | the last row of the cut is outside 0 to R - 1 | `the source has R rows and the cut ends at row L` |
 | the last row of the cut is below its first row | `a cut of rows F to L: a cut ends at or after the row it begins at` |
 
-For a `Change`, check the order of the endpoints once. Check the
-bounds against every source started on that timer, even on a later
-row. Prefix each bounds error with `start of row Z: ` for the first
-start of that source. See SPEC.md 1.12 for report order.
+For `Change`, check endpoint order once. Check bounds against every
+source started on that timer, including later starts. Prefix bounds
+errors with `start of row Z: ` for each source's first start
+(SPEC.md 1.12).
 
-Changing only the cut at the repeat row can leave the previous
-effect running across the wrap. Rule 1(d) covers this warning.
+A cut change alone at repeat can leave the previous effect running
+across wrap (rule 1(d)).
 
 ### The forms
 
-| form | what it gains |
-|---|---|
-| JSON (json.md 6.1) | `first` and `last` columns in a timer object, 0 upward where the row sets a cut and -1 elsewhere |
-| CSV (csv.md 3.9) | `first` and `last` cells in a timer's row lines |
-| the record (SPEC.md 7.4) | `"first":F,"last":L` in the object of a start, after `mapping` |
-| the record (SPEC.md 7.4) | `"first":F,"last":L` in the object of a change with a cut, after `mapping` |
+Supply `first` and `last` together. The record always includes both
+for `Start` (default to the whole table). For `Change`, include them
+only for an explicit cut.
 
-A start or a change with a cut sets the two columns; another row leaves
-both at -1.
+| Form | Encoding |
+|---|---|
+| JSON (json.md 6.1) | Timer columns, nonnegative endpoints or -1 for both when absent |
+| CSV (csv.md 3.9) | Timer row cells, empty when absent |
+| Record (SPEC.md 7.4) | `"first":F,"last":L` after `mapping` |
 
 ### Compatibility
 
@@ -80,24 +77,20 @@ Version 8 introduced cuts. Earlier files use the whole source. In
 versions 8 to 12, `shape` 4 encodes a separate cut operation. From
 version 13 the cut is part of `Change` (json.md 6.8).
 
-## What it changes in YMXR
+<a id="what-it-changes-in-ymxr"></a>
+<a id="the-comparison"></a>
 
-[YMX #180](https://github.com/odipar/YMX/issues/180) led to the cut
-index in [YMXR #363](https://github.com/odipar/YMXR/pull/363). The
-table below compares the original proposals. For the current layout,
-see the [YMXR specification](https://github.com/odipar/YMXR/blob/main/doc/SPEC.md).
+## YMXR cut index
 
-- **A. Copy each cut.** Each copy has a separate end marker. Moving
-  the cut changes the numbering of the place and uses another source.
-- **B. Index the cuts.** Each entry stores both endpoints in 8 bytes.
-  The effect selects an entry. The tick compares the place with the
-  last row. This preserves source row numbers and permits different
-  cuts of a shared source.
-- **C. Store both endpoints in the row.** Bit 7 marks a set column,
-  leaving bits 6 to 0 for each endpoint. In the original sample, 5 of
-  34 sources exceeded 128 rows. The longest had 293.
+[YMXR #363](https://github.com/odipar/YMXR/pull/363) uses an 8-byte
+index entry per endpoint pair. Each effect selects a cut without
+renumbering shared source rows. Ticks compare place with the last
+row. See [the layout](https://github.com/odipar/YMXR/blob/main/doc/SPEC.md)
+and [size comparison](https://github.com/odipar/YMX/issues/180).
 
-### The comparison
+Copies need separate end markers and source numbers. Inline endpoints
+use bit 7 to mark a set column, leaving bits 6 to 0 for each endpoint.
+In the sample, 5 of 34 sources exceeded 128 rows. The longest had 293.
 
 | Property | A, copies | B, an index | C, columns |
 |---|---|---|---|

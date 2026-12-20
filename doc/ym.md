@@ -21,14 +21,12 @@ archive headers (2.5).
 | YM5! or YM6! | Header, D samples and three strings (2.1) | R0 to R15 |
 | YM3! or YM3b | Four format bytes (2.6) | R0 to R13 |
 
-**1.2** A *frame* represents one call of the dump's player. The
-sixteen bytes of a YM5 or YM6 frame include two effect counts in
-the I/O ports R14 and R15 (section 4). For a fourteen-byte YM3 frame,
-use 0 for both ports.
+**1.2** A *frame* represents one player call. For YM3, set both
+I/O ports R14 and R15 to 0.
 
-**1.3** Two *slots* use the high bits of four registers and the two I/O
-ports (section 4). Each is *on* or *off* per frame. An active slot
-specifies kind, voice, target, data value, prescaler and count.
+**1.3** Two effect *slots* use the high bits of four registers and
+the two ports (4). Each active slot specifies kind, voice, target,
+data value, prescaler and count.
 
 **1.4** Each of D digidrum *samples* contains S bytes, one level per byte.
 
@@ -47,28 +45,31 @@ F, past the last row.
 |---|---|---|
 | 0 | 4 | `YM5!` or `YM6!` |
 | 4 | 8 | `LeOnArD!` |
-| 12 | 4 | F, the frame count |
-| 16 | 4 | the attributes: bit 0 marks frames laid out one register at a time (2.4), and bit 2 marks samples of one level a byte (2.2); a reader skips the other bits |
-| 20 | 2 | D, the sample count |
-| 22 | 4 | the master clock, which a reader skips |
-| 26 | 2 | H, the frequency the dump's player was called at, in Hz |
-| 28 | 4 | L, the loop frame |
-| 32 | 2 | E, the byte count of the extra data |
-| 34 | E | the extra data, which a reader skips |
+| 12 | 4 | Frame count F |
+| 16 | 4 | Attributes. Read bits 0 (2.4) and 2 (2.2) only. |
+| 20 | 2 | Sample count D |
+| 22 | 4 | Master clock (skip) |
+| 26 | 2 | Player call rate H in Hz |
+| 28 | 4 | Loop frame L |
+| 32 | 2 | Extra byte count E |
+| 34 | E | Extra data (skip) |
 
-**2.2 The samples** follow the extra data: for each of the D samples in
-order, 4 bytes S then S bytes. With attribute bit 2 set, a byte is one
-level, its low four bits; otherwise its high four bits are the level and its
-low four are skipped.
+**2.2 Samples.** After the extra data, read D samples in order. Each
+starts with a 4-byte length S followed by S bytes. Extract one level
+per byte from the low four bits if attribute bit 2 is set, otherwise
+from the high four bits.
 
-**2.3 The strings** follow the samples: the name, the author and the
-comment, each bytes ended by a zero byte, decoded as ISO 8859-1. The
-comment's text is dropped; its zero byte is required as the others' are.
+**2.3 Strings.** Next read name, author and comment as ISO 8859-1.
+Require a zero byte after each string. Discard the comment.
 
-**2.4 The frames** follow the strings, 16 times F bytes: with attribute bit
-0 set, sixteen vectors of F bytes, vector r being register r of frames 0 to
-F - 1; otherwise F records of sixteen bytes, byte r of record f being
-register r of frame f. Bytes after the frames are skipped.
+**2.4 Frames.** Read 16 × F bytes after the strings. For frame f
+(0 to F - 1) and register r (0 to 15), use these byte offsets from
+the start of the frame data. Ignore trailing bytes.
+
+| Attribute bit 0 | Layout | Offset |
+|---|---|---|
+| Set | One vector per register | r × F + f |
+| Clear | One record per frame | 16 × f + r |
 
 **2.5 An archive.** Treat input as LHA if it has at least 22 bytes, byte
 0 is nonzero, bytes 2 to 4 are `-lh` and byte 6 is `-`. Read only the
@@ -105,62 +106,61 @@ off (4.2).
 
 ## 3. What is an error of a dump
 
-An error ends `ym-to-ymxs` with exit 1 and an empty output, reported by the
-line below (tools.md 4.1). The errors are found in this order, the first
-found reported: an archive that fails to unpack (2.5); the fields of 2.1 in
-offset order, the samples (2.2) and the strings (2.3), each where the input
-ends inside it; F and H, after the strings; the frames (2.4). For a YM3 dump
-the frames (2.6) are the one error after the format.
+Report the first error on standard error. Exit 1 with empty standard
+output (tools.md 4.1). Unpack any archive first (2.5, 3.1), then check
+the format. For YM3 check only the frame data (2.6). For YM5 and YM6
+read header fields in offset order, then samples and strings. Check
+F and H after the strings, then check frame size.
 
-| line | where |
+| Report | Condition |
 |---|---|
-| `not a YM3!, YM3b, YM5! or YM6! dump: it opens with "XXXX"` | bytes 0 to 3 are none of the four, XXXX those bytes as ASCII characters, a byte above 127 as U+FFFD |
-| `the frames of a YM3! dump are B bytes, and a frame is 14 bytes` | the bytes of a YM3 dump after byte 3, less the 4 of `YM3b`, are 0 or leave a remainder on 14, B being those bytes; `YM3b` in place of `YM3!` for that format |
-| `the check string after YM5! is not there` | bytes 4 to 11 are not `LeOnArD!`; `YM6!` in place of `YM5!` for that format |
-| `a header field declares B bytes and L are left` | Input ends inside a header field with L bytes left. B is 4 at offset 0 and 8 at offset 4. Read the remaining fields in 2.1 and each sample size in 2.2 two bytes at a time (B = 2). |
-| `the extra data declares E bytes and L are left` | the input ends inside the extra data |
-| `digidrum N declares S bytes and the file is shorter than that` | sample N, numbered from 0, declares more bytes than are left |
-| `a header string with no zero after it` | the input ends inside one of the three strings |
+| `not a YM3!, YM3b, YM5! or YM6! dump: it opens with "XXXX"` | Unknown format. Decode bytes 0 to 3 as ASCII, replacing each byte above 127 with U+FFFD. |
+| `the frames of a YM3! dump are B bytes, and a frame is 14 bytes` | Frame data length B is zero or indivisible by 14. For `YM3b` use that signature in the message and exclude the final 4 bytes from B. |
+| `the check string after YM5! is not there` | Bytes 4 to 11 differ from `LeOnArD!`. For `YM6!` use that signature in the message. |
+| `a header field declares B bytes and L are left` | L < B. Read 4 bytes at offset 0, 8 at offset 4 and all other fields and sample lengths in 2-byte units (B = 2). |
+| `the extra data declares E bytes and L are left` | L < E |
+| `digidrum N declares S bytes and the file is shorter than that` | Sample N (from 0) exceeds remaining bytes |
+| `a header string with no zero after it` | Unterminated string |
 | `a frame count of F` | F is 0 or above 2,147,483,647 |
 | `a player frequency of H Hz` | H is 0 |
-| `the frames declares B bytes and L are left` | B, 16 times F, is above the L bytes left |
-| `this is an archive with a dump inside, and it does not unpack: <reason>` | the input is an archive (2.5), and the reason is one of 3.1 |
+| `the frames declares B bytes and L are left` | B = 16 × F exceeds L bytes left |
+| `this is an archive with a dump inside, and it does not unpack: <reason>` | Archive error (3.1) |
 
-**3.1 The reasons an archive fails to unpack:** `LHA header extends beyond
-the file`, the header size plus 2 above the input's length; `LHA header
-level N; YM archives use level 0`, byte 20 being N; `LHA header checksum
-mismatch`; `LHA member is truncated`, the packed size below 0 or above the
-bytes after the header, or for a stored member the unpacked size above
-them; `LHA member claims a negative size`; `unsupported LHA method
-<method>`, other than `-lh0-` and `-lh5-`.
+**3.1 Archive errors.** Substitute the reason below for `<reason>`.
+
+| Reason | Condition |
+|---|---|
+| `LHA header extends beyond the file` | Hdr + 2 exceeds file length |
+| `LHA header level N; YM archives use level 0` | Byte 20 is N ≠ 0 |
+| `LHA header checksum mismatch` | Incorrect sum (2.5) |
+| `LHA member is truncated` | Packed size negative or larger than remaining input, or stored member's unpacked size exceeds remaining input |
+| `LHA member claims a negative size` | Negative unpacked size |
+| `unsupported LHA method <method>` | Method other than `-lh0-` or `-lh5-` |
 
 ---
 
 ## 4. The slots
 
-**4.1** Each slot is in three registers of the frame and runs on one
-timer:
+**4.1** Read these fields from each frame.
 
 | slot | code | prescaler | count | timer |
 |---|---|---|---|---|
 | 0 | R1, bits 7 to 4 | R6, bits 7 to 5 | R14 | A |
 | 1 | R3, bits 7 to 4 | R8, bits 7 to 5 | R15 | D |
 
-**4.2** A slot is read as follows, the *code* being the code register's
-byte with its low four bits cleared:
+**4.2** Clear the low four bits of the code byte. The slot is off
+if the voice selector, prescaler selector or count is 0. Otherwise
+decode these fields in order.
 
-1. The voice is bits 5 and 4 of the code: 0 marks the slot off; 1, 2 and
-   3 are voices A, B and C, voice number v 0, 1 and 2.
-2. The prescaler is the top three bits of the prescaler register: 1 to 7
-   are 4, 10, 16, 50, 64, 100 and 200; 0 marks the slot off.
-3. The count is the count register's byte, 1 to 255; 0 marks the slot
-   off.
-4. The kind, in a YM6! dump, is bits 7 and 6 of the code: 0 a square
-   wave, 1 a recording, 2 a sinus, 3 a buzzer. In a YM5! dump slot 0 is
-   a square wave and slot 1 a recording.
-5. The target is `setR13` for a buzzer, else `setR8`, `setR9` or
-   `setR10` for voice A, B or C.
-6. The data value is the low five bits of the voice's volume register.
+| Field | Rule |
+|---|---|
+| Voice | Code bits 5 and 4 select 1 = A, 2 = B, 3 = C. Subtract 1 for voice number v (0 to 2). |
+| Prescaler | Selectors 1 to 7 map to 4, 10, 16, 50, 64, 100 and 200 respectively. |
+| Count | Unsigned byte, 1 to 255 |
+| Kind in YM6! | Code bits 7 and 6 select 0 = square wave, 1 = recording, 2 = sinus, 3 = buzzer. |
+| Kind in YM5! | Slot 0 = square wave, slot 1 = recording |
+| Target | Buzzer uses `setR13`. Otherwise A, B and C use `setR8`, `setR9` and `setR10` respectively. |
+| Data | Low five bits of the selected voice's volume register |
 
 ---
 
@@ -179,12 +179,11 @@ and select each by number (SPEC.md 1.9).
 | a buzzer | `buzzer N` | N | row 0 |
 | a recording | `recording N` | the levels of sample N in order (2.2), then 13 | plays once |
 
-Note: the closing 13 of a recording leaves the volume register at mid-scale,
-so the step to the value the row sets it back to is small.
+Note: The final 13 leaves the volume near mid-scale to limit the
+change on release.
 
-**5.2 A slot that is dropped.** A sinus slot, and a recording slot whose
-data value is D or above, are skipped: the slot is off for the frame, and
-the figure of dropped slots (section 9) rises by one.
+**5.2 Dropped slots.** Turn off sinus slots and recordings with
+N ≥ D for this frame. Count each dropped slot once (9).
 
 ---
 
@@ -282,15 +281,15 @@ last frame.
 
 ## 8. The tune
 
-**8.1** The title is the dump's name, the composer its author, the
-writer `ym-to-ymxs`, the rate H; F rows, row f the registers of section
-6 and the operations of section 7 for frame f.
+**8.1** Use name as title, author as composer, `ym-to-ymxs` as writer
+and H as rate. Emit F rows. Row f combines the registers (6) and
+operations (7) for frame f.
 
-**8.2** With `-r` the tune plays once; with `-rROW` it repeats to row
-ROW, unbounded (tools.md 9.3).
+**8.2** The last `-rROW` overrides `-r` in any position. Accept ROW
+from 0 to 2,147,483,647 even if ROW ≥ F (tools.md 9.2, 9.3). With
+`-r` alone, play once.
 
-**8.3** With both flags absent the tune repeats to row L, the loop frame,
-where L is 0 to F - 1, and to row 0 otherwise.
+**8.3** Without either flag, repeat at L if 0 ≤ L < F, otherwise at 0.
 
 **8.4** Keep the timer values from section 7 (SPEC.md 1.7). Omit a
 target, prescaler or count only if it matches the kept value before the
@@ -312,10 +311,9 @@ where each is above 0:
 | `frames a recording kept a square wave off its voice` | for each frame and slot preempted (7.3) |
 | `recordings cut at the row the tune repeats to` | for each slot whose recording runs into the repeat row (7.4, step 1) |
 
-The end frame of a recording is reckoned (7.4 step 4): the dump marks the
-start of a recording alone, and a recording whose reckoned end is past the
-repeat row is stopped at that row (7.4 step 3), the rows of its source after
-that point unplayed.
+The dump marks recording starts only. If the calculated end (7.4,
+step 4) falls after repeat and the slot is off there, step 3 stops
+the recording and skips the rest of the sample.
 
 ---
 

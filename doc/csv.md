@@ -13,31 +13,29 @@ All other clauses are normative.
 
 ## 1. Terms
 
-**1.1** Use the terms in SPEC.md and json.md 1.1 and 1.2. The reader
-and emitter here use CSV. Clause 1.5 defines a *block*.
+**1.1** Use SPEC.md and json.md 1.1 and 1.2 with CSV as the file
+format.
 
-**1.2** A *file* is UTF-8 text. Skip one initial byte order mark
-(U+FEFF). A *line* ends at a line feed (U+000A) or the end of the
-file. Strip one trailing carriage return (U+000D) from each line.
-Preserve any other carriage returns.
+**1.2** Read UTF-8. Skip one initial byte order mark (U+FEFF). End
+each *line* at line feed (U+000A) or end of file. Strip one trailing
+carriage return (U+000D) per line. Preserve all others.
 
 **1.3** *White space* has the Unicode property White_Space. A *blank
-line* is empty or contains only white space and commas. Note: this
-includes separators padded with commas by a spreadsheet.
+line* is empty or contains only white space and commas (2.1).
 
-**1.4** A *heading line* begins with `###`; its *name* is the text after
-`###` with leading white space, and trailing white space and `,`, removed.
+**1.4** A *heading line* starts with `###`. For its *name*, remove
+the prefix, leading white space and any trailing mix of white space
+and commas.
 
-**1.5** A *block* is a heading line, the *column line* after it, and the
-*row lines* after that (2.2); its name is the heading line's, and the
-cells of the column line are the *column names*.
+**1.5** A *block* consists of a heading, a *column line* of *column
+names* and subsequent *row lines* (2.2). The heading names the block.
 
-**1.6** A *cell* is one value of a line as 2.3 splits it; an *empty cell* is
-the empty text; a *quoted cell* begins with `"`.
+**1.6** Each *cell* is a field after splitting (2.3). An *empty cell*
+has zero characters. A *quoted cell* starts with `"`.
 
-**1.7** A *whole number* in a cell is an optional `+` or `-` and the
-digits `0` to `9`, -2,147,483,648 to 2,147,483,647, with any white space
-before and after it, which a reader removes.
+**1.7** Trim white space around a *whole number*. Require an optional
+`+` or `-` followed by digits `0` to `9` and a value from -2,147,483,648
+to 2,147,483,647.
 
 **1.8** Number tune blocks from 1. Within each tune, number sources
 and transformations separately from 1, all in block order. In
@@ -49,14 +47,13 @@ from 0 in file order. Ignore their `row` and `key` cells on input.
 
 ## 2. Lines and cells
 
-**2.1** Skip blank lines with one exception. In a `source` or
-`transformation` block, count a blank line containing a comma as
-the first row if the block has yet to supply a row. Its cells are
-empty. This represents, for example, an unnamed source that plays once.
+**2.1** Skip blank lines except before the first data row of a
+`source` or `transformation` block. There, a blank line containing a
+comma supplies the first row with empty cells, for example an unnamed
+source that plays once.
 
-**2.2** After skipping blank lines, require a heading first. Each
-heading opens a block. Read a column line, then row lines until the
-next heading or the end of the file.
+**2.2** Require a heading first. After each heading read a column
+line, then rows up to the next heading or end of file.
 
 **2.3** Split at commas outside quotes.
 
@@ -69,11 +66,9 @@ next heading or the end of the file.
   text through the end of the line. A line with all its commas
   inside quotes forms one cell.
 
-**2.4** A row cell belongs to the column at the same index in the column
-line. A reader finds columns by name, using the first occurrence of a
-duplicate name. Missing cells and absent columns read as empty cells.
-The reader skips cells beyond the last column name and columns outside
-the block's list in section 3.
+**2.4** Match cells to columns by position. For each column name
+in section 3 use its first occurrence. Read absent columns and
+missing cells as empty. Ignore unlisted columns and extra cells.
 
 **2.5** Quote a cell if it contains a comma or double quote, begins
 with `#`, or begins or ends with white space. Enclose it in double
@@ -81,9 +76,8 @@ quotes and double each internal quote. Emit other cells unchanged,
 except that a single empty cell on a row must be `""` (2.1).
 Note: an unquoted `###` at the start of a line opens a block.
 
-**2.6** An emitter reports an error for any value containing a line feed
-or carriage return (5.4). A line feed always ends the line, even inside a
-quoted cell.
+**2.6** Reject line feeds and carriage returns on output (5.4).
+A line feed ends the line even inside quotes.
 
 ---
 

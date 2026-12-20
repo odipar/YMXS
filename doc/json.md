@@ -12,22 +12,20 @@ informative. All other clauses are normative.
 
 ## 1. Terms
 
-**1.1** The *structure* and its terms are defined in SPEC.md 1.
+**1.1** Use the *structure* and terms of SPEC.md 1.
 
-**1.2** A *reader* reads a file of this form into the structure; an
-*emitter* emits a file from the structure. A *writer* is the role of
-SPEC.md; the key `writer` (3.1) is text of the structure. A *player* reads
-the structure alone.
+**1.2** A *reader* converts a file to the structure. An *emitter*
+converts it back. A *player* reads only the structure. Distinguish
+the *writer* role (SPEC.md) from the `writer` text field (3.1).
 
-**1.3** Read a *file* as UTF-8. Skip one initial byte order mark (U+FEFF)
-if present. Read only the first JSON value (RFC 8259), which must be an
-object (section 2). Note: tools.md 8 describes a tool for reading multiple
-values.
+**1.3** Read UTF-8. Skip one initial byte order mark (U+FEFF). Read
+only the first JSON value (RFC 8259), an object (2).
+Note: For multiple values see tools.md 8.
 
-**1.4** An *object* and an *array* are JSON's; a *text* is a JSON string; a
-*whole number* is a JSON number written as an optional `-` and digits,
--2,147,483,648 to 2,147,483,647. `null` is the value of one key, `repeat`
-(3.1, 4.1).
+**1.4** Use JSON objects and arrays. *Text* is a JSON string.
+A *whole number* is a JSON number of digits with optional leading
+`-`, from -2,147,483,648 to 2,147,483,647. Only `repeat` accepts
+`null` (3.1, 4.1).
 
 **1.5** A *column* encodes R cells for R tune rows (3.1). Cell i
 belongs to row i. Each element encodes one cell except for runs (1.9).
@@ -61,13 +59,13 @@ occupy one cell each (5.3, 6.8).
 
 ## 2. The file
 
-**2.1** One object:
+**2.1** Read one object.
 
-| key | value | meaning |
-|---|---|---|
-| `format` | the text `ymxs` | this form |
-| `version` | the whole number 14, or 13, 12, 11, 10, 9, 8, 7, 6, 5, 4 or 3 for a file of a version before it (2.4) | the version of the structure |
-| `tunes` | an array of tune objects (section 3); an empty array is an error of the structure (2.3) | the tunes of the multi; tune n is the element at index n minus 1 |
+| Key | Value |
+|---|---|
+| `format` | Text `ymxs` |
+| `version` | Structure version, whole number 3 to 14 (2.4) |
+| `tunes` | Array of tune objects (3), tune n at index n - 1 |
 
 **2.2** Read listed keys and skip unknown ones. Emit only the listed
 keys, once each, in the order of the corresponding section.
@@ -99,22 +97,22 @@ errors of the form (8.1).
 
 ## 3. A tune
 
-**3.1** An object, R the value of `rows`:
+**3.1** Each tune is an object with R rows.
 
-| key | value | meaning |
+| Key | Value | Meaning |
 |---|---|---|
-| `title` | a text | the tune's title |
-| `composer` | a text | the tune's composer |
-| `writer` | a text | the program or the person that produced the tune |
-| `rate` | a whole number, 1 upward | the tune's rate: the frames a second the player is called at |
-| `rows` | a whole number R, 1 upward | the row count: the length of every column of the tune |
-| `repeat` | a whole number from 0 to R minus 1, or `null` | the repeat row; `null` marks a tune that plays once |
-| `sources` | an array of source objects (section 4) | the sources of the tune, in number order (SPEC.md 1.9) |
-| `transformations` | an array of transformation objects (3.7) | the transformations of the tune, in number order (SPEC.md 1.9) |
-| `registers` | an object (section 5) | the registers the rows set, a column a register |
-| `syncs` | an object (5.4) | the voices the rows sync, a column a voice (SPEC.md 3.9) |
-| `syncSteps` | an object (5.5) | the sync lengths the rows set, a column a voice (SPEC.md 1.6, 3.9.1) |
-| `timerA`, `timerB`, `timerC`, `timerD` | an object each (section 6) | the operations the rows perform on the effect of that timer, a column a field |
+| `title` | Text | Title |
+| `composer` | Text | Composer |
+| `writer` | Text | Program or person that produced the tune |
+| `rate` | Whole number ≥ 1 | Player calls per second |
+| `rows` | Whole number R ≥ 1 | Expanded column length |
+| `repeat` | Whole number 0 to R - 1 or `null` | Repeat row or play once |
+| `sources` | Array (4) | Sources in number order (SPEC.md 1.9) |
+| `transformations` | Array (3.7) | Transformations in number order (SPEC.md 1.9) |
+| `registers` | Object (5) | Column per register |
+| `syncs` | Object (5.4) | Syncs per voice (SPEC.md 3.9) |
+| `syncSteps` | Object (5.5) | Lengths per voice (SPEC.md 1.6, 3.9.1) |
+| `timerA`, `timerB`, `timerC`, `timerD` | Object each (6) | Column per timer field |
 
 **3.2** Require `title`, `composer`, `writer`, `rate`, `rows` and
 `sources`. From version 7 also require `transformations`.
@@ -140,20 +138,18 @@ including unused entries (SPEC.md 1.9).
 
 **3.6** Row i combines cell i of every tune column (1.5).
 
-**3.7 A transformation.** An object, E the length of `entries`:
+**3.7 A transformation.** Require both fields.
 
-| key | value | meaning |
+| Key | Value | Meaning |
 |---|---|---|
-| `name` | a text | the transformation's name, text for display and for reports; a player skips it |
-| `entries` | an array of E whole numbers | the entries of the transformation (SPEC.md 3.6.1): entry k, the value written for key k, is the element at index k |
+| `name` | Text | Display and reports only |
+| `entries` | Array of E whole numbers | Element k is the value for key k (SPEC.md 3.6.1) |
 
-`name` and `entries` are present in every transformation. An element of
-`entries` other than a whole number is an error (8.1). An E outside 1 to
-256, and an entry outside 0 to 255, are errors of the structure (SPEC.md
-1.11, 8.3).
+Reject elements other than whole numbers as form errors (8.1).
+E outside 1 to 256 or a value outside 0 to 255 is a structure error
+(SPEC.md 1.11, 8.3).
 
-**3.8** Transformation n is selected by a part of number n (6.7, SPEC.md
-3.6.3).
+**3.8** Part n selects transformation n (6.7, SPEC.md 3.6.3).
 
 ---
 
@@ -178,29 +174,26 @@ assume width 1 in this case. For wider targets, stop at
 step 8 of 7.1 with `a source of 1 values a row on setRn, which reads U`
 (8.1).
 
-**4.3** Validate source values through the parts of each start: identity
-values must fit the target register; transformation keys must fit the
-entry list, and the selected entries must fit the register. Repeat this
-for every change of the mapping on that timer (SPEC.md 3.6.5; ranges in
-5.1). Failures are errors of the structure (8.3).
+**4.3** Check each start and every mapping change on that timer
+(SPEC.md 3.6.5). Identity values must fit the register (5.1).
+Transformation keys must index an entry whose value fits the register.
+Violations are structure errors (8.3).
 
 ---
 
 ## 5. The registers
 
-**5.1** `registers` is an object whose keys are among `r0` to `r13`,
-each with a column; `rn` is Rn of SPEC.md 2, its values in the
-register's range:
+**5.1** Object `registers` maps `rn` to a column for Rn (SPEC.md 2).
 
-| key | register | range |
+| Key | Register field | Range |
 |---|---|---|
-| `r0`, `r2`, `r4` | R0, R2, R4: the low byte of the tone period of voice A, B and C | 0 to 255 |
-| `r1`, `r3`, `r5` | R1, R3, R5: the high four bits of the tone period of voice A, B and C | 0 to 15 |
-| `r6` | R6: the noise period | 0 to 31 |
-| `r7` | R7: mixing, six bits | 0 to 63 |
-| `r8`, `r9`, `r10` | R8, R9, R10: the volume of voice A, B and C | 0 to 31 |
-| `r11`, `r12` | R11, R12: the low byte and the high byte of the envelope period | 0 to 255 |
-| `r13` | R13: the envelope shape | 0 to 15 |
+| `r0`, `r2`, `r4` | Tone A, B, C low byte | 0 to 255 |
+| `r1`, `r3`, `r5` | Tone A, B, C high four bits | 0 to 15 |
+| `r6` | Noise period | 0 to 31 |
+| `r7` | Mixer, six bits | 0 to 63 |
+| `r8`, `r9`, `r10` | Volume A, B, C | 0 to 31 |
+| `r11`, `r12` | Envelope period, low then high byte | 0 to 255 |
+| `r13` | Envelope shape | 0 to 15 |
 
 **5.2** Emit only registers set by at least one row. An omitted column
 reads as -1 throughout.
@@ -229,28 +222,29 @@ length at the row that sets it (8.3).
 ## 6. The effects
 
 **6.1** In versions 13 and 14, `timerA` through `timerD` contain columns
-for fields set on at least one row. Use -1 for an unset cell. For
-earlier versions see 6.8.
+for fields set on at least one row. Use -1 for an omitted value or
+clear flag. A start or change can set the divisor, count, resets,
+mapping and cut. For earlier versions see 6.8.
 
 T identifies the timer. S and M count sources and transformations.
 R counts tune rows. V counts rows of the started source, 1 for copy
 from frame (SPEC.md 3.8). For a cut change check V for every start on T.
 
-| key | value at a row that sets it | meaning |
+| Key | Supplied value | Meaning |
 |---|---|---|
-| `source` | 0 to S | the number of the source of a start (1.7), 0 for copy from frame (SPEC.md 3.8) |
-| `target` | 0 to 30 | the target of a start, of that number (SPEC.md 3.1.2): 0 to 13 is `setRn`, 14 to 24 the targets of two and three registers, and 25 to 30 the targets of a sync |
-| `prescaler` | 4, 10, 16, 50, 64, 100 or 200 | the divisor of the prescaler of a start or a change |
-| `count` | 0 to 255 | the count of a start or a change, the value of the timer's data register |
-| `timerReset` | 1 | `timerReset` of a start or a change set; -1 is clear |
-| `placeReset` | 1 | `placeReset` of a start or a change set; -1 is clear |
-| `deferred` | 1 | `deferred` of a start set (SPEC.md 3.5); -1 is clear |
-| `mapping` | an object of columns `r0` to `r13` (6.7) | the parts of the mapping of a start or a change, a column a register |
-| `first` | 0 to V - 1 | First row of the cut (SPEC.md 3.7.1) |
-| `last` | `first` to V - 1 | Last row of the cut |
-| `stop` | 1 | a stop |
-| `claim` | 1 | a claim of Timer T at the row (SPEC.md 1.6, 4.7); -1 is clear |
-| `restore` | 1 | a restore of Timer T at the row (SPEC.md 1.6, 4.7); -1 is clear |
+| `source` | 0 to S | Source number (1.7), 0 for copy from frame (SPEC.md 3.8) |
+| `target` | 0 to 30 | 0 to 13 select `setRn`, 14 to 24 select two or three registers, 25 to 30 select sync targets (SPEC.md 3.1.2) |
+| `prescaler` | 4, 10, 16, 50, 64, 100 or 200 | Timer divisor |
+| `count` | 0 to 255 | Timer data register |
+| `timerReset` | 1 | Reset timer |
+| `placeReset` | 1 | Reset place |
+| `deferred` | 1 | Defer start (SPEC.md 3.5) |
+| `mapping` | Object of columns `r0` to `r13` (6.7) | Mapping part per register |
+| `first` | 0 to V - 1 | First row of cut (SPEC.md 3.7.1) |
+| `last` | `first` to V - 1 | Last row of cut |
+| `stop` | 1 | Stop timer |
+| `claim` | 1 | Claim timer T (SPEC.md 1.6, 4.7) |
+| `restore` | 1 | Restore timer T (SPEC.md 1.6, 4.7) |
 
 **6.2** At row i use the first matching case below. A field is supplied
 if its expanded cell differs from -1. For `mapping`, test each part

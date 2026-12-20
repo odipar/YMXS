@@ -1,60 +1,77 @@
-# YMXS - Atari ST tune data
+<a id="ymxs---atari-st-tune-data"></a>
 
-YMXS defines the register writes and timer effects in a tune. Use the
-tools here to import, check and edit tunes. To hear one on an Atari ST
-or in an emulator, use [YMXR](https://github.com/odipar/YMXR).
+# YMXS - edit Atari ST music
+
+With YMXS you can edit Atari ST music in a spreadsheet or export
+it from a tracker as JSON. Each row can change the pitch or volume
+of a voice, start a drum or stop an effect.
 
 **AI wrote most of YMXS.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
 
 ## Getting started
 
-Download the [tools](https://github.com/odipar/YMXS/releases) for
-Windows, macOS or Linux on x64 or arm64. Unzip them and add their
-directory to your path. Try [packed.ym](src/test/resources/packed.ym)
-or a YM3, YM5 or YM6 dump.
+The [YMXR package][all] includes all the editing tools and the
+player. For editing alone, use the [YMXS package][tools].
+Unzip the package for Windows, macOS or Linux (x64 or arm64) and
+add its directory to your `PATH`.
+
+[player]: https://github.com/odipar/YMXR#converting-and-playing
+[all]: https://github.com/odipar/YMXR/releases
+[tools]: https://github.com/odipar/YMXS/releases
+
+## Change where the music loops
+
+Save a YM3, YM5 or YM6 file or [this sample][sample] as `tune.ym`.
+Open a terminal in the same folder. On Windows, use Command Prompt.
+Already have `tune.json` from [YMX](https://github.com/odipar/YMX)?
+Skip the first command.
+
+[sample]: https://github.com/odipar/YMXR/blob/adf66b1907b0dadc1b92d9577aa28b3ef643fa36/ym/test/Turrican%20-%20world%204-3.ym
 
 ```bash
-ym-to-ymxs < packed.ym > tune.json
-ymxs-check < tune.json > checked.json
-ymxs-json-to-csv < checked.json > tune.csv
+ym-to-ymxs < tune.ym > tune.json
+ymxs-json-to-csv < tune.json > tune.csv
 ```
 
-**Can I edit the CSV in a spreadsheet?** Yes. Keep headings and column
-names, save with comma separators and [convert back](doc/csv.md).
+Open `tune.csv` in a text editor or spreadsheet. In the `tune` block,
+set `repeat` to the row where the loop should begin. Use `0` for the
+first row or clear the cell to play once.
+
+Keep the headings and column names. Save as comma-separated text,
+then convert back to JSON and check the result.
 
 ```bash
 ymxs-csv-to-json < tune.csv | ymxs-check > edited.json
 ```
 
-**Why warn about valid input?** `ymxs-check` passes it through unchanged
-and reports [writer rule](doc/SPEC.md#6-the-rules-a-writer-satisfies)
-violations on standard error. See the [command guide](doc/tools.md) for
-exit codes, repeat options and `ymxs-merge`.
+`ymxs-check` reports [warnings](doc/SPEC.md#6-the-rules-a-writer-satisfies)
+in the terminal and passes a valid tune through unchanged.
+[Play `edited.json` with YMXR][player].
 
-## Reading and playback
+<a id="reading-and-playback"></a>
 
-**Why does the volume keep changing on row 2?** In *Four rows, one
-square* ([CSV](doc/tunes/example.csv), [JSON](doc/tunes/example.json)),
-the host plays one row per **frame** at 50 Hz. Each Timer A interrupt
-is a **tick**. While Timer A runs, each tick writes the next value
-from source 1 to R8, alternating 13 and 0.
+## How a tune works
 
-| Row | Timer A in the CSV | Result |
-|---|---|---|
-| 0 | Start at prescaler 50, count 60 | Begin the square wave. |
-| 1 | Change count to 61 | Slow the ticks at the same prescaler. |
-| 2 | No `timerA` entry | Change only the tone period (R0 and R1). The square continues. |
-| 3 | Stop | Stop Timer A before writing 12 to R8. Repeat from row 0. |
+In *Four rows, one square* ([CSV](doc/tunes/example.csv),
+[JSON](doc/tunes/example.json)), the player reads one row per
+**frame**, 50 times a second. Row 0 starts Timer A. Each timer
+interrupt, or **tick**, switches the volume of voice A between
+13 and 0.
 
-To change the tick rate, edit `count` in `timerA`. To change the
-volume levels, edit the two rows in `value`.
+Row 1 slows the ticks. Row 2 changes the pitch. It has no timer
+command, so the effect continues until row 3 stops it and sets the
+volume to 12. The tune then repeats.
 
-See the [frame order](doc/SPEC.md#4-what-a-frame-does),
-[tick order](doc/SPEC.md#5-what-a-tick-does) and
-[record for these four rows](doc/SPEC.md#7-what-a-recorder-reports).
+In the CSV, `count` in `timerA` controls the tick rate. The two
+rows in `value` set the volume levels. See [what the player writes][trace].
 
-## Writing a tune
+[trace]: https://github.com/odipar/YMXR#reading-and-playback
+
+<details>
+<summary>More examples and playback rules</summary>
+
+<a id="writing-a-tune"></a>
 
 | Task | Example | Rule |
 |---|---|---|
@@ -66,37 +83,49 @@ See the [frame order](doc/SPEC.md#4-what-a-frame-does),
 | Restart a square wave | [Sync](doc/conformance/tunes/sync.json) | [Square sync](doc/square-sync.md) |
 | Share a timer with the host | [Claims](doc/conformance/tunes/claims.json) | [Frames](doc/SPEC.md#4-what-a-frame-does) |
 
-## Implementing a player or a reader
+See the [command guide](doc/tools.md) for checking and merging tunes.
+The [YM import rules](doc/ym.md) cover effects and repeat options.
 
-Start with the [specification](doc/SPEC.md). A multi contains tunes
-numbered from 1. Rows start at 0. A player selects its binary layout.
+</details>
 
-- [JSON](doc/json.md) encodes every tune. [CSV](doc/csv.md) requires
-  text free of carriage returns and line feeds.
-- [YM import](doc/ym.md) defines how a dump becomes a tune.
-- Compare frame records with the [conformance kit](doc/conformance).
-  Test tick writes separately.
+<a id="implementing-a-player-or-a-reader"></a>
 
-## Building
+<details>
+<summary>Implementing a reader or player</summary>
 
-Use Java 23 and Maven for the [Java implementation](src/main/java/org/ymxs).
-Run `mvn test` from the repository root. See the [build instructions](doc/tools.md#11-the-two-trees)
-for the scripts in [bin](bin), pipe tests and comparisons with Go.
+[YMXS](doc/SPEC.md) defines the tune and its playback. [JSON](doc/json.md)
+and [CSV](doc/csv.md) encode the tune. A player can use a separate
+binary layout. See the [frame order](doc/SPEC.md#4-what-a-frame-does)
+and [tick order](doc/SPEC.md#5-what-a-tick-does).
 
-Build and test the [Go module](go) from the repository root.
+Compare [frame records](doc/SPEC.md#7-what-a-recorder-reports) with
+the [conformance kit](doc/conformance). Test timer writes separately.
+
+</details>
+
+<a id="building"></a>
+
+<details>
+<summary>Building the tools from source</summary>
+
+Use Java 23 and Maven for the [Java tools](src/main/java/org/ymxs).
+Run `mvn test` from the repository root. See the
+[build guide](doc/tools.md#11-the-two-trees) for scripts and tests.
+For [Go](go), run
 
 ```bash
 (cd go && go test ./... && go build ./cmd/...)
 ```
 
-To use the module in another Go project, run
+To use YMXS in another Go project, run
 
 ```bash
 go get github.com/odipar/ymxs/go@v0.14.1
 ```
 
-See [releases](doc/RELEASES.md) for packages and file compatibility.
-[YMX](https://github.com/odipar/YMX) lists the other projects.
+See [file compatibility](doc/RELEASES.md).
+
+</details>
 
 ## License
 

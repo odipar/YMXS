@@ -7,9 +7,15 @@ through a command. From `go/`, for the Java tool of this repository:
 go run ./cases/check ../bin/ym-to-ymxs
 ```
 
-From any directory, use `github.com/odipar/ymxs/go/cases/check@<tag>` with
-the Go tag of a release from 0.16.0. Arguments after the program come
-before those of a case, for example `node ymxs-node.mjs ym-to-ymxs`.
+From any directory, use the [release tag](../../doc/RELEASES.md), 0.16.0 or
+later, without the `go/` prefix of the Go tag:
+
+```bash
+go run github.com/odipar/ymxs/go/cases/check@v0.16.0 path/to/ym-to-ymxs
+```
+
+Arguments after the program come before those of a case, for example
+`node ymxs-node.mjs ym-to-ymxs`.
 
 | Exit code | Result |
 |---|---|

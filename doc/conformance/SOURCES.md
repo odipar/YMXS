@@ -21,4 +21,4 @@
 | `even-syncs` | Version 11. Length 2 on `syncToneA` at rows 2 and 3, B at 4 and C at 6. Record C's length without a sync (json.md 2.4, SPEC.md 7.4). |
 | `sync-steps` | Copy on syncToneA at lengths 2, 8, 1 and 3. Sync B at 3 and 16 and C at 1. Set a C length without sync (3.9). |
 | `kept` | Version 13. Keep target, rate and syncVoiceA length. Set idle Timer B's rate. Record Timer D's R8 mapping change even though D is outside the tune. Include an unused source and transformation and runs of -1 (1.7, 3.6.3, 3.9, json.md 1.9). |
-| `claims` | Version 14. Claim C at rows 1 and 5, stop and restore it at 3. Reuse its target and rate at 5. Claim, start and restore D on one row alongside implicit A (1.10, 4.7). |
+| `claims` | Version 15. Claim C at rows 1 and 5, stop and restore it at 3. Reuse its target and rate at 5. Claim, start and restore D on one row alongside implicit A (1.10, 4.7, json.md 6.1). |

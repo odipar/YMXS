@@ -229,10 +229,10 @@ final class TextTest {
         String on = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(target)).getMessage());
         assertTrue(on.contains("target 14, and version 3 reaches 0 to 13"), on);
-        String later = three.replace("\"version\":3", "\"version\":15");
+        String later = three.replace("\"version\":3", "\"version\":16");
         String other = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(later)).getMessage());
-        assertEquals("version 15, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14",
+        assertEquals("version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
                 other);
     }
 
@@ -492,7 +492,7 @@ final class TextTest {
         String expected = """
                 {
                   "format": "ymxs",
-                  "version": 14,
+                  "version": 15,
                   "tunes": [
                     {
                       "title": "keys",
@@ -974,7 +974,7 @@ final class TextTest {
                 Optional.empty(), false, false);
         assertEquals(Tunes.multi(thirteen(count)), Text.read(THIRTEEN));
         assertEquals(THIRTEEN.replaceAll("\\s+", "").replace(",-1,-1]", ",-2]")
-                .replace("[-1,-1,1]", "[-2,1]").replace("\"version\":13", "\"version\":14"),
+                .replace("[-1,-1,1]", "[-2,1]").replace("\"version\":13", "\"version\":15"),
                 Text.write(Text.read(THIRTEEN))
                 .replaceAll("\\s+", ""), "an emitter emits the columns some row sets, a run"
                 + " of two cells of -1 as -2");
@@ -1175,14 +1175,14 @@ final class TextTest {
         return out.toString();
     }
 
-    /** A tune of version 14 of six rows with a run in every kind of column
+    /** A tune of version 15 of six rows with a run in every kind of column
      *  of runs: a register, a sync length, each column of a timer object and
      *  a column of its mapping. Timer A starts at row 0, changes its
      *  prescaler and its count at row 2 and its mapping at row 3, starts
      *  again, deferred, at row 4 and stops at row 5; the column of syncs is
      *  0 and 1 without runs. */
     private static final String RUNS = """
-            {"format":"ymxs","version":14,"tunes":[{"title":"runs","composer":"",
+            {"format":"ymxs","version":15,"tunes":[{"title":"runs","composer":"",
             "writer":"TextTest","rate":50,"rows":6,"repeat":0,
             "sources":[{"name":"square","repeat":0,"values":[13,0]}],
             "transformations":[{"name":"half",
@@ -1549,7 +1549,7 @@ final class TextTest {
                         .getMessage()));
     }
 
-    // ------------------------- claims and restores, version 14
+    // --------------------- claims and restores, versions 14 and 15
 
     /** {@link #THIRTEEN} at version 14, with a claim of Timer A at row 0
      *  and its restore at row 2, and a claim and a restore of Timer D at
@@ -1564,7 +1564,16 @@ final class TextTest {
             "stop":[-1,-1,1],"claim":[1,-1,-1],"restore":[-1,-1,1]},
             "timerD":{"claim":[-1,1,-1],"restore":[-1,1,-1]}}]}""";
 
-    /** The tune of {@link #FOURTEEN}. */
+    /** The tune of {@link #FOURTEEN} at version 15, its claims and its
+     *  restores in one column a timer. */
+    private static final String FIFTEEN = FOURTEEN
+            .replace("\"version\":14", "\"version\":15")
+            .replace("\"claim\":[1,-1,-1],\"restore\":[-1,-1,1]",
+                    "\"claimRestore\":[1,-1,2]")
+            .replace("\"claim\":[-1,1,-1],\"restore\":[-1,1,-1]",
+                    "\"claimRestore\":[-1,3,-1]");
+
+    /** The tune of {@link #FOURTEEN} and of {@link #FIFTEEN}. */
     static Tune claims() {
         List<Row> rows = thirteen(new Change(Optional.empty(), OptionalInt.of(61), Map.of(),
                 Optional.empty(), false, false)).table().rows();
@@ -1580,40 +1589,38 @@ final class TextTest {
                 claims, restores);
     }
 
-    /** A row's claims and restores are the columns {@code claim} and {@code
-     *  restore} of a timer object, after {@code stop}, each emitted where
-     *  some row sets it; a timer some row claims or restores has a timer
-     *  object whether or not a row acts on it (json.md 6.1, 6.3). */
+    /** A row's claims and restores are the column {@code claimRestore} of a
+     *  timer object, after {@code stop}, 1 for a claim plus 2 for a restore,
+     *  emitted where some row claims or restores the timer; such a timer has
+     *  a timer object whether or not a row acts on it (json.md 6.1, 6.3). */
     @Test
     void aClaimAndARestoreCrossTheForm() {
-        assertEquals(Tunes.multi(claims()), Text.read(FOURTEEN));
-        assertEquals(FOURTEEN.replaceAll("\\s+", "").replace(",-1,-1]", ",-2]")
+        assertEquals(Tunes.multi(claims()), Text.read(FIFTEEN));
+        assertEquals(FIFTEEN.replaceAll("\\s+", "").replace(",-1,-1]", ",-2]")
                 .replace("[-1,-1,1]", "[-2,1]"),
                 Text.write(Tunes.multi(claims())).replaceAll("\\s+", ""));
         assertEquals(List.of(), Check.of(claims()));
         assertEquals(Set.of(Timer.A, Timer.D), Tunes.explicit(claims()));
         assertFalse(Text.write(Text.read(THIRTEEN)).contains("claim"),
-                "a tune whose rows claim no timer has no claim column");
-        Row stop = Tunes.rows(Tunes.tune(Text.read(FOURTEEN.replace("\"claim\":[1,-1,-1]",
-                "\"claim\":[1,-1,1]").replace("\"restore\":[-1,-1,1]",
-                "\"restore\":[-1,1,1]")), 1)).get(2);
+                "a tune whose rows claim no timer has no claimRestore column");
+        Row stop = Tunes.rows(Tunes.tune(Text.read(FIFTEEN.replace("[1,-1,2]", "[1,2,3]")),
+                1)).get(2);
         assertEquals(Set.of(Timer.A), stop.claims());
         assertEquals(Set.of(Timer.A), stop.restores());
         assertEquals(Tunes.STOP, stop.operations().get(Timer.A),
                 "a row that claims a timer, stops it and restores it");
     }
 
-    /** A {@code claim} or a {@code restore} key in a file of version 13 or
-     *  before is an error of the form, the claim first, and a cell other
-     *  than 1 and -1 is the error of a flag (json.md 2.4, 6.2, 8.1). */
+    /** A file of version 14 has the claims and the restores of a timer in
+     *  two columns, {@code claim} and {@code restore}, each 1 at a row that
+     *  sets it, and reads as the tune of version 15 (json.md 2.4, 6.1). */
     @Test
-    void aClaimOfVersion13IsAnError() {
-        String thirteen = FOURTEEN.replace("\"version\":14", "\"version\":13");
-        assertEquals("timerA claim, and version 13 has no claims", wrong(thirteen));
-        assertEquals("timerA restore, and version 13 has no restores", wrong(thirteen
-                .replace(",\"claim\":[1,-1,-1]", "")));
-        assertEquals("timerD claim, and version 13 has no claims", wrong(thirteen
-                .replace(",\"claim\":[1,-1,-1],\"restore\":[-1,-1,1]", "")));
+    void aFileOfVersion14HasTheClaimsAndTheRestoresInTwoColumns() {
+        assertEquals(Text.read(FIFTEEN), Text.read(FOURTEEN));
+        assertEquals(Text.write(Text.read(FIFTEEN)), Text.write(Text.read(FOURTEEN)));
+        assertEquals(Text.read(FIFTEEN.replace("[1,-1,2]", "[1,2,3]")),
+                Text.read(FOURTEEN.replace("\"claim\":[1,-1,-1]", "\"claim\":[1,-1,1]")
+                        .replace("\"restore\":[-1,-1,1]", "\"restore\":[-1,1,1]")));
         assertEquals("timerA claim at row 0 is 2, and claim is 1 or -1", wrong(FOURTEEN
                 .replace("\"claim\":[1,-1,-1]", "\"claim\":[2,-1,-1]")));
         assertEquals("timerD restore at row 1 is 0, and restore is 1 or -1", wrong(FOURTEEN
@@ -1621,6 +1628,60 @@ final class TextTest {
         assertEquals("tune 1: row 1: Timer D: a claim of a timer the tune has already",
                 wrong(FOURTEEN.replace("\"timerD\":{\"claim\":[-1,1,-1]",
                         "\"timerD\":{\"claim\":[1,1,-1]")),
+                "an error of the structure");
+    }
+
+    /** A claim or a restore column of another version is an error of the
+     *  form, {@code claim}, then {@code restore}, then {@code claimRestore}
+     *  (json.md 2.4, 7.1, 8.1). */
+    @Test
+    void aClaimColumnOfAnotherVersionIsAnError() {
+        String thirteen = FOURTEEN.replace("\"version\":14", "\"version\":13");
+        String restore = thirteen.replace(",\"claim\":[1,-1,-1]", "");
+        assertEquals("timerA claim, and version 13 has no claims", wrong(thirteen));
+        assertEquals("timerA restore, and version 13 has no restores", wrong(restore));
+        assertEquals("timerD claim, and version 13 has no claims", wrong(restore
+                .replace(",\"restore\":[-1,-1,1]", "")));
+        String both = "\"claimRestore\":[1,-1,2],\"restore\":[-1,-1,1]";
+        for (int version : List.of(13, 12, 3)) {
+            String before = "\"version\":" + version;
+            assertEquals("timerA claimRestore, and version " + version + " has no claims",
+                    wrong(FIFTEEN.replace("\"version\":15", before)));
+            assertEquals("timerA restore, and version " + version + " has no restores",
+                    wrong(FIFTEEN.replace("\"version\":15", before)
+                            .replace("\"claimRestore\":[1,-1,2]", both)));
+        }
+        assertEquals("timerA claimRestore, and version 14 has claim and restore",
+                wrong(FIFTEEN.replace("\"version\":15", "\"version\":14")));
+        assertEquals("timerA claimRestore, and version 14 has claim and restore",
+                wrong(FOURTEEN.replace("\"restore\":[-1,-1,1]", both)));
+        assertEquals("timerA claim, and version 15 has claimRestore",
+                wrong(FOURTEEN.replace("\"version\":14", "\"version\":15")));
+        assertEquals("timerA restore, and version 15 has claimRestore",
+                wrong(FIFTEEN.replace("\"claimRestore\":[1,-1,2]", both)));
+    }
+
+    /** A cell of {@code claimRestore} is 1, 2, 3 or -1, verified after the
+     *  stop of its row, and the column has runs as every column of a timer
+     *  object has (json.md 1.9, 6.4, 8.1). */
+    @Test
+    void aCellOfClaimRestoreIsOneToThree() {
+        for (int cell : List.of(0, 4, 5)) {
+            assertEquals("timerA claimRestore at row 2 is " + cell + ", and claimRestore is"
+                    + " 1, 2, 3 or -1", wrong(FIFTEEN.replace("[1,-1,2]", "[1,-1," + cell
+                    + "]")));
+        }
+        assertEquals("Timer A's claimRestore at row 2 is \"2\", and this form requires a whole"
+                + " number", wrong(FIFTEEN.replace("[1,-1,2]", "[1,-1,\"2\"]")));
+        assertEquals("Timer A's claimRestore is 4 values long, and the tune has 3 rows",
+                wrong(FIFTEEN.replace("[1,-1,2]", "[1,-2,2]")), "a run of two cells");
+        assertEquals("Timer A's claimRestore is 1, and this form requires a column",
+                wrong(FIFTEEN.replace("[1,-1,2]", "1")));
+        assertEquals("timerA stop at row 2 is 2, and stop is 1 or -1", wrong(FIFTEEN
+                .replace("\"stop\":[-1,-1,1]", "\"stop\":[-1,-1,2]")
+                .replace("[1,-1,2]", "[1,-1,4]")), "the stop of the row, then its claim");
+        assertEquals("tune 1: row 1: Timer D: a claim of a timer the tune has already",
+                wrong(FIFTEEN.replace("[-1,3,-1]", "[1,3,-1]")),
                 "an error of the structure");
     }
 

@@ -188,7 +188,7 @@ func multiOf(tree any) (ymxs.Multi, error) {
 // file of version 12 or before has a timer object of a shape column and a
 // sync length of each voice at each row, and the lists and the sync lengths
 // of its tune are built as Version12 builds them (json.md 2.4, 5.5); in a
-// file of version 13 or 14 a column of registers, of syncSteps, of a timer
+// file of version 13 to 15 a column of registers, of syncSteps, of a timer
 // object and of its mapping is read with its runs (json.md 1.9).
 func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	at := object(tree)
@@ -306,15 +306,9 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 			return ymxs.Tune{}, fmt.Errorf("timer%s is %s, and this form requires a"+
 				" column a part of an effect", timer, other(written))
 		}
-		// a claim or a restore column in a file of a version before the
-		// claims (json.md 2.4)
-		if _, set := columns.get("claim"); set && version < Claims {
-			return ymxs.Tune{}, fmt.Errorf("timer%s claim, and version %d has no claims",
-				timer, version)
-		}
-		if _, set := columns.get("restore"); set && version < Claims {
-			return ymxs.Tune{}, fmt.Errorf("timer%s restore, and version %d has no"+
-				" restores", timer, version)
+		// a claim or a restore column of another version (json.md 2.4)
+		if err := ClaimError(columns.names, timer, version); err != nil {
+			return ymxs.Tune{}, err
 		}
 		for row := 0; row < rows; row++ {
 			// a file of version 12 or before has a timer object of a shape
@@ -597,14 +591,42 @@ func Fits(source ymxs.Source, target ymxs.Target) error {
 	return nil
 }
 
+// ClaimError is the error of a claim or a restore column that a file of the
+// version does not have, or nil (json.md 2.4): claim, then restore, in a file
+// of a version other than Claims, then claimRestore in a file of a version
+// before OneColumn. columns is the names of the columns of the timer. The CSV
+// reader calls it too.
+func ClaimError(columns []string, timer ymxs.Timer, version int) error {
+	for _, column := range []string{"claim", "restore"} {
+		if version == Claims || !slices.Contains(columns, column) {
+			continue
+		}
+		if version < Claims {
+			return fmt.Errorf("timer%s %s, and version %d has no %ss", timer, column,
+				version, column)
+		}
+		return fmt.Errorf("timer%s %s, and version %d has claimRestore", timer, column,
+			version)
+	}
+	if version >= OneColumn || !slices.Contains(columns, "claimRestore") {
+		return nil
+	}
+	if version < Claims {
+		return fmt.Errorf("timer%s claimRestore, and version %d has no claims", timer,
+			version)
+	}
+	return fmt.Errorf("timer%s claimRestore, and version %d has claim and restore", timer,
+		version)
+}
+
 // operationOf is one row's operation on the effect of one timer in a file of
-// this version, and whether the row acts on it (json.md 6.2). The cells of
-// the row are read in the order of Columns, each verified as it is read, an
-// absent column a column of None, the mapping a column a register in
-// register order, the claim and the restore into claims and restores; then
-// the row (RowError). A source and a part are read into the structure as
-// they are, and one outside the lists of the tune is an error of the
-// structure (SPEC.md 1.11).
+// version 13 to 15, and whether the row acts on it (json.md 6.2). The cells
+// of the row are read in the order of Columns, each verified as it is read,
+// an absent column a column of None, the mapping a column a register in
+// register order, the claim and the restore into claims and restores, from
+// claim and restore in a file of version 14; then the row (RowError). A
+// source and a part are read into the structure as they are, and one outside
+// the lists of the tune is an error of the structure (SPEC.md 1.11).
 func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
 	restores *[4]bool) (ymxs.Operation, bool, error) {
 	source, err := r.cell(columns, "source", at, timer)
@@ -662,10 +684,7 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
 	if err != nil {
 		return nil, false, err
 	}
-	if claims[timer], err = r.flag(columns, "claim", at, timer); err != nil {
-		return nil, false, err
-	}
-	if restores[timer], err = r.flag(columns, "restore", at, timer); err != nil {
+	if claims[timer], restores[timer], err = r.owned(columns, at, timer); err != nil {
 		return nil, false, err
 	}
 	sets := []bool{source != None, target != None, divides != None, count != None,
@@ -806,6 +825,29 @@ func (r reading) flag(columns *members, named string, at int, timer ymxs.Timer) 
 			named, at, value, named, None)
 	}
 	return value == 1, nil
+}
+
+// owned is whether the row claims the timer and whether it restores it: bits
+// 0 and 1 of claimRestore, and in a file of version 14 the columns claim and
+// restore (json.md 6.1).
+func (r reading) owned(columns *members, at int, timer ymxs.Timer) (bool, bool, error) {
+	if r.version < OneColumn {
+		claim, err := r.flag(columns, "claim", at, timer)
+		if err != nil {
+			return false, false, err
+		}
+		restore, err := r.flag(columns, "restore", at, timer)
+		return claim, restore, err
+	}
+	cell, err := r.cell(columns, "claimRestore", at, timer)
+	if err != nil || cell == None {
+		return false, false, err
+	}
+	if cell < 1 || cell > 3 {
+		return false, false, fmt.Errorf("timer%s claimRestore at row %d is %d, and"+
+			" claimRestore is 1, 2, 3 or %d", timer, at, cell, None)
+	}
+	return cell&1 != 0, cell&2 != 0, nil
 }
 
 // cutOf is the cut of a start or a recut: first, then last, each a whole

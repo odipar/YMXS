@@ -115,7 +115,7 @@ equal to a used source (json.md 6.9).
 **4.5 Unused transformations.** In versions 7 to 12, after 4.4 report
 transformations absent from all starts and remaps in file order.
 Skip entries equal to a used transformation (json.md 6.9).
-Versions 13 and 14 retain unused sources and transformations. Emit
+Versions 13 to 15 retain unused sources and transformations. Emit
 an empty list as `"transformations": []` in JSON and omit CSV
 `transformation` blocks.
 
@@ -155,7 +155,7 @@ warning count (6.5).
 
 **6.4** Progress line `N tunes, R rows, S sources`. Sum rows and
 listed sources across tunes, including unused sources in versions
-13 and 14.
+13 to 15.
 
 **6.5** Final progress line `W warnings` or, for zero,
 `every rule of SPEC.md 6 is satisfied`.

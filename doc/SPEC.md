@@ -17,7 +17,7 @@ Emit the **Write** version in both JSON and CSV.
 
 | Structure | Write | Read |
 |---|---|---|
-| YMXS | 14 | 3 to 14 |
+| YMXS | 15 | 3 to 15 |
 
 **Conventions.** Cite clauses by number (4.3 or 3.2.1), section 6 rules as
 rule 1 and conditions as rule 1(a). `Note:` marks informative text. Ranges
@@ -1204,7 +1204,7 @@ frames (7.5).
 This version leaves the following choices open.
 
 **8.1** Reader behaviour after the required error for a version
-outside 3 to 14 (json.md 8.1, csv.md 5.1).
+outside 3 to 15 (json.md 8.1, csv.md 5.1).
 
 **8.2** Targets 31 to 127, including MC68901 writes, other groups
 of YM2149 registers and reads wider than one byte (3.1.2).

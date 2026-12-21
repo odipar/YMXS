@@ -2,6 +2,7 @@ package org.ymxs.tool;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -592,27 +593,72 @@ final class ParityTest {
         both("ymxs-check", kit);
         assertEquals(new String(both("ymxs-merge", kit), StandardCharsets.UTF_8), json,
                 "the kit's tune crosses the forms and back as the JSON of this version");
-        String claim = "\"claim\": [-1,1,-3,1],";
-        String one = "1,1,8,64,100,1,1,,,,,,1,\n";
-        assertTrue(json.contains(claim), json);
-        assertTrue(csv.contains(",last,stop,claim,restore\n") && csv.contains(one), csv);
+        String claim = "\"claimRestore\": [-1,1,-1,2,-1,1]";
+        String within = "\"claimRestore\": [-2,3,-3]";
+        String one = "1,1,8,64,100,1,1,,,,,,1\n";
+        assertTrue(json.contains(claim) && json.contains(within), json);
+        assertTrue(csv.contains(",last,stop,claimRestore\n") && csv.contains(one), csv);
         wrongInBothTrees(new Wrong("ymxs-check", json.replace("\"version\": "
-                + Json.VERSION, "\"version\": 13"), "timerC claim, and version 13 has no claims"));
+                + Json.VERSION, "\"version\": 13"), "timerC claimRestore, and version 13 has no"
+                + " claims"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json",
                 csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,13,1"),
-                "timerC claim, and version 13 has no claims"));
+                "timerC claimRestore, and version 13 has no claims"));
         wrongInBothTrees(new Wrong("ymxs-check", json.replace(claim,
-                "\"claim\": [-1,1,-3,0],"), "timerC claim at row 5 is 0, and claim is 1 or -1"));
+                "\"claimRestore\": [-1,1,-1,2,-1,0]"),
+                "timerC claimRestore at row 5 is 0, and claimRestore is 1, 2, 3 or -1"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", csv.replace(one,
-                "1,1,8,64,100,1,1,,,,,,2,\n"),
-                "timerC claim at row 1 is 2, and claim is 1 or empty"));
+                "1,1,8,64,100,1,1,,,,,,4\n"),
+                "timerC claimRestore at row 1 is 4, and claimRestore is 1, 2, 3 or empty"));
         wrongInBothTrees(new Wrong("ymxs-check", json.replace(claim,
-                "\"claim\": [1,1,-3,1],"),
+                "\"claimRestore\": [1,1,-1,2,-1,1]"),
                 "tune 1: row 1: Timer C: a claim of a timer the tune has already"));
-        wrongInBothTrees(new Wrong("ymxs-check", json.replace("\"restore\": [-2,1,-3]",
-                "\"restore\": [-6]"),
+        wrongInBothTrees(new Wrong("ymxs-check", json.replace(within,
+                "\"claimRestore\": [-2,1,-3]"),
                 "tune 1: the tune has Timer D after the last row, and the host before the"
                         + " repeat row"));
+        aFileOfVersion14ReadsTheSameInBothTrees(json, csv);
+    }
+
+    /** The kit's tune of claims at version 14, a {@code claim} and a {@code
+     *  restore} column a timer: the two trees read it in both forms as
+     *  {@code json}, the tune at this version, and report the same line for
+     *  each column of the other version (json.md 2.4, csv.md 3.10). */
+    private static void aFileOfVersion14ReadsTheSameInBothTrees(String json, String csv)
+            throws Exception {
+        String columns = "\"claim\": [-1,1,-3,1],\n        \"restore\": [-3,1,-2]";
+        String fourteen = json.replace("\"version\": " + Json.VERSION, "\"version\": 14")
+                .replace("\"claimRestore\": [-1,1,-1,2,-1,1]", columns)
+                .replace("\"claimRestore\": [-2,3,-3]",
+                        "\"claim\": [-2,1,-3],\n        \"restore\": [-2,1,-3]");
+        String tables = csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,14,1")
+                .replace("stop,claimRestore\n", "stop,claim,restore\n")
+                .replace("1,1,8,64,100,1,1,,,,,,1\n", "1,1,8,64,100,1,1,,,,,,1,\n")
+                .replace("3,,,,,,,,,,,1,2\n", "3,,,,,,,,,,,1,,1\n")
+                .replace("5,1,,,,,,,,,,,1\n", "5,1,,,,,,,,,,,1,\n")
+                .replace("2,1,10,50,120,1,1,,,,,,3\n", "2,1,10,50,120,1,1,,,,,,1,1\n");
+        assertFalse(fourteen.contains("claimRestore") || tables.contains("claimRestore"),
+                fourteen + tables);
+        assertEquals(json, new String(both("ymxs-merge",
+                fourteen.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8));
+        assertEquals(json, new String(both("ymxs-csv-to-json",
+                tables.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8));
+        wrongInBothTrees(new Wrong("ymxs-check", fourteen.replace("\"version\": 14",
+                "\"version\": 15"), "timerC claim, and version 15 has claimRestore"));
+        wrongInBothTrees(new Wrong("ymxs-check", fourteen.replace("\"version\": 14",
+                "\"version\": 15").replace("\"claim\": [-1,1,-3,1],\n", ""),
+                "timerC restore, and version 15 has claimRestore"));
+        wrongInBothTrees(new Wrong("ymxs-check", json.replace("\"version\": " + Json.VERSION,
+                "\"version\": 14"),
+                "timerC claimRestore, and version 14 has claim and restore"));
+        wrongInBothTrees(new Wrong("ymxs-csv-to-json", tables.replace("ymxs,14,1",
+                "ymxs,15,1"), "timerC claim, and version 15 has claimRestore"));
+        wrongInBothTrees(new Wrong("ymxs-csv-to-json", tables.replace("ymxs,14,1",
+                "ymxs,15,1").replace("stop,claim,restore\n", "stop,other,restore\n"),
+                "timerC restore, and version 15 has claimRestore"));
+        wrongInBothTrees(new Wrong("ymxs-csv-to-json", csv.replace("ymxs," + Json.VERSION
+                + ",1", "ymxs,14,1"),
+                "timerC claimRestore, and version 14 has claim and restore"));
     }
 
     /** A file of version 11, the kit's tune of even syncs: the two trees read
@@ -754,8 +800,8 @@ final class ParityTest {
         String unused = "transformation 2, other, is used by no row, and a transformation a"
                 + " tune does not map through is dropped where this form is read";
         for (Wrong wrong : List.of(
-                new Wrong("ymxs-check", json.replace("\"version\":7", "\"version\":15"),
-                        "version 15, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14"),
+                new Wrong("ymxs-check", json.replace("\"version\":7", "\"version\":16"),
+                        "version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15"),
                 new Wrong("ymxs-check", json.replace(transformations, ""),
                         "transformations is null" + array),
                 new Wrong("ymxs-check", json.replace(transformations,
@@ -1344,8 +1390,8 @@ final class ParityTest {
                         "tune 1: row 0: Timer A: a source on setR8 whose row 0 is 16, and a key"
                                 + " is 0 to 15"),
                 new Wrong("ymxs-csv-to-json",
-                        csv.replace("ymxs," + SHAPES + ",1", "ymxs,15,1"),
-                        "version 15, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14"),
+                        csv.replace("ymxs," + SHAPES + ",1", "ymxs,16,1"),
+                        "version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15"),
                 new Wrong("ymxs-csv-to-json", csv.replace(opens, opens + "other\n"),
                         "tune 1 opens a transformation with 2 rows, and one row opens it"),
                 new Wrong("ymxs-csv-to-json", csv.replace(opens, ""),
@@ -1805,11 +1851,11 @@ final class ParityTest {
         }
     }
 
-    /** A tune of version 14 of six rows with a run in every kind of column
+    /** A tune of version 15 of six rows with a run in every kind of column
      *  of runs, the tune of TextTest.RUNS: a register, a sync length, each
      *  column of a timer object and a column of its mapping. */
     private static final String RUNS = """
-            {"format":"ymxs","version":14,"tunes":[{"title":"runs","composer":"",
+            {"format":"ymxs","version":15,"tunes":[{"title":"runs","composer":"",
             "writer":"TextTest","rate":50,"rows":6,"repeat":0,
             "sources":[{"name":"square","repeat":0,"values":[13,0]}],
             "transformations":[{"name":"half",

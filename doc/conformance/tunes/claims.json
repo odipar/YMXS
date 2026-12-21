@@ -1,6 +1,6 @@
 {
   "format": "ymxs",
-  "version": 14,
+  "version": 15,
   "tunes": [
     {
       "title": "Claims and restores",
@@ -32,8 +32,7 @@
         "timerReset": [-1,1,-4],
         "placeReset": [-1,1,-4],
         "stop": [-3,1,-2],
-        "claim": [-1,1,-3,1],
-        "restore": [-3,1,-2]
+        "claimRestore": [-1,1,-1,2,-1,1]
       },
       "timerD": {
         "source": [-2,1,-3],
@@ -42,8 +41,7 @@
         "count": [-2,120,-3],
         "timerReset": [-2,1,-3],
         "placeReset": [-2,1,-3],
-        "claim": [-2,1,-3],
-        "restore": [-2,1,-3]
+        "claimRestore": [-2,3,-3]
       }
     }
   ]

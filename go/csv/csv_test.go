@@ -344,14 +344,14 @@ func example(t *testing.T, named, clause, fence string) string {
 }
 
 // The example of csv.md 8 is the tables this writes for the example of
-// json.md 10, of version 14, and they read back to that JSON.
+// json.md 10, of version 15, and they read back to that JSON.
 func TestTheExampleOfTheDocumentIsTheTablesThisWrites(t *testing.T) {
 	json := example(t, "json.md", "10.1", "```json")
 	tables := example(t, "csv.md", "8.1", "```")
-	if !strings.Contains(tables, "ymxs,14,1") || !strings.Contains(tables,
+	if !strings.Contains(tables, "ymxs,15,1") || !strings.Contains(tables,
 		",deferred,mapping,first,last,stop\n0,1,8,50,60,1,1,,r8:0,0,1,\n1,,,50,61,,,,,,,\n"+
 			"3,,,,,,,,,,,1\n") {
-		t.Fatalf("the example is of version 14 with a mapping cell and a cut:\n%s", tables)
+		t.Fatalf("the example is of version 15 with a mapping cell and a cut:\n%s", tables)
 	}
 	multi, err := text.Read(json)
 	if err != nil {
@@ -1457,32 +1457,52 @@ row,claim,restore
 1,1,1
 `
 
-// A row's claims and restores are the cells claim and restore of a timer
-// block, after stop, written in the block of a timer some row claims or
-// restores alone; a later row line of a row replaces its claim and its
-// restore (csv.md 3.9, 3.10). The lines are those of the Java tree's
+// fifteen is the tune of fourteen at version 15, its claims and its restores
+// in one cell a row line.
+var fifteen = strings.NewReplacer("ymxs,14,1", "ymxs,15,1",
+	"stop,claim,restore\n", "stop,claimRestore\n",
+	"0,1,8,50,60,1,1,,,,,,1,\n1,,,,61,,,,,,,,,\n2,,,,,,,,,,,1,,1\n",
+	"0,1,8,50,60,1,1,,,,,,1\n1,,,,61,,,,,,,,\n2,,,,,,,,,,,1,2\n",
+	"row,claim,restore\n1,1,1\n", "row,claimRestore\n1,3\n").Replace(fourteen)
+
+// A row's claims and restores are the cell claimRestore of a timer block,
+// after stop, 1 for a claim plus 2 for a restore, written in the block of a
+// timer some row claims or restores alone, and in a file of version 14 the
+// cells claim and restore; a later row line of a row replaces its claim and
+// its restore (csv.md 3.9, 3.10). The lines are those of the Java tree's
 // CsvTest.
 func TestAClaimAndARestoreCrossTheTables(t *testing.T) {
-	read, err := csv.Read(fourteen)
-	if err != nil {
-		t.Fatal(err)
+	var said []string
+	for _, form := range []string{fourteen, fifteen} {
+		read, err := csv.Read(form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := read.Tunes[0].Table.Rows
+		d := [4]bool{false, false, false, true}
+		if rows[0].Claims != [4]bool{true} || rows[0].Restores != [4]bool{} ||
+			rows[1].Claims != d || rows[1].Restores != d ||
+			rows[2].Claims != [4]bool{} || rows[2].Restores != [4]bool{true} {
+			t.Errorf("the claims and the restores read as %+v", rows)
+		}
+		written, err := csv.Write(read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		said = append(said, written)
+		if back, err := csv.Read(written); err != nil || text.Write(back) != text.Write(read) {
+			t.Errorf("the tables read back: %v", err)
+		}
 	}
-	rows := read.Tunes[0].Table.Rows
-	d := [4]bool{false, false, false, true}
-	if rows[0].Claims != [4]bool{true} || rows[1].Claims != d || rows[1].Restores != d ||
-		rows[2].Restores != [4]bool{true} {
-		t.Errorf("the claims and the restores read as %+v", rows)
-	}
-	written, err := csv.Write(read)
 	columns := "row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping," +
-		"first,last,stop,claim,restore\n"
-	if err != nil || !strings.Contains(written, "### timerA\n"+columns+
-		"0,1,8,50,60,1,1,,,,,,1,\n1,,,,61,,,,,,,,,\n2,,,,,,,,,,,1,,1\n") ||
-		!strings.Contains(written, "### timerD\n"+columns+"1,,,,,,,,,,,,1,1\n") {
-		t.Errorf("the tables are written as\n%s", written)
+		"first,last,stop,claimRestore\n"
+	if !strings.Contains(said[1], "### timerA\n"+columns+
+		"0,1,8,50,60,1,1,,,,,,1\n1,,,,61,,,,,,,,\n2,,,,,,,,,,,1,2\n") ||
+		!strings.Contains(said[1], "### timerD\n"+columns+"1,,,,,,,,,,,,3\n") {
+		t.Errorf("the tables are written as\n%s", said[1])
 	}
-	if back, err := csv.Read(written); err != nil || text.Write(back) != text.Write(read) {
-		t.Errorf("the tables read back: %v", err)
+	if said[0] != said[1] {
+		t.Errorf("the tune of version 14 is written as\n%s", said[0])
 	}
 	plain, err := csv.Read(thirteen)
 	if err != nil {
@@ -1491,18 +1511,40 @@ func TestAClaimAndARestoreCrossTheTables(t *testing.T) {
 	if said, err := csv.Write(plain); err != nil || strings.Contains(said, "claim") {
 		t.Errorf("a timer that no row claims or restores has a claim column: %v", err)
 	}
-	later, err := csv.Read(strings.Replace(fourteen, "row,claim,restore\n1,1,1\n",
-		"row,claim,restore\n1,1,1\n1,,\n", 1))
-	if err != nil || later.Tunes[0].Table.Rows[1].Claims != [4]bool{} ||
-		later.Tunes[0].Table.Rows[1].Restores != [4]bool{} {
-		t.Errorf("the later row line of row 1 reads as %+v, %v", later, err)
-	}
-	for _, one := range []struct{ from, to, line string }{
-		{"ymxs,14,1", "ymxs,13,1", "timerA claim, and version 13 has no claims"},
-		{"0,1,8,50,60,1,1,,,,,,1,", "0,1,8,50,60,1,1,,,,,,2,",
-			"timerA claim at row 0 is 2, and claim is 1 or empty"},
+	for _, form := range []string{
+		strings.Replace(fourteen, "row,claim,restore\n1,1,1\n",
+			"row,claim,restore\n1,1,1\n1,,\n", 1),
+		strings.Replace(fifteen, "row,claimRestore\n1,3\n", "row,claimRestore\n1,3\n1,\n", 1),
 	} {
-		if _, err := csv.Read(strings.Replace(fourteen, one.from, one.to, 1)); err == nil ||
+		later, err := csv.Read(form)
+		if err != nil || later.Tunes[0].Table.Rows[1].Claims != [4]bool{} ||
+			later.Tunes[0].Table.Rows[1].Restores != [4]bool{} {
+			t.Errorf("the later row line of row 1 reads as %+v, %v", later, err)
+		}
+	}
+	const start = "0,1,8,50,60,1,1,,,,,,"
+	for _, one := range []struct{ in, from, to, line string }{
+		{fourteen, "ymxs,14,1", "ymxs,13,1", "timerA claim, and version 13 has no claims"},
+		{fourteen, start + "1,", start + "2,",
+			"timerA claim at row 0 is 2, and claim is 1 or empty"},
+		{fourteen, "ymxs,14,1", "ymxs,15,1", "timerA claim, and version 15 has claimRestore"},
+		{strings.Replace(fourteen, "ymxs,14,1", "ymxs,15,1", 1), "stop,claim,restore\n",
+			"stop,other,restore\n", "timerA restore, and version 15 has claimRestore"},
+		{fifteen, "ymxs,15,1", "ymxs,13,1",
+			"timerA claimRestore, and version 13 has no claims"},
+		{fifteen, "ymxs,15,1", "ymxs,14,1",
+			"timerA claimRestore, and version 14 has claim and restore"},
+		{fifteen, start + "1\n", start + "0\n",
+			"timerA claimRestore at row 0 is 0, and claimRestore is 1, 2, 3 or empty"},
+		{fifteen, start + "1\n", start + "4\n",
+			"timerA claimRestore at row 0 is 4, and claimRestore is 1, 2, 3 or empty"},
+		{fifteen, start + "1\n", start + "+1\n",
+			"timerA claimRestore at row 0 is +1, and claimRestore is 1, 2, 3 or empty"},
+	} {
+		if !strings.Contains(one.in, one.from) {
+			t.Fatalf("the tables have no %q", one.from)
+		}
+		if _, err := csv.Read(strings.Replace(one.in, one.from, one.to, 1)); err == nil ||
 			err.Error() != one.line {
 			t.Errorf("%q reads as %v", one.line, err)
 		}

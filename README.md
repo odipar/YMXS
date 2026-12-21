@@ -98,22 +98,26 @@ the [conformance kit](doc/conformance). Test timer writes separately.
 <details>
 <summary>Building the tools from source</summary>
 
-Use Java 23 and Maven for the [Java tools](src/main/java/org/ymxs).
-Run `mvn test` from the repository root. See the
-[build guide](doc/tools.md#11-the-two-trees) for scripts and tests.
-For [Go](go), run
+For the [Java tools](src/main/java/org/ymxs), use Maven and the
+Java release in [pom.xml](pom.xml). From the repository root,
+`mvn test` runs the Java tests. [`bin/suite`](doc/tools.md#11-the-two-trees)
+also prepares the classpath and checks for skipped tests.
+
+For the [Go tools](go), use the Go version in [go.mod](go/go.mod).
+From the repository root, test and build the commands in `dist/`.
 
 ```bash
-(cd go && go test ./... && go build ./cmd/...)
+(cd go && go test ./... && go build -o ../dist/ ./cmd/...)
 ```
 
-To use YMXS in another Go project, run
+To use the module in another project, match the
+[release tag](doc/RELEASES.md) for the tools you use. For example,
 
 ```bash
 go get github.com/odipar/ymxs/go@v0.14.1
 ```
 
-See [file compatibility](doc/RELEASES.md).
+See [file compatibility](doc/RELEASES.md#file-compatibility).
 
 </details>
 

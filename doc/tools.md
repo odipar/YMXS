@@ -50,6 +50,14 @@ Build the Go executable from `go/cmd/<tool>` (11.3).
 
 ## 3. An invocation
 
+This section covers the standalone YMXS package. The
+[YMXR package][ymxr] adds `-help` and uses a separate
+[`ym-to-ymxs` command][ym-import]. With multiple repeat options,
+YMXR uses the first. For portable commands, use just one (9.2).
+
+[ymxr]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ymxs-tools
+[ym-import]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ym-import
+
 **3.1 Arguments.** Remove every `-silent`. Only `ym-to-ymxs` accepts
 other flags (`-r`, `-rROW`, 9.2).
 
@@ -181,11 +189,13 @@ ymxs-json-to-csv: 1 tune, 4 rows, 821 characters in and 511 out
 ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 ```
 
-**7.3** Both round trips preserve the multi and, for input from the
-current tools, the exact bytes. The RhYMe export of
-[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) uses version 13.
-Converting to CSV and back preserves the tune but emits version 14
-(csv.md 7.2).
+**7.3** A round trip preserves the multi. It also reproduces the
+bytes of files emitted by the same converter pair (csv.md 7.2).
+For example, the version 13 RhYMe export of
+[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) converts to CSV and
+back as version 14 with the [0.14.1 tools][release].
+
+[release]: https://github.com/odipar/YMXS/releases/tag/v0.14.1
 
 **7.4** Before warnings, reject LF or CR in title, composer, writer,
 source name or transformation name (exit 1, empty output).
@@ -222,9 +232,10 @@ exit 1 and empty output.
 
 ## 9. ym-to-ymxs
 
-**9.1** Import YM3!, YM3b, YM5! or YM6! using the current JSON version
-(json.md 2.4). Start with empty mappings (SPEC.md 3.6.3). Omit retained
-timer fields (ym.md 8.4). See [import errors][errors].
+**9.1** Import YM3!, YM3b, YM5! or YM6! using the
+[JSON write version](SPEC.md#the-ymxs-format) (json.md 2.4).
+Start with empty mappings (SPEC.md 3.6.3). Omit retained timer
+fields (ym.md 8.4). See [import errors][errors].
 
 [errors]: ym.md#3-what-is-an-error-of-a-dump
 
@@ -304,17 +315,15 @@ cat doc/tunes/hydrophobic.ymxs loop.ymxs | bin/ymxs-merge > set.ymxs
 
 ## 11. The two trees
 
-**11.1** Java sources are under `src/main/java/org/ymxs/` and Go
-sources under `go/`. For exceptions to json.md and csv.md see 11.5.
+**11.1** Java sources are in
+[`src/main/java/org/ymxs/`](../src/main/java/org/ymxs)
+and Go sources in [`go/`](../go). See 11.5 for exceptions to json.md
+and csv.md.
 
-**11.2 Java.** Each `bin/<tool>` passes its class (2.1) and arguments
-to `bin/run`. For `ymxs-check` the script is
-
-```sh
-#!/bin/sh
-# The errors of a tune, and the rules of SPEC.md 6 it breaks. doc/tools.md.
-exec "$(dirname -- "$0")/run" org.ymxs.tool.Checking "$@"
-```
+**11.2 Java.** Use Maven and Java 23 ([pom.xml](../pom.xml)).
+Each `bin/<tool>` passes its class (2.1) and arguments to
+[`bin/run`](../bin/run). For example, [`bin/ymxs-check`](../bin/ymxs-check)
+runs `org.ymxs.tool.Checking` with all supplied arguments.
 
 Rebuild if `target/classes/.built` or `target/classpath.txt` is absent
 or if `pom.xml` or any Java source is newer than `.built`.
@@ -326,8 +335,10 @@ or if `pom.xml` or any Java source is newer than `.built`.
    `target/classpath.txt` and update `.built`. Release the lock.
 3. Run `java -ea` with `target/classes` and the saved classpath.
 
-**11.3 Go.** From `go/`, `go build ./cmd/...` builds the commands.
-Each executable runs independently.
+**11.3 Go.** Use the version in [go.mod](../go/go.mod). From `go/`,
+`go build ./cmd/...` checks that all commands compile. Add
+`-o ../dist/` before `./cmd/...` to save the standalone executables
+([build example](../README.md#building)).
 
 **11.4 Parity.** `ParityTest` compares Java and Go exit codes, output
 bytes and standard error for each input below. It skips without Go.
@@ -471,10 +482,11 @@ first `<version>` in `pom.xml`.
 space-separated list. An unknown platform causes exit 1 with
 `publish: <target> is not a platform this builds`.
 
-**12.4** `release/manifest.sh` writes each archive name, size, SHA256,
-contents and source commit to `dist/release/MANIFEST.txt`. For a matching
-macOS or Linux build (x64 or arm64), run the packaged tools outside the
-repository on `src/test/resources/packed.ym`. Import, check, convert to
-CSV and back, then report JSON bytes.
+**12.4** [`release/manifest.sh`](../release/manifest.sh) writes archive
+names, sizes, SHA256 hashes, contents and the source commit to
+`dist/release/MANIFEST.txt`. For a matching macOS or Linux build
+(x64 or arm64), run the packaged tools outside the repository on
+`src/test/resources/packed.ym`. Import, check, convert to CSV and
+back, then report JSON bytes.
 
 **12.5** See [release and Go module tags](RELEASES.md).

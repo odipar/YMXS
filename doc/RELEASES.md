@@ -2,25 +2,27 @@
 
 ## What a release contains
 
-[Download the five tools](https://github.com/odipar/YMXS/releases)
-in six packages for Windows, macOS and Linux (x64 or arm64).
-Java is optional.
+[Download YMXS](https://github.com/odipar/YMXS/releases) for Windows,
+macOS or Linux (x64 or arm64). Each of the six packages includes all
+five tools. Java is optional.
 See [packaging and manifests](tools.md#12-a-release).
 
-Release tags identify tools. The Go module `github.com/odipar/ymxs/go`
-uses matching Go tags. For player compatibility, check the file's
-[structure version](SPEC.md#the-ymxs-format).
+For matching instructions, open the command guide at the tool release
+tag. The module `github.com/odipar/ymxs/go` uses the same tag with a
+`go/` prefix.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
 | YMXS | `v0.14.1` | `go/v0.14.1` | 14 | 3 to 14 |
 
-See the [latest release and full notes](#published).
+See [release notes and the archive](#published).
 
 ## File compatibility
 
-From structure 3 onwards, tools read versions 3 through the version
-they write. See the [JSON reader rules](json.md#2-the-file) and
+Check `version` in JSON or the CSV `multi` block against the **Read**
+range above. From [structure](SPEC.md#the-ymxs-format) 3 onwards,
+tools read versions 3 through the version they write.
+See the [JSON reader rules](json.md#2-the-file) and
 [CSV columns](csv.md#3-the-blocks).
 
 | Structure | Change affecting readers |
@@ -56,9 +58,10 @@ include historical comparisons, measurements and test counts.
 |---|---|
 | 0.14.1 | 14 |
 
-All 28 example and kit tunes survived a LibreOffice round trip.
-The 0.14.0 Go tools rejected all 28 saved files. All five tools matched
-0.14.0 output and reports on the originals and twelve dump imports.
+All 28 example and kit tunes in this release survived a LibreOffice
+round trip. The 0.14.0 Go tools rejected all 28 saved files. All
+five tools matched 0.14.0 output and reports on the originals and
+twelve dump imports.
 
 JSON and CSV accept one initial U+FEFF. CSV accepts trailing commas
 on headings and one trailing CR per line. Skip blank lines even with

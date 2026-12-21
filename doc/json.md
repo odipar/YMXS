@@ -1,9 +1,9 @@
 # JSON
 
-[YMXS JSON](SPEC.md) stores register writes and timer operations
-by column. Emit version 14. See [example.json](tunes/example.json),
-[the annotated example](#10-the-example) and
-[CSV equivalents](csv.md#7-the-two-forms).
+YMXS JSON stores register writes and timer operations by column.
+Use the [read and write versions](SPEC.md#the-ymxs-format).
+Compare [example.json](tunes/example.json) with the
+[annotated example](#10-the-example) and [CSV](csv.md#7-the-two-forms).
 
 All clauses are normative except section 10 and `Note:` sentences.
 
@@ -306,7 +306,8 @@ order (2.4, 6.6, 8.1). For resets and `deferred` read 1 as true,
 other whole numbers as false.
 
 Note: version 12 retuning started an idle timer without a source.
-A change now leaves it idle (SPEC.md 4.3).
+Under the [playback rules](SPEC.md#4-what-a-frame-does), `Change`
+does not start an idle timer (SPEC.md 4.3).
 
 In versions 7 to 12 require `mapping` on starts and remaps. Use 0
 for all identity parts or an array of whole numbers 0 to M in
@@ -633,9 +634,9 @@ at row 1 and stops at row 3.
 ```
 
 **10.2** The example uses five of fourteen register columns, nine
-timer columns and one mapping column. In `r8`, `[-3,12]` leaves R8
-unchanged for three rows then sets it to 12 (1.9). Omit `deferred`
-because it is always clear (6.3).
+timer columns and one mapping column. In `r8`, `[-3,12]` skips three
+frame writes, then sets R8 to 12 (1.9). Timer A writes R8 between
+frames. Omit `deferred` because it is always clear (6.3).
 
 | Row | Timer A after expansion |
 |---|---|
@@ -647,18 +648,20 @@ because it is always clear (6.3).
 Compare the frame record in SPEC.md 7.6 and `doc/tunes/example.csv`
 (csv.md 8).
 
-**10.3 A fade.** `doc/tunes/fade.json` lists `Vn` volume tables `V15`
+**10.3 A fade.** [fade.json](tunes/fade.json) lists volume tables `V15`
 to `V0` (SPEC.md 3.6.5) in `transformations`, one entry list per line.
-Below, arrays show parts in target register order.
+Read `mapping` by register. The last column below groups the parts
+in target order for comparison.
 
-| tune rows | operation | mapping |
-|---|---|---|
-| 0 | start `square 15` on `setR8`, Timer A | `[1]`, through `V15` |
-| 1 to 15 | change the part of R8 of Timer A, leaving the source running | `[2]` through `[16]`, selecting `V14` down to `V0` |
-| 16 | stop Timer A | unused (`-1`) |
-| 16 | start `chord` on `setVoiceA`, Timer B | `[0,0,6]`: the identity for R0 and R1, the tone, and `V10` for R8, the volume |
+| Row | Operation | Register mapping | Parts |
+|---|---|---|---|
+| 0 | Timer A starts `square 15` on `setR8` | `r8` selects `V15` | `[1]` |
+| 1 to 15 | Remap Timer A while the source runs | `r8` selects `V14` down to `V0` | `[2]` through `[16]` |
+| 16 | Stop Timer A | Unset | `-1` |
+| 16 | Timer B starts `chord` on `setVoiceA` | Identity for tone (`r0`, `r1`), `V10` for volume (`r8`) | `[0,0,6]` |
+| 23 | Stop Timer B | Unset | `-1` |
 
-Before version 13 each remap had to match every start on its timer,
-so the chord uses Timer B. The file now uses version 14. From
-version 13 one timer can change R8 for both `setR8` and `setVoiceA`
+This version 14 example keeps Timer B for the chord. Before version
+13 each remap had to match every start on its timer. From version
+13 one timer can change R8 for both `setR8` and `setVoiceA`
 (SPEC.md 3.6.6).

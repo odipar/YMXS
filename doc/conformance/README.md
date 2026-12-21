@@ -37,8 +37,9 @@ that affects output fails even if the bytes match.
 <details>
 <summary>Three earlier kits and the ambiguities they exposed</summary>
 
-Each run included previous corrections. Matches count complete
-records. The last column counts notes marked *decides output*.
+Section numbers refer to the documents used in each run. Each run
+included earlier corrections. Matches count complete records. The
+last column counts notes marked *decides output*.
 
 | Run | Date | Recorder lines | Tunes | Matches | Notes | Decides output |
 |---|---|---:|---:|---:|---:|---:|
@@ -76,8 +77,8 @@ The reference and `TASK.md` omitted the last line.
 
 **Run 3.** Two ambiguities affected output. Of eleven multi-register
 targets, 3.1.2 numbered only five. `several` used `setVoiceC`, one of
-the other six. Section 3.1.2 now lists all eleven. The 7.3 example
-shows `rows` as one flat list.
+the other six. The corrected 3.1.2 listed all eleven and the 7.3
+example showed `rows` as one flat list.
 
 Six json.md clarifications matched both implementations.
 
@@ -89,7 +90,8 @@ Six json.md clarifications matched both implementations.
 - The version 3 diagnostic applies to arrays of any length.
 - Empty `values` means an empty table (SPEC.md 1.11).
 
-`TASK.md` section 5 now lists the required `READ.md` and `NOTES.md`.
+The correction to `TASK.md` section 5 listed both required files,
+`READ.md` and `NOTES.md`.
 
 </details>
 

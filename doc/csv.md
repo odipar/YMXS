@@ -4,8 +4,8 @@ Each block starts with a heading and a line of column names.
 Use one line per populated row. Leave omitted register writes blank.
 See [example.csv](tunes/example.csv) for a complete tune.
 
-CSV encodes [YMXS version 14](SPEC.md). See
-[section 7](#7-the-two-forms) for [JSON](json.md) equivalents.
+See [read and write versions](SPEC.md#the-ymxs-format) and
+[JSON equivalents](#7-the-two-forms).
 All clauses are normative except section 8 and `Note:` sentences.
 
 ---
@@ -489,8 +489,8 @@ fields in each timer block. Convert voice `v` (`a` to `c`) to V
 **7.2** Converting valid emitter output between forms and back must
 reproduce the text exactly (6.4, json.md 9.9). CSV excludes line
 feeds and carriage returns in text (5.4). For other input preserve
-the decoded structure. Emit version 14 in destination layout,
-dropping skipped fields.
+the decoded structure. Use the [write version](SPEC.md#the-ymxs-format)
+in the destination layout and drop skipped fields.
 
 ---
 
@@ -511,7 +511,8 @@ Match lines across blocks by `row` (7.1).
 In `registers`, the empty `r8` cell on row 1 and the four missing
 lines correspond to [one JSON run](json.md#1-terms) of five skipped writes.
 
-**8.1** `doc/tunes/example.csv` encodes the tune in json.md 10.
+**8.1** [example.csv](tunes/example.csv) encodes the four-row tune
+in [json.md 10](json.md#10-the-example).
 
 ```
 ### multi

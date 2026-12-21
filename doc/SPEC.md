@@ -10,9 +10,10 @@ YMXS defines tune data and playback on the Atari ST's YM2149 and MC68901.
 | Compare implementations | [Recorder output](#7-what-a-recorder-reports) |
 | Choose host behaviour | [Open choices](#8-what-a-later-version-defines) |
 
-A form encodes the structure as [JSON](json.md), [CSV](csv.md) or a
-binary layout defined by a player. Read the file version first.
-Reject any version outside the reader range (json.md 2.4).
+[JSON](json.md) and [CSV](csv.md) encode the same structure. A
+player can define a binary layout. Read the file version first
+and reject versions outside the **Read** range (json.md 2.4).
+Emit the **Write** version in both JSON and CSV.
 
 | Structure | Write | Read |
 |---|---|---|

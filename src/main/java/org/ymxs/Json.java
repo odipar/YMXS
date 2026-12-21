@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Operation;
@@ -66,12 +67,18 @@ public final class Json {
 
     /** The version of the structure this maps, and the version a writer
      *  writes. */
-    public static final int VERSION = 14;
+    public static final int VERSION = 15;
 
-    /** The first version with a row's claims and restores, the columns
-     *  {@code claim} and {@code restore} of a timer object (6.1): in a file
-     *  of a version before it either column is an error of the form
-     *  (2.4). */
+    /** The first version with a row's claims and restores in one column of
+     *  a timer object, {@code claimRestore} (6.1): in a file of a version
+     *  before it that column is an error of the form, as {@code claim} and
+     *  {@code restore} are in a file of this version (2.4). */
+    public static final int ONE_COLUMN = 15;
+
+    /** The first version with a row's claims and restores, and the one
+     *  version with the columns {@code claim} and {@code restore} of a timer
+     *  object (6.1): in a file of a version before it either column is an
+     *  error of the form (2.4). */
     public static final int CLAIMS = 14;
 
     /** The first version with a start, a change and a stop, a timer object
@@ -129,7 +136,7 @@ public final class Json {
     public static final int OLDEST = 3;
 
     /** The versions a reader reads, as its report lists them: 3, 4, 5, 6,
-     *  7, 8, 9, 10, 11, 12, 13 or 14. */
+     *  7, 8, 9, 10, 11, 12, 13, 14 or 15. */
     static final String READS = reads();
 
     private static String reads() {
@@ -356,11 +363,10 @@ public final class Json {
      *  emitter writes them and a reader reads them (6.1). */
     static final List<String> COLUMNS = List.of("source", "target", "prescaler", "count",
             "timerReset", "placeReset", "deferred", "mapping", "first", "last", "stop",
-            "claim", "restore");
+            "claimRestore");
 
-    /** The places of the claim and the restore among {@link #COLUMNS}. */
-    private static final int CLAIM = COLUMNS.indexOf("claim");
-    private static final int RESTORE = COLUMNS.indexOf("restore");
+    /** The place of the claim and the restore among {@link #COLUMNS}. */
+    static final int CLAIM_RESTORE = COLUMNS.indexOf("claimRestore");
 
     /** The place of the mapping among {@link #COLUMNS}. */
     private static final int MAPPING = COLUMNS.indexOf("mapping");
@@ -391,8 +397,7 @@ public final class Json {
         for (Row row : rows) {
             Operation effect = row.operations().get(timer);
             List<Integer> cells = effect == null ? cells() : cells(effect);
-            cells.set(CLAIM, flag(row.claims().contains(timer)));
-            cells.set(RESTORE, flag(row.restores().contains(timer)));
+            cells.set(CLAIM_RESTORE, claimRestore(row, timer));
             for (int column = 0; column < COLUMNS.size(); column++) {
                 columns.get(column).add(cells.get(column));
                 set[column] = set[column] || cells.get(column) != NONE;
@@ -462,6 +467,35 @@ public final class Json {
     /** The cell of a field that is set or clear: 1 or {@link #NONE}. */
     private static int flag(boolean set) {
         return set ? 1 : NONE;
+    }
+
+    /** The cell of the claim and the restore of {@code timer} at {@code
+     *  row}: 1 for a claim plus 2 for a restore, and {@link #NONE} for
+     *  neither (6.1). The CSV writer calls it too. */
+    static int claimRestore(Row row, Timer timer) {
+        int cell = (row.claims().contains(timer) ? 1 : 0)
+                + (row.restores().contains(timer) ? 2 : 0);
+        return cell == 0 ? NONE : cell;
+    }
+
+    /** The error of a claim or a restore column that a file of {@code
+     *  version} does not have, or null (2.4): {@code claim}, then {@code
+     *  restore}, in a file of a version other than {@link #CLAIMS}, then
+     *  {@code claimRestore} in a file of a version before {@link
+     *  #ONE_COLUMN}. {@code has} is whether the timer has a column of a
+     *  name. The CSV reader calls it too. */
+    static @Nullable String claimError(Predicate<String> has, Timer timer, int version) {
+        for (String column : List.of("claim", "restore")) {
+            if (version != CLAIMS && has.test(column)) {
+                return "timer" + timer.name() + " " + column + ", and version " + version
+                        + (version < CLAIMS ? " has no " + column + "s" : " has claimRestore");
+            }
+        }
+        if (version < ONE_COLUMN && has.test("claimRestore")) {
+            return "timer" + timer.name() + " claimRestore, and version " + version
+                    + (version < CLAIMS ? " has no claims" : " has claim and restore");
+        }
+        return null;
     }
 
     // ----------------------------------------------------------------- in
@@ -568,7 +602,7 @@ public final class Json {
      *  2; a file of version 12 or before has a timer object of a {@code
      *  shape} column and a sync length of each voice at each row, and the
      *  lists and the sync lengths of its tune are built as {@link
-     *  Version12} builds them (2.4, 5.5); in a file of version 13 or 14 a
+     *  Version12} builds them (2.4, 5.5); in a file of version 13 to 15 a
      *  column of {@code registers}, of {@code syncSteps}, of a timer object
      *  and of its mapping is read with its runs (1.9). */
     public static Tune tune(JsonNode tree, int version) {
@@ -660,21 +694,16 @@ public final class Json {
                         + kind(columns) + ", and this form requires a column a part of an"
                         + " effect");
             }
-            // 2.4: a claim or a restore column in a file of a version before
-            // the claims
-            if (version < CLAIMS && columns.get("claim") != null) {
-                throw new IllegalArgumentException("timer" + timer.name() + " claim, and"
-                        + " version " + version + " has no claims");
-            }
-            if (version < CLAIMS && columns.get("restore") != null) {
-                throw new IllegalArgumentException("timer" + timer.name() + " restore, and"
-                        + " version " + version + " has no restores");
+            // 2.4: a claim or a restore column of another version
+            String wrong = claimError(columns::has, timer, version);
+            if (wrong != null) {
+                throw new IllegalArgumentException(wrong);
             }
             if (version >= CHANGE) {
                 Columns read = new Columns(columns, count);
                 for (int at = 0; at < count; at++) {
-                    Operation effect = operation(read, at, timer, claims.get(at),
-                            restores.get(at));
+                    Operation effect = operation(read, at, timer, version,
+                            claims.get(at), restores.get(at));
                     if (effect != null) {
                         operations.get(at).put(timer, effect);
                     }
@@ -915,19 +944,21 @@ public final class Json {
     }
 
     /**
-     * One row's operation on the effect of one timer in a file of this
-     * version, or null where the row leaves it alone (6.2). The cells of
+     * One row's operation on the effect of one timer in a file of version
+     * 13 to 15, or null where the row leaves it alone (6.2). The cells of
      * the row are read in the order of {@link #COLUMNS}, each verified as it
      * is read, an absent column a column of {@link #NONE}, the mapping a
      * column a register in register order, the claim and the restore into
-     * {@code claims} and {@code restores}; then the row: a stop sets no
+     * {@code claims} and {@code restores}, from {@code claim} and {@code
+     * restore} in a file of version 14; then the row: a stop sets no
      * column of an operation, a start alone sets a target or a deferral,
      * and a cut is its first row and its last row together. A source and a
      * part are read into the structure as they are, and one outside the
      * lists of the tune is an error of the structure (SPEC.md 1.11).
      */
     private static @Nullable Operation operation(Columns columns, int at, Timer timer,
-                                                 Set<Timer> claims, Set<Timer> restores) {
+                                                 int version, Set<Timer> claims,
+                                                 Set<Timer> restores) {
         int source = cell(columns, "source", at, timer);
         int target = cell(columns, "target", at, timer);
         @Nullable Target targets = target == NONE ? null : target(target, VERSION);
@@ -942,11 +973,26 @@ public final class Json {
         int first = cell(columns, "first", at, timer);
         int last = cell(columns, "last", at, timer);
         int stop = flag(columns, "stop", at, timer);
-        if (flag(columns, "claim", at, timer) != NONE) {
-            claims.add(timer);
-        }
-        if (flag(columns, "restore", at, timer) != NONE) {
-            restores.add(timer);
+        if (version < ONE_COLUMN) {
+            if (flag(columns, "claim", at, timer) != NONE) {
+                claims.add(timer);
+            }
+            if (flag(columns, "restore", at, timer) != NONE) {
+                restores.add(timer);
+            }
+        } else {
+            int cell = cell(columns, "claimRestore", at, timer);
+            if (cell != NONE && (cell < 1 || cell > 3)) {
+                throw new IllegalArgumentException("timer" + timer.name() + " claimRestore at"
+                        + " row " + at + " is " + cell + ", and claimRestore is 1, 2, 3 or "
+                        + NONE);
+            }
+            if (cell != NONE && (cell & 1) != 0) {
+                claims.add(timer);
+            }
+            if (cell != NONE && (cell & 2) != 0) {
+                restores.add(timer);
+            }
         }
         List<Boolean> sets = List.of(source != NONE, target != NONE, divides != NONE,
                 count != NONE, timerReset != NONE, placeReset != NONE, deferred != NONE,

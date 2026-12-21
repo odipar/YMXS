@@ -154,7 +154,7 @@ default missing lengths to 1 after combining (json.md 5.5). Lengths
 outside 1 to 16 are structure errors (5.3).
 
 **3.9** Emit one line per row with an operation, claim or restore
-on timer T (`timerA` to `timerD`, 6.2). In versions 13 and 14 empty
+on timer T (`timerA` to `timerD`, 6.2). In versions 13 to 15 empty
 cells omit fields or clear flags.
 
 R counts tune rows, S sources and M transformations. V counts source
@@ -175,11 +175,13 @@ started on T.
 | `first` | 0 to V - 1 | First cut row (SPEC.md 3.7.1) |
 | `last` | `first` to V - 1 | Last cut row |
 | `stop` | `1` | Stop |
-| `claim` | `1` | Claim Timer T (SPEC.md 1.6, 4.7) |
-| `restore` | `1` | Restore Timer T (SPEC.md 1.6, 4.7) |
+| `claimRestore` | `1`, `2` or `3` | `1` claims Timer T, `2` restores it, `3` claims and restores it (SPEC.md 1.6, 4.7) |
 
-Use the first match (json.md 6.2). Apply `claim` and `restore`
-independently when set to `1`.
+Version 14 has two columns in place of `claimRestore`. `claim` is `1`
+at a row that claims Timer T, and `restore`, after it, `1` at a row that
+restores it.
+
+Use the first match. Apply `claimRestore` independently (json.md 6.2).
 
 | Cells supplied | Operation |
 |---|---|
@@ -188,9 +190,10 @@ independently when set to `1`.
 | Any field from `target` through `last` filled | Change |
 | Otherwise | Leave the effect unchanged |
 
-**3.10** In versions 13 and 14 check cells in 3.9 order (4.1 step 6).
-Require exactly `1` or empty for `timerReset`, `placeReset`, `deferred`,
-`stop`, `claim` and `restore`. Check these errors in order
+**3.10** In versions 13 to 15 check cells in 3.9 order (4.1 step 6).
+Require exactly `1` or empty for `timerReset`, `placeReset`, `deferred`
+and `stop`, and in version 14 for `claim` and `restore`. Require exactly
+`1`, `2`, `3` or empty for `claimRestore`. Check these errors in order
 (json.md 6.4).
 
 1. Stop with another operation field.
@@ -200,7 +203,7 @@ Require exactly `1` or empty for `timerReset`, `placeReset`, `deferred`,
 
 Trim `mapping` and split at runs of white space.
 
-- **Versions 13 and 14.** An empty cell preserves all parts.
+- **Versions 13 to 15.** An empty cell preserves all parts.
   Otherwise require pairs such as `r8:6 r10:6`, each `r0` to `r13`,
   colon and whole number (1.7). Reject malformed pairs, white
   space alone and duplicate registers (5.1). Values outside 0 to M
@@ -226,7 +229,9 @@ as false. Apply all matching rules (5.1, json.md 2.4).
 
 | Version | Rule |
 |---|---|
-| Through 13 | Reject `claim` and `restore` columns. |
+| 15 | Reject `claim` and `restore` columns. |
+| 14 | Read `claim` and `restore` columns (3.9). Reject a `claimRestore` column. |
+| Through 13 | Reject `claim`, `restore` and `claimRestore` columns. |
 | Through 12 | Reject targets 28 to 30. |
 | Through 11 | Reject `syncStepsA` to `syncStepsC`. |
 | 11 only | Read `evenSyncA` to `evenSyncC` as `1` for length 2 or empty for length 1. Convert as in json.md 5.5 for version 12. |
@@ -270,7 +275,7 @@ together (5.3). Return the multi on success.
    commas in names, missing column lines and nonblank lines before
    the first heading.
 2. Require `multi` first with one row line. Check `format` = `ymxs`,
-   then whole number `version` from 3 to 14 (json.md 2.4).
+   then whole number `version` from 3 to 15 (json.md 2.4).
 3. At end of file go to step 9. Otherwise require `tune` next.
    Apply steps 4 to 8 per tune from 1 (3.2).
 4. Require one `tune` row line. Read integer `rows` R. Below 1 the
@@ -302,12 +307,13 @@ Report a width mismatch with N the width of row 0 and K the first
 different width (5.1). Then reject rows of two or three values in
 version 3.
 
-**Step 6.** Allow only `timerA` to `timerD`. Through version 13 reject
-`claim`, then `restore`. Read `row` as a whole number from 0 to R - 1
-per line. Require a listed prescaler whenever supplied (3.9).
+**Step 6.** Allow only `timerA` to `timerD`. Except in version 14 reject
+`claim`, then `restore`. Through version 14 then reject `claimRestore`.
+Read `row` as a whole number from 0 to R - 1 per line. Require a listed
+prescaler whenever supplied (3.9).
 
-- **Versions 13 and 14.** Check filled cells in 3.9 order.
-  Require whole numbers except for flags and `mapping`. Require
+- **Versions 13 to 15.** Check filled cells in 3.9 order. Require
+  whole numbers except for flags, `claimRestore` and `mapping`. Require
   targets 0 to 30. Check combinations last (3.10, json.md 6.4).
 - **Through version 12.** Require `shape` 0 to 2, also allowing 3
   from version 7 and 4 from version 8. Require whole numbers for
@@ -350,14 +356,14 @@ then all unused transformations in block order, one line each.
 | First block missing or other than `multi` | `the first table is not "### multi"` |
 | `multi` row count K ≠ 1 | `the multi table has K rows, and one row opens it` |
 | `format` other than `ymxs` | `a text of CELL, and this reads ymxs` |
-| `version` outside 3 to 14 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14` |
+| `version` outside 3 to 15 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15` |
 | Version 3. Filled `value2` or `value3` cell in a `value` block | `source NAME has a row of several values, and version 3 has one value a row` |
 | Block between `multi` and first `tune` | `a "### NAME" table before any tune opens` |
 | `tune` row count K ≠ 1 | `tune N is opened by K rows, and one row opens it` |
 | `source` row count K ≠ 1 | `tune N opens a source with K rows, and one row opens it` |
 | `value` before first `source` in tune | `tune N opens values before any source` |
-| Versions 7 to 14. `transformation` row count K ≠ 1 | `tune N opens a transformation with K rows, and one row opens it` |
-| Versions 7 to 14. `entry` before first `transformation` in tune | `tune N opens entries before any transformation` |
+| Versions 7 to 15. `transformation` row count K ≠ 1 | `tune N opens a transformation with K rows, and one row opens it` |
+| Versions 7 to 15. `entry` before first `transformation` in tune | `tune N opens entries before any transformation` |
 | Source row widths N ≠ K | `source NAME has rows of N and of K values, and a source has one shape` |
 | `registers` row X outside 0 to R - 1 | `tune N sets a row at row X, and the tune runs R rows` |
 | Through version 9. Column WHAT (`syncA` to `syncC`) present in `registers` | `WHAT, and version N has no syncs` |
@@ -369,19 +375,24 @@ then all unused transformations in block order, one line each.
 | Block name beginning `timer` other than `timerA` to `timerD` | `tune N opens a "### NAME" table, and a timer is timerA to timerD` |
 | Through version 13. Timer column `claim` present | `timerT claim, and version N has no claims` |
 | Through version 13. Timer column `restore` present | `timerT restore, and version N has no restores` |
+| Version 15. Timer column `claim` present | `timerT claim, and version 15 has claimRestore` |
+| Version 15. Timer column `restore` present | `timerT restore, and version 15 has claimRestore` |
+| Through version 13. Timer column `claimRestore` present | `timerT claimRestore, and version N has no claims` |
+| Version 14. Timer column `claimRestore` present | `timerT claimRestore, and version 14 has claim and restore` |
 | Timer row X outside 0 to R - 1 | `tune N sets an effect at row X, and the tune runs R rows` |
 | Through version 6. `shape` outside 0 to 2 | `row I sets shape N of an effect, and a shape is 0, 1 or 2` |
 | Version 7. `shape` outside 0 to 3 | `row I sets shape N of an effect, and a shape is 0, 1, 2 or 3` |
 | Versions 8 to 12. `shape` outside 0 to 4 | `row I sets shape N of an effect, and a shape is 0, 1, 2, 3 or 4` |
-| Versions 13 and 14. Filled flag COL other than `1` (3.10) | `timerT COL at row I is CELL, and COL is 1 or empty` |
-| Versions 13 and 14. `stop` = `1` with another operation field COL, first in 3.9 order excluding `row` | `row I stops Timer T and sets COL, and a stop sets no field` |
-| Versions 13 and 14. Empty `source` with filled `target` or `deferred`. COL is the first filled | `row I sets COL on Timer T without a source, and COL is a field of a start` |
-| Versions 13 and 14. Cut bound COL filled without OTHER | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
+| Versions 13 to 15. Filled flag COL other than `1` (3.10) | `timerT COL at row I is CELL, and COL is 1 or empty` |
+| Version 15. Filled `claimRestore` other than `1`, `2` and `3` (3.10) | `timerT claimRestore at row I is CELL, and claimRestore is 1, 2, 3 or empty` |
+| Versions 13 to 15. `stop` = `1` with another operation field COL, first in 3.9 order excluding `row` | `row I stops Timer T and sets COL, and a stop sets no field` |
+| Versions 13 to 15. Empty `source` with filled `target` or `deferred`. COL is the first filled | `row I sets COL on Timer T without a source, and COL is a field of a start` |
+| Versions 13 to 15. Cut bound COL filled without OTHER | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
 | `source` outside 1 to S through version 8 or 0 to S in versions 9 to 12 | `row I starts source N, and the tune runs S` |
 | Versions 7 to 12. Missing `mapping` number or part other than a whole number | `mapping is "CELL", and this form requires a whole number a part` |
 | Versions 7 to 12. Several `mapping` parts, all zero | `mapping is "CELL", and a mapping of the identity in every part is 0` |
-| Versions 13 and 14. Malformed `rN:k` pair (3.10) or white space alone in `mapping` | `mapping is "CELL", and this form requires pairs rN:k` |
-| Versions 13 and 14. Repeated register rN in `mapping` | `mapping is "CELL", and it sets rN twice` |
+| Versions 13 to 15. Malformed `rN:k` pair (3.10) or white space alone in `mapping` | `mapping is "CELL", and this form requires pairs rN:k` |
+| Versions 13 to 15. Repeated register rN in `mapping` | `mapping is "CELL", and it sets rN twice` |
 | Versions 7 to 12. `mapping` part outside 0 to M | `row I maps through transformation N, and the tune has M` |
 | Version 3. `target` > 13 | `target N, and version 3 reaches 0 to 13` |
 | Version K from 4 to 9. `target` > 24 | `target N, and version K reaches 0 to 24` |
@@ -406,7 +417,7 @@ version 12 use `true or false` for `timerReset`, `placeReset` and
 | `value` | `value` or, if empty, `value1`. Also filled `value2` and `value3` (4.1 step 5). |
 | `entry` | `entry` |
 | `registers` | `row`, filled `r0` to `r13` and `syncStepsA` to `syncStepsC` |
-| Timer, versions 13 and 14 | `row` and filled numeric fields (`source`, `target`, `prescaler`, `count`, `first`, `last`). Check flags and `mapping` separately (3.10). |
+| Timer, versions 13 to 15 | `row` and filled numeric fields (`source`, `target`, `prescaler`, `count`, `first`, `last`). Check flags, `claimRestore` and `mapping` separately (3.10). |
 | Timer, through version 12 | `row`, `shape` and selected fields except `mapping` (3.10) |
 
 Report missing or empty numbers when first required (2.4).
@@ -448,8 +459,8 @@ between blocks and none at the end.
 **6.2** Emit `registers` even without rows. Include all register
 columns and only used sync and length columns per voice. For timers
 with operations, claims or restores emit all 3.9 columns through
-`stop`. Include both `claim` and `restore` if either occurs. Emit lines
-in ascending `row` order in each block (3.7, 3.9).
+`stop`, and `claimRestore` if a row claims or restores the timer. Emit
+lines in ascending `row` order in each block (3.7, 3.9).
 
 **6.3** Use decimal integers with a sign only for negative values.
 Quote per 2.5. Leave omissions, clear flags and play-once `repeat`
@@ -523,7 +534,7 @@ in [json.md 10](json.md#10-the-example).
 ```
 ### multi
 format,version,tunes
-ymxs,14,1
+ymxs,15,1
 
 ### tune
 title,composer,writer,rate,rows,repeat

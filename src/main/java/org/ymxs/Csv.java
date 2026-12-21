@@ -175,10 +175,9 @@ public final class Csv {
 
     /** One timer's table, written where some row acts on that timer,
      *  claims it or restores it, with every column of {@link Json#COLUMNS}
-     *  after {@code row}, {@code claim} and {@code restore} where some row
-     *  claims or restores the timer. The values are the ones {@link Json}
-     *  writes, and a cell is empty where that form writes {@code -1} (6.2,
-     *  6.3). */
+     *  after {@code row}, {@code claimRestore} where some row claims or
+     *  restores the timer. The values are the ones {@link Json} writes, and
+     *  a cell is empty where that form writes {@code -1} (6.2, 6.3). */
     private static void timer(StringBuilder out, Timer timer, List<Row> rows) {
         boolean any = false;
         boolean explicit = false;
@@ -191,7 +190,7 @@ public final class Csv {
             return;
         }
         List<String> columns = explicit ? Json.COLUMNS
-                : Json.COLUMNS.subList(0, Json.COLUMNS.indexOf("claim"));
+                : Json.COLUMNS.subList(0, Json.CLAIM_RESTORE);
         List<Object> named = new ArrayList<>(List.of("timer" + timer.name(), "row"));
         named.addAll(columns);
         table(out, named.toArray());
@@ -204,9 +203,9 @@ public final class Csv {
             for (int at = 0; at < columns.size(); at++) {
                 cells.add("");
             }
-            if (explicit) {
-                cells.set(12, flag(row.claims().contains(timer)));
-                cells.set(13, flag(row.restores().contains(timer)));
+            int claimRestore = Json.claimRestore(row, timer);
+            if (claimRestore != Json.NONE) {
+                cells.set(1 + Json.CLAIM_RESTORE, claimRestore);
             }
             Operation effect = row.operations().get(timer);
             if (effect == null) {
@@ -555,22 +554,17 @@ public final class Csv {
         }
         for (Block block : acts) {
             Timer timer = timer(block.name(), number);
-            // 3.10: a claim or a restore column in a file of a version before
-            // the claims
-            if (version < Json.CLAIMS && block.columns().contains("claim")) {
-                throw new IllegalArgumentException("timer" + timer.name() + " claim, and"
-                        + " version " + version + " has no claims");
-            }
-            if (version < Json.CLAIMS && block.columns().contains("restore")) {
-                throw new IllegalArgumentException("timer" + timer.name() + " restore, and"
-                        + " version " + version + " has no restores");
+            // 3.10: a claim or a restore column of another version
+            String wrong = Json.claimError(block.columns()::contains, timer, version);
+            if (wrong != null) {
+                throw new IllegalArgumentException(wrong);
             }
             for (List<String> line : block.rows()) {
                 int at = row(count, block.of(line, "row"), "tune " + number
                         + " sets an effect");
                 if (version >= Json.CHANGE) {
-                    Operation effect = operation(block, line, at, timer, claims.get(at),
-                            restores.get(at));
+                    Operation effect = operation(block, line, at, timer, version,
+                            claims.get(at), restores.get(at));
                     if (effect == null) {
                         operations.get(at).remove(timer);
                     } else {
@@ -682,11 +676,12 @@ public final class Csv {
 
     /**
      * One row's operation on the effect of one timer in a file of version
-     * 13 or 14, or null where every cell of an operation in the row line is
+     * 13 to 15, or null where every cell of an operation in the row line is
      * empty (3.9). The cells are read in the order of {@link Json#COLUMNS},
      * each verified as it is read, an empty cell a field the row leaves, the
-     * claim and the restore into {@code claims} and {@code restores}, a later
-     * row line of the row replacing them; then the row line, as json.md 6.2
+     * claim and the restore into {@code claims} and {@code restores}, from
+     * {@code claim} and {@code restore} in a file of version 14, a later row
+     * line of the row replacing them; then the row line, as json.md 6.2
      * reads a row: a stop sets no other cell of an operation, a start alone
      * sets a target or a deferral, and a cut is its first row and its last
      * row together. A source and a part are read into the structure as they
@@ -694,7 +689,7 @@ public final class Csv {
      * structure (SPEC.md 1.11).
      */
     private static @Nullable Operation operation(Block acts, List<String> one, int at,
-            Timer timer, Set<Timer> claims, Set<Timer> restores) {
+            Timer timer, int version, Set<Timer> claims, Set<Timer> restores) {
         String said = acts.of(one, "source");
         int source = said.isEmpty() ? Json.NONE : number(said, "source");
         String targetCell = acts.of(one, "target");
@@ -717,12 +712,26 @@ public final class Csv {
         int to = last.isEmpty() ? Json.NONE : number(last, "last");
         boolean stop = set(acts, one, "stop", at, timer);
         claims.remove(timer);
-        if (set(acts, one, "claim", at, timer)) {
-            claims.add(timer);
-        }
         restores.remove(timer);
-        if (set(acts, one, "restore", at, timer)) {
-            restores.add(timer);
+        if (version < Json.ONE_COLUMN) {
+            if (set(acts, one, "claim", at, timer)) {
+                claims.add(timer);
+            }
+            if (set(acts, one, "restore", at, timer)) {
+                restores.add(timer);
+            }
+        } else {
+            String cell = acts.of(one, "claimRestore");
+            if (!List.of("", "1", "2", "3").contains(cell)) {
+                throw new IllegalArgumentException("timer" + timer + " claimRestore at row "
+                        + at + " is " + cell + ", and claimRestore is 1, 2, 3 or empty");
+            }
+            if (cell.equals("1") || cell.equals("3")) {
+                claims.add(timer);
+            }
+            if (cell.equals("2") || cell.equals("3")) {
+                restores.add(timer);
+            }
         }
         List<Boolean> sets = List.of(!said.isEmpty(), target != null, prescaler.isPresent(),
                 count.isPresent(), timerReset, placeReset, deferred, !mapped.isEmpty(),
@@ -761,7 +770,7 @@ public final class Csv {
         return new Start(source, Optional.ofNullable(target), deferred, change);
     }
 
-    /** The parts of a mapping cell of a file of version 13 or 14: a pair
+    /** The parts of a mapping cell of a file of version 13 to 15: a pair
      *  {@code rN:k} each, N 0 to 13 and k a whole number, separated by white
      *  space (3.9). A pair of another form, and a register of two pairs, are
      *  errors of the form (5.1); a part outside the transformations of the
@@ -795,7 +804,7 @@ public final class Csv {
         return out;
     }
 
-    /** A cell of a field that is set or clear in a file of version 13 or 14:
+    /** A cell of a field that is set or clear in a file of version 13 to 15:
      *  1 where it is set, and empty where it is clear (3.9). */
     private static boolean set(Block acts, List<String> one, String named, int at,
             Timer timer) {

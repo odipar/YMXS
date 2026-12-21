@@ -1213,35 +1213,69 @@ final class CsvTest {
                 assertThrows(IllegalArgumentException.class, () -> Csv.read(two)).getMessage()));
     }
 
-    /** A row's claims and restores are the cells {@code claim} and {@code
-     *  restore} of a timer block, after {@code stop}, written in the block of
-     *  a timer some row claims or restores alone; a timer that rows claim
-     *  and restore and that no row acts on has a block of those row lines,
-     *  and a later row line of a row replaces its claim and its restore
-     *  (csv.md 3.9, 3.10). */
+    /** A row's claims and restores are the cell {@code claimRestore} of a
+     *  timer block, after {@code stop}, 1 for a claim plus 2 for a restore,
+     *  written in the block of a timer some row claims or restores alone; a
+     *  timer that rows claim and restore and that no row acts on has a block
+     *  of those row lines, and a later row line of a row replaces its claim
+     *  and its restore (csv.md 3.9, 3.10). */
     @Test
     void aClaimAndARestoreCrossTheForm() {
         Multi claims = Tunes.multi(TextTest.claims());
         String csv = Csv.write(claims);
         String columns = "row,source,target,prescaler,count,timerReset,placeReset,deferred,"
-                + "mapping,first,last,stop,claim,restore\n";
-        assertTrue(csv.contains("### timerA\n" + columns + "0,1,8,50,60,1,1,,,,,,1,\n"
-                + "1,,,,61,,,,,,,,,\n2,,,,,,,,,,,1,,1\n"), csv);
-        assertTrue(csv.contains("### timerD\n" + columns + "1,,,,,,,,,,,,1,1\n"), csv);
+                + "mapping,first,last,stop,claimRestore\n";
+        assertTrue(csv.contains("### timerA\n" + columns + "0,1,8,50,60,1,1,,,,,,1\n"
+                + "1,,,,61,,,,,,,,\n2,,,,,,,,,,,1,2\n"), csv);
+        assertTrue(csv.contains("### timerD\n" + columns + "1,,,,,,,,,,,,3\n"), csv);
         assertEquals(claims, Csv.read(csv), "the form reads back");
         assertEquals(claims, Text.read(Text.write(Csv.read(csv))), "the two forms read one tune");
         assertFalse(Csv.write(Csv.read(THIRTEEN)).contains("claim"),
-                "a timer that no row claims or restores has neither column");
-        List<Row> rows = TextTest.claims().table().rows();
-        assertEquals(Tunes.multi(Lists.tune("", "", "t", 50, Tunes.repeating(List.of(
-                rows.get(0), TextTest.claiming(rows.get(1), Set.of(), Set.of()), rows.get(2)),
-                0))), Csv.read(csv.replace("1,,,,,,,,,,,,1,1\n",
-                        "1,,,,,,,,,,,,1,1\n1,,,,,,,,,,,,,\n")),
-                "the later row line of row 1");
-        assertEquals("timerA claim, and version 13 has no claims", wrong(csv.replace(
+                "a timer that no row claims or restores has no claimRestore column");
+        assertEquals(later(), Csv.read(csv.replace("1,,,,,,,,,,,,3\n",
+                "1,,,,,,,,,,,,3\n1,,,,,,,,,,,,\n")), "the later row line of row 1");
+        assertEquals("timerA claimRestore, and version 13 has no claims", wrong(csv.replace(
                 "ymxs," + Json.VERSION + ",1", "ymxs,13,1")));
+        assertEquals("timerA claimRestore, and version 14 has claim and restore",
+                wrong(csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,14,1")));
+        for (String cell : List.of("0", "4", "-1", " 1", "+1")) {
+            assertEquals("timerA claimRestore at row 0 is " + cell + ", and claimRestore is 1,"
+                    + " 2, 3 or empty", wrong(csv.replace("0,1,8,50,60,1,1,,,,,,1\n",
+                    "0,1,8,50,60,1,1,,,,,," + cell + "\n")));
+        }
+    }
+
+    /** The tune of {@link TextTest#claims} with row 1 leaving Timer D. */
+    private static Multi later() {
+        List<Row> rows = TextTest.claims().table().rows();
+        return Tunes.multi(Lists.tune("", "", "t", 50, Tunes.repeating(List.of(rows.get(0),
+                TextTest.claiming(rows.get(1), Set.of(), Set.of()), rows.get(2)), 0)));
+    }
+
+    /** A file of version 14 has the claims and the restores of a timer in
+     *  two cells, {@code claim} and {@code restore}, each 1 at a row that
+     *  sets it, and reads as the tune of version 15; either column in a file
+     *  of version 15 or 13 is an error of the form (csv.md 3.9, 3.10). */
+    @Test
+    void aFileOfVersion14HasTheClaimsAndTheRestoresInTwoCells() {
+        Multi claims = Tunes.multi(TextTest.claims());
+        String csv = Csv.write(claims).replace("ymxs," + Json.VERSION + ",1", "ymxs,14,1")
+                .replace("stop,claimRestore\n", "stop,claim,restore\n")
+                .replace("0,1,8,50,60,1,1,,,,,,1\n", "0,1,8,50,60,1,1,,,,,,1,\n")
+                .replace("2,,,,,,,,,,,1,2\n", "2,,,,,,,,,,,1,,1\n")
+                .replace("1,,,,,,,,,,,,3\n", "1,,,,,,,,,,,,1,1\n");
+        assertEquals(claims, Csv.read(csv));
+        assertEquals(Csv.write(claims), Csv.write(Csv.read(csv)));
+        assertEquals(later(), Csv.read(csv.replace("1,,,,,,,,,,,,1,1\n",
+                "1,,,,,,,,,,,,1,1\n1,,,,,,,,,,,,,\n")), "the later row line of row 1");
         assertEquals("timerA claim at row 0 is 2, and claim is 1 or empty", wrong(csv.replace(
                 "0,1,8,50,60,1,1,,,,,,1,\n", "0,1,8,50,60,1,1,,,,,,2,\n")));
+        assertEquals("timerA claim, and version 13 has no claims", wrong(csv.replace(
+                "ymxs,14,1", "ymxs,13,1")));
+        String fifteen = csv.replace("ymxs,14,1", "ymxs,15,1");
+        assertEquals("timerA claim, and version 15 has claimRestore", wrong(fifteen));
+        assertEquals("timerA restore, and version 15 has claimRestore", wrong(fifteen
+                .replace("stop,claim,restore\n", "stop,other,restore\n")));
     }
 
 }

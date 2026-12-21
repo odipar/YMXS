@@ -107,7 +107,7 @@ final class ReleaseTest {
                 Figures.row(spec, "Structure", "YMXS"));
         assertTrue(read(Path.of("doc/json.md")).contains("(SPEC.md#the-ymxs-format)"));
         String csv = read(Path.of("doc/csv.md"));
-        assertTrue(Figures.row(csv, "column", "`version`").getFirst().contains("(SPEC.md#the-ymxs-format)"));
+        assertTrue(Figures.row(csv, "Column", "`version`").getFirst().contains("(SPEC.md#the-ymxs-format)"));
     }
 
     @Test

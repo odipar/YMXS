@@ -8,7 +8,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -87,8 +90,11 @@ final class ExampleTest {
                 "csv.md 8.1 quotes another tune than doc/tunes/example.csv");
     }
 
-    /** The rows and mapping numbers of json.md 10.3, read from its table
-     *  and from the cells of the tune file, its runs read (json.md 1.9). */
+    /** The table of json.md 10.3 against the tune file, its runs read
+     *  (json.md 1.9): a row of the table is an operation of the file, or a
+     *  remap a row from its first row to its last, with the source, the
+     *  target, the parts and the transformations it lists, and every
+     *  operation of the file is in a row of the table. */
     @Test
     void theFadeTableMatchesTheTuneFile() throws IOException {
         String document = Files.readString(Path.of("doc/json.md"));
@@ -96,45 +102,97 @@ final class ExampleTest {
         JsonNode tune = new ObjectMapper().readTree(TextTest.expanded(
                 Files.readString(Path.of("doc/tunes/fade.json"))))
                 .get("tunes").get(0);
-        JsonNode a = tune.get("timerA");
-        JsonNode b = tune.get("timerB");
-        java.util.regex.Matcher rows = java.util.regex.Pattern.compile(
-                "^\\| (\\d+)(?: to (\\d+))? \\| ([^|]+) \\| ([^|]+) \\|$",
-                java.util.regex.Pattern.MULTILINE).matcher(section);
-        int read = 0;
+        Matcher rows = Pattern.compile("^\\| (\\d+)(?: to (\\d+))? \\| ([^|]+) \\| ([^|]+)"
+                + " \\| ([^|]+) \\|$", Pattern.MULTILINE).matcher(section);
+        List<String> listed = new ArrayList<>();
         while (rows.find()) {
+            String line = rows.group();
             int first = Integer.parseInt(rows.group(1));
             int last = rows.group(2) == null ? first : Integer.parseInt(rows.group(2));
-            String operation = rows.group(3).strip();
-            java.util.regex.Matcher mappings = java.util.regex.Pattern
-                    .compile("`(\\[[0-9,]+\\]|-1)`").matcher(rows.group(4));
-            assertTrue(mappings.find(), "a mapping in " + rows.group());
-            JsonNode mapping = new ObjectMapper().readTree(mappings.group(1));
-            if (operation.startsWith("start")) {
-                JsonNode timer = operation.contains("Timer B") ? b : a;
-                assertTrue(timer.get("source").get(first).intValue() > 0,
-                        "a start sets a source: " + rows.group());
-                assertEquals(mapping, parts(timer, first));
-            } else if (operation.startsWith("remap") || operation.startsWith("change")) {
-                assertTrue(mappings.find(), "the last mapping in " + rows.group());
-                int number = mapping.get(0).intValue();
-                int end = new ObjectMapper().readTree(mappings.group(1)).get(0).intValue();
-                assertEquals(end - number, last - first);
+            String operation = rows.group(3);
+            Matcher named = Pattern.compile("Timer [A-D]").matcher(operation);
+            assertTrue(named.find(), "a timer in " + line);
+            for (int row = first; row <= last; row++) {
+                listed.add(named.group() + " at row " + row);
+            }
+            JsonNode timer = tune.get(named.group().replace("Timer ", "timer"));
+            List<JsonNode> parts = new ArrayList<>();
+            for (String part : all("`(\\[[0-9,]+\\]|-1)`", rows.group(5))) {
+                parts.add(new ObjectMapper().readTree(part));
+            }
+            assertEquals(operation.startsWith("Remap") ? 2 : 1, parts.size(),
+                    "the parts of " + line);
+            assertEquals(selected(tune, parts), all("`(V\\d+)`", rows.group(4)),
+                    "the transformations of " + line);
+            if (operation.contains(" starts ")) {
+                int source = timer.get("source").get(first).intValue();
+                assertTrue(source > 0, "a start sets a source: " + line);
+                assertEquals(List.of(tune.get("sources").get(source - 1).get("name").asText(),
+                        Tunes.name(Tunes.target(timer.get("target").get(first).intValue()))),
+                        all("`([^`]+)`", operation), "the source and the target of " + line);
+                assertEquals(parts.get(0), parts(timer, first), line);
+            } else if (operation.startsWith("Remap ")) {
+                int number = parts.get(0).get(0).intValue();
+                assertEquals(parts.get(1).get(0).intValue() - number, last - first, line);
                 for (int row = first; row <= last; row++) {
-                    assertEquals(-1, a.get("source").get(row).intValue(),
-                            "a change sets no source");
-                    assertEquals(-1, a.get("stop").get(row).intValue(), "and no stop");
+                    assertEquals(-1, timer.get("source").get(row).intValue(),
+                            "a remap sets no source");
+                    assertEquals(-1, timer.get("stop").get(row).intValue(), "and no stop");
                     assertEquals(number + row - first,
-                            a.get("mapping").get("r8").get(row).intValue());
+                            timer.get("mapping").get("r8").get(row).intValue(), line);
                 }
             } else {
-                assertTrue(operation.startsWith("stop"), operation);
-                assertEquals(1, a.get("stop").get(first).intValue());
-                assertEquals(mapping, a.get("mapping").get("r8").get(first));
+                assertTrue(operation.startsWith("Stop "), line);
+                assertEquals(1, timer.get("stop").get(first).intValue(), line);
+                for (JsonNode column : timer.get("mapping")) {
+                    assertEquals(parts.get(0), column.get(first), line);
+                }
             }
-            read++;
         }
-        assertEquals(4, read, "json.md 10.3 lists the start, remaps, stop and chord");
+        assertEquals(operations(tune), listed.stream().sorted().toList(),
+                "json.md 10.3 lists each operation of doc/tunes/fade.json");
+    }
+
+    /** The first group of each match of {@code pattern} in {@code cell}. */
+    private static List<String> all(String pattern, String cell) {
+        return Pattern.compile(pattern).matcher(cell).results()
+                .map(match -> match.group(1)).toList();
+    }
+
+    /** The names of the transformations {@code parts} select, in order: a
+     *  part of 0 is the identity, and -1 is no list of parts. */
+    private static List<String> selected(JsonNode tune, List<JsonNode> parts) {
+        List<String> out = new ArrayList<>();
+        for (JsonNode list : parts) {
+            for (JsonNode part : list) {
+                if (part.intValue() > 0) {
+                    out.add(tune.get("transformations").get(part.intValue() - 1).get("name")
+                            .asText());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Each timer and row at which some column of a timer object of {@code
+     *  tune} is other than -1, in the order of their text. */
+    private static List<String> operations(JsonNode tune) {
+        List<String> out = new ArrayList<>();
+        for (YMXS.Timer timer : YMXS.Timer.values()) {
+            JsonNode columns = tune.path("timer" + timer.name());
+            for (int row = 0; row < tune.get("rows").intValue(); row++) {
+                boolean acts = false;
+                for (JsonNode column : columns) {
+                    for (JsonNode one : column.isObject() ? column : List.of(column)) {
+                        acts = acts || one.get(row).intValue() != -1;
+                    }
+                }
+                if (acts) {
+                    out.add("Timer " + timer.name() + " at row " + row);
+                }
+            }
+        }
+        return out.stream().sorted().toList();
     }
 
     /** The parts a start of {@code timer} sets at row {@code at}, in the

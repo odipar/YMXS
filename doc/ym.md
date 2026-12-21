@@ -1,38 +1,36 @@
-# Reading a YM dump
+# Importing a YM dump
 
-`ym-to-ymxs` ([tools.md](tools.md) 9) converts a YM3!, YM3b, YM5! or YM6!
-register dump into a tune. This document defines the dump layout, the
-errors, and how frames become rows, sources and effects. Terms follow
-[SPEC.md](SPEC.md). Note: its figures were measured on dumps read this way.
+Standalone [`ym-to-ymxs`](tools.md#9-ym-to-ymxs) maps each frame to one
+[YMXS](SPEC.md) row. For missing effects check [slot decoding](#4-the-slots)
+and [preemption](#7-the-effects-of-a-row). See [repeat options](#8-the-tune)
+for loops. The original dump measurements used these rules.
 
 ---
 
 ## 1. Definitions
 
-**1.1** A *dump* is F frames and the format its first four bytes name: a
-YM5! or YM6! dump has a header, D samples and three strings before the
-frames (2.1), and the frames of a YM3! or YM3b dump follow those four bytes
-(2.6). Every field of more than one byte is most significant byte first,
-except in an archive header (2.5).
+**1.1** A *dump* has F frames. Its first four bytes identify the
+format. Read multibyte fields most significant byte first except
+in archive headers (2.5).
 
-**1.2** A *frame* of a dump is one call of the dump's player: sixteen
-bytes, one a register R0 to R15 of the YM2149; R14 and R15, the I/O
-ports, are each the count of one effect (section 4). A frame of a YM3
-dump is fourteen bytes, R0 to R13, and its R14 and R15 are 0. The reading
-produces one row a frame.
+| Format | Before the frames | Registers per frame |
+|---|---|---|
+| YM5! or YM6! | Header, D samples and three strings (2.1) | R0 to R15 |
+| YM3! or YM3b | Four format bytes (2.6) | R0 to R13 |
 
-**1.3** A *slot* is one of two fields of a frame, in the high bits of
-four registers and the two I/O ports (section 4), *on* or *off* in a
-frame; a slot that is on has a kind, a voice, a target, a data value, a
-prescaler and a count.
+**1.2** A *frame* represents one player call. For YM3 set I/O
+ports R14 and R15 to 0.
 
-**1.4** A *sample* is one of the D digidrum samples, S bytes of one level
-each.
+**1.3** Two effect *slots* use four registers' high bits and both
+ports for kind, voice, target, data, prescaler and count (4).
 
-**1.5** A *level* is 0 to 15.
+**1.4** Each of D digidrum *samples* has S bytes, one level per byte.
 
-**1.6** The *repeat row* RR is the row the tune repeats to (8.2); for a
-tune that plays once RR is F, past the last row.
+**1.5** A *level* ranges from 0 to 15.
+
+**1.6** The *repeat row* RR starts the loop (8.2, 8.3). For play
+once use RR = F during frame processing and emit `"repeat": null`.
+An explicit numeric F is an invalid row (tools.md 9.3).
 
 ---
 
@@ -44,123 +42,128 @@ tune that plays once RR is F, past the last row.
 |---|---|---|
 | 0 | 4 | `YM5!` or `YM6!` |
 | 4 | 8 | `LeOnArD!` |
-| 12 | 4 | F, the frame count |
-| 16 | 4 | the attributes: bit 0 marks frames laid out one register at a time (2.4), and bit 2 marks samples of one level a byte (2.2); a reader skips the other bits |
-| 20 | 2 | D, the sample count |
-| 22 | 4 | the master clock, which a reader skips |
-| 26 | 2 | H, the frequency the dump's player was called at, in Hz |
-| 28 | 4 | L, the loop frame |
-| 32 | 2 | E, the byte count of the extra data |
-| 34 | E | the extra data, which a reader skips |
+| 12 | 4 | Frame count F |
+| 16 | 4 | Attributes. Read bits 0 (2.4) and 2 (2.2) only. |
+| 20 | 2 | Sample count D |
+| 22 | 4 | Master clock (skip) |
+| 26 | 2 | Player call rate H in Hz |
+| 28 | 4 | Loop frame L |
+| 32 | 2 | Extra byte count E |
+| 34 | E | Extra data (skip) |
 
-**2.2 The samples** follow the extra data: for each of the D samples in
-order, 4 bytes S then S bytes. With attribute bit 2 set, a byte is one
-level, its low four bits; otherwise its high four bits are the level and its
-low four are skipped.
+**2.2 Samples.** After extra data read D samples, each a 4-byte
+length S and S bytes. For each level use the low four bits if
+attribute bit 2 is set, otherwise the high four.
 
-**2.3 The strings** follow the samples: the name, the author and the
-comment, each bytes ended by a zero byte, decoded as ISO 8859-1. The
-comment's text is dropped; its zero byte is required as the others' are.
+**2.3 Strings.** Read zero-terminated ISO 8859-1 name, author and
+comment in order. Discard the comment.
 
-**2.4 The frames** follow the strings, 16 times F bytes: with attribute bit
-0 set, sixteen vectors of F bytes, vector r being register r of frames 0 to
-F - 1; otherwise F records of sixteen bytes, byte r of record f being
-register r of frame f. Bytes after the frames are skipped.
+**2.4 Frames.** Next read 16 × F bytes. For frame f (0 to F - 1)
+and register r (0 to 15) use offsets from the first frame data
+byte. Ignore trailing bytes.
 
-**2.5 An archive.** An input of 22 bytes or more whose byte 0 is other than
-0, bytes 2 to 4 `-lh` and byte 6 `-` is an LHA archive, and the dump is its
-first member. The header is level 0: byte 0 the header size, byte 1 the
-checksum, the sum of bytes 2 to the header size plus 1 modulo 256, bytes 2
-to 6 the method, 7 to 10 the packed size and 11 to 14 the unpacked size,
-both least significant byte first, byte 20 zero; the member's data begins at
-the header size plus 2. Method `-lh0-` is a stored member, the unpacked size
-in bytes copied from the data. Method `-lh5-` is LHA's `-lh5-` coding,
-defined by LHA: a dictionary of 8,192 bytes, a longest match of 256 bytes
-and a shortest of 3, and Huffman-coded blocks, each opening with a 16-bit
-code count and three code-length tables of 19, 510 and 14 symbols; the
-header's unpacked size is the byte count decoded. Bytes after the first
-member are skipped. For a stored member, an unpacked size above the bytes
-after the header is an archive that fails to unpack (3.1).
+| Attribute bit 0 | Layout | Offset |
+|---|---|---|
+| Set | One vector per register | r × F + f |
+| Clear | One record per frame | 16 × f + r |
 
-**2.6 A YM3 dump.** Bytes 0 to 3 are `YM3!` or `YM3b`, and fourteen vectors
-of F bytes follow, vector r being register r of frames 0 to F - 1; under
-`YM3b` the 4 bytes after the vectors are L. F is the bytes after byte 3, less
-those 4 under `YM3b`, divided by 14, and a remainder is an error (section 3).
-Bytes after the frames, and after L under `YM3b`, are skipped. The name and
-the author are empty, D is 0, H is 50, L is 0 under `YM3!`, and R14 and R15
-of every frame are 0, so every slot of every frame is off (4.2).
+**2.5 An archive.** Treat input as LHA if it has at least 22 bytes, byte
+0 is nonzero, bytes 2 to 4 are `-lh` and byte 6 is `-`. Read only the
+first member. Its level 0 header uses these offsets.
+
+| Bytes | Field |
+|---|---|
+| 0 | Header size Hdr |
+| 1 | Sum of bytes 2 through Hdr + 1 modulo 256 |
+| 2 to 6 | Method |
+| 7 to 10 | Packed size, least significant byte first |
+| 11 to 14 | Unpacked size, least significant byte first |
+| 20 | Level, 0 |
+
+Data starts at Hdr + 2. Produce the unpacked byte count.
+
+- `-lh0-` copies stored bytes. Reject a count larger than the remaining
+  input (3.1).
+- `-lh5-` uses an 8,192-byte dictionary and matches of 3 to 256 bytes.
+  Each Huffman block starts with a 16-bit code count and three
+  code-length tables of 19, 510 and 14 symbols.
+
+**2.6 YM3.** Exclude the four-byte signature and, for `YM3b`,
+the final 4 bytes encoding L. Divide remaining bytes by 14 for F.
+Reject zero frames or a remainder (3). Read fourteen F-byte
+vectors, one per register in frame order 0 to F - 1.
+
+Use empty name and author, D = 0 and H = 50. For `YM3!` set L = 0.
+Zero ports R14 and R15 disable both slots (4.2).
 
 ---
 
 ## 3. What is an error of a dump
 
-An error ends `ym-to-ymxs` with exit 1 and an empty output, reported by the
-line below (tools.md 4.1). The errors are found in this order, the first
-found reported: an archive that fails to unpack (2.5); the fields of 2.1 in
-offset order, the samples (2.2) and the strings (2.3), each where the input
-ends inside it; F and H, after the strings; the frames (2.4). For a YM3 dump
-the frames (2.6) are the one error after the format.
+Report the first error on standard error. Exit 1 with empty standard
+output (tools.md 4.1). Unpack first (2.5, 3.1), then check format.
+For YM3 check only frame data (2.6). For YM5 and YM6 read header
+fields in offset order, then samples and strings. Check F, H and
+frame size last, in that order.
 
-| line | where |
+| Report | Condition |
 |---|---|
-| `not a YM3!, YM3b, YM5! or YM6! dump: it opens with "XXXX"` | bytes 0 to 3 are none of the four, XXXX those bytes as ASCII characters, a byte above 127 as U+FFFD |
-| `the frames of a YM3! dump are B bytes, and a frame is 14 bytes` | the bytes of a YM3 dump after byte 3, less the 4 of `YM3b`, are 0 or leave a remainder on 14, B being those bytes; `YM3b` in place of `YM3!` for that format |
-| `the check string after YM5! is not there` | bytes 4 to 11 are not `LeOnArD!`; `YM6!` in place of `YM5!` for that format |
-| `a header field declares B bytes and L are left` | the input ends inside a header field: B is 4 for the field at offset 0, 8 for the field at offset 4, and 2 for every other field of 2.1 and for the size field of a sample (2.2), each of which is read two bytes at a time; L is the bytes left before the end of the input |
-| `the extra data declares E bytes and L are left` | the input ends inside the extra data |
-| `digidrum N declares S bytes and the file is shorter than that` | sample N, numbered from 0, declares more bytes than are left |
-| `a header string with no zero after it` | the input ends inside one of the three strings |
+| `not a YM3!, YM3b, YM5! or YM6! dump: it opens with "XXXX"` | Unknown format. Decode bytes 0 to 3 as ASCII, replacing each byte above 127 with U+FFFD. |
+| `the frames of a YM3! dump are B bytes, and a frame is 14 bytes` | Frame data length B is zero or indivisible by 14. For `YM3b` use that signature in the message and exclude the final 4 bytes from B. |
+| `the check string after YM5! is not there` | Bytes 4 to 11 differ from `LeOnArD!`. For `YM6!` use that signature in the message. |
+| `a header field declares B bytes and L are left` | L < B. Read 4 bytes at offset 0, 8 at offset 4 and all other fields and sample lengths in 2-byte units (B = 2). |
+| `the extra data declares E bytes and L are left` | L < E |
+| `digidrum N declares S bytes and the file is shorter than that` | Sample N (from 0) exceeds remaining bytes |
+| `a header string with no zero after it` | Unterminated string |
 | `a frame count of F` | F is 0 or above 2,147,483,647 |
 | `a player frequency of H Hz` | H is 0 |
-| `the frames declares B bytes and L are left` | B, 16 times F, is above the L bytes left |
-| `this is an archive with a dump inside, and it does not unpack: <reason>` | the input is an archive (2.5), and the reason is one of 3.1 |
+| `the frames declares B bytes and L are left` | B = 16 × F exceeds L bytes left |
+| `this is an archive with a dump inside, and it does not unpack: <reason>` | Archive error (3.1) |
 
-**3.1 The reasons an archive fails to unpack:** `LHA header extends beyond
-the file`, the header size plus 2 above the input's length; `LHA header
-level N; YM archives use level 0`, byte 20 being N; `LHA header checksum
-mismatch`; `LHA member is truncated`, the packed size below 0 or above the
-bytes after the header, or for a stored member the unpacked size above
-them; `LHA member claims a negative size`; `unsupported LHA method
-<method>`, other than `-lh0-` and `-lh5-`.
+**3.1 Archive errors.** Substitute the reason below for `<reason>`.
+
+| Reason | Condition |
+|---|---|
+| `LHA header extends beyond the file` | Hdr + 2 exceeds file length |
+| `LHA header level N; YM archives use level 0` | Byte 20 is N ≠ 0 |
+| `LHA header checksum mismatch` | Incorrect sum (2.5) |
+| `LHA member is truncated` | Packed size negative or larger than remaining input, or stored member's unpacked size exceeds remaining input |
+| `LHA member claims a negative size` | Negative unpacked size |
+| `unsupported LHA method <method>` | Method other than `-lh0-` or `-lh5-` |
 
 ---
 
 ## 4. The slots
 
-**4.1** Each slot is in three registers of the frame and runs on one
-timer:
+**4.1** Read these fields from each frame.
 
 | slot | code | prescaler | count | timer |
 |---|---|---|---|---|
 | 0 | R1, bits 7 to 4 | R6, bits 7 to 5 | R14 | A |
 | 1 | R3, bits 7 to 4 | R8, bits 7 to 5 | R15 | D |
 
-**4.2** A slot is read as follows, the *code* being the code register's
-byte with its low four bits cleared:
+**4.2** Mask off the code byte's low four bits for slot decoding
+only. A zero voice selector, prescaler selector or count disables
+the slot. Otherwise decode in table order.
 
-1. The voice is bits 5 and 4 of the code: 0 marks the slot off; 1, 2 and
-   3 are voices A, B and C, voice number v 0, 1 and 2.
-2. The prescaler is the top three bits of the prescaler register: 1 to 7
-   are 4, 10, 16, 50, 64, 100 and 200; 0 marks the slot off.
-3. The count is the count register's byte, 1 to 255; 0 marks the slot
-   off.
-4. The kind, in a YM6! dump, is bits 7 and 6 of the code: 0 a square
-   wave, 1 a recording, 2 a sinus, 3 a buzzer. In a YM5! dump slot 0 is
-   a square wave and slot 1 a recording.
-5. The target is `setR13` for a buzzer, else `setR8`, `setR9` or
-   `setR10` for voice A, B or C.
-6. The data value is the low five bits of the voice's volume register.
+| Field | Rule |
+|---|---|
+| Voice | Code bits 5 and 4 select 1 = A, 2 = B, 3 = C. Subtract 1 for voice number v (0 to 2). |
+| Prescaler | Selectors 1 to 7 map to 4, 10, 16, 50, 64, 100 and 200 respectively. |
+| Count | Unsigned byte, 1 to 255 |
+| Kind in YM6! | Code bits 7 and 6 select 0 = square wave, 1 = recording, 2 = sinus, 3 = buzzer. |
+| Kind in YM5! | Slot 0 = square wave, slot 1 = recording |
+| Target | Buzzer uses `setR13`. Otherwise A, B and C use `setR8`, `setR9` and `setR10` respectively. |
+| Data | Low five bits of the selected voice's volume register |
 
 ---
 
 ## 5. The sources
 
-**5.1** A source is identified by a kind and a data value, the slot's
-data value with bit 4 cleared for a square wave or a buzzer and all five
-bits for a recording; it is built at the first frame a slot of that kind
-and value is on, and every later such slot starts the same source. The
-tune lists its sources in the order of the frames that first start them,
-and a start selects one by number (SPEC.md 1.9).
+**5.1** Identify sources by kind and data N. Clear data bit 4 for
+squares and buzzers. Keep all five bits for recordings. Create each
+source once, on first active use. Number by first start (slot 0
+before 1 on a tie) and select by number (SPEC.md 1.9).
 
 | kind, data N | name | values | repeat |
 |---|---|---|---|
@@ -168,167 +171,148 @@ and a start selects one by number (SPEC.md 1.9).
 | a buzzer | `buzzer N` | N | row 0 |
 | a recording | `recording N` | the levels of sample N in order (2.2), then 13 | plays once |
 
-Note: the closing 13 of a recording leaves the volume register at mid-scale,
-so the step to the value the row sets it back to is small.
+Note: The final 13 leaves the volume near mid-scale to limit the
+change on release.
 
-**5.2 A slot that is dropped.** A sinus slot, and a recording slot whose
-data value is D or above, are skipped: the slot is off for the frame, and
-the figure of dropped slots (section 9) rises by one.
+**5.2 Dropped slots.** Turn off sinus slots and recordings with
+N ≥ D for this frame. Count each dropped slot once (9).
 
 ---
 
 ## 6. The registers of a row
 
-**6.1** The value of register r, 0 to 13, in frame f is the frame's byte for
-r with the bits outside the register cleared: eight bits for R0, R2, R4, R11
-and R12, four for R1, R3, R5 and R13, five for R6, R8, R9 and R10, six for
-R7. A byte of 255 for R13 marks a frame that leaves R13 alone.
+**6.1** In frame f, byte 255 for R13 means skip R13. Otherwise mask
+register r (0 to 13) to its low bits.
 
-**6.2** Where a recording runs on voice v after the effects of frame f
-are resolved (7.5), bits v and v + 3 of the frame's value of R7 are set:
-bits 0 and 3 for voice A, 1 and 4 for B, 2 and 5 for C. Note: they mute
-the tone and the noise of voice v.
+| Registers | Bits |
+|---|---|
+| R0, R2, R4, R11, R12 | 8 |
+| R1, R3, R5, R13 | 4 |
+| R6, R8, R9, R10 | 5 |
+| R7 | 6 |
 
-**6.3** A register is *owned* in frame f where a square wave or a
-recording runs on a slot after the effects of frame f are resolved and
-the register is that slot's target.
+**6.2** After resolving effects (7.5) mute tone and noise on each
+recording voice v. Set R7 bits v and v + 3 (0 and 3 for A, 1 and
+4 for B, 2 and 5 for C).
 
-**6.4** For each register r, R0 to R12, the reading keeps the *value last
-set*: absent before frame 0 and absent at the repeat row before its
-registers are read. In frame f: where r is owned, the value last set becomes
-absent and the row leaves r alone; otherwise, where the frame's value
-differs from the value last set, the row sets r to it, and it is the value
-last set. Note: row 0 and the repeat row set every unowned register, and the
-first row in which a register is unowned again sets it.
+**6.3** A register is *owned* while a square wave or recording
+runs on it.
 
-**6.5** The row sets R13 to the frame's value in every frame that writes
-R13 (6.1).
+**6.4** Track the last value set for R0 to R12. Clear history before
+frame 0 and before repeat-row writes. For owned registers forget
+the value and skip the write. Otherwise write and remember new or
+missing values. This writes every unowned register initially, at
+repeat and on release.
+
+**6.5** Write R13 whenever specified (6.1).
 
 ---
 
 ## 7. The effects of a row
 
-The reading keeps, for each slot i, six values, each with its value before
-frame 0 in brackets: the slot *running* on its timer (off); the source it
-runs (absent); the prescaler and count last written (4 and 0); the end frame
-of a recording (absent); the kind and target of the last start (absent);
-whether the slot was running when the repeat row was reached (false). For
-each frame f from 0 to F - 1:
+Process frames f from 0 to F - 1. Track each slot separately.
+Initially both are off, prescaler 4, count 0. Start with no source,
+recording end, last start kind or target. Initially mark both slots
+off for the repeat check (7.6).
 
-**7.1 At the repeat row.** Where f is RR: the value last set of every
-register becomes absent (6.4), the kind and target of the last start of each
-slot become absent, and the reading records, for each slot, whether it is
-running.
+**7.1 Repeat row.** At f = RR clear register history (6.4) and last
+start kind and target. Record whether each slot is running.
 
-**7.2 The slots** of frame f are read (section 4); for a recording slot
-that is on, its source is resolved first (section 5), a dropped one
-making the slot off.
+**7.2 Slots.** Decode both slots (4). Resolve recording sources
+first, disabling dropped recordings (5.2).
 
-**7.3 A square wave is preempted.** For slot 0 then slot 1, where i is that
-slot, on and other than a recording, and o the other slot as it is at that
-point (for i = 0, slot 1 as read in 7.2; for i = 1, slot 0 as these steps
-left it):
+**7.3 Square wave preemption.** Process slots 0 then 1. Skip inactive
+slots and recordings. Use the other slot as updated so far.
+Suppress a square wave for this frame in either case below.
 
-1. o *starts a recording* on the voice where o is on, a recording, and on
-   the voice of i.
-2. o *replaces* where o is on and step 1 is false.
-3. a recording *runs* on the voice where the slot running on o is a
-   recording on the voice of i, f is before its end frame, f is other than
-   RR, and step 2 is false.
-4. Where i is a square wave and o starts a recording on the voice or a
-   recording runs on it, i is off for this frame and the figure of preempted
-   frames (section 9) rises by one; otherwise the source of i is resolved, a
-   dropped one making the slot off.
+1. The other slot starts a recording on this voice.
+2. The other slot is off, its previous recording on this voice
+   has yet to end (f < end) and f ≠ RR.
 
-**7.4 The operation** on the timer of each slot i, slot 0 then slot 1:
+Turn off each suppressed square and count one preemption (9).
+For all other active slots except recordings resolve the source
+and turn off dropped slots (5.2) before processing the next slot.
+An active replacement on the other slot cancels its old recording.
 
-1. Where i is off, f is RR, the slot running is a recording and f is before
-   its end frame: the figure of recordings cut at the repeat row (section 9)
-   rises by one.
-2. Where i is off, the slot running is a recording, f is before its end
-   frame and f is other than RR: the row leaves the timer alone, and the
-   recording runs on.
-3. Where i is off, step 2 is false, and the slot running is on or f is RR: a
-   `Stop`, and the slot running becomes off.
-4. Where i is on, it *starts* where f is RR, or i is a recording, or its
-   kind, its target or its source differs from the slot running's. A start
-   is a `Start` of the target, source, prescaler and count of i, with the
-   identity mapping (SPEC.md 3.6.3) under the whole table of its source
-   (SPEC.md 3.7.1), `timerReset` set where f is RR, the slot running is off,
-   or the slot running is a recording and f is at or after its end frame;
-   `placeReset` clear where f is other than RR, i is a square wave, the kind
-   of the last start is a square wave and its target is the target of i, and
-   set otherwise. The slot running becomes i, the source running its source,
-   the kind and target of the last start those of i; for a recording, its
-   end frame is f plus the frames of its source at its prescaler, its count
-   and H (SPEC.md 6.4).
-5. Where i is on, step 4 is false, and its prescaler or count differs from
-   the one last written: a `Change` of its prescaler and count with both
-   resets clear.
-6. Where i is on, its prescaler and count are the ones last written.
+**7.4 Operation.** Process timers in slot order 0 then 1.
 
-**7.5 Ownership.** After 7.4 for slot i: where the slot running is a
-square wave or a recording, its target's register is owned in frame f
-(6.3); where a recording, R7 has the bits of 6.2 set.
+1. For an off slot at RR before its recording ends count one cut
+   at repeat (9).
+2. For an off slot before recording end with f ≠ RR continue the
+   recording unchanged.
+3. Otherwise for an off slot issue `Stop` if previously running or
+   f = RR. Mark the slot off.
+4. For an active slot start at RR, on every recording or when kind,
+   target or source differs from the running effect.
+5. Without a start, if active and prescaler or count changed, issue
+   `Change` with both values and both resets clear.
+6. For active slots remember prescaler and count.
 
-**7.6 After the last frame**, where RR is below F: for each slot whose
-operation at row RR is a `Stop`, where the slot was stopped when the repeat
-row was reached and is stopped after the last frame, the `Stop` is removed
-from row RR.
+**Start rules.** Issue an immediate `Start` with target, source,
+prescaler, count, identity mapping (SPEC.md 3.6.3) and whole table
+(SPEC.md 3.7.1).
+
+- Set `timerReset` at RR, if previously off or if the previous
+  recording reached or passed its end frame.
+- Set `placeReset` unless f ≠ RR and this and the last start are
+  squares on the same target.
+
+Save running slot, source and last start kind and target. Recording
+end is f plus the duration in frames from source length, prescaler,
+count and H (SPEC.md 6.4).
+
+**7.5 Ownership.** Apply 6.3 to running effects after 7.4 and mute
+recording voices per 6.2.
+
+**7.6 After the last frame** remove a slot's `Stop` at RR only if
+RR < F and the slot was off both on reaching RR and after the
+last frame.
 
 ---
 
 ## 8. The tune
 
-**8.1** The title is the dump's name, the composer its author, the
-writer `ym-to-ymxs`, the rate H; F rows, row f the registers of section
-6 and the operations of section 7 for frame f.
+**8.1** Copy name and author unchanged to title and composer. Set
+writer to `ym-to-ymxs` and rate to H. Emit F rows. Row f combines
+the registers (6) and operations (7) for frame f.
 
-**8.2** With `-r` the tune plays once; with `-rROW` it repeats to row
-ROW, unbounded (tools.md 9.3).
+**8.2** The last `-rROW` overrides `-r` in any position. Accept ROW
+from 0 to 2,147,483,647 even if ROW ≥ F (tools.md 9.2, 9.3). With
+`-r` alone, play once.
 
-**8.3** With both flags absent the tune repeats to row L, the loop frame,
-where L is 0 to F - 1, and to row 0 otherwise.
+**8.3** Without either flag, repeat at L if 0 ≤ L < F, otherwise at 0.
 
-**8.4** Each operation of section 7 then leaves out a field its timer
-keeps already (SPEC.md 1.7): a target, a prescaler or a count equal to
-the value the timer keeps before the row, in the first pass and, at the
-row the tune repeats to and after it, in the loop, which enters the repeat
-row with the values the last row leaves; and the cut of a start, the
-whole table of its source. A change left with no field and no reset is
-left out. A change at the repeat row keeps its prescaler and its count,
-which rule 1(d) reads. The values every timer keeps after each row are
-those of the operations of section 7.
+**8.4** Keep timer values from section 7 (SPEC.md 1.7). Omit target,
+prescaler or count only if unchanged on both first pass and loop.
+The loop enters RR with the final row's values. At RR retain both
+rate fields on changes (rule 1(d)). Omit whole-table cuts on starts.
+Drop changes left without fields or resets.
 
 ---
 
 ## 9. The three figures of the progress line
 
-The progress line of `ym-to-ymxs` (tools.md 9.4) reports three figures
-where each is above 0:
+Report counts above 0 only (`ym-to-ymxs`, tools.md 9.4).
 
-| figure | rises by one |
+| figure | Count |
 |---|---|
-| `slots this does not read` | for each frame and slot dropped (5.2) |
-| `frames a recording kept a square wave off its voice` | for each frame and slot preempted (7.3) |
-| `recordings cut at the row the tune repeats to` | for each slot whose recording runs into the repeat row (7.4, step 1) |
+| `slots this does not read` | Each dropped slot per frame (5.2) |
+| `frames a recording kept a square wave off its voice` | Each preempted slot per frame (7.3) |
+| `recordings cut at the row the tune repeats to` | Each off slot at RR with recording end > RR (7.4 step 1) |
 
-The end frame of a recording is reckoned (7.4 step 4): the dump marks the
-start of a recording alone, and a recording whose reckoned end is past the
-repeat row is stopped at that row (7.4 step 3), the rows of its source after
-that point unplayed.
+The dump marks only recording starts. At repeat, step 3 of 7.4
+stops such recordings before their calculated end (step 4),
+skipping the remaining sample.
 
 ---
 
-## 10. What is here
+## 10. Implementations and examples
 
-The Java reading is `src/main/java/org/ymxs/ym/`, the Go reading
-`go/ym/`; the depacker of 2.5 is a port of the LZH code of Arnaud
-Carré's ST-Sound library. Five tunes under `doc/tunes` were written by
-`ym-to-ymxs`, `circus`, `digidrum`, `retrigger`, `turrican-2` and
-`two-tunes`, and the tests read every one back. `src/test/resources/packed.ym`
-is 162 bytes of `-lh5-` archive whose dump is the tune of
-`doc/tunes/circus.json`. `ReadTest` builds a dump in the test, so the
-bytes of each frame are in the test; `PackedTest` compares the unpacked
-dump against a tune read another way; `PipeTest` runs the tools in a
-pipe.
+The [Java](../src/main/java/org/ymxs/ym) and [Go](../go/ym) importers
+use a port of Arnaud Carré's ST-Sound LZH code (2.5).
+
+[packed.ym](../src/test/resources/packed.ym) is a 162-byte `-lh5-`
+archive for [circus.json](tunes/circus.json). The five import examples
+in [tunes](tunes) are `circus`, `digidrum`, `retrigger`, `turrican-2`
+and `two-tunes`. `ReadTest` constructs frames, `PackedTest` checks the
+unpacked dump and `PipeTest` checks the command pipeline.

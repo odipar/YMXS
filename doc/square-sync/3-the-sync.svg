@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="440" viewBox="0 0 760 440">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="440" viewBox="0 0 760 440" role="img" aria-labelledby="title description">
+<title id="title">3. Five writes (SPEC.md 3.9.1). Write 3 follows write 1 by 64n cycles or 2n steps</title>
+<desc id="description">The period and the square through a sync of length 1 and of length 2.</desc>
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">3. The sync of SPEC.md 3.9.1: five writes; write 3 comes 64n cycles, 2n steps, after write 1</text>
+<text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">3. Five writes (SPEC.md 3.9.1). Write 3 follows write 1 by 64n cycles or 2n steps</text>
 <text x="10.0" y="34.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">writes: 1 fine 2, 2 coarse 0, 3 coarse 15, 4 the fine value, 5 the coarse value; shaded: the 2n steps from write 1 to write 3</text>
 <text x="10.0" y="56.0" font-family="Helvetica, Arial, sans-serif" font-size="11.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">sync length 1: two steps at period 2, one turnover; the square restarts at the other level</text>
 <line x1="90.0" y1="86.0" x2="90.0" y2="146.0" stroke="#e4e3de" stroke-width="0.8"/>

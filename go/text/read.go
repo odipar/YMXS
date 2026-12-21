@@ -13,12 +13,18 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
+// Unmarked is the text without the byte order mark, U+FEFF, at its start
+// (json.md 1.3, csv.md 1.2), which some editors write in a UTF-8 file.
+func Unmarked(said string) string {
+	return strings.TrimPrefix(said, "\uFEFF")
+}
+
 // ReadAll is every multi in the text, one after another. JSON puts no
 // count in front of a stream of values, so a reader reads this
 // where several files are handed to it as one.
 func ReadAll(said string) ([]ymxs.Multi, error) {
 	var out []ymxs.Multi
-	decoder := json.NewDecoder(strings.NewReader(said))
+	decoder := json.NewDecoder(strings.NewReader(Unmarked(said)))
 	decoder.UseNumber()
 	for {
 		tree, err := parse(decoder)
@@ -39,7 +45,7 @@ func ReadAll(said string) ([]ymxs.Multi, error) {
 // Read is the first multi in the text, and what follows it is left where
 // it is.
 func Read(said string) (ymxs.Multi, error) {
-	decoder := json.NewDecoder(strings.NewReader(said))
+	decoder := json.NewDecoder(strings.NewReader(Unmarked(said)))
 	decoder.UseNumber()
 	tree, err := parse(decoder)
 	if err != nil {

@@ -28,7 +28,7 @@ Attribution
 * YMXS, its specification, its tools and its tests are Copyright (c) 2026
   Robbert van Dalen; written by Claude (Anthropic's Claude Code) under
   Robbert van Dalen's direction.
-* The YM5 and YM6 register-dump formats are by Arnaud Carré
+* The YM3, YM5 and YM6 register-dump formats are by Arnaud Carré
   (Leonard/Oxygene); src/main/java/org/ymxs/ym and go/ym read them.
 * The LHA depacker in src/main/java/org/ymxs/ym/Lha.java and go/ym/lha.go
   is a port of StSoundLibrary/LZH/LzhLib.cpp from ST-Sound by Arnaud

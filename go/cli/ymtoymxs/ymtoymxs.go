@@ -9,7 +9,8 @@
 // combines several.
 //
 // -r produces a tune that plays once, and -rROW one that repeats to that
-// row; without either, a tune repeats to the frame the dump marks.
+// row; without either, a tune repeats to the frame the dump marks, or to
+// row 0 where that is past the last row.
 package ymtoymxs
 
 import (
@@ -30,17 +31,15 @@ import (
 func Main() {
 	help.Of("ym-to-ymxs", os.Args[1:])
 	t, rest := tool.Of("ym-to-ymxs", os.Args[1:], "-r")
-	// The last -rROW sets the repeat row, before or after -r; -r alone plays
-	// once (tools.md 9.2).
+	// One option at most: -r plays once, and -rROW repeats to ROW (tools.md
+	// 9.2).
 	repeat := 0
 	repeats := false
-	chosen := false
+	chosen := ""
 	for _, arg := range rest {
 		switch {
 		case arg == "-r":
-			chosen = true
 		case strings.HasPrefix(arg, "-r"):
-			chosen = true
 			at, err := strconv.ParseInt(arg[2:], 10, 32)
 			// rows are numbered from 0 (SPEC.md 1.4)
 			if err != nil || at < 0 {
@@ -52,22 +51,30 @@ func Main() {
 				" standard output. Its flags are -rROW, -r, -silent and -help, and \"" +
 				arg + "\" is none of them.")
 		}
+		if chosen != "" {
+			t.Usage(chosen + " and " + arg + " are two repeat options, and one is the most")
+		}
+		chosen = arg
 	}
 	song, err := ym.Read(t.Bytes())
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
-	if !chosen {
+	if chosen == "" {
 		repeat, repeats = ym.Row(song), true
 	}
-	reading := ym.AtRow(song, "ym-to-ymxs", repeat, repeats)
+	reading, err := ym.AtRow(song, "ym-to-ymxs", repeat, repeats)
+	if err != nil {
+		t.Usage(err.Error())
+	}
 	written := text.Write(ymxs.NewMulti(reading.Tune))
 	t.Write(written)
-	said(t, song, reading)
+	said(t, song, reading, chosen == "")
 }
 
-// said reports what the dump came to, on standard error.
-func said(t *tool.Tool, song ym.Song, reading ym.Reading) {
+// said reports what the dump came to, on standard error. looped is whether
+// the tune repeats to the row of the dump.
+func said(t *tool.Tool, song ym.Song, reading ym.Reading, looped bool) {
 	if !t.Reports() {
 		return
 	}
@@ -80,8 +87,8 @@ func said(t *tool.Tool, song ym.Song, reading ym.Reading) {
 		song.Format, song.Name, song.Author, tool.Count(len(ymxs.Rows(tune)), "row", "rows"),
 		tune.Rate, tool.Count(len(tune.Sources), "source", "sources"),
 		strings.Join(timers, ", "))
-	if reading.Said.Dropped > 0 {
-		out += ", " + tool.Count(reading.Said.Dropped, "slot", "slots") +
+	if reading.Said.Dropped() > 0 {
+		out += ", " + tool.Count(reading.Said.Dropped(), "slot", "slots") +
 			" this does not read"
 	}
 	if reading.Said.Preempted > 0 {
@@ -91,6 +98,10 @@ func said(t *tool.Tool, song ym.Song, reading ym.Reading) {
 	if reading.Said.CutAtRepeat > 0 {
 		out += ", " + tool.Count(reading.Said.CutAtRepeat, "recording", "recordings") +
 			" cut at the row the tune repeats to"
+	}
+	if looped && int64(ym.Row(song)) != song.LoopFrame {
+		out += fmt.Sprintf(", loop frame %d is past the last row and the tune repeats"+
+			" to row %d", song.LoopFrame, ym.Row(song))
 	}
 	t.Report(out)
 }

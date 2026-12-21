@@ -154,6 +154,56 @@ final class ReadTest {
                 "the loop reaches row 8 at the count 130 of row 10");
     }
 
+    /** A tune repeats to the loop frame of the dump, the last row included,
+     *  and to row 0 where that is past the last row (ym.md 8.3). */
+    @Test
+    void aLoopFramePastTheLastRowIsRowZero() {
+        int[][] cases = {{0, 0}, {7, 7}, {8, 0}, {9, 0}, {-1, 0}};
+        for (int[] one : cases) {
+            Dump.Song song = Dump.read(Dumps.looping(8, one[0]).bytes());
+            assertEquals(one[1], Read.row(song), "loop frame " + song.loopFrame());
+            assertEquals(OptionalInt.of(one[1]), Read.of(song, "a test").table().repeat());
+        }
+    }
+
+    /** A caller fixes a row of the dump, or none for a tune that plays
+     *  once; any other row is an error (ym.md 8.2). */
+    @Test
+    void aRowOutsideTheDumpIsAnError() {
+        Dump.Song song = Dump.read(Dumps.looping(8, 0).bytes());
+        for (int row : new int[] {8, 9, Integer.MAX_VALUE, -1}) {
+            IllegalArgumentException no = assertThrows(IllegalArgumentException.class,
+                    () -> Read.of(song, "a test", OptionalInt.of(row)));
+            assertEquals("row " + row + " is outside the dump, whose rows are 0 to 7",
+                    no.getMessage());
+        }
+        for (OptionalInt row : List.of(OptionalInt.of(7), OptionalInt.empty())) {
+            assertEquals(row, Read.of(song, "a test", row).tune().table().repeat());
+        }
+    }
+
+    /** The slots of a sinus and those of a sample outside the dump are two
+     *  counts, and their sum is the slots not read (ym.md 9). */
+    @Test
+    void aSinusAndAMissingSampleAreTwoCounts() {
+        Read.Said said = Read.of(Dump.read(Dumps.unread(0).bytes()), "a test",
+                OptionalInt.of(0)).said();
+        assertEquals(new Read.Said(2, 1, 0, 0), said);
+        assertEquals(3, said.dropped());
+    }
+
+    /** The two texts of a dump cross as they are, spaces included, and
+     *  sample N is the source {@code recording N} (ym.md 5.1, 8.1). */
+    @Test
+    void theTextsAndTheNameOfARecordingAreThoseOfTheDump() {
+        Dumps dumped = new Dumps(2, 0, List.of(new byte[] {(byte) 0x40}))
+                .named("  a tune ", " a composer  ").slot1(0, 2, 1, 1, 100);
+        Tune tune = read(dumped);
+        assertEquals("  a tune ", tune.title());
+        assertEquals(" a composer  ", tune.composer());
+        assertEquals("recording 0", tune.sources().get(0).name());
+    }
+
     /** The values of a source of one value a row. */
     private static List<Integer> values(Source source) {
         return source.table().rows().stream().map(row -> row.get(0)).toList();

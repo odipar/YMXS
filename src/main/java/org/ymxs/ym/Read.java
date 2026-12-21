@@ -60,8 +60,22 @@ public final class Read {
     /** The timer each of the dump's two slots runs on. */
     private static final Timer[] TIMER_OF = {Timer.A, Timer.D};
 
-    /** The counts a reading produces, beside the tune. */
-    public record Said(int dropped, int preempted, int cutAtRepeat) { }
+    /**
+     * The counts a reading produces, beside the tune (ym.md 9).
+     *
+     * @param unsupported the slots of a sinus, a kind this does not read
+     * @param missing the slots of a sample outside the dump
+     * @param preempted the frames a recording kept a square wave off its
+     *        voice
+     * @param cutAtRepeat the recordings cut at the row the tune repeats to
+     */
+    public record Said(int unsupported, int missing, int preempted, int cutAtRepeat) {
+
+        /** The slots this does not read, of either count. */
+        public int dropped() {
+            return unsupported + missing;
+        }
+    }
 
     private final Dump.Song song;
     private final int repeat;
@@ -70,7 +84,8 @@ public final class Read {
     private final List<Source> started = new ArrayList<>();
     private final Map<Integer, Source> known = new LinkedHashMap<>();
     private final byte[][] samples;
-    private int dropped;
+    private int unsupported;
+    private int missing;
     private int preempted;
     private int cutAtRepeat;
 
@@ -91,14 +106,30 @@ public final class Read {
     /** The tune in {@code song}, repeating to the frame the dump marks.
      *  {@code writer} becomes the tune's writer field. */
     public static Tune of(Dump.Song song, String writer) {
-        long loop = song.loopFrame();
-        int repeat = loop >= 0 && loop < song.frames() ? (int) loop : 0;
-        return of(song, writer, OptionalInt.of(repeat)).tune();
+        return of(song, writer, OptionalInt.of(row(song))).tune();
     }
 
-    /** The same, for a caller that fixes the row to repeat to, with the
-     *  counts of the reading beside the tune. */
+    /** The row a dump repeats to: its loop frame, or 0 where that is past
+     *  the last row (ym.md 8.3). */
+    public static int row(Dump.Song song) {
+        long loop = song.loopFrame();
+        return loop >= 0 && loop < song.frames() ? (int) loop : 0;
+    }
+
+    /**
+     * The same, for a caller that fixes the row to repeat to, with the
+     * counts of the reading beside the tune. A tune that repeats to no row
+     * plays once.
+     *
+     * @throws IllegalArgumentException where the row is outside the dump
+     *         (ym.md 8.2)
+     */
     public static Reading of(Dump.Song song, String writer, OptionalInt repeat) {
+        if (repeat.isPresent()
+                && (repeat.getAsInt() < 0 || repeat.getAsInt() >= song.frames())) {
+            throw new IllegalArgumentException("row " + repeat.getAsInt()
+                    + " is outside the dump, whose rows are 0 to " + (song.frames() - 1));
+        }
         Read read = new Read(song, repeat.orElse(song.frames()));
         List<Map<Register, Integer>> registers = new ArrayList<>();
         List<Map<Timer, Operation>> operations = new ArrayList<>();
@@ -111,7 +142,8 @@ public final class Read {
         // (SPEC.md 1.7).
         Tune tune = Tunes.lean(new Tune(song.name(), song.author(), writer, song.playerHz(),
                 List.copyOf(read.started), List.of(), new Table<>(rows, repeat)));
-        return new Reading(tune, new Said(read.dropped, read.preempted, read.cutAtRepeat));
+        return new Reading(tune, new Said(read.unsupported, read.missing, read.preempted,
+                read.cutAtRepeat));
     }
 
     /** A tune, and the counts of the reading. */
@@ -283,11 +315,11 @@ public final class Read {
     private @Nullable Source source(Slot slot) {
         int data = slot.kind() == Slot.RECORDING ? slot.data() & 31 : slot.data() & 15;
         if (slot.kind() == Slot.SINUS) {
-            dropped++;
+            unsupported++;
             return null;
         }
         if (slot.kind() == Slot.RECORDING && data >= samples.length) {
-            dropped++;
+            missing++;
             return null;
         }
         int key = slot.kind() << 8 | data;

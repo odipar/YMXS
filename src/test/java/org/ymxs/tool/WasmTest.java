@@ -126,7 +126,9 @@ final class WasmTest {
         for (String[] flags : new String[][] {{}, {"-r"}, {"-r2"}, {"-silent"}}) {
             assertEquals(0, both("ym-to-ymxs", dump, flags).exit());
         }
-        assertEquals(2, both("ym-to-ymxs", dump, "-r-1").exit());
+        for (String[] flags : new String[][] {{"-r-1"}, {"-r4"}, {"-r", "-r2"}}) {
+            assertEquals(2, both("ym-to-ymxs", dump, flags).exit());
+        }
         both("ym-to-ymxs", org.ymxs.ym.Dumps.lean().bytes(), "-r8");
     }
 

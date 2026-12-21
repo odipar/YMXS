@@ -7,10 +7,9 @@ archive or not, and writes a structure of one tune: the frames of the
 dump as its rows, the song name and author as its title and composer.
 
 flags:
-  -rROW    repeat to row ROW, counted from 0; the last one is used. By
-           default the loop frame of the dump, or 0 if that is past the
-           last frame
-  -r       play once; ignored beside -rROW
+  -rROW    repeat to row ROW, counted from 0. By default the loop frame of
+           the dump, or 0 if that is past the last row
+  -r       play once; -rROW and -r are one option, given once
   -silent  leave out the progress line
   -help    this text; -h and --help as well
 

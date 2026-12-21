@@ -162,30 +162,62 @@ final class ParityTest {
         both("ym-to-ymxs", dump, "-r");
     }
 
-    /** The flags of ym-to-ymxs read the same in both trees (tools.md 9.2):
-     *  the last -rROW sets the repeat row, before or after -r, and a ROW
-     *  outside 32 bits is a wrong call. */
+    /** The repeat option of ym-to-ymxs is the same in both trees (tools.md
+     *  9.2, 9.3): a row of the dump repeats to it, a second option or a ROW
+     *  that is no number of 0 to 2147483647 is a wrong call before the input
+     *  is read, and a row past the last is a wrong call after it. */
     @Test
     void theFlagsOfYmToYmxsReadTheSameInBothTrees() throws Exception {
-        byte[] dump = file("src/test/resources/packed.ym");
-        for (List<String> flags : List.of(List.of("-r", "-r2"), List.of("-r2", "-r"),
-                List.of("-r1", "-r2"), List.of("-r2", "-r", "-r1"),
-                List.of("-r2147483647"))) {
-            String json = new String(both("ym-to-ymxs", dump, flags.toArray(String[]::new)),
-                    StandardCharsets.UTF_8);
-            String row = flags.stream().filter(one -> one.length() > 2)
-                    .reduce((one, two) -> two).orElseThrow().substring(2);
-            assertTrue(json.contains("\"repeat\": " + row + ","), flags + " repeats to row "
-                    + row + ": " + json);
+        byte[] dump = org.ymxs.ym.Dumps.looping(8, 3).bytes();
+        for (List<String> one : List.of(List.of("3"), List.of("0", "-r0"),
+                List.of("7", "-r7"), List.of("2", "-r+2"), List.of("null", "-r"))) {
+            String json = new String(both("ym-to-ymxs", dump,
+                    one.subList(1, one.size()).toArray(String[]::new)), StandardCharsets.UTF_8);
+            assertTrue(json.contains("\"repeat\": " + one.get(0) + ","), one + ": " + json);
         }
-        for (String flag : List.of("-r2147483648", "-r99999999999")) {
-            Ran java = ran(Path.of("bin"), "ym-to-ymxs", dump, flag);
-            Ran go = ran(built(), "ym-to-ymxs", dump, flag);
-            assertEquals(2, java.exit(), java.said());
-            assertEquals("ym-to-ymxs: " + flag + " is not a row number", java.said().strip());
-            assertEquals(java.exit(), go.exit(), "ym-to-ymxs exits the same: " + go.said());
-            assertArrayEquals(java.out(), go.out(), "ym-to-ymxs writes the same bytes");
-            assertEquals(java.said(), go.said(), "ym-to-ymxs reports the same");
+        for (String row : List.of("8", "9", "2147483647")) {
+            wrongInBothTrees("ym-to-ymxs", dump, 2, line("ym-to-ymxs: row <ROW>")
+                    .substring("ym-to-ymxs: ".length()).replace("<ROW>", row)
+                    .replace("<F - 1>", "7"), "-r" + row);
+        }
+        byte[] none = new byte[0];
+        for (List<String> two : List.of(List.of("-r2", "-r"), List.of("-r", "-r2"),
+                List.of("-r", "-r"), List.of("-r2", "-r2"))) {
+            wrongInBothTrees("ym-to-ymxs", none, 2, line("ym-to-ymxs: X and Y")
+                    .substring("ym-to-ymxs: ".length()).replace("X", two.get(0))
+                    .replace("Y", two.get(1)), two.toArray(String[]::new));
+        }
+        for (String flag : List.of("-r2147483648", "-r99999999999", "-rx")) {
+            wrongInBothTrees("ym-to-ymxs", none, 2, flag + " is not a row number", flag);
+        }
+        wrongInBothTrees("ym-to-ymxs", none, 2, "-rx is not a row number", "-r", "-rx");
+        wrongInBothTrees("ym-to-ymxs", none, 1,
+                "a header field declares 4 bytes and 0 are left", "-r9");
+    }
+
+    /** A loop frame past the last row is a clause of the progress line where
+     *  no option selects the row, and the slots not read are one count
+     *  (tools.md 9.4). */
+    @Test
+    void theProgressOfADumpIsTheSameInBothTrees() throws Exception {
+        String start = "ym-to-ymxs: YM6! \"  a tune \" by \" a composer  \", 4 rows at 50 Hz,"
+                + " 0 sources, timers [], 3 slots this does not read";
+        String past = Files.readString(Path.of("doc/tools.md")).lines()
+                .filter(one -> one.startsWith("- `, loop frame L ")).findFirst().orElseThrow()
+                .replaceAll("^- `|`$", "").replace("frame L", "frame 4294967295");
+        for (int loop : new int[] {0, -1}) {
+            byte[] dump = org.ymxs.ym.Dumps.unread(loop).named("  a tune ", " a composer  ")
+                    .bytes();
+            for (String[] flags : new String[][] {{}, {"-r0"}, {"-r"}, {"-silent"}}) {
+                String json = new String(both("ym-to-ymxs", dump, flags),
+                        StandardCharsets.UTF_8);
+                assertTrue(json.contains("\"title\": \"  a tune \""), json);
+                assertTrue(json.contains("\"repeat\": " + (List.of(flags).contains("-r")
+                        ? "null" : "0") + ","), json);
+                assertEquals(List.of(flags).contains("-silent") ? ""
+                        : start + (loop < 0 && flags.length == 0 ? past : ""),
+                        ran(built(), "ym-to-ymxs", dump, flags).said().strip());
+            }
         }
     }
 

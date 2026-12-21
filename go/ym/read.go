@@ -1,6 +1,7 @@
 package ym
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/odipar/ymxs/go/ymxs"
@@ -41,11 +42,17 @@ const park = 13
 // timerOf is the timer each of the dump's two slots runs on.
 var timerOf = [2]ymxs.Timer{ymxs.TimerA, ymxs.TimerD}
 
-// Said is the counts a reading produces, beside the tune.
+// Said is the counts a reading produces, beside the tune (ym.md 9).
 type Said struct {
-	Dropped     int
+	Unsupported int // the slots of a sinus, a kind this does not read
+	Missing     int // the slots of a sample outside the dump
 	Preempted   int
 	CutAtRepeat int
+}
+
+// Dropped is the slots this does not read, of either count.
+func (s Said) Dropped() int {
+	return s.Unsupported + s.Missing
 }
 
 // Reading is a tune, and the counts of the reading.
@@ -62,7 +69,8 @@ type reader struct {
 	started     []ymxs.Source
 	known       map[int]*ymxs.Source
 	samples     [][]byte
-	dropped     int
+	unsupported int
+	missing     int
 	preempted   int
 	cutAtRepeat int
 }
@@ -70,10 +78,11 @@ type reader struct {
 // Of is the tune in the song, repeating to the frame the dump marks.
 // writer becomes the tune's writer field.
 func Of(song Song, writer string) ymxs.Tune {
-	return AtRow(song, writer, Row(song), true).Tune
+	return reading(song, writer, Row(song), true).Tune
 }
 
-// Row is the row a dump repeats to, or 0 where it marks none this reads.
+// Row is the row a dump repeats to: its loop frame, or 0 where that is past
+// the last row (ym.md 8.3).
 func Row(song Song) int {
 	loop := song.LoopFrame
 	if loop >= 0 && loop < int64(song.Frames) {
@@ -84,8 +93,16 @@ func Row(song Song) int {
 
 // AtRow is the same as Of, for a caller that fixes the row to repeat to,
 // with the counts of the reading beside the tune. A tune that repeats to
-// no row plays once.
-func AtRow(song Song, writer string, repeat int, repeats bool) Reading {
+// no row plays once. A row outside the dump is an error (ym.md 8.2).
+func AtRow(song Song, writer string, repeat int, repeats bool) (Reading, error) {
+	if repeats && (repeat < 0 || repeat >= song.Frames) {
+		return Reading{}, fmt.Errorf("row %d is outside the dump, whose rows are 0 to %d",
+			repeat, song.Frames-1)
+	}
+	return reading(song, writer, repeat, repeats), nil
+}
+
+func reading(song Song, writer string, repeat int, repeats bool) Reading {
 	at := repeat
 	if !repeats {
 		at = song.Frames
@@ -117,7 +134,8 @@ func AtRow(song Song, writer string, repeat int, repeats bool) Reading {
 	tune := ymxs.Lean(ymxs.Tune{Title: song.Name, Composer: song.Author, Writer: writer,
 		Rate: song.PlayerHz, Sources: r.started, Table: table})
 	return Reading{Tune: tune,
-		Said: Said{Dropped: r.dropped, Preempted: r.preempted, CutAtRepeat: r.cutAtRepeat}}
+		Said: Said{Unsupported: r.unsupported, Missing: r.missing, Preempted: r.preempted,
+			CutAtRepeat: r.cutAtRepeat}}
 }
 
 func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation) {
@@ -307,11 +325,11 @@ func (r *reader) source(slot Slot) *ymxs.Source {
 		data = slot.Data & 31
 	}
 	if slot.Kind == Sinus {
-		r.dropped++
+		r.unsupported++
 		return nil
 	}
 	if slot.Kind == Recording && data >= len(r.samples) {
-		r.dropped++
+		r.missing++
 		return nil
 	}
 	key := slot.Kind<<8 | data

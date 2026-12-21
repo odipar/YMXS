@@ -18,6 +18,8 @@ public final class Dumps {
     private final byte[][] frames;
     private final List<byte[]> samples;
     private final int loop;
+    private String title = "a tune";
+    private String composer = "a composer";
 
     /**
      * Twelve frames of a square on voice A, slot 0 at divisor 4: count 100
@@ -37,6 +39,26 @@ public final class Dumps {
             dumped.set(f, 8, 12).slot0(f, 1, 0, 1, 130);
         }
         return dumped;
+    }
+
+    /** A dump of {@code frames} frames of zeros that repeats to frame
+     *  {@code loop}, an unsigned number of 32 bits. */
+    public static Dumps looping(int frames, int loop) {
+        return new Dumps(frames, loop, List.of());
+    }
+
+    /** Four frames with three slots the importer does not read: a sinus at
+     *  frames 0 and 1, and sample 5 of a dump of no sample at frame 2. */
+    public static Dumps unread(int loop) {
+        return looping(4, loop).slot0(0, 3, 0, 1, 100).slot0(1, 3, 0, 1, 100)
+                .set(2, 9, 5).slot1(2, 2, 1, 1, 100);
+    }
+
+    /** This dump under these two texts. */
+    public Dumps named(String title, String composer) {
+        this.title = title;
+        this.composer = composer;
+        return this;
     }
 
     Dumps(int frames, int loop, List<byte[]> samples) {
@@ -82,8 +104,8 @@ public final class Dumps {
             long32(out, one.length);
             out.writeBytes(one);
         }
-        text(out, "a tune");
-        text(out, "a composer");
+        text(out, title);
+        text(out, composer);
         text(out, "");
         for (byte[] one : frames) {
             out.writeBytes(one);

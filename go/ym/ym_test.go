@@ -2,6 +2,7 @@ package ym_test
 
 import (
 	"encoding/binary"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -104,5 +105,69 @@ func TestEveryStartOfADumpLeavesTheIdentity(t *testing.T) {
 	}
 	if _, err := text.Read(written); err != nil {
 		t.Errorf("the tune reads back: %v", err)
+	}
+}
+
+// A tune repeats to the loop frame of the dump, the last row included, and
+// to row 0 where that is past the last row; a caller fixes a row of the
+// dump, or none for a tune that plays once (ym.md 8.2, 8.3).
+func TestTheRowATuneRepeatsToIsARowOfTheDump(t *testing.T) {
+	data := ym5(make([][16]byte, 8))
+	for _, one := range []struct {
+		loop uint32
+		row  int
+	}{{0, 0}, {7, 7}, {8, 0}, {9, 0}, {1<<32 - 1, 0}} {
+		binary.BigEndian.PutUint32(data[28:], one.loop)
+		song, err := ym.Read(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at, does := ym.Of(song, "a test").Table.Repeat(); !does || at != one.row ||
+			ym.Row(song) != one.row {
+			t.Errorf("loop frame %d repeats to %d, %v", one.loop, at, does)
+		}
+	}
+	song, err := ym.Read(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []int{8, 9, 1<<31 - 1, -1} {
+		want := fmt.Sprintf("row %d is outside the dump, whose rows are 0 to 7", row)
+		if _, err := ym.AtRow(song, "a test", row, true); err == nil || err.Error() != want {
+			t.Errorf("row %d reads as %v", row, err)
+		}
+	}
+	for _, repeats := range []bool{true, false} {
+		reading, err := ym.AtRow(song, "a test", 7, repeats)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, does := reading.Tune.Table.Repeat(); does != repeats {
+			t.Errorf("the tune repeats: %v, and %v was fixed", does, repeats)
+		}
+	}
+}
+
+// The slots of a sinus and those of a sample outside the dump are two
+// counts, and their sum is the slots not read (ym.md 9).
+func TestASinusAndAMissingSampleAreTwoCounts(t *testing.T) {
+	var sinus, sample [16]byte
+	sinus[1], sinus[6], sinus[14] = 2<<6|1<<4, 1<<5, 100
+	sample[3], sample[8], sample[9], sample[15] = 1<<6|2<<4, 1<<5, 5, 100
+	data := ym5([][16]byte{sinus, sinus, sample, {}})
+	copy(data, "YM6!")
+	song, err := ym.Read(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reading, err := ym.AtRow(song, "a test", 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (ym.Said{Unsupported: 2, Missing: 1}); reading.Said != want {
+		t.Errorf("the counts are %+v", reading.Said)
+	}
+	if reading.Said.Dropped() != 3 {
+		t.Errorf("%d slots are not read", reading.Said.Dropped())
 	}
 }

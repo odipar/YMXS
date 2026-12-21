@@ -251,28 +251,32 @@ fields (ym.md 8.4). See [import errors][errors].
 
 [errors]: ym.md#3-what-is-an-error-of-a-dump
 
-**9.2 Repeat flags.** In either package use `-r` alone to play once
-or one `-rROW` to repeat at a row in the dump. With no option and
-a loop frame past the last row, standalone YMXS repeats at 0 and
-[YMXR][ym-import] plays once. YMXR uses the first repeat option.
+**9.2 Repeat flags.** Use `-r` to play once or `-rROW` to repeat at a
+row in the dump. With neither, use the repeat row from ym.md 8.3. An
+option overrides the loop frame of the dump, valid or not.
 
-For standalone YMXS apply the first matching rule.
-
-1. If any `-rROW` occurs, use the last ROW, even if `-r` follows it.
-2. With `-r` alone, play once.
-3. Otherwise use the repeat row from ym.md 8.3.
+[YMXR][ym-import] differs for a loop frame past the last row (YM5 and
+YM6 play once, YM3b is an error), for several repeat options (it uses
+the first) and for a row past the last.
 
 Parse ROW as signed 32-bit decimal (optional `+` or `-`). Require 0 to
-2,147,483,647. Before reading input, exit 2 with the first line below
-for an invalid row or the second for an unknown flag. X is the argument.
+2,147,483,647. Before reading input, check the arguments in order and
+exit 2 at the first error, with one of these lines.
+
+- An invalid row X.
+- A repeat option Y after the repeat option X, equal or not.
+- An unknown flag X.
 
     ym-to-ymxs: X is not a row number
+    ym-to-ymxs: X and Y are two repeat options, and one is the most
     ym-to-ymxs: ym-to-ymxs reads a dump on standard input and writes JSON on standard output. Its flags are -rROW, -r, -silent and -help, and "X" is none of them.
 
 **9.3 ROW bounds.** Rows start at 0 (SPEC.md 1.4). Negative numbers
-fail 9.2. For F frames, `-r` writes `"repeat": null`. A numeric ROW ≥ F
-writes that number (exit 0), even at ROW = F. The next reader reports
-the repeat error (SPEC.md 1.11).
+fail 9.2. For F frames, `-r` writes `"repeat": null`. After reading the
+dump, a ROW ≥ F is an invalid call. Exit 2 with empty standard output.
+An error of the dump (ym.md 3) comes first.
+
+    ym-to-ymxs: row <ROW> is outside the dump, whose rows are 0 to <F - 1>
 
 **9.4 Progress after output.**
 
@@ -287,11 +291,14 @@ the repeat error (SPEC.md 1.11).
 | S | Number of sources started by the rows |
 | `<timers>` | Timers that start sources, in A to D order, separated by `, `. An empty list appears as `[]`. |
 
-Append these clauses in order only for positive counts N (ym.md 9).
+Append these clauses in order, the first three only for positive counts
+N (ym.md 9), the last only without a repeat option and for a loop frame
+L past the last row (ym.md 8.3).
 
 - `, N slots this does not read`
 - `, N frames a recording kept a square wave off its voice`
 - `, N recordings cut at the row the tune repeats to`
+- `, loop frame L is past the last row and the tune repeats to row 0`
 
 ```
 ym-to-ymxs: YM5! "Circus Attractions #2" by "Mad Max", 4 rows at 50 Hz, 0 sources, timers []
@@ -366,16 +373,20 @@ The manual workflow `.github/workflows/test.yml` installs Go and runs
 
 ### YM import
 
-`ym-to-ymxs` cases for `src/test/resources/packed.ym` (9.2).
+`ym-to-ymxs` cases for a dump of eight frames with loop frame 3 (9.2,
+9.3).
 
 | Flags | Result |
 |---|---|
-| None | Loop from dump (ym.md 8.3) |
+| None | Repeat at 3 |
 | `-r` | Play once |
-| `-r2`, `-r -r2`, `-r2 -r`, `-r1 -r2` | Repeat at 2 |
-| `-r2 -r -r1`, `-r2147483647` | Last numeric row, even beyond the tune |
-| `-r2147483648`, `-r99999999999`, `-r-1`, `-r-2147483648` | Exit 2, `-rROW is not a row number` |
+| `-r0`, `-r+2`, `-r7` | Repeat at ROW |
+| `-r8`, `-r9`, `-r2147483647` | Exit 2, outside the dump |
+| `-r2 -r`, `-r -r2`, `-r -r`, `-r2 -r2` | Exit 2, two repeat options |
+| `-rx`, `-r -rx`, `-r2147483648`, `-r99999999999`, `-r-1`, `-r-2147483648` | Exit 2, not a row number |
 
+- A loop frame of 4294967295 repeats at 0 and appears in the progress
+  line. With `-r0` or `-r` the line leaves it out.
 - One-frame YM3! reports `1 row`. A stored LHA member with its true
   size imports. Adding 14 to the size causes exit 1 and `LHA member
   is truncated` (ym.md 3.1).

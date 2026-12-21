@@ -30,7 +30,7 @@ ports for kind, voice, target, data, prescaler and count (4).
 
 **1.6** The *repeat row* RR starts the loop (8.2, 8.3). For play
 once use RR = F during frame processing and emit `"repeat": null`.
-An explicit numeric F is an invalid row (tools.md 9.3).
+An explicit numeric F is outside the dump (tools.md 9.3).
 
 ---
 
@@ -175,7 +175,8 @@ Note: The final 13 leaves the volume near mid-scale to limit the
 change on release.
 
 **5.2 Dropped slots.** Turn off sinus slots and recordings with
-N ≥ D for this frame. Count each dropped slot once (9).
+N ≥ D for this frame. Count each dropped slot once, a sinus as
+unsupported and a recording as missing (9).
 
 ---
 
@@ -276,11 +277,12 @@ last frame.
 writer to `ym-to-ymxs` and rate to H. Emit F rows. Row f combines
 the registers (6) and operations (7) for frame f.
 
-**8.2** The last `-rROW` overrides `-r` in any position. Accept ROW
-from 0 to 2,147,483,647 even if ROW ≥ F (tools.md 9.2, 9.3). With
-`-r` alone, play once.
+**8.2** With `-rROW` repeat at ROW, 0 ≤ ROW < F, and with `-r` play
+once. Any other ROW and a second option are errors (tools.md 9.2,
+9.3).
 
-**8.3** Without either flag, repeat at L if 0 ≤ L < F, otherwise at 0.
+**8.3** Without either flag, repeat at L if L < F, otherwise at 0. The
+progress line then has L (tools.md 9.4).
 
 **8.4** Keep timer values from section 7 (SPEC.md 1.7). Omit target,
 prescaler or count only if unchanged on both first pass and loop.
@@ -296,9 +298,12 @@ Report counts above 0 only (`ym-to-ymxs`, tools.md 9.4).
 
 | figure | Count |
 |---|---|
-| `slots this does not read` | Each dropped slot per frame (5.2) |
+| `slots this does not read` | Each dropped slot per frame, unsupported or missing (5.2) |
 | `frames a recording kept a square wave off its voice` | Each preempted slot per frame (7.3) |
 | `recordings cut at the row the tune repeats to` | Each off slot at RR with recording end > RR (7.4 step 1) |
+
+A caller of the importer reads unsupported and missing slots as two
+counts.
 
 The dump marks only recording starts. At repeat, step 3 of 7.4
 stops such recordings before their calculated end (step 4),

@@ -20,7 +20,7 @@ import org.ymxs.tool.Tool;
  *
  * <p>{@code -r} produces a tune that plays once, and {@code -rROW} one
  * that repeats to that row; without either, a tune repeats to the frame
- * the dump marks.
+ * the dump marks, or to row 0 where that is past the last row.
  */
 public final class Main {
 
@@ -31,13 +31,12 @@ public final class Main {
         Help.of("ym-to-ymxs", args);
         List<String> rest = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxs", rest, "-r");
+        // One option at most: -r plays once, and -rROW repeats to ROW
+        // (tools.md 9.2).
         OptionalInt repeat = OptionalInt.empty();
-        boolean chosen = false;
+        String chosen = "";
         for (String arg : rest) {
-            if (arg.equals("-r")) {
-                chosen = true;
-            } else if (arg.startsWith("-r")) {
-                chosen = true;
+            if (arg.startsWith("-r") && !arg.equals("-r")) {
                 int row;
                 try {
                     row = Integer.parseInt(arg.substring(2));
@@ -49,32 +48,39 @@ public final class Main {
                     throw tool.usage(arg + " is not a row number");
                 }
                 repeat = OptionalInt.of(row);
-            } else {
+            } else if (!arg.equals("-r")) {
                 throw tool.usage("ym-to-ymxs reads a dump on standard input and writes"
                         + " JSON on standard output. Its flags are -rROW, -r, -silent"
                         + " and -help, and \"" + arg + "\" is none of them.");
             }
+            if (!chosen.isEmpty()) {
+                throw tool.usage(chosen + " and " + arg
+                        + " are two repeat options, and one is the most");
+            }
+            chosen = arg;
         }
+        boolean looped = chosen.isEmpty();
         Dump.Song song;
-        Read.Reading reading;
         try {
             song = Dump.read(tool.bytes());
-            reading = Read.of(song, "ym-to-ymxs", chosen ? repeat : OptionalInt.of(row(song)));
         } catch (Dump.Unreadable | IllegalArgumentException no) {
             throw tool.wrong(Tool.WRONG, String.valueOf(no.getMessage()));
         }
+        Read.Reading reading;
+        try {
+            reading = Read.of(song, "ym-to-ymxs",
+                    looped ? OptionalInt.of(Read.row(song)) : repeat);
+        } catch (IllegalArgumentException outside) {
+            throw tool.usage(String.valueOf(outside.getMessage()));
+        }
         tool.write(Text.write(Tunes.multi(reading.tune())));
-        said(tool, song, reading);
+        said(tool, song, reading, looped);
     }
 
-    /** The row a dump repeats to, or 0 where it marks none this reads. */
-    private static int row(Dump.Song song) {
-        long loop = song.loopFrame();
-        return loop >= 0 && loop < song.frames() ? (int) loop : 0;
-    }
-
-    /** What the dump came to, on standard error. */
-    private static void said(Tool tool, Dump.Song song, Read.Reading reading) {
+    /** What the dump came to, on standard error. {@code looped} is whether
+     *  the tune repeats to the row of the dump. */
+    private static void said(Tool tool, Dump.Song song, Read.Reading reading,
+                             boolean looped) {
         if (!tool.reports()) {
             return;
         }
@@ -96,6 +102,11 @@ public final class Main {
         if (said.cutAtRepeat() > 0) {
             out.append(", ").append(Tool.count(said.cutAtRepeat(), "recording", "recordings"))
                     .append(" cut at the row the tune repeats to");
+        }
+        if (looped && Read.row(song) != song.loopFrame()) {
+            out.append(", loop frame ").append(song.loopFrame())
+                    .append(" is past the last row and the tune repeats to row ")
+                    .append(Read.row(song));
         }
         tool.report(out.toString());
     }

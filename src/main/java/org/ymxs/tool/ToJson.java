@@ -19,6 +19,7 @@ public final class ToJson {
     }
 
     public static void main(String[] args) {
+        Help.of("ymxs-csv-to-json", args);
         List<String> rest = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxs-csv-to-json", rest);
         String text = tool.text();

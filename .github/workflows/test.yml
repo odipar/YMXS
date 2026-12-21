@@ -20,9 +20,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
+      # WasmTest runs the WebAssembly module of the tools under Node, and
+      # skips where node is absent.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       # ParityTest reads the Go tree against the Java one and skips
       # where go is absent, so a runner without it is green and asleep.
-      - run: go version
+      - run: go version && node --version
       # A skipped test is a check that did not run, and a run that skips
       # one is green and asleep. bin/suite (doc/tools.md 11.6) writes what
       # the skipping tests need, runs the suite and ends with 1 where the

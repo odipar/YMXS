@@ -19,6 +19,7 @@ public final class ToCsv {
     }
 
     public static void main(String[] args) {
+        Help.of("ymxs-json-to-csv", args);
         List<String> rest = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxs-json-to-csv", rest);
         String text = tool.text();

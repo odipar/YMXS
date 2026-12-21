@@ -140,6 +140,15 @@ final class Lists {
                 new Table<>(rows, table.repeat()));
     }
 
+    /** {@code tune} with these rows, whose sources and transformations are
+     *  numbers of the lists of {@code tune}. {@link #tune} reads the numbers
+     *  of {@link #source}, so the rows of a tune it returns come here. */
+    static Tune withRows(Tune tune, List<Row> rows) {
+        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
+                tune.sources(), tune.transformations(),
+                new Table<>(rows, tune.table().repeat()));
+    }
+
     /** The change with its parts numbered into {@code transformations}. */
     private static Change change(Change change, List<Transformation> transformations) {
         Map<Register, Integer> mapping = new EnumMap<>(Register.class);

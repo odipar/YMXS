@@ -1,0 +1,13 @@
+ymxs-merge: several YMXS structures, as JSON, to one
+
+usage: cat one.ymxs two.ymxs | ymxs-merge [flag ...] > both.ymxs
+
+Reads the structures on standard input, one after another, and writes
+one structure of their tunes in that order.
+
+flags:
+  -silent  leave out the progress lines
+  -help    this text; -h and --help as well
+
+doc/tools.md 8 defines the tool:
+https://github.com/odipar/YMXS/blob/main/doc/tools.md

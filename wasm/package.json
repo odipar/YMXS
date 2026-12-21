@@ -1,0 +1,8 @@
+{
+  "name": "ymxs",
+  "description": "The YMXS tools as WebAssembly, for a web page and for Node",
+  "private": true,
+  "type": "module",
+  "exports": "./ymxs.js",
+  "bin": "./ymxs-node.mjs"
+}

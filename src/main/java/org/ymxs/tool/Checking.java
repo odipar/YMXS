@@ -29,6 +29,7 @@ public final class Checking {
     }
 
     public static void main(String[] args) {
+        Help.of("ymxs-check", args);
         List<String> rest = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxs-check", rest);
         String text = tool.text();

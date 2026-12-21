@@ -62,7 +62,7 @@ public final class Tool {
         args.addAll(rest);
         if (flags.length == 0 && !args.isEmpty()) {
             tool.wrong(FAILED, named + " reads its input on standard input and writes it on"
-                    + " standard output. Its one flag is " + SILENT + ".");
+                    + " standard output. Its flags are " + SILENT + " and -help.");
         }
         return tool;
     }

@@ -17,6 +17,14 @@ if ! command -v go >/dev/null 2>&1; then
     exit 2
 fi
 
+# WasmTest runs the WebAssembly module of the tools under Node, and skips
+# where node is absent.
+if ! command -v node >/dev/null 2>&1; then
+    echo "suite: WasmTest runs the module under Node, and node is not on the" \
+         "path" >&2
+    exit 2
+fi
+
 # PipeTest and ParityTest run the tools through bin/, which reads
 # target/classpath.txt; the test phase alone leaves that file unwritten.
 mvn -B --no-transfer-progress "$@" dependency:build-classpath \

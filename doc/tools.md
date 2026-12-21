@@ -4,7 +4,8 @@ See [the spreadsheet example](../README.md#change-where-the-music-loops).
 For command details see [checking](#6-ymxs-check),
 [CSV conversion](#7-ymxs-json-to-csv-and-ymxs-csv-to-json),
 [merging](#8-ymxs-merge), [YM import](#9-ym-to-ymxs) and
-[pipes](#10-the-pipe). See section 11 for Java and Go, 12 for releases.
+[pipes](#10-the-pipe). See section 11 for Java and Go, 12 for releases,
+13 for WebAssembly.
 
 ---
 
@@ -46,23 +47,28 @@ Build the Go executable from `go/cmd/<tool>` (11.3).
 | `ymxs-csv-to-json` | CSV | JSON | `org.ymxs.tool.ToJson` |
 | `ymxs-merge` | Consecutive JSON multis | One JSON multi | `org.ymxs.tool.Merge` |
 
+**2.2** Another Go program can run a tool. Remove the dashes from its
+name for the package under `go/cli` (`ymxsmerge` for `ymxs-merge`).
+`Main()` reads `os.Args` and the standard streams and ends the program
+with the exit code (3.6).
+
 ---
 
 ## 3. An invocation
 
-These rules cover standalone YMXS. The [YMXR package][ymxr] adds
-`-help` and has a [separate YM importer][ym-import] (9.2).
+These rules cover standalone YMXS. The [YMXR package][ymxr] has a
+[separate YM importer][ym-import] (9.2).
 
 [ymxr]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ymxs-tools
 [ym-import]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ym-import
 
-**3.1 Arguments.** Remove every `-silent`. Only `ym-to-ymxs` accepts
-other flags (`-r`, `-rROW`, 9.2).
+**3.1 Arguments.** Check for help first (3.8). Then remove every
+`-silent`. Only `ym-to-ymxs` accepts other flags (`-r`, `-rROW`, 9.2).
 
 **3.2 Invalid arguments.** Before reading input, exit 2 with the
 diagnostic in 9.2 for `ym-to-ymxs` or this line for any other tool.
 
-    <tool>: <tool> reads its input on standard input and writes it on standard output. Its one flag is -silent.
+    <tool>: <tool> reads its input on standard input and writes it on standard output. Its flags are -silent and -help.
 
 **3.3 `-silent`.** Suppress progress. Keep warnings and errors.
 
@@ -82,6 +88,10 @@ report `cannot read standard input: ` followed by the failure message.
 
 **3.7 Order.** Sections 6 to 9 specify when to report diagnostics
 relative to output.
+
+**3.8 `-help`.** If any argument is `-help`, `-h` or `--help`, write
+`go/help/<tool>.txt` to standard output and exit 0. Leave standard
+input and the other arguments unread.
 
 ---
 
@@ -257,7 +267,7 @@ Parse ROW as signed 32-bit decimal (optional `+` or `-`). Require 0 to
 for an invalid row or the second for an unknown flag. X is the argument.
 
     ym-to-ymxs: X is not a row number
-    ym-to-ymxs: ym-to-ymxs reads a dump on standard input and writes JSON on standard output. Its flags are -rROW, -r and -silent, and "X" is none of them.
+    ym-to-ymxs: ym-to-ymxs reads a dump on standard input and writes JSON on standard output. Its flags are -rROW, -r, -silent and -help, and "X" is none of them.
 
 **9.3 ROW bounds.** Rows start at 0 (SPEC.md 1.4). Negative numbers
 fail 9.2. For F frames, `-r` writes `"repeat": null`. A numeric ROW ≥ F
@@ -334,7 +344,8 @@ Each `bin/<tool>` passes its class (2.1) and arguments to
 runs `org.ymxs.tool.Checking` with all supplied arguments.
 
 Rebuild if `target/classes/.built` or `target/classpath.txt` is absent
-or if `pom.xml` or any Java source is newer than `.built`.
+or if `pom.xml`, any Java source or any help text (3.8) is newer than
+`.built`.
 
 1. Create `target/.building` to lock the build. Retry each second for
    180 seconds, then exit 2 with
@@ -371,6 +382,11 @@ The manual workflow `.github/workflows/test.yml` installs Go and runs
 - YM6! preserves `"`, `\` and a control character in the name, and
   author bytes above 127 (9.4). For 12 bytes starting with `a"\`
   and a control character, see the opening-byte report in ym.md 3.
+
+### Help and unknown flags
+
+For each tool compare `-help`, `-h` and `-zz --help` with the help text
+(3.8), and `-helpful` with the line in 3.2 or 9.2.
 
 ### Files and round trips
 
@@ -469,10 +485,11 @@ An unpaired escape such as `\ud800` becomes a lone UTF-16 surrogate
 in Java, encoded as `?` in UTF-8. Go reads U+FFFD. This affects standard
 error and output from `ymxs-json-to-csv` and `ymxs-merge`.
 
-**11.6 Full suite.** `bin/suite [maven argument ...]` requires Go on
-the path (exit 2). It writes `target/classpath.txt`, runs `mvn test`
-and reports skipped tests (exit 1 for any skips). Bare `mvn test` can
-pass with `PipeTest` and `ParityTest` skipped for lack of that file.
+**11.6 Full suite.** `bin/suite [maven argument ...]` requires Go and
+Node on the path (exit 2). It writes `target/classpath.txt`, runs
+`mvn test` and reports skipped tests (exit 1 for any skips). Bare
+`mvn test` can pass with `PipeTest` and `ParityTest` skipped for lack of
+that file, and `WasmTest` for lack of Go or Node.
 
 ---
 
@@ -481,13 +498,14 @@ pass with `PipeTest` and `ParityTest` skipped for lack of that file.
 **12.1** `release/publish.sh` packages the five Go executables
 (`.exe` on Windows) in `dist/release/ymxs-tools-<platform>-v<version>.zip`
 for `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`, `linux-x64` and
-`linux-arm64`.
+`linux-arm64`. The seventh target, `wasm`, packages the module and the
+files of `wasm/` (13).
 
 **12.2** Pass the version as the sole argument. The default is the
 first `<version>` in `pom.xml`.
 
-**12.3** `OUT` replaces `dist`. `TARGETS` limits platforms to a
-space-separated list. An unknown platform causes exit 1 with
+**12.3** `OUT` replaces `dist`. `TARGETS` limits the targets to a
+space-separated list. An unknown target causes exit 1 with
 `publish: <target> is not a platform this builds`.
 
 **12.4** [`release/manifest.sh`](../release/manifest.sh) writes archive
@@ -495,6 +513,52 @@ names, sizes, SHA256 hashes, contents and the source commit to
 `dist/release/MANIFEST.txt`. For a matching macOS or Linux build
 (x64 or arm64), run the packaged tools outside the repository on
 `src/test/resources/packed.ym`. Import, check, convert to CSV and
-back, then report JSON bytes.
+back, then report JSON bytes. For a `wasm` build with Node on the path,
+import and check with the module and report JSON bytes.
 
 **12.5** See [release and Go module tags](RELEASES.md).
+
+---
+
+## 13. WebAssembly
+
+**13.1 The module.** `ymxs.wasm` is `go/wasm` built with `GOOS=wasip1
+GOARCH=wasm`, a WASI preview 1 command with the five tools. The first
+argument is the name of the tool, and the rest are its arguments (3).
+For any other first argument, or none, exit 2 with this line.
+
+    ymxs: the first argument is the name of a tool: ym-to-ymxs, ymxs-check, ymxs-csv-to-json, ymxs-json-to-csv, ymxs-merge
+
+**13.2 The files.** [`wasm/`](../wasm) has these files, and each script
+reads the module from its directory.
+
+| File | Use |
+|---|---|
+| `ymxs.js` | The library, an ES module for a page or Node (13.3) |
+| `ymxs-worker.js` | The Web Worker `ymxs.js` starts in a page |
+| `ymxs-wasi.js` | The WASI functions the module imports |
+| `ymxs-node.mjs` | A command line under Node with the streams and exit code of the process |
+| `package.json` | The name `ymxs`, for `npm install <directory>` |
+
+**13.3 The library.** `run(tool, flags, input, options)` runs a tool
+once. `input` is a string, a `Uint8Array`, an `ArrayBuffer` or an array
+of byte values. Calls run one at a time in the order they are made. The
+result is a `Promise` of these fields.
+
+| Field | Value |
+|---|---|
+| `exitCode` | The exit code (3.6) |
+| `output` | Standard output, a `Uint8Array` |
+| `report` | Standard error, a string |
+
+| Option | Use |
+|---|---|
+| `onReport` | Called with each line of standard error as the tool writes it |
+| `signal` | An `AbortSignal`. The `Promise` rejects with an `AbortError`. A page stops the run in progress. Node stops a run before its start. |
+
+**13.4 Parity.** `WasmTest` compares exit codes, output bytes and
+standard error of the module under Node with those of the Go
+executables. It covers the tunes in `doc/tunes`, `packed.ym`, help,
+invalid input and invalid arguments. `src/test/js/ymxs.test.mjs` runs the
+library as Node loads it, and as a page does with a thread for the Web
+Worker.

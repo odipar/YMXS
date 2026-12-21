@@ -45,6 +45,17 @@
     </dependencies>
 
     <build>
+        <resources>
+            <!-- the text of each tool for -help, which the Go tree embeds
+                 from the same files (go/help/help.go) -->
+            <resource>
+                <directory>go/help</directory>
+                <targetPath>org/ymxs/tool/help</targetPath>
+                <includes>
+                    <include>*.txt</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

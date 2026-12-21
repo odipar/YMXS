@@ -1,7 +1,7 @@
 #!/bin/sh
-# What every tool in this directory runs through. It builds where a source
-# or the pom is newer than the last build, and runs the class it is
-# handed on its command line.
+# What every tool in this directory runs through. It builds where a source,
+# a help text or the pom is newer than the last build, and runs the class
+# it is handed on its command line.
 #
 #   bin/run org.ymxs.tool.Checking [what to hand it ...]
 #
@@ -21,10 +21,10 @@ built=$classes/.built
 lock=$root/target/.building
 
 # Whether a build is owed: no build yet, no classpath written, or a
-# source newer than the last build.
+# source or a help text newer than the last build.
 owed() {
     [ ! -f "$built" ] || [ ! -f "$path" ] || [ -n "$(find "$root/src/main/java" \
-        "$root/pom.xml" -newer "$built" -print -quit 2>/dev/null)" ]
+        "$root/go/help" "$root/pom.xml" -newer "$built" -print -quit 2>/dev/null)" ]
 }
 
 build() {

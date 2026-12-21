@@ -39,7 +39,11 @@ MANIFEST="$DIR/MANIFEST.txt"
     for zip in "$DIR"/ymxs-tools-*.zip; do
         name=$(basename "$zip")
         platform=$(echo "$name" | sed "s/^ymxs-tools-//; s/-v$VERSION\.zip$//")
-        echo "$name  $(size "$zip")  $(sha "$zip")  the tools for $platform"
+        contents="the tools for $platform"
+        if [ "$platform" = wasm ]; then
+            contents="the tools as one WebAssembly module, and its scripts"
+        fi
+        echo "$name  $(size "$zip")  $(sha "$zip")  $contents"
     done
 } > "$MANIFEST"
 echo "$MANIFEST: $(grep -c . "$MANIFEST") lines"

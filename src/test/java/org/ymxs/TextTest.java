@@ -1575,12 +1575,13 @@ final class TextTest {
 
     /** The tune of {@link #FOURTEEN} and of {@link #FIFTEEN}. */
     static Tune claims() {
-        List<Row> rows = thirteen(new Change(Optional.empty(), OptionalInt.of(61), Map.of(),
-                Optional.empty(), false, false)).table().rows();
-        return Lists.tune("", "", "t", 50, Tunes.repeating(List.of(
+        Tune tune = thirteen(new Change(Optional.empty(), OptionalInt.of(61), Map.of(),
+                Optional.empty(), false, false));
+        List<Row> rows = tune.table().rows();
+        return Lists.withRows(tune, List.of(
                 claiming(rows.get(0), Set.of(Timer.A), Set.of()),
                 claiming(rows.get(1), Set.of(Timer.D), Set.of(Timer.D)),
-                claiming(rows.get(2), Set.of(), Set.of(Timer.A))), 0));
+                claiming(rows.get(2), Set.of(), Set.of(Timer.A))));
     }
 
     /** {@code row} with these claims and these restores. */

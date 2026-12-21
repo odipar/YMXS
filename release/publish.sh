@@ -1,9 +1,11 @@
 #!/bin/sh
 # The standalone YMXS executables: the five tools of doc/tools.md, one set
 # per platform, each a single file a machine runs with none of this
-# beside it.
+# beside it. A seventh target, wasm, is the five as one WebAssembly module
+# beside the scripts of wasm/, which run it in a page and under Node
+# (doc/tools.md 13).
 #
-#   release/publish.sh [version]      # the six platforms below
+#   release/publish.sh [version]      # the seven targets below
 #   TARGETS="linux-x64" release/publish.sh
 #   OUT=dir release/publish.sh
 #
@@ -25,7 +27,7 @@ OUT=${OUT:-dist}
 # resolved one: a build runs from go/, where a relative path counts from
 # somewhere else.
 case $OUT in /*) ;; *) OUT=$REPO/$OUT ;; esac
-TARGETS=${TARGETS:-"win-x64 win-arm64 osx-x64 osx-arm64 linux-x64 linux-arm64"}
+TARGETS=${TARGETS:-"win-x64 win-arm64 osx-x64 osx-arm64 linux-x64 linux-arm64 wasm"}
 TOOLS="ym-to-ymxs ymxs-check ymxs-csv-to-json ymxs-json-to-csv ymxs-merge"
 
 # The version names the zips. The pom is where it is recorded, and this
@@ -40,6 +42,17 @@ rm -rf "$OUT/release"
 mkdir -p "$OUT/release"
 
 for target in $TARGETS; do
+    if [ "$target" = wasm ]; then
+        rm -rf "$OUT/wasm"
+        mkdir -p "$OUT/wasm"
+        cp wasm/* "$OUT/wasm/"
+        (cd go && GOOS=wasip1 GOARCH=wasm \
+            go build -ldflags="-s -w" -o "$OUT/wasm/ymxs.wasm" ./wasm)
+        zip="ymxs-tools-wasm-v$VERSION.zip"
+        (cd "$OUT/wasm" && zip -q -X "../release/$zip" *)
+        echo "$OUT/release/$zip: $(wc -c < "$OUT/release/$zip" | tr -d ' ') bytes"
+        continue
+    fi
     case "$target" in
         win-*)   os=windows; ext=.exe ;;
         osx-*)   os=darwin;  ext= ;;
@@ -93,4 +106,13 @@ if [ -n "$host" ] && [ -d "$OUT/$host" ]; then
     rm -rf "$try"
 fi
 
-echo "$OUT/release is this release: the tools, one zip a platform."
+# The module, tried the same way where node is on the path, from the
+# directory of its zip.
+if [ -d "$OUT/wasm" ] && command -v node >/dev/null 2>&1; then
+    dump=$REPO/src/test/resources/packed.ym
+    (cd "$OUT/wasm" && node ymxs-node.mjs ym-to-ymxs -silent < "$dump" \
+        | node ymxs-node.mjs ymxs-check -silent \
+        | wc -c | sed 's/ //g; s/$/ bytes of JSON/; s/^/tried: a dump through two tools of the module under Node, /')
+fi
+
+echo "$OUT/release is this release: the tools, one zip a platform and one of the module."

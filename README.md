@@ -54,8 +54,9 @@ The player reads one row per **frame**, 50 times a second in
 *Hydrophobic Sealant*. In the `timerA` block of `tune.csv`, row 1
 starts source 1 (`square 15`) on the volume register of voice A.
 
-Each timer interrupt, or **tick**, switches the volume between 15
-and 0. [Why is row 2 missing?](doc/csv.md#8-the-example)
+While source 1 runs, timer interrupts (**ticks**) write 15 and 0
+alternately. Row 3 switches to source 2.
+[Why is row 2 missing?](doc/csv.md#8-the-example)
 
 <details>
 <summary>More examples and playback rules</summary>
@@ -73,8 +74,8 @@ and 0. [Why is row 2 missing?](doc/csv.md#8-the-example)
 | Share a timer with the host | [Claims](doc/conformance/tunes/claims.json) | [Frames](doc/SPEC.md#4-what-a-frame-does) |
 
 See the [command guide](doc/tools.md) for checking and merging tunes.
-You can also [import YM5 or YM6 files](doc/tools.md#9-ym-to-ymxs)
-with their [effects and loops](doc/ym.md).
+For YM5 or YM6 see [effect conversion](doc/ym.md) and
+[loop defaults by package](doc/tools.md#9-ym-to-ymxs).
 
 </details>
 

@@ -34,9 +34,11 @@ of digits with optional leading `-`, from -2,147,483,648 to
 Elements are whole numbers except that `mapping` also accepts arrays
 of whole numbers in versions 7 to 12 (6.8).
 
-**1.6** A cell of -1 skips a register write (5.3), omits a timer
-field or clears a flag (6.1). Through version 12 it also marks
-fields outside the selected shape (6.8).
+**1.6** After expansion, -1 skips a register write (5.3), omits
+a timer field or marks a timer flag as clear (6.2, 6.4). From
+version 13 it also preserves sync length (5.5). In `syncs` use 0
+to skip (5.4). Through version 12 use -1 outside the selected
+timer shape (6.8).
 
 **1.7** Number tunes, sources and transformations from 1 in array
 order. Number tune rows, source rows and transformation entries
@@ -580,16 +582,17 @@ Use `null` for play once. Double-quote text and escape as follows.
 
 **9.8** End the file with one line feed (U+000A) after `}`.
 
-**9.9** Reading and re-emitting a valid emitted file must reproduce
-its text exactly (SPEC.md 1.11).
+**9.9** Re-emitting valid JSON produced by these rules at the same
+write version must reproduce its text exactly. For older input,
+emit the decoded structure at the [write version](SPEC.md#the-ymxs-format).
 
 ---
 
 ## 10. The example
 
-**10.1** In `doc/tunes/example.json` Timer A alternates voice A's
-volume over four rows. The square wave starts at row 0, changes
-at row 1 and stops at row 3.
+**10.1** In `doc/tunes/example.json` Timer A starts a square wave
+on voice A at row 0, changes the timer count at row 1 and stops
+at row 3.
 
 ```json
 {

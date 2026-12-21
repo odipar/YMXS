@@ -1,6 +1,6 @@
 # Importing a YM dump
 
-[`ym-to-ymxs`](tools.md#9-ym-to-ymxs) converts each frame to one
+Standalone [`ym-to-ymxs`](tools.md#9-ym-to-ymxs) maps each frame to one
 [YMXS](SPEC.md) row. For missing effects check [slot decoding](#4-the-slots)
 and [preemption](#7-the-effects-of-a-row). See [repeat options](#8-the-tune)
 for loops. The original dump measurements used these rules.
@@ -28,8 +28,9 @@ ports for kind, voice, target, data, prescaler and count (4).
 
 **1.5** A *level* ranges from 0 to 15.
 
-**1.6** The *repeat row* RR starts the loop (8.2). For play once
-set RR = F, past the last row.
+**1.6** The *repeat row* RR starts the loop (8.2, 8.3). For play
+once use RR = F during frame processing and emit `"repeat": null`.
+An explicit numeric F is an invalid row (tools.md 9.3).
 
 ---
 
@@ -271,9 +272,9 @@ last frame.
 
 ## 8. The tune
 
-**8.1** Use name as title, author as composer, `ym-to-ymxs` as writer
-and H as rate. Emit F rows. Row f combines the registers (6) and
-operations (7) for frame f.
+**8.1** Copy name and author unchanged to title and composer. Set
+writer to `ym-to-ymxs` and rate to H. Emit F rows. Row f combines
+the registers (6) and operations (7) for frame f.
 
 **8.2** The last `-rROW` overrides `-r` in any position. Accept ROW
 from 0 to 2,147,483,647 even if ROW ≥ F (tools.md 9.2, 9.3). With

@@ -27,7 +27,7 @@ See the [JSON reader rules](json.md#2-the-file) and
 
 | Structure | Change affecting readers |
 |---|---|
-| 14 | `claim` and `restore` allow explicit timer ownership. Through version 13 all timers are implicit. |
+| 14 | `claim` and `restore` allow explicit timer ownership. Through version 13 all tune timers are implicit. |
 | 13 | `Start`, `Change` and `Stop` replace separate retunes, remaps and recuts. Timers retain target, prescaler, count and mapping parts. Voices retain sync lengths. Lists preserve file order. JSON runs encode repeated -1 cells. Sync voice targets use 28 to 30. |
 | 12 | `syncSteps` stores per-row lengths 1 to 16. |
 | 11 | `evenSyncs` selects length 2 or 1. |
@@ -37,7 +37,7 @@ See the [JSON reader rules](json.md#2-the-file) and
 | 7 | Transformations and remaps. |
 | 5 and 6 | Deferred starts. Read 5 as 6, using the old length modulo the new length with `placeReset` clear on whole tables. |
 | 4 | Multi-register targets 14 to 24 and source widths up to three. |
-| 3 | Single-register targets 0 to 13. Timer count 0 encodes 256 ticks. |
+| 3 | Single-register targets 0 to 13. Timer count 0 means 256 divided clock steps per tick. |
 
 **Earlier files need conversion.** For 0.1.0 CSV, first export JSON
 with 0.1.0. For structure 2, rename register columns `rows` to

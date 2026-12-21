@@ -281,8 +281,9 @@ together (5.3). Return the multi on success.
    any filled `repeat` as whole numbers.
 8. For versions 7 to 12 check mapping widths (json.md 7.1 step 10).
    Through version 12 rebuild both lists in first-use order,
-   merging duplicates before checking for unused entries. Renumber
-   references (json.md 6.9). Otherwise retain both lists.
+   merging equal entries. For each original entry without a match
+   in the rebuilt list, report an error. Renumber references
+   (json.md 6.9). Otherwise retain both lists.
 9. Check the complete multi in SPEC.md 1.12 order (5.3).
 
 **Step 5.** Apply version restrictions in 3.10. Reject unlisted blocks.
@@ -455,22 +456,28 @@ Quote per 2.5. Leave omissions, clear flags and play-once `repeat`
 empty. Write `1` for set flags. Preserve repeated values. Separate
 `rN:k` pairs by single spaces in register order.
 
-**6.4** Reading and re-emitting a valid emitted file must reproduce its
-text exactly (SPEC.md 1.11).
+**6.4** Re-emitting valid CSV produced by these rules at the same
+write version must reproduce its text exactly.
 
 ---
 
 ## 7. The two forms
 
-**7.1** Preserve numbers and text. Expand JSON runs before matching
-cell i to `row` i. Leave omitted values empty. Skip rows without
-writes, syncs or lengths in `registers` and rows without supplied
-fields in each timer block. Convert voice `v` (`a` to `c`) to V
-(`A` to `C`) in CSV headings.
+**7.1** Convert the decoded structure using the destination
+[write version](SPEC.md#the-ymxs-format). For older input apply
+the reader rules first, including list renumbering through version
+12 (json.md 6.9). Preserve numbers and text in the decoded tune.
+
+Match expanded JSON cell i to `row` i. Drop skipped fields and leave
+omitted values empty. Skip `registers` rows without writes, syncs or
+lengths and timer rows without supplied fields. Convert voice `v`
+(`a` to `c`) to V (`A` to `C`) in CSV headings.
 
 | JSON (json.md) | CSV |
 |---|---|
-| `format`, `version`, length of `tunes` | `multi` cells `format`, `version`, `tunes` |
+| `format` | `format` in `multi` (`ymxs`) |
+| `version` | `version` in `multi` (write version) |
+| Length of `tunes` | `tunes` in `multi` (output only) |
 | `tunes[n - 1]` | Tune n and its blocks |
 | `title`, `composer`, `writer`, `rate`, `rows` | Same cells in `tune` |
 | Tune or source `repeat` | Same cell, empty for `null` |
@@ -486,11 +493,10 @@ fields in each timer block. Convert voice `v` (`a` to `c`) to V
 | Timer field | Same cell, empty for -1 |
 | `timerT.mapping.rN` | Include `rN:k` in `mapping` for k other than -1 (6.3) |
 
-**7.2** Converting valid emitter output between forms and back must
-reproduce the text exactly (6.4, json.md 9.9). CSV excludes line
-feeds and carriage returns in text (5.4). For other input preserve
-the decoded structure. Use the [write version](SPEC.md#the-ymxs-format)
-in the destination layout and drop skipped fields.
+**7.2** At the same write version, converting valid emitter output
+between forms and back must reproduce the text exactly (6.4,
+json.md 9.9). CSV excludes line feeds and carriage returns in text
+(5.4). For other input preserve the decoded structure.
 
 ---
 

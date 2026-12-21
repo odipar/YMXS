@@ -797,8 +797,9 @@ Note: without this sync the old period persists until the first tick.
 - `sync-steps.json` copies on `syncToneA` with lengths 2, 8, 1 and 3
   on rows 1 to 4. Rows 0 and 4 sync B for 3 and 16 steps respectively.
   Row 4 also syncs C for 1 step. Row 5 sets C's length without sync.
-- `even-syncs.json` uses version 11. Read even syncs as length 2
-  (json.md 2.4).
+- In `even-syncs.json` (version 11), read even syncs as length 2
+  (json.md 2.4). Row 6 sets C's length to 2 without a sync. Include
+  `"lengths":{"C":2}` and omit `s` on that row (7.4).
 
 gwEm ([Alive 9](https://alive.atari.org/alive9/ymsamp.php), 2005) and
 Tattersall describe the 1-step technique. Hard sync on a sync target

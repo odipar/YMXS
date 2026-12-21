@@ -50,10 +50,8 @@ Build the Go executable from `go/cmd/<tool>` (11.3).
 
 ## 3. An invocation
 
-This section covers the standalone YMXS package. The
-[YMXR package][ymxr] adds `-help` and uses a separate
-[`ym-to-ymxs` command][ym-import]. With multiple repeat options,
-YMXR uses the first. For portable commands, use just one (9.2).
+These rules cover standalone YMXS. The [YMXR package][ymxr] adds
+`-help` and has a [separate YM importer][ym-import] (9.2).
 
 [ymxr]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ymxs-tools
 [ym-import]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ym-import
@@ -111,10 +109,12 @@ in 1.12 order (json.md 8.3, csv.md 5.3). Prefix tune lines with
 `tune N: ` starting at 1.
 
 **4.4 Unstarted sources.** Through version 12 report unused JSON
-`sources` entries or CSV `source` blocks in list order.
+`sources` entries or CSV `source` blocks in file order. Skip entries
+equal to a used source (json.md 6.9).
 
 **4.5 Unused transformations.** In versions 7 to 12, after 4.4 report
 transformations absent from all starts and remaps in file order.
+Skip entries equal to a used transformation (json.md 6.9).
 Versions 13 and 14 retain unused sources and transformations. Emit
 an empty list as `"transformations": []` in JSON and omit CSV
 `transformation` blocks.
@@ -147,6 +147,8 @@ ymxs-check: warning: row 6: Timer C stops an effect this timer has not started
 **6.1** Validate the first JSON value (json.md 7.1, section 4 above).
 
 **6.2** Emit the complete input text (1.7), including unparsed suffixes.
+For consecutive JSON values use [`ymxs-merge`](#8-ymxs-merge) to
+check every multi.
 
 **6.3** After output report totals (6.4), warnings (5), then the
 warning count (6.5).
@@ -189,11 +191,11 @@ ymxs-json-to-csv: 1 tune, 4 rows, 821 characters in and 511 out
 ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 ```
 
-**7.3** A round trip preserves the multi. It also reproduces the
-bytes of files emitted by the same converter pair (csv.md 7.2).
-For example, the version 13 RhYMe export of
-[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) converts to CSV and
-back as version 14 with the [0.14.1 tools][release].
+**7.3** A round trip preserves the decoded multi. For files emitted
+by the same converter pair it also preserves the bytes (csv.md 7.2).
+With the [0.14.1 tools][release], the version 13 RhYMe export of
+[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) becomes version 14
+on the first conversion to CSV. It stays at 14 on return to JSON.
 
 [release]: https://github.com/odipar/YMXS/releases/tag/v0.14.1
 
@@ -239,7 +241,12 @@ fields (ym.md 8.4). See [import errors][errors].
 
 [errors]: ym.md#3-what-is-an-error-of-a-dump
 
-**9.2 Repeat flags.** Apply the first matching rule.
+**9.2 Repeat flags.** In either package use `-r` alone to play once
+or one `-rROW` to repeat at a row in the dump. With no option and
+a loop frame past the last row, standalone YMXS repeats at 0 and
+[YMXR][ym-import] plays once. YMXR uses the first repeat option.
+
+For standalone YMXS apply the first matching rule.
 
 1. If any `-rROW` occurs, use the last ROW, even if `-r` follows it.
 2. With `-r` alone, play once.
@@ -253,8 +260,9 @@ for an invalid row or the second for an unknown flag. X is the argument.
     ym-to-ymxs: ym-to-ymxs reads a dump on standard input and writes JSON on standard output. Its flags are -rROW, -r and -silent, and "X" is none of them.
 
 **9.3 ROW bounds.** Rows start at 0 (SPEC.md 1.4). Negative numbers
-fail 9.2. A valid argument ≥ row count still sets `repeat` (exit 0).
-The next reader reports the repeat error (SPEC.md 1.11).
+fail 9.2. For F frames, `-r` writes `"repeat": null`. A numeric ROW ≥ F
+writes that number (exit 0), even at ROW = F. The next reader reports
+the repeat error (SPEC.md 1.11).
 
 **9.4 Progress after output.**
 

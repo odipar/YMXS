@@ -18,7 +18,7 @@
 | `cuts` | Start, recut, defer a different source under a cut and use two cuts of one source on different timers (3.7). |
 | `copy-from-frame` | Copy on setR13, setBuzzer and mapped setVoiceB. Change mapping and cut. Record source 0 beside a stored source (3.8). |
 | `sync` | Sync all voices. Copy on syncToneA and mapped syncToneC. Use two rows on syncToneB. At row 5 record the voice A sync and leave it to Timer A (rule 1(f), 3.9). |
-| `even-syncs` | Version 11. Convert two even syncs on syncToneA and one on B to length 2. Ignore C's even flag without sync (json.md 2.4). |
+| `even-syncs` | Version 11. Length 2 on `syncToneA` at rows 2 and 3, B at 4 and C at 6. Record C's length without a sync (json.md 2.4, SPEC.md 7.4). |
 | `sync-steps` | Copy on syncToneA at lengths 2, 8, 1 and 3. Sync B at 3 and 16 and C at 1. Set a C length without sync (3.9). |
-| `kept` | Version 13. Keep target, rate and syncVoiceA length. Change an idle timer and R8 on a timer outside the tune. Include an unused source and transformation and runs of -1 (1.7, 3.6.3, 3.9, json.md 1.9). |
+| `kept` | Version 13. Keep target, rate and syncVoiceA length. Set idle Timer B's rate. Record Timer D's R8 mapping change even though D is outside the tune. Include an unused source and transformation and runs of -1 (1.7, 3.6.3, 3.9, json.md 1.9). |
 | `claims` | Version 14. Claim C at rows 1 and 5, stop and restore it at 3. Reuse its target and rate at 5. Claim, start and restore D on one row alongside implicit A (1.10, 4.7). |

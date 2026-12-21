@@ -1247,9 +1247,10 @@ final class CsvTest {
 
     /** The tune of {@link TextTest#claims} with row 1 leaving Timer D. */
     private static Multi later() {
-        List<Row> rows = TextTest.claims().table().rows();
-        return Tunes.multi(Lists.tune("", "", "t", 50, Tunes.repeating(List.of(rows.get(0),
-                TextTest.claiming(rows.get(1), Set.of(), Set.of()), rows.get(2)), 0)));
+        Tune tune = TextTest.claims();
+        List<Row> rows = tune.table().rows();
+        return Tunes.multi(Lists.withRows(tune, List.of(rows.get(0),
+                TextTest.claiming(rows.get(1), Set.of(), Set.of()), rows.get(2))));
     }
 
     /** A file of version 14 has the claims and the restores of a timer in

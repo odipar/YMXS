@@ -111,6 +111,9 @@ From the repository root, test and build the commands in `dist/`.
 (cd go && go test ./... && go build -o ../dist/ ./cmd/...)
 ```
 
+For the tools in a web page or under Node, see the
+[WebAssembly module](wasm/README.md).
+
 To use the module in another project, match the
 [release tag](doc/RELEASES.md) for the tools you use. For example,
 

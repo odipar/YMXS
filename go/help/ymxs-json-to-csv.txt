@@ -1,0 +1,13 @@
+ymxs-json-to-csv: a YMXS structure from JSON to CSV
+
+usage: ymxs-json-to-csv [flag ...] < tune.ymxs > tune.csv
+
+Reads a structure as JSON on standard input and writes it as CSV, for
+reading and editing in a spreadsheet; ymxs-csv-to-json reads it back.
+
+flags:
+  -silent  leave out the progress lines
+  -help    this text; -h and --help as well
+
+doc/tools.md 7 defines the tool:
+https://github.com/odipar/YMXS/blob/main/doc/tools.md

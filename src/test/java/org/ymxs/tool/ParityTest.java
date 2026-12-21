@@ -189,6 +189,37 @@ final class ParityTest {
         }
     }
 
+    /** The line of tools.md that begins with {@code start}, an indented one. */
+    private static String line(String start) throws IOException {
+        return Files.readString(Path.of("doc/tools.md")).lines()
+                .filter(one -> one.startsWith("    " + start)).findFirst().orElseThrow()
+                .strip();
+    }
+
+    /** Each name of the help flag writes the text of the tool and exits
+     *  with 0, before any other argument is read (tools.md 3.8), and any
+     *  other flag is the line of tools.md 3.2 or 9.2. */
+    @Test
+    void theHelpAndAWrongFlagAreTheSameInBothTrees() throws Exception {
+        for (String tool : List.of("ym-to-ymxs", "ymxs-check", "ymxs-csv-to-json",
+                "ymxs-json-to-csv", "ymxs-merge")) {
+            for (List<String> flags : List.of(List.of("-help"), List.of("-h"),
+                    List.of("-zz", "--help"))) {
+                assertArrayEquals(Files.readAllBytes(Path.of("go/help", tool + ".txt")),
+                        both(tool, new byte[0], flags.toArray(String[]::new)));
+                assertEquals(0, ran(built(), tool, new byte[0],
+                        flags.toArray(String[]::new)).exit());
+            }
+            both(tool, new byte[0], "-helpful");
+            Ran wrong = ran(built(), tool, new byte[0], "-helpful");
+            assertEquals(2, wrong.exit());
+            assertEquals(tool.equals("ym-to-ymxs")
+                    ? line("ym-to-ymxs: ym-to-ymxs reads").replace("\"X\"", "\"-helpful\"")
+                    : line("<tool>: <tool> reads").replace("<tool>", tool),
+                    wrong.said().strip());
+        }
+    }
+
     /** Every JSON tune of the documents, found rather than listed: a
      *  list is a place a tune added later is not. */
     private static List<Path> tunes() throws IOException {

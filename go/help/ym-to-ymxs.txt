@@ -1,0 +1,18 @@
+ym-to-ymxs: a YM dump to a YMXS structure, as JSON
+
+usage: ym-to-ymxs [flag ...] < tune.ym > tune.ymxs
+
+Reads a YM3!, YM3b, YM5! or YM6! dump on standard input, in an LHA
+archive or not, and writes a structure of one tune: the frames of the
+dump as its rows, the song name and author as its title and composer.
+
+flags:
+  -rROW    repeat to row ROW, counted from 0; the last one is used. By
+           default the loop frame of the dump, or 0 if that is past the
+           last frame
+  -r       play once; ignored beside -rROW
+  -silent  leave out the progress line
+  -help    this text; -h and --help as well
+
+doc/tools.md 9 defines the tool:
+https://github.com/odipar/YMXS/blob/main/doc/tools.md

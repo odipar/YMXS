@@ -7,6 +7,7 @@ import java.util.OptionalInt;
 import org.ymxs.Text;
 import org.ymxs.Tunes;
 import org.ymxs.YMXS.Tune;
+import org.ymxs.tool.Help;
 import org.ymxs.tool.Tool;
 
 /**
@@ -27,6 +28,7 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        Help.of("ym-to-ymxs", args);
         List<String> rest = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxs", rest, "-r");
         OptionalInt repeat = OptionalInt.empty();
@@ -49,8 +51,8 @@ public final class Main {
                 repeat = OptionalInt.of(row);
             } else {
                 throw tool.usage("ym-to-ymxs reads a dump on standard input and writes"
-                        + " JSON on standard output. Its flags are -rROW, -r and"
-                        + " -silent, and \"" + arg + "\" is none of them.");
+                        + " JSON on standard output. Its flags are -rROW, -r, -silent"
+                        + " and -help, and \"" + arg + "\" is none of them.");
             }
         }
         Dump.Song song;

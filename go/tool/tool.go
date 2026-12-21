@@ -61,7 +61,7 @@ func Of(named string, args []string, flags ...string) (*Tool, []string) {
 	}
 	if len(flags) == 0 && len(rest) > 0 {
 		t.Wrong(Failed, named+" reads its input on standard input and writes it on"+
-			" standard output. Its one flag is "+Silent+".")
+			" standard output. Its flags are "+Silent+" and -help.")
 	}
 	return t, rest
 }

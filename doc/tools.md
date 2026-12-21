@@ -373,6 +373,10 @@ The manual workflow `.github/workflows/test.yml` installs Go and runs
 
 ### YM import
 
+The [shared cases](../go/cases) of `ym-to-ymxs` pass in both trees and in
+the module (13). They are in the Go module of a release, for another
+distribution of the tool.
+
 `ym-to-ymxs` cases for a dump of eight frames with loop frame 3 (9.2,
 9.3).
 

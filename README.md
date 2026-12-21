@@ -16,7 +16,7 @@ alone, unzip [YMXS][tools] and add the tools folder to your `PATH`.
 [player]: https://github.com/odipar/YMXR#converting-and-playing
 [all]: https://github.com/odipar/YMXR/releases
 [tools]: https://github.com/odipar/YMXS/releases
-[song]: https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs
+[song]: <https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs>
 
 <a id="edit-loop"></a>
 

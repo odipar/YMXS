@@ -1,0 +1,52 @@
+{
+  "format": "ymxs",
+  "version": 15,
+  "tunes": [
+    {
+      "title": "five",
+      "composer": "by hand",
+      "writer": "ym-to-ymxs",
+      "rate": 100,
+      "rows": 6,
+      "repeat": 2,
+      "sources": [
+        {"name": "square 12", "repeat": 0, "values": [12,0]},
+        {"name": "recording 0", "repeat": null, "values": [1,5,10,15,13]}
+      ],
+      "transformations": [],
+      "registers": {
+        "r0": [100,101,102,103,104,105],
+        "r1": [0,-1,0,-3],
+        "r2": [0,-1,0,-3],
+        "r3": [0,-1,0,-3],
+        "r4": [0,-1,0,-3],
+        "r5": [0,-1,0,-3],
+        "r6": [0,-1,0,-3],
+        "r7": [56,-1,56,58,56,-1],
+        "r8": [0,-2,0,-2],
+        "r9": [0,-1,0,-1,0,-1],
+        "r10": [0,-1,0,-3],
+        "r11": [0,-1,0,-3],
+        "r12": [0,-1,0,-3]
+      },
+      "timerA": {
+        "source": [-1,1,1,-3],
+        "target": [-1,8,-4],
+        "prescaler": [-1,4,-4],
+        "count": [-1,100,-4],
+        "timerReset": [-1,1,1,-3],
+        "placeReset": [-1,1,1,-3],
+        "stop": [-3,1,-2]
+      },
+      "timerD": {
+        "source": [-3,2,-2],
+        "target": [-3,9,-2],
+        "prescaler": [-3,4,-2],
+        "count": [-3,255,-2],
+        "timerReset": [-3,1,-2],
+        "placeReset": [-3,1,-2],
+        "stop": [-4,1,-1]
+      }
+    }
+  ]
+}

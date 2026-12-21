@@ -221,6 +221,26 @@ final class ParityTest {
         }
     }
 
+    /** The shared cases of ym-to-ymxs pass in both trees: go/cases/check
+     *  runs each through a command and compares the exit code, the output
+     *  and the report (tools.md 11.4). */
+    @Test
+    void theSharedCasesPassInBothTrees() throws Exception {
+        Process built = new ProcessBuilder("go", "build", "-o", built() + "/", "./cases/check")
+                .directory(Path.of("go").toFile()).redirectErrorStream(true).start();
+        String said = new String(built.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, built.waitFor(), said);
+        for (Path tool : List.of(built().resolve("ym-to-ymxs"),
+                Path.of("bin/ym-to-ymxs").toAbsolutePath())) {
+            Process check = new ProcessBuilder(built().resolve("check").toString(),
+                    tool.toString()).redirectErrorStream(true).start();
+            String lines = new String(check.getInputStream().readAllBytes(),
+                    StandardCharsets.UTF_8);
+            assertEquals(0, check.waitFor(), tool + ":\n" + lines);
+            assertTrue(lines.matches("check: \\d+ cases pass\n"), lines);
+        }
+    }
+
     /** The line of tools.md that begins with {@code start}, an indented one. */
     private static String line(String start) throws IOException {
         return Files.readString(Path.of("doc/tools.md")).lines()

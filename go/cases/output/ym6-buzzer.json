@@ -1,0 +1,43 @@
+{
+  "format": "ymxs",
+  "version": 15,
+  "tunes": [
+    {
+      "title": "a tune",
+      "composer": "a composer",
+      "writer": "ym-to-ymxs",
+      "rate": 50,
+      "rows": 6,
+      "repeat": 0,
+      "sources": [
+        {"name": "buzzer 14", "repeat": 0, "values": [14]},
+        {"name": "buzzer 8", "repeat": 0, "values": [8]}
+      ],
+      "transformations": [],
+      "registers": {
+        "r0": [100,101,102,103,104,105],
+        "r1": [0,-5],
+        "r2": [0,-5],
+        "r3": [0,-5],
+        "r4": [0,-5],
+        "r5": [0,-5],
+        "r6": [0,-5],
+        "r7": [56,-5],
+        "r8": [0,-5],
+        "r9": [0,-5],
+        "r10": [0,14,-2,8,0],
+        "r11": [0,-5],
+        "r12": [0,-5]
+      },
+      "timerD": {
+        "source": [-1,1,-2,2,-1],
+        "target": [-1,13,-4],
+        "prescaler": [-1,4,-4],
+        "count": [-1,80,-4],
+        "timerReset": [-1,1,-4],
+        "placeReset": [-1,1,-2,1,-1],
+        "stop": [-5,1]
+      }
+    }
+  ]
+}

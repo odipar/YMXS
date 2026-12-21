@@ -1,0 +1,64 @@
+# Check a build of ym-to-ymxs
+
+**1.** Run the shared cases of [`ym-to-ymxs`](../../doc/tools.md#9-ym-to-ymxs)
+through a command. From `go/`, for the Java tool of this repository:
+
+```bash
+go run ./cases/check ../bin/ym-to-ymxs
+```
+
+From any directory, use `github.com/odipar/ymxs/go/cases/check@<tag>` with
+the Go tag of a release after 0.15.0. Arguments after the program come
+before those of a case, for example `node ymxs-node.mjs ym-to-ymxs`.
+
+| Exit code | Result |
+|---|---|
+| 0 | Every case passes |
+| 1 | A line for each difference in exit code, output or report |
+| 2 | No command, or a command that does not start |
+
+**2. In a Go test,** `cases.Check` has the same lines, and none where the
+command passes.
+
+```go
+lines, err := cases.Check("path/to/ym-to-ymxs")
+```
+
+**3. Files.** [cases.json](cases.json) lists the cases. All text is UTF-8.
+
+| Field | Value |
+|---|---|
+| `name` | A name of one case |
+| `input` | Standard input, a file of [input](input) |
+| `args` | The arguments |
+| `exit` | The exit code (tools.md 3.6) |
+| `output` | Standard output, a file of [output](output). `help:<tool>` is the text of [help](../help), and an empty name is empty output. |
+| `report` | Standard error without its last line feed |
+
+**4. Coverage.**
+
+| Subject | Cases |
+|---|---|
+| Formats | YM3!, YM3b, YM5! and YM6!, bare and in an archive (ym.md 2) |
+| Loop frame | Inside the dump, at the last row, at the row count and above it (ym.md 8.3) |
+| `-r`, `-rROW` | Each valid form, rows past the last, invalid numbers, two options (tools.md 9.2, 9.3) |
+| Other flags | `-silent` with and without an error, help, unknown arguments (tools.md 3) |
+| Texts | Outer spaces, a quote, a backslash, a control character, a byte above 127 |
+| Effects | Square, buzzer, recordings, preemption, a recording cut at repeat, a sinus and a missing sample (ym.md 5 to 7) |
+| Errors of a dump | Every line of ym.md 3 and 3.1 |
+
+**5. Compatibility.** The cases differ from release 0.15.0 in these calls.
+
+| Call | 0.15.0 | The cases |
+|---|---|---|
+| Two repeat options | The last `-rROW`, or play once | Exit 2 |
+| `-rROW` past the last row | An invalid tune, exit 0 | Exit 2 |
+| A loop frame past the last row | Repeats to row 0 | The same, with a clause in the report |
+| `-help`, `-h`, `--help` | Exit 2 | The help, exit 0 |
+| An unknown argument | A line without `-help` | A line with it |
+
+**6. Maintenance.** `cases_test.go` builds each input from its fields and
+compares the file. It writes a missing input or output and fails. Read a
+new output against ym.md before the commit. A change of the version the
+tools write changes every output: delete the files of `output/` and run
+`go test ./cases` twice.

@@ -1,0 +1,52 @@
+{
+  "format": "ymxs",
+  "version": 15,
+  "tunes": [
+    {
+      "title": "a tune",
+      "composer": "a composer",
+      "writer": "ym-to-ymxs",
+      "rate": 50,
+      "rows": 6,
+      "repeat": 0,
+      "sources": [
+        {"name": "recording 0", "repeat": null, "values": [0,4,15,8,13]},
+        {"name": "recording 1", "repeat": null, "values": [7,3,13]}
+      ],
+      "transformations": [],
+      "registers": {
+        "r0": [100,101,102,103,104,105],
+        "r1": [0,-5],
+        "r2": [0,-5],
+        "r3": [0,-5],
+        "r4": [0,-5],
+        "r5": [0,-5],
+        "r6": [0,-5],
+        "r7": [56,58,56,60,56,-1],
+        "r8": [0,-5],
+        "r9": [0,-1,0,-3],
+        "r10": [0,-3,0,-1],
+        "r11": [0,-5],
+        "r12": [0,-5]
+      },
+      "timerA": {
+        "source": [-3,2,-2],
+        "target": [-3,10,-2],
+        "prescaler": [-3,4,-2],
+        "count": [-3,100,-2],
+        "timerReset": [-3,1,-2],
+        "placeReset": [-3,1,-2],
+        "stop": [-4,1,-1]
+      },
+      "timerD": {
+        "source": [-1,1,-4],
+        "target": [-1,9,-4],
+        "prescaler": [-1,4,-4],
+        "count": [-1,100,-4],
+        "timerReset": [-1,1,-4],
+        "placeReset": [-1,1,-4],
+        "stop": [-2,1,-3]
+      }
+    }
+  ]
+}

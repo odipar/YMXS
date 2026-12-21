@@ -1,0 +1,409 @@
+package cases
+
+import (
+	"bytes"
+	"encoding/binary"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/odipar/ymxs/go/check"
+	"github.com/odipar/ymxs/go/text"
+)
+
+// made is a YM5! or YM6! dump built here, so that the fields of an input
+// file are in the test (doc/ym.md 2.1 to 2.4).
+type made struct {
+	format     string
+	attributes uint32
+	hz         uint16
+	loop       uint32
+	extra      []byte
+	samples    [][]byte
+	name       string // ISO 8859-1
+	author     string
+	comment    string
+	frames     [][16]byte
+}
+
+func (m made) bytes() []byte {
+	out := []byte(m.format + "LeOnArD!")
+	out = binary.BigEndian.AppendUint32(out, uint32(len(m.frames)))
+	out = binary.BigEndian.AppendUint32(out, m.attributes)
+	out = binary.BigEndian.AppendUint16(out, uint16(len(m.samples)))
+	out = binary.BigEndian.AppendUint32(out, 2000000)
+	out = binary.BigEndian.AppendUint16(out, m.hz)
+	out = binary.BigEndian.AppendUint32(out, m.loop)
+	out = binary.BigEndian.AppendUint16(out, uint16(len(m.extra)))
+	out = append(out, m.extra...)
+	for _, one := range m.samples {
+		out = binary.BigEndian.AppendUint32(out, uint32(len(one)))
+		out = append(out, one...)
+	}
+	for _, one := range []string{m.name, m.author, m.comment} {
+		out = append(append(out, one...), 0)
+	}
+	if m.attributes&1 != 0 {
+		for r := range 16 {
+			for _, frame := range m.frames {
+				out = append(out, frame[r])
+			}
+		}
+	} else {
+		for _, frame := range m.frames {
+			out = append(out, frame[:]...)
+		}
+	}
+	return append(out, "End!"...)
+}
+
+// frames is count frames whose R0 differs from frame to frame, with the
+// tones on, the noise off and R13 unwritten.
+func frames(count int) [][16]byte {
+	out := make([][16]byte, count)
+	for f := range out {
+		out[f][0], out[f][7], out[f][13] = byte(100+f), 0x38, 0xFF
+	}
+	return out
+}
+
+// The kinds of a slot in a YM6! dump (doc/ym.md 4.2).
+const (
+	square = iota
+	recording
+	sinus
+	buzzer
+)
+
+// slot writes effect slot number (0 or 1) of a frame: the kind and the
+// voice, prescaler selector 1, the count, and the data in the volume
+// register of the voice.
+func slot(frame *[16]byte, number, kind, voice, count, data int) {
+	code, selector, port := 1, 6, 14
+	if number == 1 {
+		code, selector, port = 3, 8, 15
+	}
+	frame[8+voice] = frame[8+voice]&0xE0 | byte(data)
+	frame[code] = frame[code]&0x0F | byte(kind<<6|(voice+1)<<4)
+	frame[selector] = frame[selector]&0x1F | 1<<5
+	frame[port] = byte(count)
+}
+
+// ym3 is a YM3 dump: the format, fourteen vectors, and under YM3b the loop
+// frame (doc/ym.md 2.6).
+func ym3(format string, count int, loop uint32) []byte {
+	out := []byte(format)
+	for r := range 14 {
+		for _, frame := range frames(count) {
+			out = append(out, frame[r])
+		}
+	}
+	if format == "YM3b" {
+		out = binary.BigEndian.AppendUint32(out, loop)
+	}
+	return out
+}
+
+// stored is a level-0 LHA archive of one stored member, dump, whose header
+// declares its unpacked size (doc/ym.md 2.5).
+func stored(dump []byte) []byte {
+	return declaring(dump, uint32(len(dump)))
+}
+
+func declaring(dump []byte, unpacked uint32) []byte {
+	header := []byte("-lh0-")
+	header = binary.LittleEndian.AppendUint32(header, uint32(len(dump)))
+	header = binary.LittleEndian.AppendUint32(header, unpacked)
+	header = append(header, 0, 0, 0, 0, 0x20, 0, 4)
+	header = append(header, "a.ym\x00\x00"...)
+	return append(append([]byte{byte(len(header)), sum(header)}, header...), dump...)
+}
+
+func sum(header []byte) byte {
+	var out byte
+	for _, one := range header {
+		out += one
+	}
+	return out
+}
+
+// with is data with the bytes from at replaced.
+func with(data []byte, at int, bytes ...byte) []byte {
+	out := slices.Clone(data)
+	copy(out[at:], bytes)
+	return out
+}
+
+// inputs is every file of input/ and its bytes.
+func inputs(t *testing.T) map[string][]byte {
+	t.Helper()
+	plain := func(count int, loop uint32) made {
+		return made{format: "YM6!", hz: 50, loop: loop, name: "a tune",
+			author: "a composer", frames: frames(count)}
+	}
+	effects := func(count int, loop uint32, samples [][]byte,
+		set func(f [][16]byte)) []byte {
+		one := plain(count, loop)
+		one.samples = samples
+		set(one.frames)
+		return one.bytes()
+	}
+	long := make([]byte, 200)
+	for at := range long {
+		long[at] = byte(at%16) << 4
+	}
+
+	five := made{format: "YM5!", attributes: 5, hz: 100, loop: 2,
+		extra: []byte{1, 2, 3, 4}, samples: [][]byte{{0xF1, 0x05, 0x0A, 0x0F}},
+		name: "five", author: "by hand", comment: "a comment", frames: frames(6)}
+	slot(&five.frames[1], 0, square, 0, 100, 12)
+	slot(&five.frames[2], 0, square, 0, 100, 12)
+	slot(&five.frames[3], 1, recording, 1, 255, 0)
+
+	texts := plain(2, 0)
+	texts.name, texts.author = "  a \"q\" \\ \x01 tune ", " \xe9t\xe9  "
+
+	six := plain(8, 3).bytes()
+	sampled := plain(2, 0)
+	sampled.samples = [][]byte{{0x40, 0x80}}
+	archive := stored(ym3("YM3!", 4, 0))
+	packed, err := os.ReadFile("../../src/test/resources/packed.ym")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return map[string][]byte{
+		"ym3.ym":          ym3("YM3!", 4, 0),
+		"ym3b.ym":         ym3("YM3b", 4, 2),
+		"ym3b-loop-4.ym":  ym3("YM3b", 4, 4),
+		"ym5.ym":          five.bytes(),
+		"ym6.ym":          six,
+		"ym6-loop-7.ym":   plain(8, 7).bytes(),
+		"ym6-loop-8.ym":   plain(8, 8).bytes(),
+		"ym6-loop-9.ym":   plain(8, 9).bytes(),
+		"ym6-loop-max.ym": plain(8, 1<<32-1).bytes(),
+		"ym6-one.ym":      plain(1, 0).bytes(),
+		"ym6-texts.ym":    texts.bytes(),
+
+		"ym3-lh0.ym":  archive,
+		"ym3b-lh0.ym": stored(ym3("YM3b", 4, 2)),
+		"ym5-lh0.ym":  stored(five.bytes()),
+		"ym6-lh0.ym":  stored(six),
+		"ym5-lh5.ym":  packed,
+
+		"ym6-square.ym": effects(12, 8, nil, func(f [][16]byte) {
+			for at, count := range []int{0, 0, 100, 100, 0, 100, 100, 120, 120, 120, 130, 130} {
+				if count > 0 {
+					slot(&f[at], 0, square, 0, count, 12)
+				}
+			}
+		}),
+		"ym6-buzzer.ym": effects(6, 0, nil, func(f [][16]byte) {
+			for at := 1; at < 4; at++ {
+				slot(&f[at], 1, buzzer, 2, 80, 14)
+			}
+			slot(&f[4], 1, buzzer, 2, 80, 8)
+		}),
+		"ym6-recordings.ym": effects(6, 0, [][]byte{{0x00, 0x40, 0xF0, 0x80}, {0x7F, 0x3F}},
+			func(f [][16]byte) {
+				slot(&f[1], 1, recording, 1, 100, 0)
+				slot(&f[3], 0, recording, 2, 100, 1)
+			}),
+		"ym6-preempted.ym": effects(10, 0, [][]byte{long}, func(f [][16]byte) {
+			for at := 1; at < 10; at++ {
+				slot(&f[at], 0, square, 0, 100, 12)
+			}
+			slot(&f[2], 1, recording, 0, 255, 0)
+		}),
+		"ym6-cut.ym": effects(8, 4, [][]byte{long}, func(f [][16]byte) {
+			slot(&f[2], 1, recording, 1, 255, 0)
+		}),
+		"ym6-unread.ym": effects(4, 4, nil, func(f [][16]byte) {
+			slot(&f[0], 0, sinus, 0, 100, 3)
+			slot(&f[1], 0, sinus, 0, 100, 3)
+			slot(&f[2], 1, recording, 1, 100, 5)
+		}),
+
+		"empty.ym":           {},
+		"text.ym":            []byte("not a dump"),
+		"high-byte.ym":       []byte("\xffYM6"),
+		"no-check-string.ym": with(six, 4, 'X'),
+		"short-header.ym":    six[:20],
+		"short-extra.ym":     with(six, 32, 0xFF, 0xFF),
+		"short-sample.ym":    with(sampled.bytes(), 34, 0, 0, 0x03, 0xE8),
+		"open-string.ym":     six[:38],
+		"no-frames.ym":       with(six, 12, 0, 0, 0, 0),
+		"many-frames.ym":     with(six, 12, 0xFF, 0xFF, 0xFF, 0xFF),
+		"no-rate.ym":         with(six, 26, 0, 0),
+		"short-frames.ym":    six[:len(six)-32],
+		"ym3-part-frame.ym":  ym3("YM3!", 4, 0)[:4+55],
+		"ym3b-no-frame.ym":   []byte("YM3b\x00\x00\x00\x00"),
+		"lh0-truncated.ym":   archive[:len(archive)-1],
+		"lh0-short-size.ym":  declaring(ym3("YM3!", 4, 0), 4+14*4+1),
+		"lh0-negative.ym":    declaring(ym3("YM3!", 4, 0), 1<<32-1),
+		"lh0-header.ym":      archive[:22],
+		"lh0-checksum.ym":    with(archive, 1, archive[1]+1),
+		"lh1.ym":             with(archive, 1, archive[1]+1, '-', 'l', 'h', '1'),
+		"lh0-level-1.ym":     with(archive, 20, 1),
+		"lh0-text.ym":        stored([]byte("not a dump")),
+	}
+}
+
+// Every file of input/ is the dump built here. A missing one is written,
+// and the run fails, so a new input is a file of the commit.
+func TestTheInputsAreTheDumpsBuiltHere(t *testing.T) {
+	want := inputs(t)
+	for name, data := range want {
+		path := filepath.Join("input", name)
+		got, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			if err := os.WriteFile(path, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Errorf("%s was missing, and is written now", path)
+		} else if err != nil || !bytes.Equal(got, data) {
+			t.Errorf("%s differs from the dump built here: %v", path, err)
+		}
+	}
+	used := map[string]bool{}
+	for _, one := range entries() {
+		used[one.Input] = true
+	}
+	for _, name := range names(t, "input") {
+		if want[name] == nil || !used[name] {
+			t.Errorf("input/%s is a dump built here: %v, and an input of a case: %v", name,
+				want[name] != nil, used[name])
+		}
+	}
+}
+
+func names(t *testing.T, folder string) []string {
+	t.Helper()
+	files, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, one := range files {
+		out = append(out, one.Name())
+	}
+	return out
+}
+
+// built is ym-to-ymxs, built for one test.
+func built(t *testing.T) string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "ym-to-ymxs.exe")
+	if said, err := exec.Command("go", "build", "-o", out, "../cmd/ym-to-ymxs").
+		CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, said)
+	}
+	return out
+}
+
+// Every output is a file, a tune that reads and that check accepts, and
+// that is the output of some case. A missing one is written, and the run
+// fails: read it before the commit.
+func TestEveryOutputIsATuneOfACase(t *testing.T) {
+	used := map[string]bool{}
+	tool := ""
+	for _, one := range entries() {
+		if one.Output == "" || strings.HasPrefix(one.Output, "help:") {
+			continue
+		}
+		used[one.Output] = true
+		path := filepath.Join("output", one.Output)
+		written, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			if tool == "" {
+				tool = built(t)
+			}
+			input, err := os.ReadFile(filepath.Join("input", one.Input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := Case{Args: one.Args, Input: input}.Run(tool)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, got.Output, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Errorf("%s was missing, and is written now: %s", path, got.Report)
+			continue
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		multi, err := text.Read(string(written))
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, tune := range multi.Tunes {
+			for _, line := range check.Tune(tune) {
+				t.Errorf("%s: %s", path, line)
+			}
+		}
+	}
+	for _, name := range names(t, "output") {
+		if !used[name] {
+			t.Errorf("output/%s is the output of no case", name)
+		}
+	}
+}
+
+// A case has a name of its line alone, and an error has no output and one
+// line of report (doc/tools.md 3.6).
+func TestACaseIsWhole(t *testing.T) {
+	seen := map[string]bool{}
+	for _, one := range All() {
+		if one.Name == "" || seen[one.Name] {
+			t.Errorf("two cases are named %q", one.Name)
+		}
+		seen[one.Name] = true
+		if one.Exit != 0 && (len(one.Output) > 0 ||
+			!strings.HasPrefix(one.Report, "ym-to-ymxs: ")) {
+			t.Errorf("%s: exit %d with %d bytes of output and the report %q", one.Name,
+				one.Exit, len(one.Output), one.Report)
+		}
+		if one.Exit == 0 && len(one.Output) == 0 {
+			t.Errorf("%s: exit 0 with no output", one.Name)
+		}
+	}
+	if len(seen) < 60 {
+		t.Errorf("%d cases; the check is asleep", len(seen))
+	}
+}
+
+func TestTheToolPassesEveryCase(t *testing.T) {
+	lines, err := Check(built(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range lines {
+		t.Error(line)
+	}
+}
+
+// A difference in the exit code, the output or the report is a line, and a
+// command that does not start is an error.
+func TestADifferenceIsALine(t *testing.T) {
+	one := Case{Name: "one", Exit: 0, Output: []byte("a\nb\n"), Report: "said"}
+	same := Result{Exit: 0, Output: []byte("a\nb\n"), Report: []byte("said\n")}
+	if lines := one.Compare(same); len(lines) != 0 {
+		t.Errorf("the same result has the lines %q", lines)
+	}
+	got := one.Compare(Result{Exit: 1, Output: []byte("a\nc\n"), Report: []byte("said")})
+	want := []string{"one: exit 1, and the case has 0",
+		`one: the output differs at line 2: "c\n", and the case has "b\n"`,
+		`one: the report differs at line 1: "said", and the case has "said\n"`}
+	if !slices.Equal(got, want) {
+		t.Errorf("the lines are %q", got)
+	}
+	if _, err := Check(filepath.Join(t.TempDir(), "absent")); err == nil {
+		t.Error("a command that is absent passes")
+	}
+}

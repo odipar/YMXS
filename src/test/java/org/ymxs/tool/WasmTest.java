@@ -132,6 +132,17 @@ final class WasmTest {
         both("ym-to-ymxs", org.ymxs.ym.Dumps.lean().bytes(), "-r8");
     }
 
+    /** The shared cases of ym-to-ymxs pass in the module (tools.md 11.4). */
+    @Test
+    void theSharedCasesPassInTheModule() throws Exception {
+        build(Map.of(), "-o", built + "/", "./cases/check");
+        Ran check = ran(new byte[0], List.of(built.resolve("check").toString(), "node",
+                built.resolve("ymxs-node.mjs").toString(), "ym-to-ymxs"));
+        String lines = new String(check.out(), StandardCharsets.UTF_8);
+        assertEquals(0, check.exit(), lines + check.said());
+        assertTrue(lines.matches("check: \\d+ cases pass\n"), lines);
+    }
+
     @Test
     void anErrorAWrongCallAndTheHelpAreTheSame() throws Exception {
         byte[] neither = "not a file of any of these".getBytes(StandardCharsets.US_ASCII);

@@ -8,7 +8,7 @@ go run ./cases/check ../bin/ym-to-ymxs
 ```
 
 From any directory, use `github.com/odipar/ymxs/go/cases/check@<tag>` with
-the Go tag of a release after 0.15.0. Arguments after the program come
+the Go tag of a release from 0.16.0. Arguments after the program come
 before those of a case, for example `node ymxs-node.mjs ym-to-ymxs`.
 
 | Exit code | Result |
@@ -47,10 +47,11 @@ lines, err := cases.Check("path/to/ym-to-ymxs")
 | Effects | Square, buzzer, recordings, preemption, a recording cut at repeat, a sinus and a missing sample (ym.md 5 to 7) |
 | Errors of a dump | Every line of ym.md 3 and 3.1 |
 
-**5. Compatibility.** The cases differ from release 0.15.0 in these calls.
+**5. Compatibility.** The cases differ from release 0.14.1 in these calls.
 
-| Call | 0.15.0 | The cases |
+| Call | 0.14.1 | The cases |
 |---|---|---|
+| Any with a tune as output | Version 14 | Version 15 |
 | Two repeat options | The last `-rROW`, or play once | Exit 2 |
 | `-rROW` past the last row | An invalid tune, exit 0 | Exit 2 |
 | A loop frame past the last row | Repeats to row 0 | The same, with a clause in the report |

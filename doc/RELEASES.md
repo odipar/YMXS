@@ -4,7 +4,8 @@
 
 [Download YMXS](https://github.com/odipar/YMXS/releases) for Windows,
 macOS or Linux (x64 or arm64). Each of the six packages includes all
-five tools. Java is optional.
+five tools. A seventh, `wasm`, has them as one WebAssembly module for
+[a web page and Node](../wasm/README.md). Java is optional.
 See [packaging and manifests](tools.md#12-a-release).
 
 For matching instructions, open the command guide at the tool release
@@ -13,7 +14,7 @@ tag. The module `github.com/odipar/ymxs/go` uses the same tag with a
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.15.0` | `go/v0.15.0` | 15 | 3 to 15 |
+| YMXS | `v0.16.0` | `go/v0.16.0` | 15 | 3 to 15 |
 
 See [release notes and the archive](#published).
 
@@ -51,17 +52,21 @@ dump a zero count still means an inactive slot.
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 include historical comparisons, measurements and test counts.
 
-### 0.15.0, 2026-12-21
+### 0.16.0, 2026-12-21
 
-[v0.15.0](https://github.com/odipar/YMXS/releases/tag/v0.15.0) · 304 tests passed, 0 skipped
+[v0.16.0](https://github.com/odipar/YMXS/releases/tag/v0.16.0) · 317 tests passed, 0 skipped
 
 | Release | Structure |
 |---|---|
-| 0.15.0 | 15 |
+| 0.16.0 | 15 |
 
-One column a timer, `claimRestore`, replaces `claim` and `restore` in
-JSON and CSV (#135). 1 claims the timer, 2 restores it, 3 claims and
-restores it. Playback and frame records are those of structure 14.
+Version 0.15.0 was prepared and left unpublished. Its changes, structure
+15 and the shorter documents, are in this release.
+
+**Structure 15.** One column a timer, `claimRestore`, replaces `claim`
+and `restore` in JSON and CSV (#135). 1 claims the timer, 2 restores it,
+3 claims and restores it. Playback and frame records are those of
+structure 14.
 
 Version 14 files with `claim` and `restore` read as before. A column
 of another version is a form error. The 0.14.1 tools reject version 15.
@@ -69,6 +74,30 @@ of another version is a form error. The 0.14.1 tools reject version 15.
 All 28 example and kit tunes, written by the 0.14.1 Go tools as JSON
 and as CSV, read as the same tunes. The JSON of 27 differs from that
 of 0.14.1 in the version alone, and `claims` also has the new column.
+
+**YM import.** `ym-to-ymxs` has one rule for the row a tune repeats to
+(#144, [tools.md 9.2 to 9.4](tools.md#9-ym-to-ymxs)). A script with one
+of the first two calls below needs a change.
+
+| Call | 0.14.1 | 0.16.0 |
+|---|---|---|
+| Two repeat options, `-r2 -r` | The last `-rROW`, or play once | Exit 2, empty output |
+| `-rROW` past the last row | An invalid tune, exit 0 | Exit 2, empty output |
+| A loop frame past the last row | Repeats to row 0 | The same, with a clause in the progress line |
+
+**Help.** Each tool writes its help for `-help`, `-h` and `--help`. The
+line for an unknown flag lists `-help` (#143).
+
+**WebAssembly.** A seventh package, `wasm`, runs the five tools in a web
+page or under Node, as a library or a command line (#143). See
+[its guide](../wasm/README.md).
+
+**Go module.** The commands are packages under `cli`, so another module
+runs them as they are (#143). `cases` has the
+[shared cases](../go/cases/README.md) of `ym-to-ymxs`, for each
+distribution of that tool (#145). In `ym`, `AtRow` returns an error for a
+row outside the dump, and `Said` counts unsupported and missing slots
+separately, with their sum in `Dropped()`.
 
 README.md starts from an edit to a tune, and the documents are
 shorter (#138).

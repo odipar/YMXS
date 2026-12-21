@@ -84,11 +84,14 @@ version 13 the cut is part of `Change` (json.md 6.8).
 
 ## YMXR cut index
 
-[YMXR #363](https://github.com/odipar/YMXR/pull/363) uses an 8-byte
-index entry per endpoint pair. Each effect selects a cut without
-renumbering shared source rows. Ticks compare place with the last
-row. See [the layout](https://github.com/odipar/YMXR/blob/main/doc/SPEC.md)
-and [size comparison](https://github.com/odipar/YMX/issues/180).
+The [YMXR cut index][index] uses 8 bytes per endpoint pair. Each
+effect selects a cut without renumbering shared source rows. Ticks
+compare place with the last row. See the [size comparison][sizes]
+and [original change][change].
+
+[index]: https://github.com/odipar/YMXR/blob/main/doc/SPEC.md#cut-index
+[sizes]: https://github.com/odipar/YMX/issues/180
+[change]: https://github.com/odipar/YMXR/pull/363
 
 Copies need separate end markers and source numbers. Inline endpoints
 use bit 7 to mark a set column, leaving bits 6 to 0 for each endpoint.

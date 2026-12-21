@@ -239,6 +239,8 @@ Process rows from 0. A claim transfers ownership to the tune
 Otherwise ownership continues. At wrap require the same owner
 after the last row as before the repeat row (1.11).
 
+<a id="structure-errors"></a>
+
 **1.11 Errors of the structure.** Reject a structure with any condition
 below. Report all applicable lines in 1.12 order, skipping dependent
 checks as specified there.
@@ -676,6 +678,8 @@ A fixed one-row source needs another `Start` to change shape.
 With `setBuzzer` the period follows the tune too. See
 [copy-from-frame.json](conformance/tunes/copy-from-frame.json)
 for both and mapped `setVoiceB`.
+
+<a id="square-sync"></a>
 
 ### 3.9 A sync
 
@@ -1172,6 +1176,8 @@ if reached (4.6). For R rows use these defaults.
 | Plays once | R + 1 | One pass and the end report |
 
 For the same tune and frame count, records must match line for line.
+
+<a id="square-example"></a>
 
 **7.6 The example.** One pass of `doc/tunes/example.json` (json.md 10,
 csv.md 8) spans four rows at 50 Hz repeating to row 0. Timer A

@@ -13,10 +13,12 @@ loop. Keep the original for the credits.
 If you have [YMXR][all], use the included tools. For editing
 alone, unzip [YMXS][tools] and add the tools folder to your `PATH`.
 
-[player]: https://github.com/odipar/YMXR/blob/42592e19b40099d7d3b651a0957a978d77e09e06/README.md#compare-two-versions
+[player]: https://github.com/odipar/YMXR#converting-and-playing
 [all]: https://github.com/odipar/YMXR/releases
 [tools]: https://github.com/odipar/YMXS/releases
-[song]: https://raw.githubusercontent.com/odipar/YMXS/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+[song]: https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs
+
+<a id="edit-loop"></a>
 
 ## Change where the music loops
 

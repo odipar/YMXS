@@ -193,11 +193,11 @@ ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 
 **7.3** A round trip preserves the decoded multi. For files emitted
 by the same converter pair it also preserves the bytes (csv.md 7.2).
-With the [0.14.1 tools][release], the version 13 RhYMe export of
-[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) becomes version 14
-on the first conversion to CSV. It stays at 14 on return to JSON.
+With the [0.15.0 tools][release], the version 13 RhYMe export of
+[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) becomes version 15
+on the first conversion to CSV. It stays at 15 on return to JSON.
 
-[release]: https://github.com/odipar/YMXS/releases/tag/v0.14.1
+[release]: https://github.com/odipar/YMXS/releases/tag/v0.15.0
 
 **7.4** Before warnings, reject LF or CR in title, composer, writer,
 source name or transformation name (exit 1, empty output).

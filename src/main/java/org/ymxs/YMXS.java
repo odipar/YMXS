@@ -30,10 +30,20 @@ public interface YMXS {
 
     /** One tune: its title, its sources and its transformations, which a
      *  start and a mapping select by number, and its rows, one a frame at
-     *  the tune's rate (SPEC.md 1.3, 1.9). */
+     *  the tune's rate (SPEC.md 1.3, 1.9). The author made the tune, the
+     *  composer wrote its music, and the comments are lines of text about
+     *  it, separated by line feeds; each is empty where a tune has none. */
     record Tune(String title, String composer, String writer, int rate,
                 List<Source> sources, List<Transformation> transformations,
-                Table<Row> table) { }
+                Table<Row> table, String author, String comments) {
+
+        /** A tune with an empty author and empty comments. */
+        public Tune(String title, String composer, String writer, int rate,
+                    List<Source> sources, List<Transformation> transformations,
+                    Table<Row> table) {
+            this(title, composer, writer, rate, sources, transformations, table, "", "");
+        }
+    }
 
     /** Rows, and the row they repeat to after the last row, or empty for
      *  a table that plays once. A tune's rows are one of these and so are

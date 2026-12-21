@@ -351,6 +351,14 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	if err != nil {
 		return ymxs.Tune{}, err
 	}
+	author, err := optionalText(at, "author")
+	if err != nil {
+		return ymxs.Tune{}, err
+	}
+	comments, err := optionalText(at, "comments")
+	if err != nil {
+		return ymxs.Tune{}, err
+	}
 	rate, err := number(at, "rate")
 	if err != nil {
 		return ymxs.Tune{}, err
@@ -364,11 +372,14 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 		table = ymxs.Repeating(built, repeat)
 	}
 	if version < Change {
-		return Version12(title, composer, writer, rate, table, shapes, sources,
+		tune, err := Version12(title, composer, writer, rate, table, shapes, sources,
 			transformations)
+		tune.Author, tune.Comments = author, comments
+		return tune, err
 	}
-	return ymxs.Tune{Title: title, Composer: composer, Writer: writer, Rate: rate,
-		Sources: sources, Transformations: transformations, Table: table}, nil
+	return ymxs.Tune{Title: title, Author: author, Composer: composer, Writer: writer,
+		Comments: comments, Rate: rate, Sources: sources, Transformations: transformations,
+		Table: table}, nil
 }
 
 func sourcesOf(at *members, version int) ([]ymxs.Source, error) {
@@ -1132,6 +1143,15 @@ func text(tree *members, key string) (string, error) {
 			rendered(value))
 	}
 	return said, nil
+}
+
+// optionalText is the text at key, or empty text where the tune has no
+// such key (json.md 3.2).
+func optionalText(tree *members, key string) (string, error) {
+	if _, set := tree.get(key); !set {
+		return "", nil
+	}
+	return text(tree, key)
 }
 
 func number(tree *members, key string) (int, error) {

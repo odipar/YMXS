@@ -1838,3 +1838,35 @@ func TestAClaimColumnOfAnotherVersionIsAnError(t *testing.T) {
 		}
 	}
 }
+
+// An author and comments are optional texts: a file without them reads
+// them empty, a file of any version reads them, and a value other than a
+// text is an error of the form (json.md 3.1, 3.2, 8.1).
+func TestAnAuthorAndCommentsAreOptionalTexts(t *testing.T) {
+	credited := strings.Replace(exampleSeven, `"composer":""`,
+		`"author":"Steen","composer":"","comments":"one\ntwo"`, 1)
+	multi, err := text.Read(credited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tune := multi.Tunes[0]; tune.Author != "Steen" || tune.Comments != "one\ntwo" {
+		t.Errorf("version 7 reads the author %q and the comments %q", tune.Author,
+			tune.Comments)
+	}
+	plain, err := text.Read(exampleSeven)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tune := plain.Tunes[0]; tune.Author != "" || tune.Comments != "" {
+		t.Errorf("a file without them reads %q and %q", tune.Author, tune.Comments)
+	}
+	for key, line := range map[string]string{
+		`"author":3,"composer":""`:      "author is 3, and this form requires a text",
+		`"composer":"","comments":null`: "comments is null, and this form requires a text",
+	} {
+		said := strings.Replace(exampleSeven, `"composer":""`, key, 1)
+		if _, err := text.Read(said); err == nil || !strings.Contains(err.Error(), line) {
+			t.Errorf("%s reads with %v, and json.md 8.1 has %q", key, err, line)
+		}
+	}
+}

@@ -183,8 +183,14 @@ public final class Json {
     public static ObjectNode of(Tune tune) {
         ObjectNode out = MAKE.objectNode();
         out.put("title", tune.title());
+        if (!tune.author().isEmpty()) {
+            out.put("author", tune.author());
+        }
         out.put("composer", tune.composer());
         out.put("writer", tune.writer());
+        if (!tune.comments().isEmpty()) {
+            out.put("comments", tune.comments());
+        }
         out.put("rate", tune.rate());
         out.put("rows", Tunes.size(tune.table()));
         put(out, "repeat", tune.table().repeat());
@@ -721,11 +727,13 @@ public final class Json {
         String title = text(tree, "title");
         String composer = text(tree, "composer");
         String writer = text(tree, "writer");
+        String author = tree.has("author") ? text(tree, "author") : "";
+        String comments = tree.has("comments") ? text(tree, "comments") : "";
         int rate = number(tree, "rate");
         OptionalInt repeat = repeat(tree);
         if (version < CHANGE) {
-            return Version12.tune(title, composer, writer, rate, registers, shapes, syncs,
-                    steps, repeat, sources, transformations);
+            return Tunes.credited(Version12.tune(title, composer, writer, rate, registers,
+                    shapes, syncs, steps, repeat, sources, transformations), author, comments);
         }
         List<Row> built = new ArrayList<>();
         for (int at = 0; at < count; at++) {
@@ -733,7 +741,7 @@ public final class Json {
                     steps.get(at), claims.get(at), restores.get(at)));
         }
         return new Tune(title, composer, writer, rate, sources, transformations,
-                new Table<>(built, repeat));
+                new Table<>(built, repeat), author, comments);
     }
 
     /** A value of a column, which fits an int: a number past it is no

@@ -132,7 +132,7 @@ func reading(song Song, writer string, repeat int, repeats bool) Reading {
 	// Each operation sets only the fields its timer keeps otherwise
 	// (SPEC.md 1.7).
 	tune := ymxs.Lean(ymxs.Tune{Title: song.Name, Composer: song.Author, Writer: writer,
-		Rate: song.PlayerHz, Sources: r.started, Table: table})
+		Comments: song.Comment, Rate: song.PlayerHz, Sources: r.started, Table: table})
 	return Reading{Tune: tune,
 		Said: Said{Unsupported: r.unsupported, Missing: r.missing, Preempted: r.preempted,
 			CutAtRepeat: r.cutAtRepeat}}

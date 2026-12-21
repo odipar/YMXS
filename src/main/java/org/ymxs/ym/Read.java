@@ -141,7 +141,8 @@ public final class Read {
         // Each operation sets only the fields its timer keeps otherwise
         // (SPEC.md 1.7).
         Tune tune = Tunes.lean(new Tune(song.name(), song.author(), writer, song.playerHz(),
-                List.copyOf(read.started), List.of(), new Table<>(rows, repeat)));
+                List.copyOf(read.started), List.of(), new Table<>(rows, repeat), "",
+                song.comment()));
         return new Reading(tune, new Said(read.unsupported, read.missing, read.preempted,
                 read.cutAtRepeat));
     }

@@ -41,6 +41,11 @@ See the [JSON reader rules](json.md#2-the-file) and
 | 4 | Multi-register targets 14 to 24 and source widths up to three. |
 | 3 | Single-register targets 0 to 13. Timer count 0 means 256 divided clock steps per tick. |
 
+**A tune's author and comments.** After 0.16.0 a tune of any
+structure version can have an `author` and `comments` (json.md 3.1,
+csv.md 3.4). Tools through 0.16.0 skip both in JSON, and reject the
+`comments` block in CSV.
+
 **Earlier files need conversion.** For 0.1.0 CSV, first export JSON
 with 0.1.0. For structure 2, rename register columns `rows` to
 `registers` and the row count `frames` to `rows`. For structure 3,

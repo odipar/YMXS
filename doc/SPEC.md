@@ -98,7 +98,14 @@ public interface YMXS {
 
     record Tune(String title, String composer, String writer, int rate,
                 List<Source> sources, List<Transformation> transformations,
-                Table<Row> table) { }
+                Table<Row> table, String author, String comments) {
+
+        public Tune(String title, String composer, String writer, int rate,
+                    List<Source> sources, List<Transformation> transformations,
+                    Table<Row> table) {
+            this(title, composer, writer, rate, sources, transformations, table, "", "");
+        }
+    }
 
     record Table<T>(List<T> rows, OptionalInt repeat) { }
 
@@ -157,7 +164,10 @@ at least one tune. Any structure error blocks the whole multi (1.11).
 
 **1.3 A tune.** Supply display text (title, composer, writer), rate
 (1 to 2,147,483,647 host calls per second), sources, transformations
-(1.9) and a row table.
+(1.9) and a row table. Supply the author and the comments where the
+tune has them, and empty text otherwise. The author made the tune and
+the composer wrote its music. The comments are lines of text about the
+tune, separated by line feeds (U+000A).
 
 **1.4 A table.** Number R ≥ 1 rows from 0. Read one tune row per
 frame (4) and one source row per tick (5).

@@ -18,6 +18,7 @@ package ym
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -50,6 +51,7 @@ type Song struct {
 	Drums     [][]byte // the digidrum samples as stored
 	Name      string   // what the dump calls the tune
 	Author    string   // the author the dump records
+	Comment   string   // the comment the dump records, its line breaks line feeds
 	Values    [][]byte // the frames, a vector a register
 }
 
@@ -157,9 +159,11 @@ func (d *dump) run() (Song, error) {
 	if err != nil {
 		return Song{}, err
 	}
-	if _, err := d.string(); err != nil { // the comment, which no one reads
+	comment, err := d.string()
+	if err != nil {
 		return Song{}, err
 	}
+	comment = strings.ReplaceAll(strings.ReplaceAll(comment, "\r\n", "\n"), "\r", "\n")
 	if frames <= 0 || frames > 0x7FFFFFFF {
 		return Song{}, unreadable("a frame count of %d", frames)
 	}
@@ -177,7 +181,7 @@ func (d *dump) run() (Song, error) {
 		return Song{}, err
 	}
 	return Song{Format: format, Frames: count, PlayerHz: playerHz, LoopFrame: loopFrame,
-		Attribute: attributes, Drums: drums, Name: name, Author: author,
+		Attribute: attributes, Drums: drums, Name: name, Author: author, Comment: comment,
 		Values: values}, nil
 }
 

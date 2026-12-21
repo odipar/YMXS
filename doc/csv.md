@@ -73,7 +73,8 @@ except a sole empty cell on a line, written `""` (2.1).
 Note: unquoted `###` at line start opens a block.
 
 **2.6** Reject line feeds and carriage returns on output (5.4).
-A line feed ends the line even inside quotes.
+A line feed ends the line even inside quotes. Write the comments a
+row a line (3.4).
 
 ---
 
@@ -83,10 +84,11 @@ A line feed ends the line even inside quotes.
 in order.
 
 1. `tune`
-2. `source` then `value` for each source in number order (SPEC.md 1.9)
-3. `transformation` then `entry` for each transformation in number order
-4. `registers`
-5. `timerA` through `timerD` for timers used, claimed or restored
+2. `comments` for a tune with comments
+3. `source` then `value` for each source in number order (SPEC.md 1.9)
+4. `transformation` then `entry` for each transformation in number order
+5. `registers`
+6. `timerA` through `timerD` for timers used, claimed or restored
 
 **3.2** A tune extends to the next `tune` or end of file. Accept
 blocks in any order within a tune. Require a preceding `source`
@@ -111,6 +113,12 @@ for `value` and `transformation` for `entry`. Read timers last
 | `rate` | ≥ 1 | Player calls per second |
 | `rows` | R ≥ 1 | Row count |
 | `repeat` | 0 to R - 1 or empty | Repeat row or play once |
+| `author` | Text | Person who made the tune, for a tune with an author |
+
+Emit `author` after `repeat`, for a tune with an author. For a tune
+with comments emit a `comments` block with the column `line` and a
+row for each line of the comments in order, split at each line feed.
+An empty line is a sole empty cell (2.5).
 
 **3.5** Each `source` block has one row line. Block n defines
 source n with V rows (3.6).
@@ -282,8 +290,9 @@ together (5.3). Return the multi on success.
    table is empty (SPEC.md 1.11). Report R as supplied (5.1).
 5. Read blocks in file order as below, then check source widths.
 6. Read saved timer blocks in file order as below.
-7. Read `title`, `composer` and `writer` as text, then `rate` and
-   any filled `repeat` as whole numbers.
+7. Read `title`, `composer`, `writer` and `author` as text, and join
+   the `line` cells of the `comments` rows in file order with line
+   feeds. Then read `rate` and any filled `repeat` as whole numbers.
 8. For versions 7 to 12 check mapping widths (json.md 7.1 step 10).
    Through version 12 rebuild both lists in first-use order,
    merging equal entries. For each original entry without a match
@@ -325,8 +334,9 @@ prescaler whenever supplied (3.9).
   After a legacy start on source 1 to S check width against target
   (SPEC.md 3.1.1, 3.2.1).
 
-**4.2** Missing `title`, `composer`, `writer` or `name` columns default
-to empty text. Missing `repeat` means an empty cell (play once).
+**4.2** Missing `title`, `composer`, `writer`, `author` or `name`
+columns default to empty text, and a tune without a `comments` block
+has empty comments. Missing `repeat` means an empty cell (play once).
 
 ---
 
@@ -439,8 +449,8 @@ tune line with `tune N: ` and report source errors at every start. In
 following json.md 6.9 through version 12.
 
 **5.4** In 3.1 order, stop at the first text containing a line feed or
-carriage return. Escape the value as for NAME in SPEC.md 1.12 and
-report one line.
+carriage return, a line of the comments included. Escape the value as
+for NAME in SPEC.md 1.12 and report one line.
 
 | Error | Message |
 |---|---|

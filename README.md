@@ -3,8 +3,9 @@
 # YMXS - edit Atari ST music
 
 YMXS is a file format for Atari ST music, with tools to check, convert and
-merge its files. The **RhYMe** tracker exports it, and you can edit a tune
-in a spreadsheet. This page makes a loop for a title screen that way.
+merge its files. The **[RhYMe](https://rhyme.st/)** tracker exports it,
+and you can edit a tune in a spreadsheet. This page makes a loop for a
+title screen that way.
 
 **AI wrote most of YMXS.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
@@ -25,8 +26,8 @@ ST. If you have that, you have them already. For editing alone, unzip
 ## Change where the music loops
 
 1. Download Steen's [*Hydrophobic Sealant*][song] (`hydrophobic.ymxs`), a
-   RhYMe export, and open a terminal in its folder. On Windows, use
-   Command Prompt.
+   [RhYMe](https://rhyme.st/) export, and open a terminal in its folder.
+   On Windows, use Command Prompt.
 2. Convert the tune to CSV.
 
 ```bash

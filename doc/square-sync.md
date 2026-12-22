@@ -202,11 +202,11 @@ was chosen for a whole one.
 | YMXS 0.12.0 | Length fields | JSON `syncSteps`, CSV `syncStepsA` to `syncStepsC`, record `lengths` |
 | YMXR 0.21.0 | One column per voice, length minus 1 in bits 3 to 0 | Version 15, [YMXR SPEC.md §1.12.2](https://github.com/odipar/YMXR/blob/a234a0020e0cc9095b8df8bdf127e302d2086b4d/doc/SPEC.md#112-sync) |
 | YMXR 0.21.0 | One bus-timed sync per tick, current row set for all sync targets in one level 7 interval, first program row at frame start | odipar/YMXR#413 and odipar/YMXR#414 |
-| RhYMe song format 1.84 | Square synchronization timer mode, chip sync in editor, structure 12 export with 3.9.4 lengths | sandord/rhyme#4270 (private) |
+| [RhYMe](https://rhyme.st/) song format 1.84 | Square synchronization timer mode, chip sync in editor, structure 12 export with 3.9.4 lengths | sandord/rhyme#4270 (private) |
 | YMXR #418 | Full-period starts sync immediately. YMXS 0.12.0 retained the old period until the first tick. | SPEC.md 3.9.5, odipar/YMXR#418 |
 | YMXS after 0.13.1 | Five writes | SPEC.md 3.9.1 and 3.9.2 |
 | YMXR 0.25.0 | Five-write tick, frame and start sync | odipar/YMXR#425, `TICKW` in `68k/player/ticks.S`, `ymxr_ssync` in `68k/player/sync.S` |
-| RhYMe | Five-write lengths (3.9.4) and period 2 in the editor | sandord/rhyme#4294 |
+| [RhYMe](https://rhyme.st/) | Five-write lengths (3.9.4) and period 2 in the editor | sandord/rhyme#4294 |
 
 ## The player
 
@@ -277,10 +277,10 @@ These are the delays of the ticks of `square-sync` in Hatari 2.6.1.
 
 ## Measured
 
-The 768 lengths in the RhYMe export (sandord/rhyme#4270), 1 to 16, are all
-equal to those of the reference calculation. The sound of the editor was
-compared with that of the converted program, YMXR 0.21.0 in Hatari 2.6.1
-(figure 8).
+The 768 lengths in the [RhYMe](https://rhyme.st/) export
+(sandord/rhyme#4270), 1 to 16, are all equal to those of the reference
+calculation. The sound of the editor was compared with that of the
+converted program, YMXR 0.21.0 in Hatari 2.6.1 (figure 8).
 
 - Voice A changes its restart level only where the timer restarts, at rows
   192 and 384. The polarity of one sound against the other stays the same.
@@ -391,5 +391,5 @@ Neither was verified on a real STE.
 
 Figures 1 to 5, 7 and 10 are calculated with the tone generator above, and
 figure 6 with the margin rule of SPEC.md 3.9.4. Figure 8 compares
-recordings of RhYMe and of Hatari 2.6.1. Figure 9 is from Hatari traces of
+recordings of [RhYMe](https://rhyme.st/) and of Hatari 2.6.1. Figure 9 is from Hatari traces of
 the two tunes, with YMXR 0.21.0.

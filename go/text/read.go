@@ -15,14 +15,14 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Unmarked is the text without the byte order mark, U+FEFF, at its start
-// (json.md 1.3, csv.md 1.2), which some editors write in a UTF-8 file.
+// Unmarked returns the text without the byte order mark, U+FEFF, that some
+// editors write at the start of a UTF-8 file (json.md 1.3, csv.md 1.2).
 func Unmarked(said string) string {
 	return strings.TrimPrefix(said, "\uFEFF")
 }
 
-// Decoded is the text of a file. The error names the line, from 1, and the
-// first byte outside UTF-8 (json.md 1.3, csv.md 1.2).
+// Decoded returns the text of a file in UTF-8. The error has the line, from
+// 1, and the first wrong byte (json.md 1.3, csv.md 1.2).
 func Decoded(file []byte) (string, error) {
 	said := string(file)
 	if utf8.ValidString(said) {
@@ -42,9 +42,8 @@ func Decoded(file []byte) (string, error) {
 	}
 }
 
-// ReadAll is every multi in the text, one after another. JSON puts no
-// count in front of a stream of values, so a reader reads this
-// where several files are handed to it as one.
+// ReadAll returns every multi in the text. Several files can come one after
+// another in one stream.
 func ReadAll(said string) ([]ymxs.Multi, error) {
 	var out []ymxs.Multi
 	decoder := json.NewDecoder(strings.NewReader(Unmarked(said)))
@@ -65,8 +64,7 @@ func ReadAll(said string) ([]ymxs.Multi, error) {
 	return out, nil
 }
 
-// Read is the first multi in the text, and what follows it is left where
-// it is.
+// Read returns the first multi in the text, and ignores what follows it.
 func Read(said string) (ymxs.Multi, error) {
 	decoder := json.NewDecoder(strings.NewReader(Unmarked(said)))
 	decoder.UseNumber()
@@ -77,9 +75,9 @@ func Read(said string) (ymxs.Multi, error) {
 	return multiOf(tree)
 }
 
-// members is a JSON object: its members by name, and the names in the
-// order the file first has them. Of two members of one name the last is
-// read (json.md 9.1), at the place of the first.
+// members is a JSON object that keeps the order of its keys in the file.
+// Where a key comes twice the last value counts, at the place of the first
+// (json.md 9.1).
 type members struct {
 	names  []string
 	values map[string]any
@@ -90,10 +88,9 @@ func (m *members) get(key string) (any, bool) {
 	return value, set
 }
 
-// parse is the next JSON value of the decoder: an object as members, an
-// array as []any, a number as json.Number written as the file has it, and
-// a text, a boolean or null as encoding/json reads them. io.EOF is the end
-// of the text before a value.
+// parse reads the next JSON value: an object as members, an array as []any,
+// and a number as json.Number, which keeps it as it is written. It returns
+// io.EOF at the end of the text.
 func parse(decoder *json.Decoder) (any, error) {
 	token, err := decoder.Token()
 	if err != nil {
@@ -102,7 +99,7 @@ func parse(decoder *json.Decoder) (any, error) {
 	return value(decoder, token)
 }
 
-// value is the value that begins with the token.
+// value returns the value that begins with the token.
 func value(decoder *json.Decoder, token json.Token) (any, error) {
 	delim, ok := token.(json.Delim)
 	if !ok {
@@ -158,8 +155,8 @@ func value(decoder *json.Decoder, token json.Token) (any, error) {
 	return nil, fmt.Errorf("a %v before any value", delim)
 }
 
-// inside is the next token within a value, where the end of the text is
-// an error rather than the end of the stream.
+// inside returns the next token of a value. The end of the text is an error
+// here.
 func inside(decoder *json.Decoder) (json.Token, error) {
 	token, err := decoder.Token()
 	if err == io.EOF {
@@ -168,7 +165,7 @@ func inside(decoder *json.Decoder) (json.Token, error) {
 	return token, err
 }
 
-// multiOf is the multi in a JSON tree.
+// multiOf returns the multi in a JSON tree.
 func multiOf(tree any) (ymxs.Multi, error) {
 	at := object(tree)
 	format, err := text(at, "format")
@@ -200,19 +197,11 @@ func multiOf(tree any) (ymxs.Multi, error) {
 	return check.MustMulti(ymxs.Multi{Tunes: tunes})
 }
 
-// tuneOf is one tune out of a JSON tree, in the steps of json.md 7.1: a file
-// of version 3 has one value a row and a target of 0 to 13, and another shape
-// in it is an error of the form; a file of version 4 or 3 has every start
-// with deferred clear; a file of version 6 or before has every start with the
-// identity for every register of its target, and its transformations and
-// mapping are skipped; a file of version 7 or before has every start under
-// the whole table of its source, and its first and last are skipped; a file
-// of version 11 has each voice of a row's even syncs at a sync length of 2; a
-// file of version 12 or before has a timer object of a shape column and a
-// sync length of each voice at each row, and the lists and the sync lengths
-// of its tune are built as Version12 builds them (json.md 2.4, 5.5); in a
-// file of version 13 to 15 a column of registers, of syncSteps, of a timer
-// object and of its mapping is read with its runs (json.md 1.9).
+// tuneOf reads one tune in a tree of this version, in the steps of json.md
+// 7.1. An older file is converted to the current structure while it is read:
+// fields that it cannot have get the value that means the same, and are
+// skipped or an error where the file has them anyway (json.md 2.4, 5.5). The
+// operations up to version 12 are converted by Version12.
 func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	at := object(tree)
 	rows, err := number(at, "rows")
@@ -226,9 +215,8 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	if err != nil {
 		return ymxs.Tune{}, err
 	}
-	// a file of version 6 or before has no transformations, and every
-	// start of it reads with the identity for every register of its target
-	// (json.md 2.4)
+	// a file up to version 6 has no transformations: every value is written
+	// as it is (json.md 2.4)
 	var transformations []ymxs.Transformation
 	if version >= Mapped {
 		transformations, err = transformationsOf(at)
@@ -236,8 +224,8 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 			return ymxs.Tune{}, err
 		}
 	}
-	// A count below 1 is a tune of no rows, an error of the structure
-	// (SPEC.md 1.11), and a line of the form reports the count as read.
+	// A count below 1 is an error of the tune, and is found later (SPEC.md
+	// 1.11).
 	registers := make([]map[ymxs.Register]int, max(rows, 0))
 	operations := make([]map[ymxs.Timer]ymxs.Operation, max(rows, 0))
 	shapes := make([]map[ymxs.Timer]Shape, max(rows, 0))
@@ -287,10 +275,10 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	if err != nil {
 		return ymxs.Tune{}, err
 	}
-	// json.md 5.5: -1 is the length the row leaves, and every other whole
-	// number the length it sets, so one outside 1 to 16 is an error of the
-	// structure; in a file of version 12, 1 is the voice left out and every
-	// other whole number its sync length at the row
+	// json.md 5.5: from version 13 a -1 leaves the length as it is; in
+	// version 12 every row has the length of each voice, and 1 is the
+	// default. A length outside 1 to 16 is an error of the tune, and is found
+	// later
 	left := 1
 	if version >= Change {
 		left = None
@@ -305,8 +293,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	if err != nil {
 		return ymxs.Tune{}, err
 	}
-	// json.md 2.4: a voice among the even syncs of a row of version 11 has a
-	// sync length of 2
+	// json.md 2.4: a voice with an even sync has a sync length of 2
 	err = voices(at, "evenSyncs", rows, version, version == Even, "even syncs", false,
 		func(voice ymxs.Voice, row, value int) error {
 			one, err := binary("evenSyncs", voice, row, value, "an even sync")
@@ -332,13 +319,13 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 			return ymxs.Tune{}, fmt.Errorf("timer%s is %s, and this form requires a"+
 				" column a part of an effect", timer, other(written))
 		}
-		// a claim or a restore column of another version (json.md 2.4)
+		// json.md 2.4: only version 14 has claim and restore, and only later
+		// ones claimRestore
 		if err := ClaimError(columns.names, timer, version); err != nil {
 			return ymxs.Tune{}, err
 		}
 		for row := 0; row < rows; row++ {
-			// a file of version 12 or before has a timer object of a shape
-			// column (json.md 2.4)
+			// up to version 12 a timer has a shape column (json.md 2.4)
 			if version < Change {
 				shape, err := read.shapedOf(columns, row, timer)
 				if err != nil {
@@ -425,9 +412,8 @@ func sourcesOf(at *members, version int) ([]ymxs.Source, error) {
 			return nil, err
 		}
 		reported := ymxs.Reported(name)
-		// json.md 4.1: a row is a number where the source has one value a
-		// row, and an array of two or three where it has more, one shape
-		// through the source
+		// json.md 4.1: a row of one value is a number, and a row of more an
+		// array; all rows of a source are the same
 		rows := make([][]int, len(written))
 		for at, row := range written {
 			named := fmt.Sprintf("%s at row %d", reported, at)
@@ -474,10 +460,9 @@ func sourcesOf(at *members, version int) ([]ymxs.Source, error) {
 	return out, nil
 }
 
-// transformationsOf reads transformations in file order: entries, name,
-// then each entry in key order (json.md 7.1 step 7). Parsing checks
-// whole numbers; the structure check later validates entry count and
-// byte range.
+// transformationsOf reads the transformations, each in the order of json.md
+// 7.1 step 7. This checks only that the entries are whole numbers. Their
+// number and size are checked later, with the tune.
 func transformationsOf(at *members) ([]ymxs.Transformation, error) {
 	written, err := array(at, "transformations")
 	if err != nil {
@@ -507,10 +492,10 @@ func transformationsOf(at *members) ([]ymxs.Transformation, error) {
 	return out, nil
 }
 
-// reading is the figures the columns of a timer are read against: the
-// sources and the transformations of the tune, its row count and the
-// version of the file; and the cells of each column of a timer object of
-// this version read so far, under the name of the column in its lines.
+// reading has what is needed to read the columns of a timer: the sources and
+// transformations of the tune, its number of rows and the version of the
+// file. It also keeps the columns that were converted before, each under its
+// name in a message.
 type reading struct {
 	sources         []ymxs.Source
 	transformations []ymxs.Transformation
@@ -519,16 +504,10 @@ type reading struct {
 	read            map[string][]any
 }
 
-// shapedOf is one row's operation on the effect of one timer in a file of
-// version 3 to 12, or nil where the row leaves it alone. Each column is read
-// and verified before the next, in the order of json.md 7.1 step 8: for a
-// start source, target, prescaler, count, timerReset, placeReset, in a file
-// of version 5 or later deferred, in a file of version 7 or later mapping,
-// and in a file of version 8 first and last; for a remap mapping; for a
-// recut first and last. A start's source is then verified to have the
-// values a row its target reads (Fits), an error of the form. A retune is a
-// change of the prescaler and the count with its resets, and a recut a
-// change of the cut, both resets clear (json.md 2.4).
+// shapedOf reads the operation of one row on a timer in a file up to version
+// 12, or nil where there is none. The value of shape decides which columns
+// are read, each checked before the next, in the order of json.md 7.1 step 8.
+// Version12 makes the current operation of it (json.md 2.4).
 func (r reading) shapedOf(columns *members, at int, timer ymxs.Timer) (Shape, error) {
 	shape, err := column(columns, "shape", at, timer, r.rows)
 	if err != nil || shape == None {
@@ -540,7 +519,8 @@ func (r reading) shapedOf(columns *members, at int, timer ymxs.Timer) (Shape, er
 		if err != nil {
 			return nil, err
 		}
-		// source 0 is copy from frame, from version 9 (json.md 2.4, SPEC.md 3.8)
+		// from version 9 a source of 0 is copy from frame (json.md 2.4,
+		// SPEC.md 3.8)
 		copies := source == 0 && r.version >= Frame
 		if !copies && (source < 1 || source > len(r.sources)) {
 			return nil, fmt.Errorf("row %d starts source %d, and the tune runs %d",
@@ -617,9 +597,9 @@ func (r reading) shapedOf(columns *members, at int, timer ymxs.Timer) (Shape, er
 		" %d, %d, %d%s", at, shape, timer, None, Start, Retune, Shapes(r.version))
 }
 
-// Fits is the line of a start of a file of version 3 to 12 whose source has
-// other values a row than its target reads (json.md 8.1), or nil. The CSV
-// reader calls it too.
+// Fits returns an error where the source of a start does not have the number
+// of values that its target writes, up to version 12 (json.md 8.1). The CSV
+// reader uses it too.
 func Fits(source ymxs.Source, target ymxs.Target) error {
 	if ymxs.SourceColumns(source) != ymxs.TargetColumns(target) {
 		return fmt.Errorf("a source of %d values a row on %s, which reads %d",
@@ -628,11 +608,9 @@ func Fits(source ymxs.Source, target ymxs.Target) error {
 	return nil
 }
 
-// ClaimError is the error of a claim or a restore column that a file of the
-// version does not have, or nil (json.md 2.4): claim, then restore, in a file
-// of a version other than Claims, then claimRestore in a file of a version
-// before OneColumn. columns is the names of the columns of the timer. The CSV
-// reader calls it too.
+// ClaimError returns the error of a claim or restore column that this version
+// of the file cannot have, or nil (json.md 2.4). columns is the names of the
+// columns of the timer. The CSV reader uses it too.
 func ClaimError(columns []string, timer ymxs.Timer, version int) error {
 	for _, column := range []string{"claim", "restore"} {
 		if version == Claims || !slices.Contains(columns, column) {
@@ -656,14 +634,12 @@ func ClaimError(columns []string, timer ymxs.Timer, version int) error {
 		version)
 }
 
-// operationOf is one row's operation on the effect of one timer in a file of
-// version 13 to 15, and whether the row acts on it (json.md 6.2). The cells
-// of the row are read in the order of Columns, each verified as it is read,
-// an absent column a column of None, the mapping a column a register in
-// register order, the claim and the restore into claims and restores, from
-// claim and restore in a file of version 14; then the row (RowError). A
-// source and a part are read into the structure as they are, and one outside
-// the lists of the tune is an error of the structure (SPEC.md 1.11).
+// operationOf reads the operation of one row on a timer in a file from
+// version 13, and whether there is one (json.md 6.2). The cells are read and
+// checked first, in the order of Columns, and then the row as a whole, in
+// RowError. A claim or a restore goes to claims and restores. A source or
+// transformation that the tune does not have is found later, with the tune
+// (SPEC.md 1.11).
 func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
 	restores *[4]bool) (ymxs.Operation, bool, error) {
 	source, err := r.cell(columns, "source", at, timer)
@@ -746,10 +722,9 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
 		nil
 }
 
-// partsAt is the parts the mapping of a timer object of this version sets at
-// row at: the object of a column a register, each present column read in
-// register order, a value other than None the number of the part of that
-// register (json.md 6.7). A key other than r0 to r13 is skipped.
+// partsAt returns the mapping that the row sets: the number of a
+// transformation for each register it lists (json.md 6.7). A key other than
+// r0 to r13 is skipped.
 func (r reading) partsAt(columns *members, at int, timer ymxs.Timer) (map[ymxs.Register]int,
 	error) {
 	written, set := columns.get("mapping")
@@ -786,11 +761,15 @@ func (r reading) partsAt(columns *members, at int, timer ymxs.Timer) (map[ymxs.R
 	return out, nil
 }
 
-// RowError is the error of the form of a row of a timer of this version, or
-// nil (json.md 6.2, csv.md 3.9): a stop with another column set, the first
-// such in the order of Columns; a target, then a deferral, without a source;
-// a first row of a cut without the last, or the reverse. sets is whether the
-// row sets each column of Columns before stop. The CSV reader calls it too.
+// RowError returns the error of a row as a whole, or nil (json.md 6.2, csv.md
+// 3.9):
+//
+// - a stop has no other field of an operation;
+// - a target or a deferral needs a source;
+// - a cut has a first and a last row.
+//
+// sets has, for each column of Columns before stop, whether the row sets it.
+// The CSV reader uses it too.
 func RowError(at int, timer ymxs.Timer, sets []bool, stop bool) error {
 	if stop {
 		if other := slices.Index(sets, true); other >= 0 {
@@ -818,8 +797,7 @@ func RowError(at int, timer ymxs.Timer, sets []bool, stop bool) error {
 	return nil
 }
 
-// cell is one value of a column of a whole number of a timer object of this
-// version: None where the column is absent.
+// cell reads a whole number, or None where the timer has no such column.
 func (r reading) cell(columns *members, named string, at int, timer ymxs.Timer) (int, error) {
 	written, set := columns.get(named)
 	if !set {
@@ -833,10 +811,10 @@ func (r reading) cell(columns *members, named string, at int, timer ymxs.Timer) 
 	return whole(value, fmt.Sprintf("%s at row %d", column, at))
 }
 
-// cellOf is cell at of the column written of a timer object of this version
-// or of its mapping, named the column in its lines: the column is read into
-// its R cells, the runs expanded (json.md 1.9), and verified at the first
-// read of a cell of it, in the order of json.md 7.1 step 8.
+// cellOf returns the cell of row at in a column of a timer object or of its
+// mapping. named is the column in a message. A column is converted and
+// checked when its first cell is read, so that errors come in the order of
+// json.md 7.1 step 8.
 func (r reading) cellOf(written any, named string, at int) (any, error) {
 	read, set := r.read[named]
 	if !set {
@@ -849,8 +827,7 @@ func (r reading) cellOf(written any, named string, at int) (any, error) {
 	return read[at], nil
 }
 
-// flag is one value of a column of a field that is set or clear, 1 or None
-// (json.md 6.1): whether it is 1.
+// flag reads a 1 or None, and returns whether it is 1 (json.md 6.1).
 func (r reading) flag(columns *members, named string, at int, timer ymxs.Timer) (bool,
 	error) {
 	value, err := r.cell(columns, named, at, timer)
@@ -864,9 +841,8 @@ func (r reading) flag(columns *members, named string, at int, timer ymxs.Timer) 
 	return value == 1, nil
 }
 
-// owned is whether the row claims the timer and whether it restores it: bits
-// 0 and 1 of claimRestore, and in a file of version 14 the columns claim and
-// restore (json.md 6.1).
+// owned returns whether the row claims the timer, and whether it restores it
+// (json.md 6.1).
 func (r reading) owned(columns *members, at int, timer ymxs.Timer) (bool, bool, error) {
 	if r.version < OneColumn {
 		claim, err := r.flag(columns, "claim", at, timer)
@@ -887,9 +863,8 @@ func (r reading) owned(columns *members, at int, timer ymxs.Timer) (bool, bool, 
 	return cell&1 != 0, cell&2 != 0, nil
 }
 
-// cutOf is the cut of a start or a recut: first, then last, each a whole
-// number. Its range against the source is an error of the structure
-// (json.md 6.6).
+// cutOf reads the first and last row of a cut, up to version 12. Rows outside
+// the source are found later, with the tune (json.md 6.6).
 func cutOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Cut, error) {
 	first, err := column(columns, "first", at, timer, rows)
 	if err != nil {
@@ -902,9 +877,8 @@ func cutOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Cut, erro
 	return ymxs.Cut{First: first, Last: last}, nil
 }
 
-// mappingOf reads the mapping of a start or a remap of a file of version 7
-// to 12 (json.md 6.8). Verify the column exists and has the tune's row count,
-// then read its value at the row (mappingAt).
+// mappingOf reads the mapping of a start or a remap in a file of version 7 to
+// 12 (json.md 6.8).
 func (r reading) mappingOf(columns *members, at int, timer ymxs.Timer) ([]int, error) {
 	written, set := columns.get("mapping")
 	if !set {
@@ -917,11 +891,9 @@ func (r reading) mappingOf(columns *members, at int, timer ymxs.Timer) ([]int, e
 	return r.mappingAt(values[at], at, timer)
 }
 
-// mappingAt is the part numbers of a value of the mapping column of a file
-// of version 7 to 12: scalar 0, the list of no parts, or an array of whole
-// numbers. Reject arrays of only identity parts, including an empty array,
-// before verifying each number against the transformations of the file
-// (json.md 6.7).
+// mappingAt reads one value of that column (json.md 6.7). It is 0 for the
+// identity in every part, or an array with a part for each register. An array
+// with only identities is an error, as it must be written as 0.
 func (r reading) mappingAt(value any, at int, timer ymxs.Timer) ([]int, error) {
 	if number, ok := wholeOf(value); ok && number == 0 {
 		return nil, nil
@@ -951,10 +923,9 @@ func (r reading) mappingAt(value any, at int, timer ymxs.Timer) ([]int, error) {
 	return Parts(numbers, len(r.transformations), at)
 }
 
-// Parts verifies the part numbers of a file of version 7 to 12: 0 is the
-// identity, and n selects transformation n of the file, 1 upward. A number
-// outside 0 to the transformations of the file is an error of the form.
-// The CSV reader uses the same verification.
+// Parts checks the numbers of transformations in a file of version 7 to 12,
+// and returns them. A number that the file does not have is an error. The CSV
+// reader uses it too.
 func Parts(numbers []int, transformations int, at int) ([]int, error) {
 	for _, number := range numbers {
 		if number < 0 || number > transformations {
@@ -965,9 +936,8 @@ func Parts(numbers []int, transformations int, at int) ([]int, error) {
 	return numbers, nil
 }
 
-// retuneOf is the change of the prescaler and the count of a start or a
-// retune of a file of version 3 to 12: prescaler, count, timerReset and
-// placeReset, each read and verified before the next.
+// retuneOf reads the prescaler, count and resets of a start or a retune, up
+// to version 12. Each is checked before the next is read.
 func retuneOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Change, error) {
 	prescaler, err := column(columns, "prescaler", at, timer, rows)
 	if err != nil {
@@ -992,9 +962,8 @@ func retuneOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Change
 	return ymxs.Retune(by, count, timerReset == 1, placeReset == 1), nil
 }
 
-// TargetOf is the target of a number, read against the version: a file of
-// version 3 reaches 0 to 13, of version 4 to 9 0 to 24, and of version 10 to
-// 12 0 to 27 (json.md 2.4). The CSV reader calls it too.
+// TargetOf returns the target with this number, or an error where the version
+// does not have it (json.md 2.4). The CSV reader uses it too.
 func TargetOf(number, version int) (ymxs.Target, error) {
 	if version < Several && number > 13 {
 		return nil, fmt.Errorf("target %d, and version %d reaches 0 to 13", number,
@@ -1011,7 +980,7 @@ func TargetOf(number, version int) (ymxs.Target, error) {
 	return ymxs.TargetAt(number)
 }
 
-// column is one value of one of a timer's columns.
+// column returns one value of a column of a timer.
 func column(columns *members, named string, at int, timer ymxs.Timer,
 	rows int) (int, error) {
 	written, set := columns.get(named)
@@ -1025,11 +994,11 @@ func column(columns *members, named string, at int, timer ymxs.Timer,
 	return whole(values[at], fmt.Sprintf("Timer %s's %s at row %d", timer, named, at))
 }
 
-// voices reads the object key of a voice's column each, syncs, sync lengths
-// or even syncs (json.md 2.4, 5.4, 5.5): each cell of each column present, in
-// voice order and row order, to cell, which verifies it as it is read. has
-// is whether the file's version has the object, noun the plural in the line
-// of another version, and runs whether its columns have runs (json.md 1.9).
+// voices reads the object key, with a column for each voice: syncs, sync
+// lengths or even syncs (json.md 2.4, 5.4, 5.5). Each cell goes to cell,
+// which checks it. has is whether this version of the file can have the
+// object, noun its contents as text for a message, and runs whether a
+// negative number is a run (json.md 1.9).
 func voices(at *members, key string, rows, version int, has bool, noun string, runs bool,
 	cell func(voice ymxs.Voice, row, value int) error) error {
 	written, set := at.get(key)
@@ -1067,8 +1036,8 @@ func voices(at *members, key string, rows, version int, has bool, noun string, r
 	return nil
 }
 
-// binary is a value of a column of syncs or of even syncs, 0 or 1 (json.md
-// 5.4): whether it is 1. one is the singular of the error of another value.
+// binary reads a 0 or 1, and returns whether it is 1 (json.md 5.4). one is
+// the name of the value in the error.
 func binary(key string, voice ymxs.Voice, row, value int, one string) (bool, error) {
 	if value != 0 && value != 1 {
 		return false, fmt.Errorf("%s %s at row %d is %d, and %s is 0 or 1", key,
@@ -1077,17 +1046,14 @@ func binary(key string, voice ymxs.Voice, row, value int, one string) (bool, err
 	return value == 1, nil
 }
 
-// sized reads a column, which is one value a row, so its length is the
-// tune's row count.
+// sized returns the values of a column, which must have one for each row.
 func sized(written any, rows int, named string) ([]any, error) {
 	return cells(written, rows, named, false)
 }
 
-// cells is the R cells of a column of a tune of R rows (json.md 1.5),
-// verified to be a column of R cells: with runs, an element -n below -1 is n
-// cells of None and every other element one cell (json.md 1.9); without,
-// each element is one cell. The line of another number of cells has L, the
-// cells once the runs are read (json.md 8.1).
+// cells returns the cells of a column, one for each row (json.md 1.5). With
+// runs a number -n is n cells of None (json.md 1.9). The message for a wrong
+// length counts these cells too (json.md 8.1).
 func cells(written any, rows int, named string, runs bool) ([]any, error) {
 	values, ok := written.([]any)
 	if !ok {
@@ -1121,11 +1087,11 @@ func cells(written any, rows int, named string, runs bool) ([]any, error) {
 	return out, nil
 }
 
-// left is a cell of a run, None (json.md 1.9).
+// left is a cell where the row leaves the field alone (json.md 1.9).
 var left any = json.Number(strconv.Itoa(None))
 
-// run is the number of cells of an element of a column of runs (json.md
-// 1.9): n for a whole number -n below -1, and 1 for every other element.
+// run returns the number of cells in an element: n for a run -n, and
+// otherwise 1 (json.md 1.9).
 func run(value any) int64 {
 	if at, ok := wholeOf(value); ok && at < None {
 		return -int64(at)
@@ -1133,10 +1099,8 @@ func run(value any) int64 {
 	return 1
 }
 
-// wholeOf is the value of a whole number (json.md 1.4): a JSON number of
-// an optional - and digits, -2,147,483,648 to 2,147,483,647. A number past
-// an int is no value of this form, as one that is not whole is no value of
-// it.
+// wholeOf returns the value of a whole number of at most 32 bits, and whether
+// the value is one (json.md 1.4).
 func wholeOf(value any) (int, bool) {
 	said, ok := value.(json.Number)
 	if !ok {
@@ -1171,8 +1135,8 @@ func text(tree *members, key string) (string, error) {
 	return said, nil
 }
 
-// optionalText is the text at key, or empty text where the tune has no
-// such key (json.md 3.2).
+// optionalText returns the text at key, or an empty text where the key is
+// absent (json.md 3.2).
 func optionalText(tree *members, key string) (string, error) {
 	if _, set := tree.get(key); !set {
 		return "", nil
@@ -1201,7 +1165,7 @@ func array(tree *members, key string) ([]any, error) {
 	return values, nil
 }
 
-// repeatOf is the row a table repeats to, and whether it repeats.
+// repeatOf returns the repeat row of a table, and whether it repeats.
 func repeatOf(tree *members) (int, bool, error) {
 	value, set := tree.get("repeat")
 	if !set || value == nil {
@@ -1215,8 +1179,9 @@ func repeatOf(tree *members) (int, bool, error) {
 	return at, true, nil
 }
 
-// object is the object a value is, and an empty one where the value is
-// another kind: its line is then that of the first key read (json.md 8.2).
+// object returns the value as an object. For another kind it returns an empty
+// one, so that the first key read from it is reported as missing (json.md
+// 8.2).
 func object(value any) *members {
 	if at, ok := value.(*members); ok {
 		return at
@@ -1224,9 +1189,8 @@ func object(value any) *members {
 	return &members{values: map[string]any{}}
 }
 
-// other is a value of registers or of a timer object that is no object,
-// for its line of json.md 8.1: an array as "an array", and another value as
-// rendered writes it.
+// other returns the kind of a value that should have been an object, for the
+// message of json.md 8.1: "an array", or the value itself.
 func other(value any) string {
 	if _, ok := value.([]any); ok {
 		return "an array"
@@ -1234,9 +1198,9 @@ func other(value any) string {
 	return rendered(value)
 }
 
-// rendered is a value as the X of json.md 8.1 writes it: JSON text with no
-// white space between tokens, each number as the file writes it, each text
-// as json.md 9.7 defines, and the members of an object in file order.
+// rendered returns a value as it is written in a message (the X of json.md
+// 8.1): JSON without spaces, with each number as in the file, each text as in
+// json.md 9.7, and the keys of an object in the order of the file.
 func rendered(value any) string {
 	switch v := value.(type) {
 	case nil:

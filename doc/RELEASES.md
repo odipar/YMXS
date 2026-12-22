@@ -14,7 +14,7 @@ tag. The module `github.com/odipar/ymxs/go` uses the same tag with a
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.16.0` | `go/v0.16.0` | 15 | 3 to 15 |
+| YMXS | `v0.17.0` | `go/v0.17.0` | 15 | 3 to 15 |
 
 See [release notes and the archive](#published).
 
@@ -41,7 +41,7 @@ See the [JSON reader rules](json.md#2-the-file) and
 | 4 | Multi-register targets 14 to 24 and source widths up to three. |
 | 3 | Single-register targets 0 to 13. Timer count 0 means 256 divided clock steps per tick. |
 
-**A tune's author and comments.** After 0.16.0 a tune of any
+**A tune's author and comments.** From 0.17.0 a tune of any
 structure version can have an `author` and `comments` (json.md 3.1,
 csv.md 3.4). Tools through 0.16.0 skip both in JSON, and reject the
 `comments` block in CSV.
@@ -56,6 +56,22 @@ dump a zero count still means an inactive slot.
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 include historical comparisons, measurements and test counts.
+
+### 0.17.0, 2026-12-22
+
+[v0.17.0](https://github.com/odipar/YMXS/releases/tag/v0.17.0) · 320 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 0.17.0 | 15 |
+
+**Author and comments.** A tune has two optional texts: `author`, who
+made the tune, and `comments`, lines about it (#148). JSON writes each
+where it is not empty. CSV has an `author` column and a `comments`
+block, a row a line (csv.md 3.4). The structure version stays 15.
+
+**YM import.** `ym-to-ymxs` copies a dump's comment to the comments,
+each CRLF or CR a line feed (ym.md 8.1).
 
 ### 0.16.0, 2026-12-21
 

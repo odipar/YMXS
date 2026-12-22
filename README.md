@@ -118,7 +118,7 @@ To use the module in another project, match the
 [release tag](doc/RELEASES.md) for the tools you use. For example,
 
 ```bash
-go get github.com/odipar/ymxs/go@v0.16.0
+go get github.com/odipar/ymxs/go@v0.17.0
 ```
 
 See [file compatibility](doc/RELEASES.md#file-compatibility).

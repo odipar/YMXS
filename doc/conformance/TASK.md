@@ -1,27 +1,34 @@
 # Implement a YMXS recorder
 
-**1. Read** `SPEC.md` for the tune structure and frame rules, and
-`json.md` for the input encoding. Use only these documents.
+A recorder reads a tune and writes, for each frame, what a player does in
+it. This task tests the two documents: write the recorder from them alone.
+
+**1. Read** `SPEC.md` for the structure of a tune and the rules of a
+frame, and `json.md` for the input files. Use only these documents.
 
 **2. Write** `record.py` in this directory. Run it as
 
     python3 record.py tunes/NAME.json T
 
-Number tunes from 1. For tune T, emit the header (SPEC.md 7.3) and one
-line per frame (7.4). Count the header plus R + (R - RR) frames
-for a loop or R + 1 frames for play once, ending with `{"result":-1}`
-(7.5).
+T is the number of the tune in the file, from 1. The output is the header
+(SPEC.md 7.3) and then a line for each frame (7.4). The number of frames
+is the default of 7.5: R + (R - RR) for a tune that repeats, and R + 1 for
+one that plays once, whose last line is `{"result":-1}`.
 
-Use decimal integers, specified key order and a line feed per line. Insert
-keys in order and use `json.dumps(entry, separators=(",", ":"))` with
-default `sort_keys`.
+Numbers are decimal integers, the keys have the order of SPEC.md 7, and
+each line ends with a line feed. In Python, insert the keys in that order
+and use `json.dumps(entry, separators=(",", ":"))` with the default
+`sort_keys`.
 
-**3. Inputs.** Record the listed tunes even if the checker warns.
+**3. Inputs.** This table has the tune number and the number of output
+lines, the header included, for each file. A tune with a warning breaks a
+rule of SPEC.md 6. Record it as any other.
 
-Warnings concern SPEC.md 6. Record writes in `registers` and sync in
-`sync` even when effects use the same registers. `four-timers` and
-`several` wrap with active timers. `transformations` changes a mapping
-at the repeat row and remaps a timer without a start.
+- In the tunes `registers` and `sync` a row writes a register, or syncs a
+  voice, that an effect runs on. The record has that write or sync.
+- In `four-timers` and `several` timers still run at the wrap.
+- In `transformations` the repeat row changes a mapping, and a row changes
+  the mapping of a timer that never starts.
 
 | File | Tune | Lines | Warning |
 |---|---:|---:|---|
@@ -44,13 +51,14 @@ at the repeat row and remaps a timer without a start.
 | `kept.json` | 1 | 17 | - |
 | `claims.json` | 1 | 11 | - |
 
-**4. Comparison.** A difference of one byte fails the case. The test
-compares complete records and excludes execution time.
+**4. Comparison.** Your output is compared with a reference, byte for
+byte. One different byte fails the case. The running time does not count.
 
 **5. Submit two files with the recorder.**
 
-- `READ.md` lists every file and page consulted, including any
-  implementation.
-- In `NOTES.md`, list each ambiguity with the section, missing rule,
-  assumption and proposed wording. Mark the entry **decides output** if
-  the assumption affects a byte, or **leaves output as it is** otherwise.
+- `READ.md` lists every file and page you read, and any implementation
+  among them.
+- `NOTES.md` lists every place where the documents left you to guess: the
+  section, the rule that is missing, what you assumed, and the wording you
+  propose. Mark the entry **decides output** where another
+  guess would change a byte, and **leaves output as it is** otherwise.

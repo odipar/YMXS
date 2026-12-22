@@ -1,21 +1,27 @@
 # Check a build of ym-to-ymxs
 
-**1.** Run the shared cases of [`ym-to-ymxs`](../../doc/tools.md#9-ym-to-ymxs)
-through a command. From `go/`, for the Java tool of this repository:
+There is more than one build of
+[`ym-to-ymxs`](../../doc/tools.md#9-ym-to-ymxs), and all must have the
+same output. These cases check any of them: each has an input, and the
+output, report and exit code that belong to it.
+
+**1. From the command line.** This checks the Java tool of this
+repository. Run it from `go/`.
 
 ```bash
 go run ./cases/check ../bin/ym-to-ymxs
 ```
 
-From any directory, use the [release tag](../../doc/RELEASES.md), 0.16.0 or
-later, without the `go/` prefix of the Go tag:
+This checks a tool from any directory. The version is a
+[release tag](../../doc/RELEASES.md) of 0.16.0 or later, without the `go/`
+before it.
 
 ```bash
 go run github.com/odipar/ymxs/go/cases/check@v0.17.0 path/to/ym-to-ymxs
 ```
 
-Arguments after the program come before those of a case, for example
-`node ymxs-node.mjs ym-to-ymxs`.
+The command can have arguments, for example
+`node ymxs-node.mjs ym-to-ymxs`. Those of a case come after them.
 
 | Exit code | Result |
 |---|---|
@@ -23,14 +29,15 @@ Arguments after the program come before those of a case, for example
 | 1 | A line for each difference in exit code, output or report |
 | 2 | No command, or a command that does not start |
 
-**2. In a Go test,** `cases.Check` has the same lines, and none where the
-command passes.
+**2. In a Go test.** `cases.Check` returns the same lines. The list is
+empty where every case passes.
 
 ```go
 lines, err := cases.Check("path/to/ym-to-ymxs")
 ```
 
-**3. Files.** [cases.json](cases.json) lists the cases. All text is UTF-8.
+**3. Files.** [cases.json](cases.json) lists the cases, in UTF-8, with
+these fields.
 
 | Field | Value |
 |---|---|
@@ -53,8 +60,8 @@ lines, err := cases.Check("path/to/ym-to-ymxs")
 | Effects | Square, buzzer, recordings, preemption, a recording cut at repeat, a sinus and a missing sample (ym.md 5 to 7) |
 | Errors of a dump | Every line of ym.md 3 and 3.1 |
 
-**5. Compatibility.** The cases differ from earlier releases in these
-calls.
+**5. Earlier releases.** They fail a few of the cases, because the tool
+has changed since.
 
 | Call | Releases | Their result | The cases |
 |---|---|---|---|
@@ -64,7 +71,8 @@ calls.
 | An `-lh5-` archive that ends before its unpacked size | Through 0.17.0 | Zero bytes after the end, exit 0 | Exit 1 with a line |
 
 **6. Maintenance.** `cases_test.go` builds each input from its fields and
-compares the file. It writes a missing input or output and fails. Read a
-new output against ym.md before the commit. A change of the version the
-tools write changes every output: delete the files of `output/` and run
-`go test ./cases` twice.
+compares it with the file. Where an input or output file is missing, the
+test writes it and fails, so that the next run passes. Compare a new
+output with ym.md before you commit it. A new structure version changes
+every output: delete the files in `output/` and run `go test ./cases`
+twice.

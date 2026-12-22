@@ -1,45 +1,48 @@
 # Check a YMXS recorder
 
-**1.** Test a recorder against the [JSON inputs](tunes) and
-[reference records](records) using [SPEC.md](../SPEC.md) and
-[json.md](../json.md).
+**1.** This kit tests a recorder: a program that writes what a player does
+in each frame of a tune. It has [tunes](tunes) as JSON and the
+[record](records) of each. [SPEC.md](../SPEC.md) and
+[json.md](../json.md) define both.
 
 | Coverage | Files | Timers | Transformation lengths |
 |---|---:|---:|---|
 | Kit | 18 | 4 | 16, 256 |
 
-**2. Coverage.** Write tune data once, then register settings and timer
-operations per frame (SPEC.md 7). The record excludes ticks and needs no
-sound chip.
+**2. What is in a record?** The data of the tune once, and then the
+registers and timer operations of each frame (SPEC.md 7). The ticks are
+left out, so the test needs no sound chip.
 
-**3. Files.** [TASK.md](TASK.md) lists the tune number and line count
-for each input. Compare `tunes/X.json` with `records/X.jsonl` using
-the selected tune.
+**3. How do I test a recorder?** Run it on `tunes/X.json` and compare the
+output with `records/X.jsonl`. [TASK.md](TASK.md) has the number of the
+tune in each file and the number of lines.
 
-**4. Cases.** The inputs cover every register column and timer
-operation, including changes at wrap. See [cases](SOURCES.md) for
-specific features and warnings.
+**4. What do the tunes cover?** Every register column and every timer
+operation, changes at the wrap included. [SOURCES.md](SOURCES.md) has the
+subject of each tune.
 
-**5. Independent implementation.** Choose an implementer unfamiliar
-with the repository and existing implementations.
+**5. How do I test the documents?** Have the recorder written by someone
+who has seen neither this repository nor another implementation.
 
-1. Copy only `TASK.md`, `tunes/`, `../SPEC.md` and `../json.md` to a
-   fresh directory. Withhold the reference files and `SOURCES.md`.
-2. Collect `record.py`, `READ.md` and `NOTES.md` as specified in the task.
-3. Run each case at the listed length and compare output byte for byte.
+1. Copy only `TASK.md`, `tunes/`, `../SPEC.md` and `../json.md` to a new
+   directory. Keep the records and `SOURCES.md` out of it.
+2. Collect `record.py`, `READ.md` and `NOTES.md`, as the task describes.
+3. Run each case at its length and compare the output byte for byte.
 
-**6. Pass criteria.** All records match. `READ.md` lists only documents.
-Every entry in `NOTES.md` is marked *leaves output as it is*. A guess
-that affects output fails even if the bytes match.
+**6. When do the documents pass?** All records match, `READ.md` lists only
+the documents, and every entry in `NOTES.md` is marked *leaves output as it
+is*. A guess that changes output is a failure of the documents, also where
+the guess was right.
 
-**7. Recorder results.**
+**7. Results.**
 
 <details>
 <summary>Three earlier kits and the ambiguities they exposed</summary>
 
-Section numbers refer to the documents used in each run. Each run
-included earlier corrections. Matches count complete records. The
-last column counts notes marked *decides output*.
+Each run used the documents of its day, with the corrections of the runs
+before it, and its section numbers are those of that day. *Matches* is the
+number of tunes whose whole record matched. The last column is the number
+of notes marked *decides output*.
 
 | Run | Date | Recorder lines | Tunes | Matches | Notes | Decides output |
 |---|---|---:|---:|---:|---:|---:|
@@ -95,6 +98,7 @@ The correction to `TASK.md` section 5 listed both required files,
 
 </details>
 
-**8. Maintenance.** `ConformanceTest` compares records line by line. It
-writes missing records and fails. It checks case names, tune numbers,
-line counts and warnings against the kit files.
+**8. Maintenance.** `ConformanceTest` compares the records of this
+repository with the kit, line by line. Where a record is missing it writes
+the file and fails. It also compares the names, tune numbers, line counts
+and warnings in these documents with the files.

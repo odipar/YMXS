@@ -1,20 +1,22 @@
 # YMXS tools in a web page or Node
 
-`ymxs.js` runs the five [YMXS tools][tools] from one WebAssembly module.
-From the repository root, build the module with the scripts beside it.
+With `ymxs.js` a web page or a Node program can run the five
+[YMXS tools][tools], from one WebAssembly module. A
+[release](https://github.com/odipar/YMXS/releases) has it as the package
+`wasm`. To build it, run this from the root of the repository.
 
 ```bash
 TARGETS=wasm release/publish.sh
 ```
 
-`dist/wasm` is then the library, and `dist/release` has it as a zip.
+The library is then in `dist/wasm`, and as a zip in `dist/release`.
 
 [tools]: https://github.com/odipar/YMXS/blob/main/doc/tools.md#2-the-five-tools
 
 ## In a page
 
-Copy the directory to `ymxs/` beside the page and serve both over HTTP.
-This converts a tune a reader selects to CSV.
+Copy the directory to `ymxs/` beside the page, and serve both over HTTP.
+This page converts a tune that the visitor selects to CSV.
 
 ```html
 <input type="file" id="tune">
@@ -34,7 +36,7 @@ This converts a tune a reader selects to CSV.
 </script>
 ```
 
-The tools run in a Web Worker, so the page responds during a run.
+The tools run in a Web Worker, so the page still responds during a run.
 
 ## Under Node
 
@@ -52,7 +54,7 @@ const dump = await readFile("tune.ym");
 const { exitCode, output, report } = await run("ym-to-ymxs", ["-r"], dump);
 ```
 
-For a command line, run the script in the directory.
+To use a tool as a command, run the script in the directory.
 
 ```bash
 node dist/wasm/ymxs-node.mjs ymxs-check < doc/tunes/example.json
@@ -60,11 +62,14 @@ node dist/wasm/ymxs-node.mjs ymxs-check < doc/tunes/example.json
 
 ## Results
 
-`exitCode` is 0 for an output, 1 for an error in the input and 2 for a
-wrong call. `output` is the bytes the tool writes and `report` the text
-of its warnings, errors and progress. Pass `-silent` for warnings and
-errors alone, and `-help` for the flags of a tool.
+| Field | Value |
+|---|---|
+| `exitCode` | 0 for an output, 1 for an error in the input, 2 for a wrong call |
+| `output` | The bytes that the tool writes |
+| `report` | The text of its warnings, errors and progress |
 
-The options `onReport` and `signal` are in the [command guide][library].
+Pass `-silent` for warnings and errors alone, and `-help` for the flags of
+a tool. The [command guide][library] describes two options of `run`:
+`onReport` and `signal`.
 
 [library]: https://github.com/odipar/YMXS/blob/main/doc/tools.md#13-webassembly

@@ -1,6 +1,8 @@
 # Conformance cases
 
-[TASK.md](TASK.md) lists tune numbers, line counts and warnings.
+The subject of each tune, for reading a difference. An implementer who
+tests the documents does not see this file.
+[TASK.md](TASK.md) has the tune numbers, line counts and warnings.
 
 | Case | Coverage |
 |---|---|

@@ -112,7 +112,7 @@ errors of the form (8.1).
 | Through 12 | Reject targets 28 to 30 (6.6). |
 | 12 | Convert per-row `syncSteps` lengths to length changes (5.5). |
 | Through 11 | Reject `syncSteps` (3.1). |
-| 11 | Read `evenSyncs` like `syncs` (5.4). For each voice and row, 1 means length 2 and 0 means length 1. Convert lengths as in 5.5. |
+| 11 | `evenSyncs` has the columns and cells of `syncs` (5.4). For each voice and row, 1 means length 2 and 0 means length 1. It sets the length only: `syncs` alone syncs a voice. Convert lengths as in 5.5. |
 | All except 11 | Reject `evenSyncs`. |
 | Through 9 | Reject `syncs` (3.1) and targets 25 to 27 (6.6). |
 | Through 8 | Reject source 0 (6.6). |
@@ -368,7 +368,8 @@ target order, with at least one that is not 0 (7.1, 8.1).
   to version 6 every part is the identity.
 - A remap sets part i for register i of every target that is started on
   the timer (SPEC.md 3.1.1). A remap on a timer without any start is
-  skipped.
+  skipped: the row then has no operation on that timer. Its
+  transformations still count in the numbering of 6.9.
 - A retune and a recut leave the parts as they are.
 
 **6.9 Lists up to version 12.** The reader numbers the sources and the

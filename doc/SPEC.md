@@ -1288,7 +1288,8 @@ registers `"0"` to `"13"` as numbers, so `"2"` comes before `"10"`.
 The record has what the row sets, and so is the same for any timing of the
 ticks (7.1). It includes a write to a register that an effect runs on
 (6.1), and one that copy from frame leaves to the ticks (3.8.3). A
-deferred start is in the line of the row that has it.
+deferred start is in the line of the row that has it, with `deferred` true
+also where the timer is idle.
 
 `e` has one object for each operation.
 

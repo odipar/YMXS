@@ -37,7 +37,7 @@ the guess was right.
 **7. Results.**
 
 <details>
-<summary>Three earlier kits and the ambiguities they exposed</summary>
+<summary>Four runs and the ambiguities they exposed</summary>
 
 Each run used the documents of its day, with the corrections of the runs
 before it, and its section numbers are those of that day. *Matches* is the
@@ -49,6 +49,7 @@ of notes marked *decides output*.
 | 1 | 2026-09-19 | 360 | 8 | 8 | 15 | 7 |
 | 2 | 2026-09-19 | 253 | 9 | 8 | 6 | 3 |
 | 3 | 2026-09-27 | 502 | 9 | 9 | 21 | 2 |
+| 4 | 2026-12-22 | 278 | 18 | 18 | 8 | 3 |
 
 **Run 1.** The recorder matched the multi's second tune and play-once
 `-1`. Six rules needed clarification. The first three conflicted.
@@ -95,6 +96,14 @@ Six json.md clarifications matched both implementations.
 
 The correction to `TASK.md` section 5 listed both required files,
 `READ.md` and `NOTES.md`.
+
+**Run 4.** This run came after the documents were rewritten in plainer
+words. Three rules in json.md had two readings, and each now has a sentence.
+
+- A remap on a timer without any start still counts in the numbering of
+  the transformations (6.8, 6.9).
+- Such a row then has no operation on that timer (6.8).
+- `evenSyncs` sets a length, and only `syncs` syncs a voice (2.4).
 
 </details>
 

@@ -391,5 +391,5 @@ Neither was verified on a real STE.
 
 Figures 1 to 5, 7 and 10 are calculated with the tone generator above, and
 figure 6 with the margin rule of SPEC.md 3.9.4. Figure 8 compares
-recordings of [RhYMe](https://rhyme.st/) and of Hatari 2.6.1. Figure 9 is from Hatari traces of
-the two tunes, with YMXR 0.21.0.
+recordings of [RhYMe](https://rhyme.st/) and of Hatari 2.6.1. Figure 9 is
+from Hatari traces of the two tunes, with YMXR 0.21.0.

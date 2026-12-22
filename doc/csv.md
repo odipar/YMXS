@@ -1,88 +1,107 @@
 # CSV
 
-Each block starts with a heading and a line of column names.
-Use one line per populated row. Leave omitted register writes blank.
-See [example.csv](tunes/example.csv) for a complete tune.
+This is the CSV file of a YMXS tune, for editing in a spreadsheet. The
+file is a list of blocks. Each block has a heading such as
+`### registers`, a line with the names of its columns, and then its rows.
 
-See [read and write versions](SPEC.md#the-ymxs-format) and
-[JSON equivalents](#7-the-two-forms).
-All clauses are normative except section 8 and `Note:` sentences.
+**What do I edit?**
+
+| To change | Edit |
+|---|---|
+| The title, the speed or the loop | The row under `### tune` (3.4) |
+| What a frame writes to the sound chip | The line with that `row` under `### registers` (3.7) |
+| An effect on a timer | The line with that `row` under `### timerA` to `### timerD` (3.9) |
+| The waveform or sample of an effect | The rows under the `### value` of its `### source` (3.6) |
+
+**Why are some rows missing?** A row of the tune has a line only in the
+blocks where it does something. An empty cell leaves its register or field
+as it is. Section 8 has [an example](#8-the-example), and
+[example.csv](tunes/example.csv) is a whole tune.
+
+[SPEC.md](SPEC.md#the-ymxs-format) has the versions that the tools read
+and write, and [section 7](#7-the-two-forms) compares this file with the
+JSON. Every clause is normative, except section 8 and the sentences after
+`Note:`.
 
 ---
 
 ## 1. Terms
 
-**1.1** Use the terms of SPEC.md and json.md 1.1 and 1.2.
+**1.1** The terms are those of SPEC.md, and of json.md 1.1 and 1.2.
 
-**1.2** Read UTF-8. Other bytes are an error (5.1). Skip one initial
-byte order mark (U+FEFF).
-End each *line* at line feed (U+000A) or end of file. Strip one
-trailing carriage return (U+000D) per line. Preserve all others.
+**1.2** A file is UTF-8, and other bytes are an error (5.1). A reader
+skips one byte order mark (U+FEFF) at the beginning. A *line* ends at a
+line feed (U+000A) or at the end of the file. One carriage return (U+000D)
+at the end of a line is dropped, and any other is part of the line.
 
-**1.3** *White space* has Unicode property White_Space. A *blank
-line* is empty or contains only white space and commas (2.1).
+**1.3** *White space* is any character with the Unicode property
+White_Space. A *blank line* has only white space and commas, or is empty
+(2.1).
 
-**1.4** A *heading line* starts with `###`. For its *name* strip
-that prefix, leading white space and any trailing combination
-of white space and commas.
+**1.4** A *heading line* starts with `###`. The *name* of the block is the
+rest of that line, without the white space before it and without the white
+space and commas after it.
 
-**1.5** Each *block* starts with its heading, then a *column line*
-of *column names*, then *row lines* (2.2).
+**1.5** A *block* is a heading line, a *column line* with the *column
+names*, and then *row lines* (2.2).
 
-**1.6** A *cell* is a field after splitting (2.3). An *empty cell*
-has zero characters. A *quoted cell* starts with `"`.
+**1.6** A *cell* is one field of a line (2.3). An *empty cell* has zero
+characters. A *quoted cell* starts with `"`.
 
-**1.7** Trim white space around *whole numbers*. Require optional
-`+` or `-` then digits `0` to `9`, range -2,147,483,648 to 2,147,483,647.
+**1.7** A *whole number* is digits `0` to `9`, with an optional `+` or `-`
+before them, from -2,147,483,648 to 2,147,483,647. White space around it
+is dropped.
 
-**1.8** Number tunes from 1. Within each tune number sources and
-transformations separately from 1, all in block order. In
-`registers` and timer blocks `row` selects a tune row from 0. For
-`value` and `entry` assign rows and keys from 0 in file order,
-ignoring `row` and `key` on input.
+**1.8** Tunes are numbered from 1. In each tune the sources are numbered
+from 1, and so are the transformations, both in block order. In
+`registers` and the timer blocks, `row` is the number of a tune row, from
+0. In `value` and `entry` the order of the lines counts, from 0. The `row`
+and `key` cells there are for people, and a reader ignores them.
 
 ---
 
 ## 2. Lines and cells
 
-**2.1** Skip blank lines. If a blank line contains a comma and
-precedes the first data row of a `source` or `transformation` block,
-use it as the first row of empty cells, e.g. an unnamed source
-that plays once.
+**2.1** A reader skips a blank line, with one exception. In a `source` or
+`transformation` block without a row yet, a blank line with a comma is a
+row of empty cells. It is a source without a name that plays once, for
+example.
 
-**2.2** Require a heading first. After each heading read a column
-line and rows until the next heading or end of file.
+**2.2** The first line that is not blank is a heading. After a heading come
+the column line and the rows, up to the next heading or the end of the
+file.
 
-**2.3** Split at commas outside quotes.
+**2.3** The commas outside quotes separate the cells.
 
-- Only `"` at cell start opens a quoted cell. Preserve quotes
-  in unquoted cells.
-- Inside quotes keep commas and decode `""` as one `"`. A single
-  `"` closes the quoted part. Append following text through the
-  cell end.
-- Without a closing quote decode to line end. If all commas are
-  quoted the line is one cell.
+- A `"` opens a quoted cell only as the first character of the cell.
+  Elsewhere in an unquoted cell it is an ordinary character.
+- Inside quotes a comma is part of the cell, and `""` is one `"`. A single
+  `"` closes the quotes. Text between it and the next comma is added to
+  the cell.
+- Without a closing quote the cell runs to the end of the line.
 
-**2.4** Match by position using the first occurrence of each column
-in section 3. Treat missing cells and columns as empty. Ignore
-unlisted columns and extra cells.
+**2.4** A cell belongs to the column at the same position. The order of
+the columns is free. Where a name is there twice, the first counts. A
+column of section 3 that is missing counts as empty cells, and so does a
+cell missing at the end of a line. A reader ignores a column that section
+3 does not list, and extra cells.
 
-**2.5** Quote cells containing a comma or double quote, starting
-with `#` or starting or ending with white space. Enclose in double
-quotes and double internal quotes. Emit other cells unchanged
-except a sole empty cell on a line, written `""` (2.1).
-Note: unquoted `###` at line start opens a block.
+**2.5** An emitter quotes a cell that has a comma or a double quote in it,
+that starts with `#`, or that starts or ends with white space. It puts
+double quotes around the cell and doubles each `"` inside. A line of one
+empty cell is written as `""` (2.1). Any other cell is written as it is.
+Note: an unquoted `###` at the start of a line would open a block.
 
-**2.6** Reject line feeds and carriage returns on output (5.4).
-A line feed ends the line even inside quotes. Write the comments a
-row a line (3.4).
+**2.6** A line feed ends the line, also inside quotes, so a cell cannot
+have a line feed or a carriage return in it (5.4). The comments of a tune
+have a row for each of their lines (3.4).
 
 ---
 
 ## 3. The blocks
 
-**3.1** Emit one `multi` block first. For each tune, emit these blocks
-in order.
+**3.1** A file starts with one `multi` block. Each tune follows, with
+these blocks in this order.
 
 1. `tune`
 2. `comments` for a tune with comments
@@ -91,20 +110,21 @@ in order.
 5. `registers`
 6. `timerA` through `timerD` for timers used, claimed or restored
 
-**3.2** A tune extends to the next `tune` or end of file. Accept
-blocks in any order within a tune. Require a preceding `source`
-for `value` and `transformation` for `entry`. Read timers last
-(4.1 step 6).
+**3.2** A tune ends at the next `tune` block or at the end of the file. A
+reader allows its other blocks in any order, as long as a `value` comes
+after its `source`, and an `entry` after its `transformation`. It reads
+the timers last (4.1 step 6).
 
-**3.3** Emit one `multi` row. Numeric cells use whole numbers (1.7).
+**3.3** `multi` has one row. A number in a cell is always a whole number
+(1.7).
 
 | Column | Cell | Meaning |
 |---|---|---|
 | `format` | `ymxs` | Format identifier |
 | `version` | [Supported version](SPEC.md#the-ymxs-format) (json.md 2.4) | Structure version |
-| `tunes` | Tune count | Ignore on input |
+| `tunes` | Tune count | For people, ignored by a reader |
 
-**3.4** Emit one `tune` row per tune.
+**3.4** `tune` has one row.
 
 | Column | Cell | Meaning |
 |---|---|---|
@@ -116,20 +136,21 @@ for `value` and `transformation` for `entry`. Read timers last
 | `repeat` | 0 to R - 1 or empty | Repeat row or play once |
 | `author` | Text | Person who made the tune, for a tune with an author |
 
-Emit `author` after `repeat`, for a tune with an author. For a tune
-with comments emit a `comments` block with the column `line` and a
-row for each line of the comments in order, split at each line feed.
-An empty line is a sole empty cell (2.5).
+The `author` column is there only for a tune with an author, after
+`repeat`. A tune with comments has a `comments` block, with one column,
+`line`, and a row for each line of the comments. An empty line is a row of
+one empty cell (2.5).
 
-**3.5** Each `source` block has one row line. Block n defines
-source n with V rows (3.6).
+**3.5** `source` has one row. The nth `source` block of a tune is source
+n. Its V rows are in the `value` block after it (3.6).
 
 | Column | Cell | Meaning |
 |---|---|---|
 | `name` | Text | Display and reports only |
 | `repeat` | 0 to V - 1 or empty | Repeat row or play once |
 
-**3.6** Append each `value` row to the latest source across blocks.
+**3.6** `value` has the rows of the source before it. A second `value`
+block continues the same source.
 
 | Column | Cell | Meaning |
 |---|---|---|
@@ -137,18 +158,18 @@ source n with V rows (3.6).
 | `value` | Whole number | Single value |
 | `value1` to `valueU` | Whole numbers | U = 2 or 3 values in target register order |
 
-At each start and mapping change require valid lookup keys.
-Identity values and selected entries must fit their registers
-(json.md 4.3, SPEC.md 3.6.5).
+The values must fit the registers they are written to, or the keys of a
+transformation (json.md 4.3, SPEC.md 3.6.5).
 
-For V = 0 report a structure error at each start (SPEC.md 1.11,
-5.3). Through version 12 assume width 1 for an empty source.
-For wider targets stop at 4.1 step 6 with
-`a source of 1 values a row on setRn, which reads U` (5.1).
+A source without rows is an error of the structure at each of its starts
+(SPEC.md 1.11, 5.3). Up to version 12 an empty source counts as one value
+a row. On a wider target it is then an error of the form, at step 6 of
+4.1: `a source of 1 values a row on setRn, which reads U` (5.1).
 
-**3.7** Emit one `registers` line for each tune row with a write, sync
-or sync length (6.2). Empty cells omit the operation, except for
-version 12 lengths (3.8).
+**3.7** `registers` has a line for each row of the tune that sets a
+register, syncs a voice or sets a sync length (6.2). An empty cell leaves
+its register, voice or length as it is. In version 12 an empty length is a
+length of 1 (3.8).
 
 | Column | Filled cell | Operation |
 |---|---|---|
@@ -157,18 +178,21 @@ version 12 lengths (3.8).
 | `syncA`, `syncB`, `syncC` | `1` | Sync the voice (SPEC.md 3.9) |
 | `syncStepsA`, `syncStepsB`, `syncStepsC` | 1 to 16 | Set sync length (SPEC.md 1.6, 3.9.1) |
 
-**3.8** Combine `registers` lines by row across blocks in file order.
-For each register or length use the last filled cell. In version 12
-default missing lengths to 1 after combining (json.md 5.5). Lengths
-outside 1 to 16 are structure errors (5.3).
+**3.8** Several `registers` lines can have the same `row`, also in
+different blocks. They are combined, and the last filled cell of each
+column counts. In version 12 a length that is still empty then is 1
+(json.md 5.5). A length outside 1 to 16 is an error of the structure
+(5.3).
 
-**3.9** Emit one line per row with an operation, claim or restore
-on timer T (`timerA` to `timerD`, 6.2). In versions 13 to 15 empty
-cells omit fields or clear flags.
+**3.9** `timerA` to `timerD` each have a line for every row with an
+operation, a claim or a restore on that timer (6.2). In versions 13 to 15
+an empty cell leaves its field out, and the empty cell of a flag is a
+clear flag.
 
-R counts tune rows, S sources and M transformations. V counts source
-rows, 1 for copy from frame. Check cut changes against every source
-started on T.
+In this table T is the timer and R the number of rows of the tune. S is
+the number of sources and M the number of transformations. V is the number
+of rows of the source, 1 for copy from frame. A cut in a change must fit
+every source that starts on T.
 
 | Column | Filled cell | Meaning |
 |---|---|---|
@@ -190,40 +214,44 @@ Version 14 has two columns in place of `claimRestore`. `claim` is `1`
 at a row that claims Timer T, and `restore`, after it, `1` at a row that
 restores it.
 
-Use the first match. Apply `claimRestore` independently (json.md 6.2).
+The first condition that matches selects the operation. `claimRestore` is
+separate from it, and a line can have both (json.md 6.2).
 
-| Cells supplied | Operation |
+| Condition | Operation |
 |---|---|
 | `stop` = `1` | Stop |
 | `source` filled | Start |
 | Any field from `target` through `last` filled | Change |
 | Otherwise | Leave the effect unchanged |
 
-**3.10** In versions 13 to 15 check cells in 3.9 order (4.1 step 6).
-Require exactly `1` or empty for `timerReset`, `placeReset`, `deferred`
-and `stop`, and in version 14 for `claim` and `restore`. Require exactly
-`1`, `2`, `3` or empty for `claimRestore`. Check these errors in order
-(json.md 6.4).
+**3.10** In versions 13 to 15 the cells of a line are checked in the order
+of 3.9 (4.1 step 6). `timerReset`, `placeReset`, `deferred` and `stop` are
+exactly `1` or empty, and in version 14 so are `claim` and `restore`.
+`claimRestore` is exactly `1`, `2`, `3` or empty. These combinations are
+errors, in this order (json.md 6.4).
 
-1. Stop with another operation field.
-2. `target` or `deferred` without `source`. An empty start target
-   reuses the kept target (json.md 6.5).
-3. Only one of `first` and `last` filled.
+1. A stop with another field of an operation.
+2. A `target` or `deferred` without a `source`. A start with an empty
+   `target` is allowed, and has the kept target (json.md 6.5).
+3. One of `first` and `last` without the other.
 
-Trim `mapping` and split at runs of white space.
+A `mapping` cell has one or more parts, separated by white space.
 
-- **Versions 13 to 15.** An empty cell preserves all parts.
-  Otherwise require pairs such as `r8:6 r10:6`, each `r0` to `r13`,
-  colon and whole number (1.7). Reject malformed pairs, white
-  space alone and duplicate registers (5.1). Values outside 0 to M
-  are structure errors (SPEC.md 1.11).
-- **Versions 7 to 12.** Use `0` for all identity parts or a list in
-  target order (json.md 6.8). For example `0 0 6` maps the third
-  value through transformation 6. Reject multiple zeros alone (5.1).
+- **Versions 13 to 15.** Each part is a pair such as `r8:6`: a register
+  `r0` to `r13`, a colon and a whole number (1.7). `r8:6 r10:6` sets the
+  part of two registers. An empty cell leaves every part as it is. A
+  malformed pair, a cell of white space alone and a register listed twice
+  are errors (5.1). A number outside 0 to M is an error of the structure
+  (SPEC.md 1.11).
+- **Versions 7 to 12.** The cell is `0` where every part is the identity.
+  Otherwise it is a list of parts in target order (json.md 6.8). `0 0 6`
+  maps the third value through transformation 6, for example. A list of
+  zeros alone is an error (5.1).
 
-Through version 12 read `shape` instead of `stop` (json.md 6.8).
-Read only selected cells in table order, skipping fields excluded
-by version. Leave unselected cells empty.
+Up to version 12 a `shape` column selects the operation, in place of
+`stop` (json.md 6.8). A reader reads only the cells in this table for that
+shape, in this order, and leaves out the fields that the version does not
+have. The other cells are empty.
 
 | `shape` | Operation | Read in this order |
 |---|---|---|
@@ -233,8 +261,9 @@ by version. Leave unselected cells empty.
 | 3 | Remap with both resets clear | `mapping` |
 | 4 | Recut with both resets clear | `first`, `last` |
 
-For legacy resets and `deferred` read 1 as true, other whole numbers
-as false. Apply all matching rules (5.1, json.md 2.4).
+In those versions a reset or `deferred` is set by 1, and clear for any
+other whole number. Every row of this table with the version of the file
+applies (5.1, json.md 2.4).
 
 | Version | Rule |
 |---|---|
@@ -252,20 +281,20 @@ as false. Apply all matching rules (5.1, json.md 2.4).
 | 3 and 4 | Skip `deferred` and treat it as clear. |
 | 3 | Require one value per source row and targets 0 to 13. |
 
-Check every timer line in file order. For each timer and row use
-only the last line across blocks, including empty cells, claims
-and restores. Only `registers` combines lines by column (3.8).
+Every line of a timer is checked, in file order. Where a timer has several
+lines for one row, only the last counts, with its empty cells. This is
+another rule than that of `registers`, which combines its lines (3.8).
 
-**3.11** Each `transformation` block has one row line. Block n defines
-transformation n.
+**3.11** `transformation` has one row. The nth `transformation` block of a
+tune is transformation n.
 
 | Column | Cell | Meaning |
 |---|---|---|
 | `name` | Text | Display and reports only |
 
-**3.12** Append each `entry` row to the latest transformation across
-blocks in file order. Start with an empty list. A final count
-outside 1 to 256 is a structure error (SPEC.md 1.11, 3.6.1 and
+**3.12** `entry` has the entries of the transformation before it. A second
+`entry` block continues the same transformation. A number of entries
+outside 1 to 256 is an error of the structure (SPEC.md 1.11, 3.6.1 and
 section 5.3).
 
 | Column | Cell | Meaning |
@@ -277,8 +306,9 @@ section 5.3).
 
 ## 4. Reading
 
-**4.1** Stop at the first form error (5.1). Report structure errors
-together (5.3). Return the multi on success.
+**4.1** This is the order in which a file is read, and so the order in
+which errors are found. The first error of the form ends the reading
+(5.1). Errors of the structure are reported together (5.3).
 
 1. Split into lines and blocks (2.1, 2.2). Reject missing names,
    commas in names, missing column lines and nonblank lines before
@@ -336,17 +366,19 @@ prescaler whenever supplied (3.9).
   After a legacy start on source 1 to S check width against target
   (SPEC.md 3.1.1, 3.2.1).
 
-**4.2** Missing `title`, `composer`, `writer`, `author` or `name`
-columns default to empty text, and a tune without a `comments` block
-has empty comments. Missing `repeat` means an empty cell (play once).
+**4.2** A missing `title`, `composer`, `writer`, `author` or `name` column
+is an empty text, and a tune without a `comments` block has empty
+comments. A missing `repeat` column is an empty cell: the table plays
+once.
 
 ---
 
 ## 5. Errors
 
-**5.1** Stop at the first form error (4.1) and report one line. For
-the last two conditions report all unstarted sources in block order,
-then all unused transformations in block order, one line each.
+**5.1** Only the first error of the form is reported, as one line (4.1).
+The last two conditions of the table are the exception. They are reported
+for every unstarted source, and then for every unused transformation, both
+in block order.
 
 - LINE is the input line. CELL is the cell from 2.3, preserving each `"`.
 - NAME is the block name as read. For lines beginning `source` or
@@ -419,9 +451,9 @@ then all unused transformations in block order, one line each.
 | Through version 12. Unstarted source | `source N, NAME, is started by no row, and a source a tune does not run is dropped where this form is read` |
 | Versions 7 to 12. Unused transformation | `transformation N, NAME, is used by no row, and a transformation a tune does not map through is dropped where this form is read` |
 
-**5.2** For a whole-number error, WHAT is the column name. Through
-version 12 use `true or false` for `timerReset`, `placeReset` and
-`deferred`. Check these cells as whole numbers.
+**5.2** These cells are read as whole numbers. In the error WHAT is the
+name of the column. For `timerReset`, `placeReset` and `deferred` up to
+version 12 it is `true or false`.
 
 | Block | Cells |
 |---|---|
@@ -434,69 +466,78 @@ version 12 use `true or false` for `timerReset`, `placeReset` and
 | Timer, versions 13 to 15 | `row` and filled numeric fields (`source`, `target`, `prescaler`, `count`, `first`, `last`). Check flags, `claimRestore` and `mapping` separately (3.10). |
 | Timer, through version 12 | `row`, `shape` and selected fields except `mapping` (3.10) |
 
-Report missing or empty numbers when first required (2.4).
+A number that is missing or empty is an error at the first line that needs
+it (2.4).
 
-- Check `version`, `rows` and `rate` at the block's only row.
-- Check `row`, `shape`, `entry` and source values from the first row
-  line. If `value` and `value1` are empty report `value1`.
-- Check legacy timer fields at the first selecting row. Missing
-  `mapping` produces `mapping is "", and this form requires a whole
-  number a part`.
+- `version`, `rows` and `rate` are needed by the one row of their block.
+- `row`, `shape`, `entry` and the values of a source are needed by every
+  line. Where `value` and `value1` are both empty, the error is about
+  `value1`.
+- A field of a timer up to version 12 is needed by the first line whose
+  `shape` uses it. A missing `mapping` is `mapping is "", and this form
+  requires a whole number a part`.
 
-Empty `repeat` means play once. Empty registers and lengths preserve
-values except for the version 12 default of 1.
+**5.3** Step 9 of 4.1 reports every error of the structure (SPEC.md 1.11)
+in the order of SPEC.md 1.12. A file without a `tune` block is an empty
+multi. The line of a tune starts with `tune N: `, and an error of a source
+is reported at each of its starts. In `transformation F, NAME: `, F is the
+number in the list of the tune (3.11), after json.md 6.9 for a version up
+to 12.
 
-**5.3** After 4.1 step 9, report all structure errors (SPEC.md 1.11) in
-SPEC.md 1.12 order. Zero `tune` blocks means an empty multi. Prefix each
-tune line with `tune N: ` and report source errors at every start. In
-`transformation F, NAME: ` use the tune's list number F (3.11),
-following json.md 6.9 through version 12.
-
-**5.4** In 3.1 order, stop at the first text containing a line feed or
-carriage return, a line of the comments included. Escape the value as
-for NAME in SPEC.md 1.12 and report one line.
+**5.4** An emitter goes through the blocks in the order of 3.1, and stops
+at the first text with a line feed or a carriage return in it. This
+includes a carriage return in a line of the comments. The error is one
+line, with the value escaped as a NAME in SPEC.md 1.12.
 
 | Error | Message |
 |---|---|
 | Multiline value | `a value with a line feed or a carriage return in it, which this form cannot write: <value>` |
 
-**5.5** Accept files with writer rule violations (SPEC.md 6, json.md 8.4).
+**5.5** A tune that breaks a rule for writers can be read (SPEC.md 6,
+json.md 8.4).
 
 ---
 
 ## 6. Writing
 
-**6.1** In 3.1 order write `### ` and block name, columns in section 3
-order, then rows. End every line with U+000A. Insert one blank line
-between blocks and none at the end.
+This section is for an emitter whose files are equal, byte for byte, to
+those of the tools.
 
-**6.2** Emit `registers` even without rows. Include all register
-columns and only used sync and length columns per voice. For timers
-with operations, claims or restores emit all 3.9 columns through
-`stop`, and `claimRestore` if a row claims or restores the timer. Emit
-lines in ascending `row` order in each block (3.7, 3.9).
+**6.1** The blocks are in the order of 3.1. Each is `### ` and its name,
+then its columns in the order of section 3, then its rows. Every line ends
+with U+000A. One blank line separates two blocks, and the file ends after
+its last row.
 
-**6.3** Use decimal integers with a sign only for negative values.
-Quote per 2.5. Leave omissions, clear flags and play-once `repeat`
-empty. Write `1` for set flags. Preserve repeated values. Separate
-`rN:k` pairs by single spaces in register order.
+**6.2** `registers` is always there, also without rows. It has a column
+for every register, and for a sync or a sync length only the columns that
+are used. A timer has a block where a row has an operation, a claim or a
+restore on it. That block has every column of 3.9 up to `stop`, and also
+`claimRestore` where a row claims or restores the timer. The lines are in
+the order of their `row` (3.7, 3.9).
 
-**6.4** Re-emitting valid CSV produced by these rules at the same
-write version must reproduce its text exactly.
+**6.3** A number is a decimal integer, with a sign only where it is
+negative. A field that is left out, a clear flag, and the `repeat` of a
+table that plays once are empty cells. A set flag is `1`. A value that
+repeats the kept value is written. The pairs `rN:k` are in register order,
+with one space between them. 2.5 defines the quotes.
+
+**6.4** A file that follows these rules, in the version the tools write,
+is written again as the same text.
 
 ---
 
 ## 7. The two forms
 
-**7.1** Convert the decoded structure using the destination
-[write version](SPEC.md#the-ymxs-format). For older input apply
-the reader rules first, including list renumbering through version
-12 (json.md 6.9). Preserve numbers and text in the decoded tune.
+**7.1** Both files have the same structure, so a conversion reads one and
+writes the other, in the [write version](SPEC.md#the-ymxs-format). A file
+of an older version is first read by the rules for that version, which
+include the new numbers of json.md 6.9 up to version 12. The numbers and
+texts of the tune stay the same.
 
-Match expanded JSON cell i to `row` i. Drop skipped fields and leave
-omitted values empty. Skip `registers` rows without writes, syncs or
-lengths and timer rows without supplied fields. Convert voice `v`
-(`a` to `c`) to V (`A` to `C`) in CSV headings.
+Cell i of a JSON column, after the runs are expanded, is the cell at `row`
+i in the CSV. A -1 there is an empty cell here. A row of the tune that
+leaves everything in a block out has no line in that block. The voice `v`
+in a JSON key, `a` to `c`, is V in a CSV column, `A` to `C`.
 
 | JSON (json.md) | CSV |
 |---|---|
@@ -518,19 +559,20 @@ lengths and timer rows without supplied fields. Convert voice `v`
 | Timer field | Same cell, empty for -1 |
 | `timerT.mapping.rN` | Include `rN:k` in `mapping` for k other than -1 (6.3) |
 
-**7.2** At the same write version, converting valid emitter output
-between forms and back must reproduce the text exactly (6.4,
-json.md 9.9). CSV excludes line feeds and carriage returns in text
-(5.4). For other input preserve the decoded structure.
+**7.2** A file of the tools, converted to the other form and back, is the
+same text again, in the version the tools write (6.4, json.md 9.9). A file
+from elsewhere has the same structure afterwards. A tune whose text has a
+line feed or a carriage return in it cannot be converted to CSV (5.4).
 
 ---
 
 ## 8. The example
 
-**Why is row 2 missing?** In the CSV for
-[*Hydrophobic Sealant*](../README.md#change-where-the-music-loops),
-row 2 lasts one frame. Timer A continues without a new command.
-Match lines across blocks by `row` (7.1).
+**Why is row 2 missing?** In the CSV of
+[*Hydrophobic Sealant*](../README.md#change-where-the-music-loops), row 2
+sets no register, and Timer A plays on without a new operation. The row
+still lasts one frame, but has no line in either block. Lines in two
+blocks belong together where their `row` is the same (7.1).
 
 | Tune row | `registers` | `timerA` |
 |---|---|---|
@@ -539,11 +581,11 @@ Match lines across blocks by `row` (7.1).
 | 3 to 5 | No lines | Start sources 2, 3 and 4 in order |
 | 6 | Set R0, R1, R7 and R8 | Stop before the register writes |
 
-In `registers`, the empty `r8` cell on row 1 and the four missing
-lines correspond to [one JSON run](json.md#1-terms) of five skipped writes.
+In the JSON, the empty `r8` cell on row 1 and the four missing lines are
+[one run](json.md#1-terms) of five cells.
 
-**8.1** [example.csv](tunes/example.csv) encodes the four-row tune
-in [json.md 10](json.md#10-the-example).
+**8.1** [example.csv](tunes/example.csv) is the tune of four rows in
+[json.md 10](json.md#10-the-example).
 
 ```
 ### multi
@@ -577,11 +619,11 @@ row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,l
 3,,,,,,,,,,,1
 ```
 
-**8.2** Quote `title` because it contains a comma.
+**8.2** The `title` is in quotes because it has a comma in it.
 
 | Row | Timer A |
 |---|---|
-| 0 | Start with both resets set and `deferred` clear. Identity `r8:0` needs no `transformation` block. Cut 0 to 1 covers all of `square 13`. |
-| 1 | Repeat prescaler 50 and set count 61 with both resets clear. Fill only `row`, `prescaler` and `count`. |
-| 2 | Omit the timer line. Only `registers` changes, setting R0 and R1. |
-| 3 | Stop. Fill only `row` and `stop`. |
+| 0 | A start with both resets set and `deferred` clear. `r8:0` is the identity, so the tune needs no `transformation` block. The cut 0 to 1 is all of `square 13`. |
+| 1 | A change of the count to 61. The line also sets the prescaler, to the same 50. The other cells are empty, so both resets are clear. |
+| 2 | The effect continues, and the timer has no line. The line in `registers` sets R0 and R1. |
+| 3 | A stop. Only `row` and `stop` are filled. |

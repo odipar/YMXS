@@ -3,14 +3,16 @@
 ## What a release contains
 
 [Download YMXS](https://github.com/odipar/YMXS/releases) for Windows,
-macOS or Linux (x64 or arm64). Each of the six packages includes all
-five tools. A seventh, `wasm`, has them as one WebAssembly module for
-[a web page and Node](../wasm/README.md). Java is optional.
-See [packaging and manifests](tools.md#12-a-release).
+macOS or Linux, on x64 or arm64. Each of these six packages has all five
+tools, and runs without Java. A seventh, `wasm`, has them as one
+WebAssembly module for [a web page and Node](../wasm/README.md).
+[A release](tools.md#12-a-release) describes the files in a package.
 
-For matching instructions, open the command guide at the tool release
-tag. The module `github.com/odipar/ymxs/go` uses the same tag with a
-`go/` prefix.
+The documents on the main branch can be ahead of the release you have.
+For instructions that match your tools, open the documents at the release
+tag below. The Go module `github.com/odipar/ymxs/go` has the same tag with
+`go/` before it. *Write* and *Read* are the structure versions of the
+files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
@@ -20,11 +22,11 @@ See [release notes and the archive](#published).
 
 ## File compatibility
 
-Check `version` in JSON or the CSV `multi` block against the **Read**
-range above. From [structure](SPEC.md#the-ymxs-format) 3 onwards,
-tools read versions 3 through the version they write.
-See the [JSON reader rules](json.md#2-the-file) and
-[CSV columns](csv.md#3-the-blocks).
+**Can my tools read this file?** Compare its `version`, a key in JSON and
+a column of the `multi` block in CSV, with the **Read** range above. Tools
+read every [structure](SPEC.md#the-ymxs-format) from version 3 up to the
+one they write. The rules for older files are in
+[json.md](json.md#2-the-file) and [csv.md](csv.md#3-the-blocks).
 
 | Structure | Change affecting readers |
 |---|---|
@@ -41,21 +43,24 @@ See the [JSON reader rules](json.md#2-the-file) and
 | 4 | Multi-register targets 14 to 24 and source widths up to three. |
 | 3 | Single-register targets 0 to 13. Timer count 0 means 256 divided clock steps per tick. |
 
-**A tune's author and comments.** From 0.17.0 a tune of any
+**The author and comments of a tune.** From 0.17.0 a tune of any
 structure version can have an `author` and `comments` (json.md 3.1,
-csv.md 3.4). Tools through 0.16.0 skip both in JSON, and reject the
+csv.md 3.4). Tools up to 0.16.0 skip both in JSON, and reject the
 `comments` block in CSV.
 
-**Earlier files need conversion.** For 0.1.0 CSV, first export JSON
-with 0.1.0. For structure 2, rename register columns `rows` to
-`registers` and the row count `frames` to `rows`. For structure 3,
-convert timer count 256 to 0. Keep 1 to 255 and unset -1. In a YM
-dump a zero count still means an inactive slot.
+**Files older than structure 4** need a change by hand.
+
+- A CSV file of 0.1.0: export it as JSON first, with the tools of 0.1.0.
+- Structure 2: rename the register columns `rows` to `registers`, and the
+  row count `frames` to `rows`.
+- Structure 3: change a timer count of 256 to 0. Counts 1 to 255, and -1
+  for a count that is not set, stay the same. This is about YMXS files
+  only: in a YM dump a count of 0 is a slot that is off.
 
 ## Published
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
-include historical comparisons, measurements and test counts.
+have the comparisons, measurements and test counts of earlier releases.
 
 ### 0.17.0, 2026-12-22
 
@@ -65,13 +70,14 @@ include historical comparisons, measurements and test counts.
 |---|---|
 | 0.17.0 | 15 |
 
-**Author and comments.** A tune has two optional texts: `author`, who
-made the tune, and `comments`, lines about it (#148). JSON writes each
-where it is not empty. CSV has an `author` column and a `comments`
-block, a row a line (csv.md 3.4). The structure version stays 15.
+**Author and comments.** A tune has two new optional texts: `author`, who
+made the tune, and `comments`, any lines about it (#148). JSON has each
+one where it is not empty. CSV has an `author` column, and a `comments`
+block with one row for each line (csv.md 3.4). The structure version is
+still 15.
 
-**YM import.** `ym-to-ymxs` copies a dump's comment to the comments,
-each CRLF or CR a line feed (ym.md 8.1).
+**YM import.** `ym-to-ymxs` copies the comment of a dump to the comments
+of the tune. Each CRLF or CR becomes a line feed (ym.md 8.1).
 
 ### 0.16.0, 2026-12-21
 
@@ -84,21 +90,23 @@ each CRLF or CR a line feed (ym.md 8.1).
 Version 0.15.0 was prepared and left unpublished. Its changes, structure
 15 and the shorter documents, are in this release.
 
-**Structure 15.** One column a timer, `claimRestore`, replaces `claim`
-and `restore` in JSON and CSV (#135). 1 claims the timer, 2 restores it,
-3 claims and restores it. Playback and frame records are those of
-structure 14.
+**Structure 15.** Each timer has one column `claimRestore`, in place of
+`claim` and `restore`, in JSON and CSV (#135). A 1 claims the timer, a 2
+restores it, and a 3 does both. Playback and frame records are the same as
+in structure 14.
 
-Version 14 files with `claim` and `restore` read as before. A column
-of another version is a form error. The 0.14.1 tools reject version 15.
+Files of version 14, with `claim` and `restore`, read as before. A column
+in a file of the wrong version is an error. The 0.14.1 tools reject
+version 15.
 
-All 28 example and kit tunes, written by the 0.14.1 Go tools as JSON
-and as CSV, read as the same tunes. The JSON of 27 differs from that
-of 0.14.1 in the version alone, and `claims` also has the new column.
+This was checked with all 28 example and kit tunes, written by the 0.14.1
+Go tools as JSON and as CSV. They read as the same tunes. The new JSON
+differs from the old only in the version, and in `claims` also in the new
+column.
 
-**YM import.** `ym-to-ymxs` has one rule for the row a tune repeats to
-(#144, [tools.md 9.2 to 9.4](tools.md#9-ym-to-ymxs)). A script with one
-of the first two calls below needs a change.
+**YM import.** `ym-to-ymxs` has one rule for the row at which a tune
+repeats (#144, [tools.md 9.2 to 9.4](tools.md#9-ym-to-ymxs)). A script
+with one of the first two calls below needs a change.
 
 | Call | 0.14.1 | 0.16.0 |
 |---|---|---|
@@ -110,18 +118,21 @@ of the first two calls below needs a change.
 line for an unknown flag lists `-help` (#143).
 
 **WebAssembly.** A seventh package, `wasm`, runs the five tools in a web
-page or under Node, as a library or a command line (#143). See
-[its guide](../wasm/README.md).
+page or under Node, as a library or as commands (#143). It has
+[a guide](../wasm/README.md).
 
-**Go module.** The commands are packages under `cli`, so another module
-runs them as they are (#143). `cases` has the
-[shared cases](../go/cases/README.md) of `ym-to-ymxs`, for each
-distribution of that tool (#145). In `ym`, `AtRow` returns an error for a
-row outside the dump, and `Said` counts unsupported and missing slots
-separately, with their sum in `Dropped()`.
+**Go module.**
 
-README.md starts from an edit to a tune, and the documents are
-shorter (#138).
+- The commands are packages under `cli`, so another module can run them
+  (#143).
+- `cases` has [test cases](../go/cases/README.md) for any build of
+  `ym-to-ymxs` (#145).
+- In `ym`, `AtRow` returns an error for a row outside the dump.
+- In `ym`, `Said` counts unsupported and missing slots separately.
+  `Dropped()` is their sum.
+
+**Documents.** README.md starts with an edit to a tune, and the documents
+are shorter (#138).
 
 ### 0.14.1, 2026-12-17
 
@@ -131,13 +142,16 @@ shorter (#138).
 |---|---|
 | 0.14.1 | 14 |
 
-All 28 example and kit tunes in this release survived a LibreOffice
-round trip. The 0.14.0 Go tools rejected all 28 saved files. All
-five tools matched 0.14.0 output and reports on the originals and
-twelve dump imports.
+**A CSV file saved by a spreadsheet can be read (#136).** The 0.14.0 Go
+tools rejected all 28 example and kit tunes after LibreOffice had saved
+them. This release reads all 28.
 
-JSON and CSV accept one initial U+FEFF. CSV accepts trailing commas
-on headings and one trailing CR per line. Skip blank lines even with
-commas, except in a `source` or `transformation` block before its
-first row. There, a blank line with a comma supplies an empty row.
-Semicolon separators remain invalid (#136).
+- JSON and CSV can start with one U+FEFF, the byte order mark.
+- In CSV a heading can end with commas, and a line with one CR.
+- A line that is empty, or has only commas, is skipped. In a `source` or
+  `transformation` block before its first row, a line with a comma is an
+  empty row instead.
+- Semicolons as separators are still an error.
+
+On the original files, and on twelve imported dumps, the output and the
+reports of all five tools are the same as in 0.14.0.

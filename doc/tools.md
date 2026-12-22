@@ -1,45 +1,55 @@
 # YMXS command guide
 
-See [the spreadsheet example](../README.md#change-where-the-music-loops).
-For command details see [checking](#6-ymxs-check),
-[CSV conversion](#7-ymxs-json-to-csv-and-ymxs-csv-to-json),
-[merging](#8-ymxs-merge), [YM import](#9-ym-to-ymxs) and
-[pipes](#10-the-pipe). See section 11 for Java and Go, 12 for releases,
-13 for WebAssembly.
+Five command line tools import, check, convert and merge YMXS files.
+
+| Task | Tool | Section |
+|---|---|---|
+| Import a YM dump | `ym-to-ymxs` | [9](#9-ym-to-ymxs) |
+| Check a tune | `ymxs-check` | [6](#6-ymxs-check) |
+| [Edit a tune in a spreadsheet](../README.md#change-where-the-music-loops) | `ymxs-json-to-csv`, `ymxs-csv-to-json` | [7](#7-ymxs-json-to-csv-and-ymxs-csv-to-json) |
+| Put several tunes in one file | `ymxs-merge` | [8](#8-ymxs-merge) |
+| Run one tool after another | All five | [10](#10-the-pipe) |
+| Run the tools in a web page | `ymxs.wasm` | [13](#13-webassembly) |
+
+Sections 1 to 5 describe what the tools have in common: their arguments,
+exit codes, errors and warnings. Sections 11 and 12 are for building and
+releasing the tools.
 
 ---
 
 ## 1. Definitions
 
-**1.1** Each *tool* reads standard input, writes standard output
-and sends diagnostics to standard error.
+**1.1** A *tool* reads standard input, writes its result to standard
+output, and reports on standard error.
 
-**1.2** An *invocation* runs one tool with arguments and input and
-returns an exit code (3.6).
+**1.2** An *invocation* is one run of a tool, with its arguments and its
+input. It returns an exit code (3.6).
 
-**1.3** End each diagnostic *line* with LF. Prefix it with the tool
-name and `: `, except error continuations (4.1). `bin/run` uses
-`run: ` (11.2).
+**1.3** A *line* on standard error starts with the name of the tool and
+`: `, and ends with LF. In an error of several lines only the first has
+the name (4.1). `bin/run` reports under the name `run` (11.2).
 
-**1.4** A *progress line* reports counts (6 to 9). Use singular
-only for 1 (`0 rows`, `1 row`, `2 rows`).
+**1.4** A *progress line* reports counts of what the tool read and wrote
+(6 to 9). Only a count of 1 is singular: `0 rows`, `1 row`, `2 rows`.
 
 **1.5** An *error* ends the invocation (3.6).
 
-**1.6** A *warning* reports a writer rule violation ([SPEC.md](SPEC.md)
-6) without changing output.
+**1.6** A *warning* reports a tune that is valid, but breaks a rule for
+writers ([SPEC.md](SPEC.md) 6). The output is the same as without the
+warning.
 
-**1.7** Read and write *text* as UTF-8 in every locale. Input that is
-not UTF-8 is an error (json.md 8.1, csv.md 5.1). For a CSV file from a
-spreadsheet choose the UTF-8 format on saving. Count UTF-16 code units,
-two per character outside the Basic Multilingual Plane.
+**1.7** *Text* is UTF-8, in every locale. Input that is not UTF-8 is an
+error (json.md 8.1, csv.md 5.1), so choose the UTF-8 format when you save
+a CSV file in a spreadsheet. The length of a text is counted in UTF-16
+code units: two for a character outside the Basic Multilingual Plane, one
+for any other.
 
 ---
 
 ## 2. The five tools
 
-**2.1** For each tool, `bin/<tool>` runs the Java class below.
-Build the Go executable from `go/cmd/<tool>` (11.3).
+**2.1** `bin/<tool>` runs the Java class in this table. The same tool in
+Go is built from `go/cmd/<tool>` (11.3).
 
 | Tool | Input | Output | Java class |
 |---|---|---|---|
@@ -49,102 +59,111 @@ Build the Go executable from `go/cmd/<tool>` (11.3).
 | `ymxs-csv-to-json` | CSV | JSON | `org.ymxs.tool.ToJson` |
 | `ymxs-merge` | Consecutive JSON multis | One JSON multi | `org.ymxs.tool.Merge` |
 
-**2.2** Another Go program can run a tool. Remove the dashes from its
-name for the package under `go/cli` (`ymxsmerge` for `ymxs-merge`).
-`Main()` reads `os.Args` and the standard streams and ends the program
-with the exit code (3.6).
+A *multi* is a file of one or more tunes. The [YMXR package][ymxr]
+includes the same five tools.
+
+[ymxr]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ymxs-tools
+
+**2.2** Another Go program can run a tool too. The package is the name of
+the tool without its dashes, under `go/cli`: `ymxsmerge` for
+`ymxs-merge`. Its `Main()` reads `os.Args` and the standard streams, and
+ends the program with the exit code (3.6).
 
 ---
 
 ## 3. An invocation
 
-The [YMXR package][ymxr] includes the same five tools.
+**3.1 Arguments.** Every tool has the flags `-help` (3.8) and `-silent`
+(3.3). `ym-to-ymxs` also has `-r` and `-rROW` (9.2).
 
-[ymxr]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ymxs-tools
-
-**3.1 Arguments.** Check for help first (3.8). Then remove every
-`-silent`. Only `ym-to-ymxs` accepts other flags (`-r`, `-rROW`, 9.2).
-
-**3.2 Invalid arguments.** Before reading input, exit 2 with the
-diagnostic in 9.2 for `ym-to-ymxs` or this line for any other tool.
+**3.2 Invalid arguments.** For any other argument a tool exits with 2
+before it reads its input. `ym-to-ymxs` reports one of the lines in 9.2,
+and each other tool reports this line.
 
     <tool>: <tool> reads its input on standard input and writes it on standard output. Its flags are -silent and -help.
 
-**3.3 `-silent`.** Suppress progress. Keep warnings and errors.
+**3.3 `-silent`** leaves out the progress lines. Warnings and errors are
+still reported.
 
-**3.4 Read** all input before writing to either stream. On failure
-report `cannot read standard input: ` followed by the failure message.
+**3.4 Reading.** A tool reads all of its input before it writes to either
+stream. Where that fails, it reports `cannot read standard input: ` and
+the message of the failure.
 
-**3.5 Write** output once. On failure report
-`cannot write standard output`.
+**3.5 Writing.** A tool writes its output in one piece. Where that fails,
+it reports `cannot write standard output`.
 
 **3.6 Exit codes.**
 
 | Code | Result |
 |---|---|
-| 0 | Output written and any warnings reported |
-| 1 | Input error reported with empty standard output |
-| 2 | Invalid call or failed read or write |
+| 0 | The output is written, and any warnings are reported |
+| 1 | The input has an error, which is reported. Standard output is empty |
+| 2 | An argument is invalid, or reading or writing failed |
 
-**3.7 Order.** Sections 6 to 9 specify when to report diagnostics
-relative to output.
+**3.7 Order.** Sections 6 to 9 describe which lines a tool reports before
+its output and which after it.
 
-**3.8 `-help`.** If any argument is `-help`, `-h` or `--help`, write
-`go/help/<tool>.txt` to standard output and exit 0. Leave standard
-input and the other arguments unread.
+**3.8 `-help`.** With `-help`, `-h` or `--help` among its arguments, a
+tool writes `go/help/<tool>.txt` to standard output and exits with 0. It
+ignores its other arguments and its input.
 
 ---
 
 ## 4. The errors
 
-**4.1 Report.** Follow 1.3 and 3.6. For 4.3 to 4.5, combine all
-applicable lines of the error and prefix only the first.
+**4.1 Report.** A tool reports an error and exits with 1 (1.3, 3.6). The
+faults of 4.3 to 4.5 are reported together, one a line, and only the
+first line has the name of the tool.
 
     ymxs-check: tune 1: the tune has 4 rows and repeats to row 4
     tune 1: row 0: Timer A: the source has 2 rows and repeats to row 2
 
-**4.2 Form.** Stop at the first form error (json.md 8.1, csv.md 5.1).
-Apply 4.4 and 4.5 to older files before checking the structure.
+**4.2 Form.** An error in the JSON or the CSV itself (json.md 8.1, csv.md
+5.1) ends the check, so only the first is reported. For an older file,
+4.4 and 4.5 come next, and then the structure (4.3).
 
-**4.2.1 JSON** (json.md 7.1). Check `format`, `version`, `tunes`.
-Per tune check row count, sources, transformations, register and sync
-columns, timers A to D, title, composer, writer, author, comments, rate
-and repeat.
+**4.2.1 JSON** is checked in this order (json.md 7.1): `format`,
+`version`, `tunes`. Then for each tune: the row count, the sources, the
+transformations, the register and sync columns, timers A to D, the title,
+composer, writer, author and comments, the rate and the repeat row.
 
-**4.2.2 CSV** (csv.md 4.1). Split blocks and check `multi`. Per tune,
-read non-timer blocks then timer blocks in file order within each
-group, then tune metadata, rate and repeat.
+**4.2.2 CSV** is checked in this order (csv.md 4.1): the split into
+blocks, then `multi`. Then for each tune: the blocks other than timer
+blocks, the timer blocks, both in file order, and then the metadata, the
+rate and the repeat row.
 
-**4.3 Structure.** After all tunes report every SPEC.md 1.11 error
-in 1.12 order (json.md 8.3, csv.md 5.3). Prefix tune lines with
-`tune N: ` starting at 1.
+**4.3 Structure.** Once every tune is read, the tool reports every error
+of SPEC.md 1.11, in the order of SPEC.md 1.12 (json.md 8.3, csv.md 5.3).
+The line of an error in a tune starts with `tune N: `, and the first tune
+is 1.
 
-**4.4 Unstarted sources.** Through version 12 report unused JSON
-`sources` entries or CSV `source` blocks in file order. Skip entries
-equal to a used source (json.md 6.9).
+**4.4 Unstarted sources.** Up to version 12, a source in the JSON
+`sources` list or in a CSV `source` block that no row starts is an error.
+The errors are in file order. A source equal to one that is started is
+allowed (json.md 6.9).
 
-**4.5 Unused transformations.** In versions 7 to 12, after 4.4 report
-transformations absent from all starts and remaps in file order.
-Skip entries equal to a used transformation (json.md 6.9).
-Versions 13 to 15 retain unused sources and transformations. Emit
-an empty list as `"transformations": []` in JSON and omit CSV
-`transformation` blocks.
+**4.5 Unused transformations.** In versions 7 to 12, a transformation
+that no start and no remap uses is an error too, reported after those of
+4.4 and in file order. A transformation equal to a used one is allowed
+(json.md 6.9). From version 13 on, unused sources and transformations are
+valid and are kept. An empty list of transformations is
+`"transformations": []` in JSON, and in CSV its blocks are left out.
 
 ---
 
 ## 5. The warnings
 
-**5.1 Report.** Except on import (9.5), report one line per finding
-in tune order, even with `-silent`. For multiple tunes insert
-`tune N: ` after `warning: `.
+**5.1 Report.** Each warning is one line, in the order of the tunes, and
+`-silent` keeps them. With several tunes, `tune N: ` comes after
+`warning: `. The import of a dump reports no warnings (9.5).
 
     <tool>: warning: <finding>
 
-**5.2 The check.** After validation (4.3), use the order in SPEC.md 6.3
-and messages in 6.5.
+**5.2 The check** comes after the errors (4.3). SPEC.md 6.3 defines the
+order of the warnings, and SPEC.md 6.5 their messages.
 
-**5.3** First two of six warnings for `doc/tunes/warnings.json`
-(SPEC.md 6.6)
+**5.3** For example, these are the first two of the six warnings for
+`doc/tunes/warnings.json` (SPEC.md 6.6).
 
 ```
 ymxs-check: warning: row 2: Timer B starts on R8, where Timer A runs: rule 2 leaves the order of two timers writing one register to the writer
@@ -155,21 +174,22 @@ ymxs-check: warning: row 6: Timer C stops an effect this timer has not started
 
 ## 6. ymxs-check
 
-**6.1** Validate the first JSON value (json.md 7.1, section 4 above).
+**6.1** `ymxs-check` checks a JSON multi for errors (4) and warnings (5),
+and writes its input on unchanged.
 
-**6.2** Emit the complete input text (1.7), including unparsed suffixes.
-For consecutive JSON values use [`ymxs-merge`](#8-ymxs-merge) to
-check every multi.
+**6.2** It checks the first JSON value of the input only. Text after that
+value is written on unread, so check a file of several multis with
+[`ymxs-merge`](#8-ymxs-merge).
 
-**6.3** After output report totals (6.4), warnings (5), then the
-warning count (6.5).
+**6.3** After the output it reports the totals (6.4), the warnings (5) and
+the number of warnings (6.5).
 
-**6.4** Progress line `N tunes, R rows, S sources`. Sum rows and
-listed sources across tunes, including unused sources in versions
-13 to 15.
+**6.4** The totals are `N tunes, R rows, S sources`, for all tunes
+together. S counts the sources in the lists, and so includes the unused
+sources of versions 13 to 15.
 
-**6.5** Final progress line `W warnings` or, for zero,
-`every rule of SPEC.md 6 is satisfied`.
+**6.5** The last line is `W warnings`, or `every rule of SPEC.md 6 is
+satisfied` where there are none.
 
 For `doc/tunes/two-tunes.json`
 
@@ -189,11 +209,12 @@ ymxs-check: every rule of SPEC.md 6 is satisfied
 
 ## 7. ymxs-json-to-csv and ymxs-csv-to-json
 
-**7.1** Validate (4.3), then convert the multi (section 2).
+**7.1** These two tools check a multi for errors (4) and convert it to the
+other form.
 
-**7.2** Report warnings before output and progress afterwards.
-In `N tunes, R rows, C characters in and D out`, use 6.4 for N and R
-and 1.7 for input length C and output length D.
+**7.2** They report warnings before the output and one progress line after
+it: `N tunes, R rows, C characters in and D out`. N and R are the totals
+of 6.4, and C and D the lengths of the input and the output (1.7).
 
 For `doc/tunes/example.json` and `doc/tunes/example.csv`
 
@@ -202,82 +223,88 @@ ymxs-json-to-csv: 1 tune, 4 rows, 821 characters in and 511 out
 ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 ```
 
-**7.3** A round trip preserves the decoded multi. For files emitted
-by the same converter pair it also preserves the bytes (csv.md 7.2).
-With the [0.17.0 tools][release], the version 13 RhYMe export of
-[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) becomes version 15
-on the first conversion to CSV. It stays at 15 on return to JSON.
+**7.3 Does a round trip change a file?** Its tunes stay the same. The
+bytes stay the same too for a file that these tools wrote (csv.md 7.2). A
+file in an older version becomes the current one: with the [0.17.0
+tools][release], the version 13 [RhYMe](https://rhyme.st/) export of
+[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) becomes version 15 on the
+way to CSV, and stays at 15 on the way back.
 
 [release]: https://github.com/odipar/YMXS/releases/tag/v0.17.0
 
-**7.4** Before warnings, reject LF or CR in title, author, composer,
-writer, source name or transformation name, and CR in the comments
-(exit 1, empty output).
+**7.4** CSV cannot encode every line break. An LF or CR in the title,
+author, composer, writer or the name of a source or transformation is an
+error, and so is a CR in the comments. It is reported before any warning.
 
     ymxs-json-to-csv: a value with a line feed or a carriage return in it, which this form cannot write: <value>
 
-Escape `<value>` as in csv.md 5.4.
+`<value>` is escaped as in csv.md 5.4.
 
 ---
 
 ## 8. ymxs-merge
 
-**8.1** Check each successive JSON multi as in `ymxs-check`. Allow
-optional whitespace between values. Stop at the first error. On parse
-failure Java adds a location line (11.5) from ` at [Source: ` to
-`; line: L, column: C]` at the parser position. `ymxs-check` omits it.
+**8.1** `ymxs-merge` reads JSON multis one after another, with or without
+whitespace between them, and checks each as `ymxs-check` does. It stops at
+the first with an error. Where the text is not JSON, the Java tool adds a
+line with the position, from ` at [Source: ` to `; line: L, column: C]`
+(11.5). `ymxs-check` leaves that line out.
 
-**8.2** Emit one JSON multi in input tune order.
+**8.2** The output is one JSON multi, with the tunes in the order of the
+input.
 
-**8.3** For zero values exit 1 with `no tune to merge: a multi is one
-tune at least`. An empty multi is a structure error (4.3).
+**8.3** Input without a multi is an error, `no tune to merge: a multi is
+one tune at least`. A multi without tunes is an error of the structure
+(4.3).
 
-**8.4** Report warnings for the merged multi (5) before output, then
-`N files with T tunes` after output. Count each JSON value as a file.
+**8.4** The warnings of the merged multi (5) come before the output, and
+`N files with T tunes` after it. Each JSON value counts as a file.
 
 ```
 ymxs-merge: 2 files with 2 tunes
 ```
 
-**8.5** Invalid trailing JSON triggers `this is not JSON: ` (8.1),
-exit 1 and empty output.
+**8.5** Text after the last multi that is not JSON is an error too,
+`this is not JSON: ` (8.1).
 
 ---
 
 ## 9. ym-to-ymxs
 
-**9.1** Import YM3!, YM3b, YM5! or YM6! using the
-[JSON write version](SPEC.md#the-ymxs-format) (json.md 2.4).
-Start with empty mappings (SPEC.md 3.6.3). Omit retained timer
-fields (ym.md 8.4). See [import errors][errors].
+**9.1** `ym-to-ymxs` converts a YM3!, YM3b, YM5! or YM6! dump to JSON, in
+the [version the tools write](SPEC.md#the-ymxs-format) (json.md 2.4).
+Every start in the output has an empty mapping (SPEC.md 3.6.3). A timer
+field is left out where the timer already keeps its value (ym.md 8.4).
+A dump can also have [errors][errors].
 
 [errors]: ym.md#3-what-is-an-error-of-a-dump
 
-**9.2 Repeat flags.** Use `-r` to play once or `-rROW` to repeat at a
-row in the dump. With neither, use the repeat row from ym.md 8.3. An
-option overrides the loop frame of the dump, valid or not.
+**9.2 Where does the tune repeat?** At the loop frame of the dump (ym.md
+8.3), unless a flag replaces it, also where that loop frame is invalid.
 
-Parse ROW as signed 32-bit decimal (optional `+` or `-`, then digits
-`0` to `9`). Require 0 to 2,147,483,647. Before reading input, check the
-arguments in order and exit 2 at the first error, with one of these
-lines.
+| Flag | The tune |
+|---|---|
+| `-r` | Plays once |
+| `-rROW` | Repeats at row ROW of the dump |
 
-- An invalid row X.
-- A repeat option Y after the repeat option X, equal or not.
-- An unknown flag X.
+ROW is a decimal number from 0 to 2,147,483,647: digits `0` to `9`, with
+an optional `+` or `-` before them. The tool checks its arguments in order
+before it reads the dump. At the first error it exits with 2 and one of
+these lines, in this order: for a row X that is not such a number, for a
+second repeat flag Y after X, equal or not, and for an unknown flag X.
 
     ym-to-ymxs: X is not a row number
     ym-to-ymxs: X and Y are two repeat options, and one is the most
     ym-to-ymxs: ym-to-ymxs reads a dump on standard input and writes JSON on standard output. Its flags are -rROW, -r, -silent and -help, and "X" is none of them.
 
-**9.3 ROW bounds.** Rows start at 0 (SPEC.md 1.4). Negative numbers
-fail 9.2. For F frames, `-r` writes `"repeat": null`. After reading the
-dump, a ROW ≥ F is an invalid call. Exit 2 with empty standard output.
-An error of the dump (ym.md 3) comes first.
+**9.3** The first row is 0 (SPEC.md 1.4). In a dump of F frames the last
+is F - 1, and a higher ROW is an invalid argument: the tool exits with 2,
+and standard output is empty. An error of the dump (ym.md 3) comes first.
+With `-r` the output has `"repeat": null`.
 
     ym-to-ymxs: row <ROW> is outside the dump, whose rows are 0 to <F - 1>
 
-**9.4 Progress after output.**
+**9.4** The progress line comes after the output.
 
     <format> "<name>" by "<author>", <R> rows at <H> Hz, <S> sources, timers [<timers>]
 
@@ -290,9 +317,9 @@ An error of the dump (ym.md 3) comes first.
 | S | Number of sources started by the rows |
 | `<timers>` | Timers that start sources, in A to D order, separated by `, `. An empty list appears as `[]`. |
 
-Append these clauses in order, the first three only for positive counts
-N (ym.md 9), the last only without a repeat option and for a loop frame
-L past the last row (ym.md 8.3).
+These parts follow, in this order. The first three appear only for a count
+N above 0 (ym.md 9). The last appears for a loop frame L past the last row
+(ym.md 8.3), unless a repeat flag replaces it.
 
 - `, N slots this does not read`
 - `, N frames a recording kept a square wave off its voice`
@@ -303,33 +330,37 @@ L past the last row (ym.md 8.3).
 ym-to-ymxs: YM5! "Circus Attractions #2" by "Mad Max", 4 rows at 50 Hz, 0 sources, timers []
 ```
 
-**9.5** Import skips validation and warnings. For example, it emits
-rates above 125,000 ticks per second. `ymxs-check` rejects them
-(SPEC.md 3.3.4).
+**9.5** The import does not check the tune it writes, and so reports no
+warnings. Check the output with `ymxs-check`: a dump can have a timer
+faster than 125,000 ticks per second, for example, which is an error in a
+tune (SPEC.md 3.3.4).
 
 ---
 
 ## 10. The pipe
 
-**10.1** Pipe standard output to the next tool. From the repository
-root, check Steen's [*Hydrophobic Sealant*](tunes/hydrophobic.ymxs)
-and convert the original JSON to CSV. Diagnostics go to the terminal.
+**10.1** A tool can read the output of the tool before it. This command,
+from the root of the repository, checks Steen's
+[*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) and converts it to CSV.
+What the tools report goes to the terminal.
 
 ```bash
 bin/ymxs-check < doc/tunes/hydrophobic.ymxs | bin/ymxs-json-to-csv > tune.csv
 ```
 
-**10.2** On input error, the next tool receives zero bytes. The shell
-sets pipeline status. For empty input the diagnostics are
+**10.2** Where a tool has an error, its output is empty, and the next tool
+reports an error about its empty input. The first error in the terminal is
+the one to correct. The shell defines the exit code of the whole pipe.
+These are the errors for empty input.
 
 - `ymxs-check` and `ymxs-json-to-csv` report `this is not JSON: EOF`.
 - `ymxs-csv-to-json` reports `the first table is not "### multi"`.
 - `ymxs-merge` reports `no tune to merge: a multi is one tune at least`.
 - `ym-to-ymxs` reports `a header field declares 4 bytes and 0 are left`.
 
-**10.3** To save both versions in one YMXS file after
-[editing the loop](../README.md#change-where-the-music-loops),
-concatenate the inputs in playback order (8.1).
+**10.3** After [editing the loop](../README.md#change-where-the-music-loops)
+you have two versions of a tune. This command puts both in one YMXS file,
+in the order they are listed.
 
 ```bash
 cat doc/tunes/hydrophobic.ymxs loop.ymxs | bin/ymxs-merge > set.ymxs
@@ -339,36 +370,40 @@ cat doc/tunes/hydrophobic.ymxs loop.ymxs | bin/ymxs-merge > set.ymxs
 
 ## 11. The two trees
 
-**11.1** Java sources are in
-[`src/main/java/org/ymxs/`](../src/main/java/org/ymxs)
-and Go sources in [`go/`](../go). See 11.5 for exceptions to json.md
-and csv.md.
+**11.1** The tools exist twice, in Java
+([`src/main/java/org/ymxs/`](../src/main/java/org/ymxs)) and in Go
+([`go/`](../go)). Both write the same bytes and report the same lines,
+except as in 11.5.
 
-**11.2 Java.** Use Maven and Java 23 ([pom.xml](../pom.xml)).
-Each `bin/<tool>` passes its class (2.1) and arguments to
-[`bin/run`](../bin/run). For example, [`bin/ymxs-check`](../bin/ymxs-check)
-runs `org.ymxs.tool.Checking` with all supplied arguments.
+**11.2 Java.** The Java tools need Maven and Java 23
+([pom.xml](../pom.xml)). Each `bin/<tool>` starts [`bin/run`](../bin/run)
+with its class (2.1) and its arguments, and `bin/run` builds the tools
+first where that is needed: where `target/classes/.built` or
+`target/classpath.txt` is missing, or where `pom.xml`, a Java source or a
+help text (3.8) is newer than `.built`.
 
-Rebuild if `target/classes/.built` or `target/classpath.txt` is absent
-or if `pom.xml`, any Java source or any help text (3.8) is newer than
-`.built`.
-
-1. Create `target/.building` to lock the build. Retry each second for
-   180 seconds, then exit 2 with
+1. It creates `target/.building`, a lock against a second build at the
+   same time. Where another build has the lock, it tries again each second
+   for 180 seconds, and then exits with 2 and
    `run: a build has held <lock> for three minutes`.
-2. Recheck under the lock. If needed, run `mvn -q compile`, write
-   `target/classpath.txt` and update `.built`. Release the lock.
-3. Run `java -ea` with `target/classes` and the saved classpath.
+2. With the lock it looks again whether a build is needed. If so, it runs
+   `mvn -q compile`, writes `target/classpath.txt` and updates `.built`.
+   It then releases the lock.
+3. It runs `java -ea` with `target/classes` and the saved classpath.
 
-**11.3 Go.** Use the version in [go.mod](../go/go.mod). From `go/`,
-`go build ./cmd/...` checks that all commands compile. Add
-`-o ../dist/` before `./cmd/...` to save the standalone executables
-([build example](../README.md#building)).
+**11.3 Go.** The Go tools need the Go version in
+[go.mod](../go/go.mod). In `go/`, `go build ./cmd/...` compiles every
+tool, and `go build -o ../dist/ ./cmd/...` also saves the executables
+([example](../README.md#building)).
 
-**11.4 Parity.** `ParityTest` compares Java and Go exit codes, output
-bytes and standard error for each input below. It skips without Go.
-The manual workflow `.github/workflows/test.yml` installs Go and runs
-`bin/suite` (11.6).
+**11.4 How do the two stay the same?** `ParityTest` runs the Java and the
+Go tools on the same inputs, and compares their exit codes, output bytes
+and standard error. The test needs Go, and is skipped without it. The
+workflow `.github/workflows/test.yml`, started by hand, installs Go and
+runs `bin/suite` (11.6).
+
+<details>
+<summary>The inputs that ParityTest compares</summary>
 
 ### YM import
 
@@ -493,60 +528,70 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
   `setNoiseB` report `a source of 1 values a row on setNoiseB, which
   reads 2` (json.md 4.2, csv.md 3.6).
 
-**11.5 Parser differences.** Invalid JSON produces `this is not JSON: `
-and the parser message. For `ymxs-merge`, Java adds a location line.
-Go prints one line (8.1).
+</details>
 
-An unpaired escape such as `\ud800` becomes a lone UTF-16 surrogate
-in Java, encoded as `?` in UTF-8. Go reads U+FFFD. This affects standard
-error and output from `ymxs-json-to-csv` and `ymxs-merge`.
+**11.5 Where do the two differ?** In two places, both in reading JSON.
 
-**11.6 Full suite.** `bin/suite [maven argument ...]` requires Go and
-Node on the path (exit 2). It writes `target/classpath.txt`, runs
-`mvn test` and reports skipped tests (exit 1 for any skips). Bare
-`mvn test` can pass with `PipeTest` and `ParityTest` skipped for lack of
-that file, and `WasmTest` for lack of Go or Node.
+- **Invalid JSON.** After `this is not JSON: ` comes the message of the
+  JSON parser, which is another one in each language. For `ymxs-merge`
+  Java adds a line with the position (8.1).
+- **An unpaired escape**, such as `\ud800`. Java reads a lone UTF-16
+  surrogate and writes it as `?`. Go reads U+FFFD. The difference shows on
+  standard error, and in the output of `ymxs-json-to-csv` and
+  `ymxs-merge`.
+
+**11.6 Full suite.** `bin/suite [maven argument ...]` runs every test. It
+needs Go and Node on the path, and exits with 2 without them. It writes
+`target/classpath.txt`, runs `mvn test`, and exits with 1 if any test was
+skipped. Use it rather than `mvn test`, which can pass while it skips
+`PipeTest` and `ParityTest` for lack of that file, and `WasmTest` for lack
+of Go or Node.
 
 ---
 
 ## 12. A release
 
-**12.1** `release/publish.sh` packages the five Go executables
-(`.exe` on Windows) in `dist/release/ymxs-tools-<platform>-v<version>.zip`
-for `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`, `linux-x64` and
-`linux-arm64`. The seventh target, `wasm`, packages the module and the
-files of `wasm/` (13).
+**12.1** `release/publish.sh [version]` writes one archive for each
+target, `dist/release/ymxs-tools-<target>-v<version>.zip`. Six targets
+have the five Go executables (`.exe` on Windows): `win-x64`, `win-arm64`,
+`osx-x64`, `osx-arm64`, `linux-x64` and `linux-arm64`. The seventh,
+`wasm`, has the module and the files of `wasm/` (13).
 
-**12.2** Pass the version as the sole argument. The default is the
-first `<version>` in `pom.xml`.
+**12.2** Without an argument the version is the first `<version>` in
+`pom.xml`.
 
-**12.3** `OUT` replaces `dist`. `TARGETS` limits the targets to a
-space-separated list. An unknown target causes exit 1 with
+**12.3** Two environment variables change a run. `OUT` is the directory in
+place of `dist`, and `TARGETS` a list of targets separated by spaces. For
+an unknown target the script exits with 1 and
 `publish: <target> is not a platform this builds`.
 
-**12.4** [`release/manifest.sh`](../release/manifest.sh) writes archive
-names, sizes, SHA256 hashes, contents and the source commit to
-`dist/release/MANIFEST.txt`. For a matching macOS or Linux build
-(x64 or arm64), run the packaged tools outside the repository on
-`src/test/resources/packed.ym`. Import, check, convert to CSV and
-back, then report JSON bytes. For a `wasm` build with Node on the path,
-import and check with the module and report JSON bytes.
+**12.4** [`release/manifest.sh`](../release/manifest.sh) writes
+`dist/release/MANIFEST.txt`: the name, size, SHA256 hash and contents of
+each archive, and the source commit. It also tries the archives out.
 
-**12.5** See [release and Go module tags](RELEASES.md).
+- On macOS or Linux it runs the packaged tools for that machine, outside
+  the repository, on `src/test/resources/packed.ym`: import, check, and
+  the conversion to CSV and back. It reports the length of the JSON.
+- With Node on the path it imports and checks the same dump with the
+  `wasm` module, and reports the length of the JSON.
+
+**12.5** [RELEASES.md](RELEASES.md) has the releases and the tags of the
+Go module.
 
 ---
 
 ## 13. WebAssembly
 
-**13.1 The module.** `ymxs.wasm` is `go/wasm` built with `GOOS=wasip1
-GOARCH=wasm`, a WASI preview 1 command with the five tools. The first
-argument is the name of the tool, and the rest are its arguments (3).
-For any other first argument, or none, exit 2 with this line.
+**13.1 The module.** `ymxs.wasm` has the five tools in one WASI preview 1
+command, built from `go/wasm` with `GOOS=wasip1 GOARCH=wasm`. Its first
+argument is the name of a tool, and the rest are the arguments of that
+tool (3). Where the first argument is missing or is another word, the
+module exits with 2 and this line.
 
     ymxs: the first argument is the name of a tool: ym-to-ymxs, ymxs-check, ymxs-csv-to-json, ymxs-json-to-csv, ymxs-merge
 
-**13.2 The files.** [`wasm/`](../wasm) has these files, and each script
-reads the module from its directory.
+**13.2 The files.** These files are in [`wasm/`](../wasm). Each script
+reads the module from the directory it is in.
 
 | File | Use |
 |---|---|
@@ -572,9 +617,8 @@ result is a `Promise` of these fields.
 | `onReport` | Called with each line of standard error as the tool writes it |
 | `signal` | An `AbortSignal`. The `Promise` rejects with an `AbortError`. A page stops the run in progress. Node stops a run before its start. |
 
-**13.4 Parity.** `WasmTest` compares exit codes, output bytes and
-standard error of the module under Node with those of the Go
-executables. It covers the tunes in `doc/tunes`, `packed.ym`, help,
-invalid input and invalid arguments. `src/test/js/ymxs.test.mjs` runs the
-library as Node loads it, and as a page does with a thread for the Web
-Worker.
+**13.4 Tests.** `WasmTest` compares the module under Node with the Go
+executables: exit codes, output bytes and standard error, for the tunes in
+`doc/tunes`, `packed.ym`, help, invalid input and invalid arguments.
+`src/test/js/ymxs.test.mjs` tests the library twice, as Node loads it and
+as a page does, with a thread in place of the Web Worker.

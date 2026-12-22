@@ -2,16 +2,19 @@
 
 # YMXS - edit Atari ST music
 
-Use a spreadsheet to turn a **RhYMe** export into a title screen
-loop. Keep the original for the credits.
+YMXS is a file format for Atari ST music, with tools to check, convert and
+merge its files. The **[RhYMe](https://rhyme.st/)** tracker exports it,
+and you can edit a tune in a spreadsheet. This page makes a loop for a
+title screen that way.
 
 **AI wrote most of YMXS.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
 
 ## Getting started
 
-If you have [YMXR][all], use the included tools. For editing
-alone, unzip [YMXS][tools] and add the tools folder to your `PATH`.
+The tools are part of [YMXR][all], which also makes the program for the
+ST. If you have that, you have them already. For editing alone, unzip
+[YMXS][tools] and add its folder to your `PATH`.
 
 [player]: https://github.com/odipar/YMXR#converting-and-playing
 [all]: https://github.com/odipar/YMXR/releases
@@ -22,40 +25,44 @@ alone, unzip [YMXS][tools] and add the tools folder to your `PATH`.
 
 ## Change where the music loops
 
-Open a terminal in the folder containing Steen's
-[*Hydrophobic Sealant*][song] (`hydrophobic.ymxs`). On Windows, use
-Command Prompt. Convert the RhYMe export from JSON to CSV.
+1. Download Steen's [*Hydrophobic Sealant*][song] (`hydrophobic.ymxs`), a
+   [RhYMe](https://rhyme.st/) export, and open a terminal in its folder.
+   On Windows, use Command Prompt.
+2. Convert the tune to CSV.
 
 ```bash
 ymxs-json-to-csv < hydrophobic.ymxs > tune.csv
 ```
 
-In a spreadsheet, edit two cells under `### tune` in `tune.csv`.
-
-- Set `title` to `Sealant loop` to distinguish the two versions on the ST.
-- Enter `0` in the blank `repeat` cell to loop from the beginning.
-  To skip an intro, enter the row number where the main theme starts.
-
-Leave the `### source` blocks and headings unchanged. Save as
-comma-separated text and convert back to YMXS.
+3. Open `tune.csv` in a spreadsheet and edit two cells under `### tune`.
+   - Set `title` to `Sealant loop`, so that you can tell the two versions
+     apart on the ST.
+   - Enter `0` in the empty `repeat` cell to loop from the beginning. To
+     skip an intro, enter the number of the row where the main theme
+     starts.
+4. Leave the headings and the other blocks as they are. Save as
+   comma-separated text, in UTF-8.
+5. Convert back to YMXS.
 
 ```bash
 ymxs-csv-to-json < tune.csv | ymxs-check > loop.ymxs
 ```
 
-Review any [warnings](doc/SPEC.md#6-the-rules-a-writer-satisfies),
-then [combine both versions in `SET.PRG`][player].
+If the check reports [warnings](doc/SPEC.md#6-the-rules-a-writer-satisfies),
+read them first. Then [put both versions in one program, `SET.PRG`][player].
 
 <a id="reading-and-playback"></a>
 
 ## How a tune works
 
-The player reads one row per **frame**, 50 times a second in
-*Hydrophobic Sealant*. In the `timerA` block of `tune.csv`, row 1
-starts source 1 (`square 15`) on the volume register of voice A.
+The player reads one row of the tune in each **frame**, 50 times a second
+in *Hydrophobic Sealant*. A row sets registers of the sound chip, and
+starts or stops effects on the timers.
 
-While source 1 runs, timer interrupts (**ticks**) write 15 and 0
-alternately. Row 3 switches to source 2.
+An effect writes to the chip between two frames. In the `timerA` block of
+`tune.csv`, for example, row 1 starts source 1 (`square 15`) on the volume
+register of voice A. From then on each interrupt of the timer, a **tick**,
+writes 15 and 0 in turn. Row 3 switches to source 2.
 [Why is row 2 missing?](doc/csv.md#8-the-example)
 
 <details>
@@ -73,9 +80,9 @@ alternately. Row 3 switches to source 2.
 | Restart a square wave | [Sync](doc/conformance/tunes/sync.json) | [Square sync](doc/square-sync.md) |
 | Share a timer with the host | [Claims](doc/conformance/tunes/claims.json) | [Frames](doc/SPEC.md#4-what-a-frame-does) |
 
-See the [command guide](doc/tools.md) for checking and merging tunes.
-For YM5 or YM6 see [effect conversion](doc/ym.md) and
-[loop rules](doc/tools.md#9-ym-to-ymxs).
+The [command guide](doc/tools.md) has every tool. For a YM5 or YM6 file,
+see [how its effects are converted](doc/ym.md) and
+[where it loops](doc/tools.md#9-ym-to-ymxs).
 
 </details>
 
@@ -84,13 +91,16 @@ For YM5 or YM6 see [effect conversion](doc/ym.md) and
 <details>
 <summary>Implementing a reader or player</summary>
 
-[YMXS](doc/SPEC.md) defines the tune and its playback. [JSON](doc/json.md)
-and [CSV](doc/csv.md) encode the tune. A player can use a separate
-binary layout. See the [frame order](doc/SPEC.md#4-what-a-frame-does)
-and [tick order](doc/SPEC.md#5-what-a-tick-does).
+The [specification](doc/SPEC.md) defines a tune and its playback:
+[what a frame does](doc/SPEC.md#4-what-a-frame-does) and
+[what a tick does](doc/SPEC.md#5-what-a-tick-does). A tune is in a
+[JSON](doc/json.md) or a [CSV](doc/csv.md) file, and a player can have a
+binary format of another layout.
 
-Compare [frame records](doc/SPEC.md#7-what-a-recorder-reports) with
-the [conformance kit](doc/conformance). Test timer writes separately.
+To test a player, write a
+[record of each frame](doc/SPEC.md#7-what-a-recorder-reports) and compare
+it with the [conformance kit](doc/conformance). The ticks are not in a
+record, so test them separately.
 
 </details>
 
@@ -99,29 +109,29 @@ the [conformance kit](doc/conformance). Test timer writes separately.
 <details>
 <summary>Building the tools from source</summary>
 
-For the [Java tools](src/main/java/org/ymxs), use Maven and the
-Java release in [pom.xml](pom.xml). From the repository root,
-`mvn test` runs the Java tests. [`bin/suite`](doc/tools.md#11-the-two-trees)
-also prepares the classpath and checks for skipped tests.
+The tools exist in Java and in Go, and both write the same files.
 
-For the [Go tools](go), use the Go version in [go.mod](go/go.mod).
-From the repository root, test and build the commands in `dist/`.
+The [Java tools](src/main/java/org/ymxs) need Maven and the Java release
+in [pom.xml](pom.xml). Run [`bin/suite`](doc/tools.md#11-the-two-trees) for
+every test. `mvn test` alone skips the tests that compare the two.
+
+The [Go tools](go), which are the released ones, need the Go version in
+[go.mod](go/go.mod). This tests them, and builds them in `dist/`.
 
 ```bash
 (cd go && go test ./... && go build -o ../dist/ ./cmd/...)
 ```
 
-For the tools in a web page or under Node, see the
-[WebAssembly module](wasm/README.md).
-
-To use the module in another project, match the
-[release tag](doc/RELEASES.md) for the tools you use. For example,
+For a web page or Node there is a [WebAssembly module](wasm/README.md).
+Another Go project can use the packages, at the
+[release tag](doc/RELEASES.md) of the tools you have:
 
 ```bash
 go get github.com/odipar/ymxs/go@v0.17.0
 ```
 
-See [file compatibility](doc/RELEASES.md#file-compatibility).
+Which files a release reads is under
+[file compatibility](doc/RELEASES.md#file-compatibility).
 
 </details>
 

@@ -608,7 +608,8 @@ public final class Json {
                 });
         // 5.5: from version 13 a -1 leaves the length as it is; in version 12
         // every row has the length of each voice, and 1 is the default. A
-        // length outside 1 to 16 is an error of the tune, and is found later
+        // length outside 1 to 16 is an error of the structure, and is found
+        // later
         int left = version >= CHANGE ? NONE : 1;
         voices(tree, "syncSteps", count, version, version >= STEPS, "sync lengths",
                 version >= CHANGE, (voice, at, value) -> {
@@ -689,7 +690,7 @@ public final class Json {
     }
 
     /** Reads a whole number that fits an int. Any other value is an error of
-     *  the file. */
+     *  the form. */
     private static int whole(JsonNode value, String named) {
         if (!value.isIntegralNumber() || !value.canConvertToInt()) {
             throw new IllegalArgumentException(named

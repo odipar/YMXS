@@ -14,8 +14,8 @@ import (
 	"github.com/odipar/ymxs/go/text"
 )
 
-// made is a YM5! or YM6! dump built here, so that the fields of an input
-// file are in the test (doc/ym.md 2.1 to 2.4).
+// made is a YM5! or YM6! dump that is built here, so that a test shows what
+// is in each input file (doc/ym.md 2.1 to 2.4).
 type made struct {
 	format     string
 	attributes uint32
@@ -23,7 +23,7 @@ type made struct {
 	loop       uint32
 	extra      []byte
 	samples    [][]byte
-	name       string // ISO 8859-1
+	name       string // in ISO 8859-1
 	author     string
 	comment    string
 	frames     [][16]byte
@@ -60,8 +60,8 @@ func (m made) bytes() []byte {
 	return append(out, "End!"...)
 }
 
-// frames is count frames whose R0 differs from frame to frame, with the
-// tones on, the noise off and R13 unwritten.
+// frames returns count frames with tones, without noise, and without a write
+// of R13. R0 is different in each.
 func frames(count int) [][16]byte {
 	out := make([][16]byte, count)
 	for f := range out {
@@ -70,7 +70,7 @@ func frames(count int) [][16]byte {
 	return out
 }
 
-// The kinds of a slot in a YM6! dump (doc/ym.md 4.2).
+// The kinds of effect in a slot of a YM6! dump (doc/ym.md 4.2).
 const (
 	square = iota
 	recording
@@ -78,9 +78,9 @@ const (
 	buzzer
 )
 
-// slot writes effect slot number (0 or 1) of a frame: the kind and the
-// voice, prescaler selector 1, the count, and the data in the volume
-// register of the voice.
+// slot sets effect slot 0 or 1 of a frame: its kind and voice, prescaler
+// selector 1, its count, and its data, which is in the volume register of the
+// voice.
 func slot(frame *[16]byte, number, kind, voice, count, data int) {
 	code, selector, port := 1, 6, 14
 	if number == 1 {
@@ -92,8 +92,8 @@ func slot(frame *[16]byte, number, kind, voice, count, data int) {
 	frame[port] = byte(count)
 }
 
-// ym3 is a YM3 dump: the format, fourteen vectors, and under YM3b the loop
-// frame (doc/ym.md 2.6).
+// ym3 returns a YM3 dump: the format, the values of each of the fourteen
+// registers in turn, and for YM3b the loop frame (doc/ym.md 2.6).
 func ym3(format string, count int, loop uint32) []byte {
 	out := []byte(format)
 	for r := range 14 {
@@ -107,8 +107,8 @@ func ym3(format string, count int, loop uint32) []byte {
 	return out
 }
 
-// stored is a level-0 LHA archive of one stored member, dump, whose header
-// declares its unpacked size (doc/ym.md 2.5).
+// stored returns an LHA archive of level 0 with the dump in it, not
+// compressed (doc/ym.md 2.5).
 func stored(dump []byte) []byte {
 	return declaring(dump, uint32(len(dump)))
 }
@@ -130,14 +130,14 @@ func sum(header []byte) byte {
 	return out
 }
 
-// with is data with the bytes from at replaced.
+// with returns the data with these bytes in place of those from at on.
 func with(data []byte, at int, bytes ...byte) []byte {
 	out := slices.Clone(data)
 	copy(out[at:], bytes)
 	return out
 }
 
-// inputs is every file of input/ and its bytes.
+// inputs returns every file of input/ by its name.
 func inputs(t *testing.T) map[string][]byte {
 	t.Helper()
 	plain := func(count int, loop uint32) made {
@@ -250,15 +250,16 @@ func inputs(t *testing.T) map[string][]byte {
 		"lh1.ym":             with(archive, 1, archive[1]+1, '-', 'l', 'h', '1'),
 		"lh0-level-1.ym":     with(archive, 20, 1),
 		"lh0-text.ym":        stored([]byte("not a dump")),
-		// the count of the first code table is 31, and the most is 19
+		// the first code table has 31 lengths, and at most 19 are allowed
 		"lh5-table.ym": with(packed, int(packed[0])+4, 0xFF),
-		// 1,000 bytes declared of a member of 153
+		// the size field is 1,000 bytes, and the file has 153
 		"lh5-short-size.ym": with(with(packed, 11, 0xE8, 0x03), 1, packed[1]-153+0xE8+0x03),
 	}
 }
 
-// Every file of input/ is the dump built here. A missing one is written,
-// and the run fails, so a new input is a file of the commit.
+// Every file of input/ is equal to the dump that is built here. A file that
+// is not there yet is written, and the test fails, so that it is added to the
+// commit.
 func TestTheInputsAreTheDumpsBuiltHere(t *testing.T) {
 	want := inputs(t)
 	for name, data := range want {
@@ -298,7 +299,7 @@ func names(t *testing.T, folder string) []string {
 	return out
 }
 
-// built is ym-to-ymxs, built for one test.
+// built builds ym-to-ymxs for one test, and returns its path.
 func built(t *testing.T) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "ym-to-ymxs.exe")
@@ -309,9 +310,9 @@ func built(t *testing.T) string {
 	return out
 }
 
-// Every output is a file, a tune that reads and that check accepts, and
-// that is the output of some case. A missing one is written, and the run
-// fails: read it before the commit.
+// Every file of output/ is a tune without errors, and the output of some
+// case. A file that is not there yet is written, and the test fails. Read it
+// before you commit it.
 func TestEveryOutputIsATuneOfACase(t *testing.T) {
 	used := map[string]bool{}
 	tool := ""
@@ -360,8 +361,8 @@ func TestEveryOutputIsATuneOfACase(t *testing.T) {
 	}
 }
 
-// A case has a name of its line alone, and an error has no output and one
-// line of report (doc/tools.md 3.6).
+// Every case has a name that no other case has. A case with an error has no
+// output, and a report of one line (doc/tools.md 3.6).
 func TestACaseIsWhole(t *testing.T) {
 	seen := map[string]bool{}
 	for _, one := range All() {
@@ -393,7 +394,7 @@ func TestTheToolPassesEveryCase(t *testing.T) {
 	}
 }
 
-// A difference in the exit code, the output or the report is a line, and a
+// Compare returns a line for a different exit code, output or report, and a
 // command that does not start is an error.
 func TestADifferenceIsALine(t *testing.T) {
 	one := Case{Name: "one", Exit: 0, Output: []byte("a\nb\n"), Report: "said"}

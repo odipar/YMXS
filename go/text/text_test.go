@@ -25,8 +25,7 @@ func read(t *testing.T, named string) string {
 	return string(said)
 }
 
-// A tune written as text and read back is the text it was, for every file of
-// doc/tunes: the mapping loses no part of a tune, and the layout is one text.
+// Every tune in doc/tunes is written as the same text that it was read from.
 func TestTheTextATuneWasWrittenAsReadsBackToThatText(t *testing.T) {
 	files, err := filepath.Glob("../../doc/tunes/*.json")
 	if err != nil {
@@ -51,7 +50,7 @@ func TestTheTextATuneWasWrittenAsReadsBackToThatText(t *testing.T) {
 	}
 }
 
-// example is the tune of json.md 10, the example as the document has it.
+// example returns the example of json.md 10, as it is in the document.
 func example(t *testing.T) string {
 	t.Helper()
 	said, err := os.ReadFile("../../doc/json.md")
@@ -66,10 +65,9 @@ func example(t *testing.T) string {
 	return found[1]
 }
 
-// The example of json.md 10 is the text this writes for it: version 15, an
-// empty transformations array, a column a field some row sets, the mapping an
-// object of one key a line, the cut of the whole table of its source after
-// the mapping, and the stop last.
+// The example of json.md 10 is written exactly as the document has it. It has
+// an empty array of transformations, only the columns that some row sets, a
+// mapping with one key on each line, then the cut, and the stop last.
 func TestTheExampleOfTheDocumentIsTheTextThisWrites(t *testing.T) {
 	said := example(t)
 	for _, each := range []string{`"version": 15,`, `"transformations": [],`,
@@ -88,8 +86,8 @@ func TestTheExampleOfTheDocumentIsTheTextThisWrites(t *testing.T) {
 	}
 }
 
-// volume is the transformation Vn of SPEC.md 3.6.5: 16 entries, entry k is
-// k × n divided by 15, for the keys 0 to 15.
+// volume returns the transformation Vn of SPEC.md 3.6.5: 16 entries, where
+// entry k is k × n / 15.
 func volume(n int) ymxs.Transformation {
 	entries := make([]int, 16)
 	for k := range entries {
@@ -98,18 +96,16 @@ func volume(n int) ymxs.Transformation {
 	return ymxs.Transformation{Name: fmt.Sprintf("V%02d", n), Entries: entries}
 }
 
-// on is a row that leaves the registers as they are, and the operation on
-// Timer A.
+// on returns a row with this operation on Timer A, and no registers.
 func on(operation ymxs.Operation) ymxs.Row {
 	return ymxs.Row{Registers: map[ymxs.Register]int{},
 		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: operation}}
 }
 
-// fade is a note on setVoiceA, the timer keeping the identity for every
-// register, then two changes of the part of its volume, R8 through V05 then
-// V10, then a stop: the fade of SPEC.md 3.6.5. Its sources and its
-// transformations are lists of the tune, V05 transformation 1 and V10
-// transformation 2.
+// fade returns a short version of the fade of SPEC.md 3.6.5: a note on
+// setVoiceA with the identity for every register, two changes of the part of
+// its volume, R8, to V05 and then V10, and a stop. V05 is transformation 1 of
+// the tune, and V10 transformation 2.
 func fade() ymxs.Tune {
 	note := ymxs.Source{Name: "a note", Table: ymxs.Repeating([][]int{{163, 2, 15},
 		{142, 12, 12}}, 0)}
@@ -128,15 +124,15 @@ func fade() ymxs.Tune {
 		Table:           ymxs.Repeating(rows, 0)}
 }
 
-// faded is the mapping object of the fade as this writes it: the part of R8
-// at each change of the mapping, and -1 at the start and at the stop.
+// faded is the mapping of that fade in the file: the part of R8 where it
+// changes, and -1 at the start and the stop.
 const faded = "\"mapping\": {\n          \"r8\": [-1,1,2,-1]\n        },\n"
 
-// A tune through transformations is written as json.md 3.7, 6.7 and 9.3
-// define: the transformations in the order of the tune's list, name then
-// entries; the mapping an object of a column a register some row sets a part
-// of, one key a line, -1 where a row leaves the part. It reads back to the
-// text it was.
+// A tune with transformations reads back as the text it was. The
+// transformations are in the order of the tune, each with its name and then
+// its entries. The mapping has one key on each line, a column for each
+// register whose part some row sets, with -1 where a row leaves it as it is
+// (json.md 3.7, 6.7, 9.3).
 func TestATuneThroughTransformationsIsWrittenAsTheFormDefines(t *testing.T) {
 	said := text.Write(ymxs.NewMulti(fade()))
 	for _, each := range []string{
@@ -177,9 +173,8 @@ func TestATuneThroughTransformationsIsWrittenAsTheFormDefines(t *testing.T) {
 	}
 }
 
-// The entries of a transformation are 20 values a line, each line after
-// the first at the indent of depth 6 (json.md 9.6): 256 entries are 13
-// lines, the last of 16 values. They read back to the text they were.
+// The entries of a transformation continue on a new line after every 20, so
+// 256 entries are 13 lines, the last with 16 values (json.md 9.6).
 func TestTheEntriesOfATransformationAre20ValuesALine(t *testing.T) {
 	tune := fade()
 	levels := ymxs.Transformation{Name: "levels", Entries: make([]int, 256)}
@@ -207,10 +202,10 @@ func TestTheEntriesOfATransformationAre20ValuesALine(t *testing.T) {
 	}
 }
 
-// The mapping object of a fade of sixteen changes of the part of R8 through
-// V15 to V00 over 21 rows is one key a line, and its column one line of 18
-// elements, the four rows after the last change one run (json.md 1.9, 9.3,
-// 9.6).
+// The mapping of a fade with sixteen changes of the part of R8, from V15 to
+// V00, over 21 rows. It has one key on each line. Its column is one line of
+// 18 elements, since the four rows after the last change are one run (json.md
+// 1.9, 9.3, 9.6).
 func TestTheMappingOfAFadeIsOneKeyALine(t *testing.T) {
 	tune := fade()
 	rows := []ymxs.Row{tune.Table.Rows[0]}
@@ -241,10 +236,9 @@ func TestTheMappingOfAFadeIsOneKeyALine(t *testing.T) {
 	}
 }
 
-// A reader reads a transformation of any number of entries, 0 included,
-// and a count outside 1 to 256 is an error of the structure: the line the
-// check reports after the reading, under the number of the transformation
-// (json.md 3.7, SPEC.md 1.11, 1.12 item 2.3).
+// A reader accepts any number of entries, also 0. One outside 1 to 256 is an
+// error of the structure, which the check reports with the number of the
+// transformation (json.md 3.7, SPEC.md 1.11, 1.12 item 2.3).
 func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	for _, e := range []int{0, 16, 256, 257} {
 		tune := fade()
@@ -273,10 +267,9 @@ func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	}
 }
 
-// The numbers of the transformations in a file are its order (json.md 3.8),
-// and the list of the tune is that order: a file whose transformations come
-// in another order than the rows first map through them reads into a tune
-// of that list, and is written back as it reads.
+// The transformations of a tune are in the order of its file, also where the
+// rows use them in another order. The file is written back in that order
+// (json.md 3.4, 3.8).
 func TestTheTransformationsOfAFileAreTheListOfTheTune(t *testing.T) {
 	said := text.Write(ymxs.NewMulti(fade()))
 	five := regexp.MustCompile(`(?s)        \{"name": "V05".*?\]\},\n`).FindString(said)
@@ -303,8 +296,7 @@ func TestTheTransformationsOfAFileAreTheListOfTheTune(t *testing.T) {
 	}
 }
 
-// A part of the identity is a part a row sets, written 0 in the column of
-// its register and read back as 0 (json.md 6.7).
+// A row can set a part to the identity. The file has it as 0 (json.md 6.7).
 func TestAPartOfTheIdentityIsWritten0(t *testing.T) {
 	tune := fade()
 	tune.Table.Rows[1] = on(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: ymxs.Identity}))
@@ -322,8 +314,7 @@ func TestAPartOfTheIdentityIsWritten0(t *testing.T) {
 	}
 }
 
-// A byte order mark at the start of a file is skipped (json.md 1.3), one
-// mark alone.
+// One byte order mark at the start of a file is skipped (json.md 1.3).
 func TestAByteOrderMarkAtTheStartIsSkipped(t *testing.T) {
 	want, err := text.Read(three)
 	if err != nil {
@@ -350,16 +341,14 @@ func TestATextThatIsNotThisFormIsRefused(t *testing.T) {
 	}
 }
 
-// three is a file of version 3, one value a row and R8 its target.
+// three is a file of version 3, with one value a row and target R8.
 const three = `{"format":"ymxs","version":3,"tunes":[{"title":"","composer":"",
 		"writer":"t","rate":50,"rows":2,"repeat":0,
 		"sources":[{"name":"a tone","repeat":0,"values":[13,0]}],
 		"timerA":{"shape":[0,-1],"target":[8,-1],"source":[1,-1],
 		"prescaler":[50,-1],"count":[60,-1],"timerReset":[1,-1],"placeReset":[1,-1]}}]}`
 
-// A file of version 3 reaches the targets 0 to 13 (json.md 2.4): such a
-// file reads, and a target above 13 in one is an error of the form, one
-// line of json.md 8.1.
+// The highest target in a file of version 3 is 13 (json.md 2.4, 8.1).
 func TestAFileOfTheVersionBeforeThisOneReachesTargets0To13(t *testing.T) {
 	if _, err := text.Read(three); err != nil {
 		t.Fatalf("a file of version 3 reads: %v", err)
@@ -372,10 +361,9 @@ func TestAFileOfTheVersionBeforeThisOneReachesTargets0To13(t *testing.T) {
 	}
 }
 
-// A source whose width differs from its target's registers is an error of
-// the form in a file of version 12 or before, one unprefixed line raised as
-// the start is read, and an error of the structure in a file of this version
-// (json.md 8.1, SPEC.md 1.11).
+// A source with another number of values than its target is an error of the
+// form up to version 12, reported when the start is read. In the current
+// version it is an error of the structure (json.md 8.1, SPEC.md 1.11).
 func TestASourceOfAnotherWidthThanItsTargetIsItsLine(t *testing.T) {
 	wide := `{"format":"ymxs","version":4,"tunes":[{"title":"","composer":"",
 		"writer":"t","rate":50,"rows":1,"repeat":0,
@@ -396,10 +384,9 @@ func TestASourceOfAnotherWidthThanItsTargetIsItsLine(t *testing.T) {
 	}
 }
 
-// In a file of version 6 or before a reader skips a mapping column and a
-// transformations key, and reads every start with the identity for every
-// register of its target; shape 3 there is an error of the form (json.md
-// 2.4).
+// Up to version 6 the transformations and the mapping column are skipped, and
+// every start has the identity for every register of its target. Shape 3 is
+// an error of the form (json.md 2.4).
 func TestAFileOfVersion6ReadsEveryStartWithTheIdentity(t *testing.T) {
 	six := strings.Replace(three, `"version":3`, `"version":6`, 1)
 	skipped := strings.Replace(six, `"placeReset":[1,-1]`,
@@ -429,13 +416,13 @@ func TestAFileOfVersion6ReadsEveryStartWithTheIdentity(t *testing.T) {
 	}
 }
 
-// fadeText is the fade as a file of this version.
+// fadeText returns the fade as a file of the current version.
 func fadeText(t *testing.T) string {
 	t.Helper()
 	return text.Write(ymxs.NewMulti(fade()))
 }
 
-// twelve is the fade as a file of version 12, the shape layout: a start, two
+// twelve is the fade as a file of version 12, which has shapes: a start, two
 // remaps and a stop.
 const twelve = `{"format":"ymxs","version":12,"tunes":[{"title":"a fade","composer":"",
 	"writer":"by hand","rate":50,"rows":4,"repeat":0,
@@ -448,13 +435,12 @@ const twelve = `{"format":"ymxs","version":12,"tunes":[{"title":"a fade","compos
 	"placeReset":[1,-1,-1,-1],"deferred":[0,-1,-1,-1],
 	"mapping":[0,[0,0,1],[0,0,2],-1],"first":[0,-1,-1,-1],"last":[1,-1,-1,-1]}}]}`
 
-// A file of version 12 reads into the structure of this version: a start
-// sets every field, its target and the part of every register of its
-// target, part i of its mapping for register i and the identity for the
-// mapping 0, and a remap is a change of the part i of register i of the
-// target of each start on its timer, both resets clear (json.md 2.4). Its
-// errors of a shape are its lines: a mapping of -1 at a remap, a remap
-// without a mapping column, and a shape outside 0 to 4.
+// The mappings of version 12 (json.md 2.4). A start sets every field: part i
+// of its mapping is for register i of its target, and a mapping of 0 is the
+// identity for all of them. A remap is a change without resets, and part i is
+// for register i of the target of every start on its timer. The errors are a
+// remap with a mapping of -1, a remap without a mapping column, and a shape
+// outside 0 to 4.
 func TestAFileOfVersion12ReadsItsShapes(t *testing.T) {
 	multi, err := text.Read(twelve)
 	if err != nil {
@@ -502,11 +488,12 @@ func TestAFileOfVersion12ReadsItsShapes(t *testing.T) {
 	}
 }
 
-// listed is a file of version 12 whose lists are in another order than the
-// rows start and map through them: sources b, a, a copy of a and a pair p,
-// and transformations t2, t1 and a copy of t1. Timer A starts a, the copy of
-// a and b, through the copy of t1, t1 and t2; Timer B starts p on setToneA,
-// remaps it through t2 and the identity, and starts it on setNoiseA.
+// listed is a file of version 12 whose lists are not in the order in which
+// the rows use them. The sources are b, a, a copy of a, and p, which has two
+// values a row. The transformations are t2, t1 and a copy of t1. Timer A
+// starts a, the copy of a, and b, with the copy of t1, t1 and t2. Timer B
+// starts p on setToneA, has a remap to t2 and the identity, and starts p on
+// setNoiseA.
 const listed = `{"format":"ymxs","version":12,"tunes":[{"title":"lists","composer":"",
 	"writer":"t","rate":50,"rows":3,"repeat":0,
 	"sources":[{"name":"b","repeat":0,"values":[1,0]},
@@ -525,13 +512,12 @@ const listed = `{"format":"ymxs","version":12,"tunes":[{"title":"lists","compose
 	"placeReset":[1,-1,1],"deferred":[0,-1,0],"mapping":[0,[1,0],0],
 	"first":[0,-1,0],"last":[1,-1,1]}}]}`
 
-// A file of version 12 has the lists of SPEC.md 1.9 of version 12: the
-// sources in first-start order, two equal sources one, and the
-// transformations in first-use order, rows, then timers A to D, then parts
-// from part 0, two equal transformations one; a source or a transformation
-// of the file equal to one a row selects is no error of the form. A remap
-// sets part i for register i of the target of each start on its timer, in
-// first-start order (json.md 2.4).
+// From a file of version 12 the lists of the tune are made as SPEC.md 1.9 of
+// version 12 defines: in the order in which the rows first use them, by row,
+// then Timers A to D, then the parts from part 0, with equal ones once. One
+// that no row uses is allowed where it is equal to one that a row does use.
+// In a remap, part i is for register i of the target of every start on its
+// timer (json.md 2.4).
 func TestAFileOfVersion12ListsItsSourcesAndTransformationsAsVersion12Did(t *testing.T) {
 	multi, err := text.Read(listed)
 	if err != nil {
@@ -571,8 +557,8 @@ func TestAFileOfVersion12ListsItsSourcesAndTransformationsAsVersion12Did(t *test
 	}
 }
 
-// seven is a file of version 7: a start on setR8 through transformation 1
-// and a remap of the mapping of no parts.
+// seven is a file of version 7 with a start on setR8 with transformation 1,
+// and a remap to the identity.
 var seven = `{"format":"ymxs","version":7,"tunes":[{"title":"","composer":"",
 	"writer":"t","rate":50,"rows":2,"repeat":0,
 	"sources":[{"name":"square","repeat":0,"values":[13,0]}],
@@ -582,7 +568,7 @@ var seven = `{"format":"ymxs","version":7,"tunes":[{"title":"","composer":"",
 	"prescaler":[50,-1],"count":[60,-1],"timerReset":[1,-1],
 	"placeReset":[1,-1],"deferred":[0,-1],"mapping":[[1],0]}}]}`
 
-// half is 256 entries of key divided by 2, as a JSON array.
+// half returns 256 entries as a JSON array, where entry k is k / 2.
 func half() string {
 	entries := make([]string, 256)
 	for key := range entries {
@@ -591,13 +577,12 @@ func half() string {
 	return "[" + strings.Join(entries, ",") + "]"
 }
 
-// A start of a file of version 7 sets the part of every register of its
-// target, part i of its mapping for register i, the identity where its
-// mapping is 0; a remap sets part i for register i of the target of each
-// start on its timer, and a remap on a timer no row starts a source on sets
-// no part, and the row leaves that timer (json.md 2.4). A mapping of another
-// number of parts than a target of its timer reads is the one line of the
-// first, in row order (json.md 8.1).
+// The mappings of version 7 (json.md 2.4). In a start, part i is for register
+// i of its target, and a mapping of 0 is the identity for all of them. In a
+// remap, part i is for register i of the target of every start on its timer.
+// A remap on a timer without starts is dropped. A mapping with another number
+// of parts than a target on its timer needs is an error of the form, reported
+// for the first such row (json.md 8.1).
 func TestATuneOfVersion7ReadsItsMappings(t *testing.T) {
 	multi, err := text.Read(seven)
 	if err != nil {
@@ -647,12 +632,11 @@ func TestATuneOfVersion7ReadsItsMappings(t *testing.T) {
 	}
 }
 
-// Each error of the form of a transformation and a mapping of a file of
-// version 7 to 12 is its line of json.md 8.1, read in the order of json.md
-// 7.1: the mapping verified as 0 or an array of whole numbers, then an
-// element other than 0 among them, then each element 0 to M; the X of a line
-// the value as JSON text with no white space, each number as the file writes
-// it and the members of an object in file order.
+// The errors of a transformation and a mapping in versions 7 to 12, in the
+// order of json.md 7.1. A mapping must be 0 or an array of whole numbers, an
+// array must have a number other than 0, and each number must be 0 to M. The
+// message has the value as JSON without white space, with each number and the
+// order of the keys as in the file (json.md 8.1).
 func TestAnErrorOfTheFormOfAMappingIsItsLine(t *testing.T) {
 	said := twelve
 	column := `"mapping":[0,[0,0,1],[0,0,2],-1]`
@@ -706,8 +690,8 @@ func TestAnErrorOfTheFormOfAMappingIsItsLine(t *testing.T) {
 	}
 }
 
-// unused is the fade of version 12 with a source x no row starts before its
-// note, and a transformation V01 no row maps through before V05.
+// unused returns the fade in version 12 with a source x that no row starts,
+// before its note, and a transformation V01 that no row uses, before V05.
 func unused(source, transformation string) string {
 	in := strings.Replace(twelve, `"transformations":[`, `"transformations":[{"name": "`+
 		transformation+`", "entries": [0]}, `, 1)
@@ -718,10 +702,10 @@ func unused(source, transformation string) string {
 	return strings.Replace(in, `"source":[1,-1,-1,-1]`, `"source":[2,-1,-1,-1]`, 1)
 }
 
-// In a file of version 7 to 12 a transformation no row maps through is an
-// error of the form, a line for each, after the lines of the unstarted
-// sources (json.md 8.1, tools.md 4.5); a mapping of another number of parts
-// than its target reads is the one line before them.
+// In versions 7 to 12 each transformation that no row uses is an error of the
+// form, with a line after those of the sources that no row starts (json.md
+// 8.1, tools.md 4.5). A mapping with a wrong number of parts is reported
+// before them, alone.
 func TestATransformationNoRowUsesIsAnErrorOfTheForm(t *testing.T) {
 	in := unused("x", "V01")
 	line := "source 1, x, is started by no row, and a source a tune does not run is" +
@@ -742,11 +726,10 @@ func TestATransformationNoRowUsesIsAnErrorOfTheForm(t *testing.T) {
 	}
 }
 
-// The name of a source or of a transformation in a reported line has each
-// line feed as the two characters \n and each carriage return as \r, so
-// the line is one line (SPEC.md 1.12, json.md 8.1): in the prefix of a
-// transformation, in the lines of an unstarted source and an unused
-// transformation, and in each line of the form that writes a name.
+// A line feed or a carriage return in the name of a source or a
+// transformation is written as \n or \r, so that a message is always one
+// line. This is so in an error of the structure and in every error of the
+// form that has a name in it (SPEC.md 1.12, json.md 8.1).
 func TestANameInAReportedLineIsOneLine(t *testing.T) {
 	said := fadeText(t)
 	entries := `"name": "V05", "entries": [0,0,0,1,1,1,2,2,2,3,3,3,4,4,4,5]`
@@ -788,10 +771,9 @@ func TestANameInAReportedLineIsOneLine(t *testing.T) {
 	}
 }
 
-// The X of a line of json.md 8.1 is the value as JSON text: a text as
-// json.md 9.7 escapes it, and an array or an object in place of "an
-// array" and "an object", except where registers or a timer object is an
-// array.
+// A message has the value as JSON: a text with the escapes of json.md 9.7,
+// and an array or an object written out. Only for registers and for a timer
+// that is an array the message has "an array" (json.md 8.1).
 func TestTheValueOfALineIsTheValueAsJSONText(t *testing.T) {
 	said := example(t)
 	for _, one := range []struct{ from, to, line string }{
@@ -815,9 +797,9 @@ func TestTheValueOfALineIsTheValueAsJSONText(t *testing.T) {
 	}
 }
 
-// cuts is a tune of a start of a wave of six rows under the cut of rows 1
-// to 3, a change of the cut to rows 2 to 5, and a stop: the tune of the Java
-// tree's TextTest.cuts.
+// cuts returns a tune that starts a wave of six rows with a cut of rows 1 to
+// 3, changes the cut to rows 2 to 5, and stops. It is the tune of the Java
+// TextTest.cuts.
 func cuts() ymxs.Multi {
 	wave := ymxs.RepeatingSource("wave", []int{0, 5, 10, 15, 10, 5}, 0)
 	rows := []ymxs.Row{
@@ -830,9 +812,9 @@ func cuts() ymxs.Multi {
 		Sources: []ymxs.Source{wave}, Table: ymxs.Once(rows)})
 }
 
-// The cut of a start and of a change are the columns first and last, -1
-// where the row leaves the cut, and a cut is the two together (json.md 6.1,
-// 6.2).
+// The cut of a start or a change is in the columns first and last. Both are
+// -1 where the row leaves the cut as it is, and a row cannot set only one of
+// them (json.md 6.1, 6.2, 6.4).
 func TestACutAndARecutCrossTheForm(t *testing.T) {
 	said := text.Write(cuts())
 	for _, each := range []string{"\"timerReset\": [1,-2],", "\"placeReset\": [1,-2],\n" +
@@ -862,8 +844,8 @@ func TestACutAndARecutCrossTheForm(t *testing.T) {
 	}
 }
 
-// exampleSeven is doc/tunes/example.json in a file of version 7, the shape
-// layout without a cut: a start, a retune and a stop.
+// exampleSeven is doc/tunes/example.json in version 7, which has shapes and
+// no cuts: a start, a retune and a stop.
 const exampleSeven = `{"format":"ymxs","version":7,"tunes":[{"title":"Four rows, one square",
 	"composer":"","writer":"by hand","rate":50,"rows":4,"repeat":0,
 	"sources":[{"name":"square 13","repeat":0,"values":[13,0]}],
@@ -874,10 +856,9 @@ const exampleSeven = `{"format":"ymxs","version":7,"tunes":[{"title":"Four rows,
 	"placeReset":[1,0,-1,-1],"deferred":[0,-1,-1,-1],
 	"mapping":[0,-1,-1,-1]}}]}`
 
-// A file of version 7 has no cut: a reader reads every start under the
-// whole table of its source, a start sets every field, the identity for the
-// register of its target among them, a retune is a change of the prescaler
-// and the count, and a shape of 4 is an error of the form (json.md 2.4, 8.1).
+// A file of version 7 has no cuts, so every start plays its whole source. A
+// start sets every field, and a retune changes the prescaler and the count.
+// Shape 4 is an error of the form (json.md 2.4, 8.1).
 func TestAFileOfVersion7ReadsEveryStartUnderTheWholeTable(t *testing.T) {
 	multi, err := text.Read(exampleSeven)
 	if err != nil {
@@ -913,9 +894,8 @@ func TestAFileOfVersion7ReadsEveryStartUnderTheWholeTable(t *testing.T) {
 	}
 }
 
-// thirteen is a tune of version 13: a start of a square on R8 at row 0, a
-// change of the count at row 1, and a stop at row 2, each timer column a
-// field: the tune of the Java tree's TextTest.
+// thirteen is a tune of version 13: row 0 starts a square on R8, row 1
+// changes the count, and row 2 stops. The Java TextTest has the same tune.
 const thirteen = `{"format":"ymxs","version":13,"tunes":[{"title":"","composer":"",
 	"writer":"t","rate":50,"rows":3,"repeat":0,
 	"sources":[{"name":"square","repeat":0,"values":[13,0]}],
@@ -924,10 +904,10 @@ const thirteen = `{"format":"ymxs","version":13,"tunes":[{"title":"","composer":
 	"count":[60,61,-1],"timerReset":[1,-1,-1],"placeReset":[1,-1,-1],
 	"stop":[-1,-1,1]}}]}`
 
-// A row of version 13 starts where source is other than -1, stops where stop
-// is 1, changes where another column is other than -1, and leaves the timer
-// where every column is -1; an absent column is -1 at every row, and shape
-// is a key a reader skips (json.md 2.2, 6.1, 6.2).
+// In version 13 a row is a start where source is set, a stop where stop is 1,
+// a change where any other column is set, and otherwise leaves the timer as
+// it is. A column that is not in the file counts as -1 in every row. shape is
+// an unknown key, and is skipped (json.md 2.2, 6.1, 6.2).
 func TestARowOfVersion13StartsChangesStopsOrLeavesTheTimer(t *testing.T) {
 	multi, err := text.Read(thirteen)
 	if err != nil {
@@ -988,9 +968,9 @@ func TestARowOfVersion13StartsChangesStopsOrLeavesTheTimer(t *testing.T) {
 	}
 }
 
-// Each error of the form of a timer object of version 13 is its line, the
-// columns read in the order of json.md 6.1, then the row (json.md 6.2, 8.1).
-// The lines are those of the Java tree's TextTest.
+// The errors of a timer in version 13. First each column is checked, in the
+// order of json.md 6.1, and then the row as a whole (json.md 6.4, 8.1). The
+// lines are those of the Java TextTest.
 func TestEachErrorOfARowOfVersion13IsItsLine(t *testing.T) {
 	with := func(pairs ...string) string {
 		said := thirteen
@@ -1052,11 +1032,10 @@ func TestEachErrorOfARowOfVersion13IsItsLine(t *testing.T) {
 	}
 }
 
-// A file of this version lists its sources and its transformations as the
-// tune does, in file order: a source no row starts and a transformation no
-// part selects are read into the tune and written back, and a start and a
-// part select them by number; a source outside the list is an error of the
-// structure (SPEC.md 1.9, json.md 3.4).
+// The sources and transformations of the file are those of the tune, in the
+// same order, also where no row uses them. A start and a mapping select them
+// by number (SPEC.md 1.9, json.md 3.4, 3.5). The number of a source that is
+// not in the list is an error of the structure.
 func TestTheListsOfAFileOfVersion13AreTheListsOfTheTune(t *testing.T) {
 	listed := strings.Replace(strings.Replace(strings.Replace(thirteen, `"sources":[`,
 		`"sources":[{"name":"idle","values":[1]},`, 1), `"transformations":[]`,
@@ -1099,9 +1078,9 @@ func TestTheListsOfAFileOfVersion13AreTheListsOfTheTune(t *testing.T) {
 	}
 }
 
-// A start whose target is -1 runs on the target its timer keeps, and where
-// the timer keeps none it is an error of the structure; an emitter writes -1
-// for a start of no target (SPEC.md 1.7, json.md 6.2).
+// A start with a target of -1 uses the target that its timer keeps. Where the
+// timer does not keep one, that is an error of the structure (SPEC.md 1.7,
+// json.md 6.5).
 func TestAStartOfTarget1RunsOnTheTargetItsTimerKeeps(t *testing.T) {
 	again := strings.Replace(strings.Replace(thirteen, `"source":[1,-1,-1]`,
 		`"source":[1,1,-1]`, 1), "[60,61,-1]", "[60,-1,-1]", 1)
@@ -1126,11 +1105,12 @@ func TestAStartOfTarget1RunsOnTheTargetItsTimerKeeps(t *testing.T) {
 	}
 }
 
-// The mapping of a timer object of this version is an object of a column a
-// register, r0 to r13, each the number of the part a row sets and -1 where
-// it leaves it, read in register order between deferred and first; a key
-// other than those is skipped, and a part outside the transformations of the
-// tune is an error of the structure (json.md 6.7, 8.1).
+// In the current version mapping is an object with a column for each
+// register, r0 to r13. A cell has the number of a transformation, 0 for the
+// identity, or -1 where the row leaves the part as it is. The columns are
+// read after deferred and before first, and another key is skipped. The
+// number of a transformation that the tune does not have is an error of the
+// structure (json.md 6.7, 8.1).
 func TestTheMappingIsAnObjectOfAColumnARegister(t *testing.T) {
 	mapped := strings.Replace(strings.Replace(thirteen, `"transformations":[]`,
 		`"transformations":[{"name":"half","entries":`+half()+`}]`, 1), `"stop"`,
@@ -1210,12 +1190,12 @@ func TestTheMappingIsAnObjectOfAColumnARegister(t *testing.T) {
 	}
 }
 
-// runs is a tune of version 15 of six rows with a run in every kind of
-// column of runs: a register, a sync length, each column of a timer object
-// and a column of its mapping. Timer A starts at row 0, changes its
-// prescaler and its count at row 2 and its mapping at row 3, starts again,
-// deferred, at row 4 and stops at row 5; the column of syncs is 0 and 1
-// without runs. The tune of the Java tree's TextTest.RUNS.
+// runs is a tune of six rows in version 15 that has a run in every kind of
+// column: a register, a sync length, and each column of a timer and of its
+// mapping. Timer A starts in row 0, changes the prescaler and the count in
+// row 2 and the mapping in row 3, has a deferred start in row 4, and stops in
+// row 5. The column of syncs has only 0 and 1, and so no runs. It is the tune
+// of the Java TextTest.RUNS.
 const runs = `{"format":"ymxs","version":15,"tunes":[{"title":"runs","composer":"",
 	"writer":"TextTest","rate":50,"rows":6,"repeat":0,
 	"sources":[{"name":"square","repeat":0,"values":[13,0]}],
@@ -1228,7 +1208,7 @@ const runs = `{"format":"ymxs","version":15,"tunes":[{"title":"runs","composer":
 	"deferred":[-4,1,-1],"mapping":{"r8":[1,-2,0,-2]},"first":[0,-5],
 	"last":[1,-5],"stop":[-5,1]}}]}`
 
-// readRuns is the multi of the text, which reads.
+// readRuns returns the multi in the text, and fails where it has an error.
 func readRuns(t *testing.T, said string) ymxs.Multi {
 	t.Helper()
 	multi, err := text.Read(said)
@@ -1238,10 +1218,10 @@ func readRuns(t *testing.T, said string) ymxs.Multi {
 	return multi
 }
 
-// An element -n of a column of registers, of syncSteps, of a timer object
-// and of its mapping is n cells of -1, and an emitter emits each run of cells
-// of -1 as one element, so the tune read from its runs or from its cells
-// writes the one text (json.md 1.9).
+// In the columns of the registers, the sync lengths, a timer and its mapping,
+// a number -n is n cells of -1. Every run is written as one number. The tune
+// is therefore written in the same way, whether its file had runs or cells
+// (json.md 1.9).
 func TestARunIsReadAndWrittenInEveryColumnOfRuns(t *testing.T) {
 	read := readRuns(t, runs)
 	if !reflect.DeepEqual(read, readRuns(t, expanded(runs))) {
@@ -1292,8 +1272,8 @@ func TestARunIsReadAndWrittenInEveryColumnOfRuns(t *testing.T) {
 	}
 }
 
-// A column of runs alone is a column of -1, as an absent column is, and an
-// emitter leaves it out (json.md 1.9, 5.2, 5.5, 6.1).
+// A column with only runs is the same as a column that is not there, and is
+// not written (json.md 1.9, 5.2, 5.5, 6.1).
 func TestAColumnOfRunsAloneIsAnAbsentColumn(t *testing.T) {
 	alone := strings.NewReplacer(`"r8":[-5,12]`, `"r8":[-5,12],"r9":[-6]`,
 		`"syncSteps":{"a":[-2,4,-3]}`, `"syncSteps":{"a":[-2,4,-3],"b":[-6]}`,
@@ -1307,11 +1287,10 @@ func TestAColumnOfRunsAloneIsAnAbsentColumn(t *testing.T) {
 	}
 }
 
-// The cells of a column, its runs read, are R in number: a run past the last
-// row, or a column of fewer cells, is the line of its length, L the cells
-// once its runs are read, and an element that is not a whole number is the
-// line of the row of its cell (json.md 1.9, 8.1). The lines are those of the
-// Java tree's TextTest.
+// A column has a cell for each row of the tune, after its runs are written
+// out. The message for another length counts these cells, and that for a
+// wrong element has the row of its cell (json.md 1.9, 8.1). The lines are
+// those of the Java TextTest.
 func TestARunPastTheLastRowIsTheLineOfItsLength(t *testing.T) {
 	for _, one := range []struct{ from, to, line string }{
 		{"[56,-4,62]", "[56,-5,62]", "r7 is 7 values long, and the tune has 6 rows"},
@@ -1347,9 +1326,9 @@ func TestARunPastTheLastRowIsTheLineOfItsLength(t *testing.T) {
 	}
 }
 
-// A column of syncs is 0 and 1 without runs, and a column of a file of
-// version 12 or before has an element a cell: there a value below -1 is read
-// as that version reads it (json.md 1.9, 5.3, 5.4).
+// A column of syncs has no runs, and neither has a file up to version 12. A
+// value below -1 is there read as any other wrong value (json.md 1.9, 5.3,
+// 5.4).
 func TestARunIsOfAColumnOfRunsOfVersion13Alone(t *testing.T) {
 	for _, one := range []struct{ in, line string }{
 		{strings.Replace(runs, "[1,0,0,0,0,1]", "[1,0,-2,0,0,1]", 1),
@@ -1367,8 +1346,8 @@ func TestARunIsOfAColumnOfRunsOfVersion13Alone(t *testing.T) {
 	}
 }
 
-// A run is one element of the layout of json.md 9.6: a column wraps after
-// every twentieth element.
+// A run counts as one element for the layout: a column continues on a new
+// line after every 20 elements (json.md 9.6).
 func TestARunIsOneElementOfALine(t *testing.T) {
 	rows := make([]ymxs.Row, 33)
 	for at := range rows {
@@ -1389,13 +1368,13 @@ func TestARunIsOneElementOfALine(t *testing.T) {
 	}
 }
 
-// squeezed is the text without its white space.
+// squeezed returns the text without its white space.
 func squeezed(said string) string {
 	return strings.Join(strings.Fields(said), "")
 }
 
-// expanded is the text with each element -n below -1 of an array written as
-// n elements of -1, the cells of its runs (json.md 1.9).
+// expanded returns the text with every run in an array written out: an
+// element -n below -1 as n elements of -1 (json.md 1.9).
 func expanded(said string) string {
 	var b strings.Builder
 	last := 0
@@ -1416,7 +1395,8 @@ func expanded(said string) string {
 	return b.String()
 }
 
-// before is the text before the first member named, or the whole text.
+// before returns the text before the first one of these keys, or the whole
+// text.
 func before(said, named string) string {
 	if at := strings.Index(said, `"`+named+`"`); at >= 0 {
 		return said[:at]
@@ -1424,11 +1404,10 @@ func before(said, named string) string {
 	return said
 }
 
-// A row's syncs are syncs, a column of 0 and 1 for each voice some row
-// syncs, and the targets syncToneA to syncToneC are 25 to 27; in a file of
-// version 9 or before syncs is an error of the form (json.md 2.4, 5.4). The
-// kit's tune of them, of version 10, writes back as it reads at this
-// writer's version, its timer objects of a column a field.
+// syncs has a column of 0 and 1 for each voice that some row syncs, and the
+// targets syncToneA to syncToneC are 25 to 27. Both are an error of a file
+// before version 10 (json.md 2.4, 5.4, 6.6). The tune of the conformance kit,
+// in version 10, is written in the current version.
 func TestASyncCrossesTheForm(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/sync.json")
 	if err != nil {
@@ -1458,12 +1437,12 @@ func TestASyncCrossesTheForm(t *testing.T) {
 	}
 }
 
-// The sync lengths a row sets are syncSteps, a column for each voice some row
-// sets a length of, -1 where the row leaves it; a row that sets a length of 1
-// has 1. In a file of version 11 or before it is an error of the form, and a
-// value outside 1 to 16 an error of the structure (json.md 2.4, 5.5). The
-// kit's tune of them, of version 12, reads as the lengths its rows set and
-// writes back at this writer's version.
+// syncSteps has a column for each voice whose length some row sets, with -1
+// where a row leaves it as it is. A row can also set 1. The object is an
+// error of a file before version 12, and a length outside 1 to 16 is an error
+// of the structure (json.md 2.4, 5.5). The tune of the conformance kit, in
+// version 12, is written in the current version, with only the lengths that
+// change.
 func TestASyncLengthCrossesTheForm(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/sync-steps.json")
 	if err != nil {
@@ -1537,20 +1516,20 @@ func TestASyncLengthCrossesTheForm(t *testing.T) {
 	}
 }
 
-// twelveSteps is a tune of version 12 of four rows repeating to row 1, with
-// the sync lengths of voice A at its rows 2, 2, 2 and 3 and of voice C 1, 1,
-// 1 and 5 (json.md 5.5).
+// twelveSteps is a tune of version 12 with four rows, which repeats to row 1.
+// The sync lengths of voice A are 2, 2, 2 and 3, and those of voice C 1, 1, 1
+// and 5 (json.md 5.5).
 const twelveSteps = `{"format":"ymxs","version":12,"tunes":[{"title":"t","composer":"",
 	"writer":"TextTest","rate":50,"rows":4,"repeat":1,"sources":[],
 	"transformations":[],"registers":{"r7":[56,-1,-1,-1]},
 	"syncSteps":{"a":[2,2,2,3],"c":[1,1,1,5]}}]}`
 
-// A file of version 12 has the sync length of each voice at each row, and
-// reads as the lengths the rows set, so each frame has the length of its row
-// in every pass: each row sets the length of a voice where it differs from
-// its length at the row before, row 0 from 1, and the repeat row also where
-// it differs from its length at the last row, voice C's 1 there (json.md
-// 5.5).
+// A file of version 12 has the length of every voice in every row. The tune
+// has only the lengths that change, so that each row has the same length as
+// in the file, also when the tune repeats. A row sets a length where it
+// differs from the row before, and before row 0 the length is 1. The repeat
+// row also sets one that differs from the last row, which is the 1 of voice C
+// (json.md 5.5).
 func TestASyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet(t *testing.T) {
 	read, err := text.Read(twelveSteps)
 	if err != nil {
@@ -1580,11 +1559,10 @@ func TestASyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet(t *testing.T) {
 	}
 }
 
-// A file of version 11 has a row's even syncs as evenSyncs, a column of 0
-// and 1 for each voice, each 1 a sync length of 2 at the row, read as a file
-// of version 12 is; in a file of another version it is an error of the form
-// (json.md 2.4, 5.5). The kit's tune of them writes back at this writer's
-// version with the sync lengths its rows set.
+// A file of version 11 has evenSyncs, with a column of 0 and 1 for each
+// voice. A 1 is a sync length of 2 in that row. In another version the object
+// is an error of the form (json.md 2.4, 5.5). The tune of the conformance kit
+// is written in the current version, with the sync lengths.
 func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/even-syncs.json")
 	if err != nil {
@@ -1625,11 +1603,10 @@ func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	}
 }
 
-// syncVoice is a start of a whole period on syncVoiceA: a source of three
-// values a row on Timer A from row 0 with timerReset set, so step 3 starts a
-// whole period and step 5 syncs voice A, at the length 4 row 0 sets (SPEC.md
-// 3.9.5, 4.3); row 1 changes the count and leaves the length, and row 2 sets
-// it to 1 and stops the timer.
+// syncVoice returns a tune with a source of three values a row on syncVoiceA.
+// Row 0 starts it on Timer A with timerReset set and a sync length of 4, so
+// that the start itself syncs voice A (SPEC.md 3.9.5, 4.3). Row 1 changes the
+// count, and row 2 sets the length to 1 and stops the timer.
 func syncVoice() ymxs.Tune {
 	notes := ymxs.Source{Name: "notes", Table: ymxs.Repeating([][]int{{100, 1, 15},
 		{90, 1, 12}}, 0)}
@@ -1647,8 +1624,8 @@ func syncVoice() ymxs.Tune {
 		Sources: []ymxs.Source{notes}, Table: ymxs.Repeating(rows, 0)}
 }
 
-// The targets of a voice's period and its volume after a sync are 28 to 30,
-// and a file of version 12 or before reaches 0 to 27 (json.md 2.4, 6.6).
+// The targets syncVoiceA to syncVoiceC are 28 to 30. Before version 13 the
+// highest target is 27 (json.md 2.4, 6.6).
 func TestASyncVoiceTargetCrossesTheForm(t *testing.T) {
 	written := text.Write(ymxs.Multi{Tunes: []ymxs.Tune{syncVoice()}})
 	if !strings.Contains(written, `"target": [28,-2],`) ||
@@ -1693,9 +1670,9 @@ func TestASyncVoiceTargetCrossesTheForm(t *testing.T) {
 	}
 }
 
-// fourteen is thirteen at version 14, with a claim of Timer A at row 0 and
-// its restore at row 2, and a claim and a restore of Timer D at row 1, a
-// timer of no operation: the tune of the Java tree's TextTest.
+// fourteen is thirteen in version 14, with claims and restores. Row 0 claims
+// Timer A and row 2 restores it. Row 1 claims and restores Timer D, which has
+// no operations. The Java TextTest has the same tune.
 const fourteen = `{"format":"ymxs","version":14,"tunes":[{"title":"","composer":"",
 	"writer":"t","rate":50,"rows":3,"repeat":0,
 	"sources":[{"name":"square","repeat":0,"values":[13,0]}],
@@ -1705,13 +1682,14 @@ const fourteen = `{"format":"ymxs","version":14,"tunes":[{"title":"","composer":
 	"stop":[-1,-1,1],"claim":[1,-1,-1],"restore":[-1,-1,1]},
 	"timerD":{"claim":[-1,1,-1],"restore":[-1,1,-1]}}]}`
 
-// fifteen is the tune of fourteen at version 15, its claims and its restores
-// in one column a timer.
+// fifteen is the same tune in version 15, where each timer has one column for
+// claims and restores.
 var fifteen = strings.NewReplacer(`"version":14`, `"version":15`,
 	`"claim":[1,-1,-1],"restore":[-1,-1,1]`, `"claimRestore":[1,-1,2]`,
 	`"claim":[-1,1,-1],"restore":[-1,1,-1]`, `"claimRestore":[-1,3,-1]`).Replace(fourteen)
 
-// with is said with each pair replaced once, a pair said has.
+// with returns the text with each pair replaced once, and fails where the
+// text does not have it.
 func with(t *testing.T, said string, pairs ...string) string {
 	t.Helper()
 	for at := 0; at < len(pairs); at += 2 {
@@ -1723,9 +1701,10 @@ func with(t *testing.T, said string, pairs ...string) string {
 	return said
 }
 
-// A row's claims and restores are the column claimRestore of a timer object,
-// after stop, 1 for a claim plus 2 for a restore, emitted where some row
-// claims or restores the timer (json.md 6.1, 6.3).
+// claimRestore is 1 where a row claims the timer, 2 where it restores it, and
+// 3 for both. It comes after stop, and is written only where some row has
+// one. Such a timer is in the file also without operations (json.md 6.1,
+// 6.3).
 func TestAClaimAndARestoreCrossTheForm(t *testing.T) {
 	multi, err := text.Read(fifteen)
 	if err != nil {
@@ -1760,9 +1739,8 @@ func TestAClaimAndARestoreCrossTheForm(t *testing.T) {
 	}
 }
 
-// A file of version 14 has the claims and the restores of a timer in two
-// columns, claim and restore, each 1 at a row that sets it, and reads as the
-// tune of version 15 (json.md 2.4, 6.1).
+// A file of version 14 has two columns, claim and restore, with a 1 where a
+// row does so. It reads as the same tune as in version 15 (json.md 2.4, 6.1).
 func TestAFileOfVersion14HasTheClaimsAndTheRestoresInTwoColumns(t *testing.T) {
 	for _, pair := range [][2]string{
 		{fourteen, fifteen},
@@ -1784,10 +1762,10 @@ func TestAFileOfVersion14HasTheClaimsAndTheRestoresInTwoColumns(t *testing.T) {
 	}
 }
 
-// A claim or a restore column of another version is an error of the form,
-// claim, then restore, then claimRestore, and a cell of claimRestore is 1, 2,
-// 3 or -1, verified after the stop of its row (json.md 2.4, 6.4, 7.1, 8.1).
-// The lines are those of the Java tree's TextTest.
+// A column of another version is an error of the form. The columns are
+// checked in the order claim, restore, claimRestore. A cell of claimRestore
+// is 1, 2, 3 or -1, and is checked after the stop of its row (json.md 2.4,
+// 6.4, 7.1, 8.1). The lines are those of the Java TextTest.
 func TestAClaimColumnOfAnotherVersionIsAnError(t *testing.T) {
 	const both = `"claimRestore":[1,-1,2],"restore":[-1,-1,1]`
 	for _, one := range []struct{ in, line string }{
@@ -1839,9 +1817,9 @@ func TestAClaimColumnOfAnotherVersionIsAnError(t *testing.T) {
 	}
 }
 
-// An author and comments are optional texts: a file without them reads
-// them empty, a file of any version reads them, and a value other than a
-// text is an error of the form (json.md 3.1, 3.2, 8.1).
+// author and comments are optional in every version, and empty where the file
+// does not have them. A value that is not a text is an error of the form
+// (json.md 3.1, 3.2, 8.1).
 func TestAnAuthorAndCommentsAreOptionalTexts(t *testing.T) {
 	credited := strings.Replace(exampleSeven, `"composer":""`,
 		`"author":"Steen","composer":"","comments":"one\ntwo"`, 1)

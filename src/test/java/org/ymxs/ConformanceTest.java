@@ -16,7 +16,8 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Tune;
 
-/** Compare kit metadata with the inputs and records with the reference files. */
+/** Compares the list of the conformance kit with its tunes, and the records
+ *  with those that {@link Record} makes. */
 class ConformanceTest {
 
     private static final Path KIT_AT = Path.of("doc/conformance");
@@ -43,7 +44,7 @@ class ConformanceTest {
             new Source("kept", 1, 17),
             new Source("claims", 1, 11));
 
-    /** The tune the source names, read out of the kit. */
+    /** The tune of this case, read from the kit. */
     private static Tune tune(Source source) throws IOException {
         return Tunes.tune(Text.read(Files.readString(
                 KIT_AT.resolve("tunes").resolve(source.name() + ".json"))), source.tune());

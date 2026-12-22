@@ -38,7 +38,7 @@ func Multi(multi ymxs.Multi) []string {
 	return said
 }
 
-// Tune returns the errors of the tune, in the order of SPEC.md 1.12: the
+// Tune returns the errors of the structure, in the order of SPEC.md 1.12: the
 // rate, the table, the transformations, then the rows. An error of a
 // transformation starts with its number and name.
 func Tune(tune ymxs.Tune) []string {

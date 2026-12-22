@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// Each command under go/cmd has a text, which begins with the name of the
-// tool and ends with the URL of tools.md, and each text has a command.
+// Each command in go/cmd has a help text, and each text has a command. A text
+// begins with the name of the tool and ends with the URL of tools.md.
 func TestEachCommandHasAText(t *testing.T) {
 	commands, err := os.ReadDir("../cmd")
 	if err != nil {
@@ -38,8 +38,8 @@ func TestEachCommandHasAText(t *testing.T) {
 	}
 }
 
-// Each of the three names is the flag, at any place among the arguments; an
-// argument that begins with one of them is another flag.
+// Each of the three names is the help flag, at any place among the arguments.
+// An argument that only begins with one is another flag.
 func TestAsked(t *testing.T) {
 	for _, args := range [][]string{{"-help"}, {"-h"}, {"--help"}, {"-zz", "-h"},
 		{"-r2", "--help"}} {

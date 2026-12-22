@@ -15,21 +15,15 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * The example tune against the documents that quote it.
+ * Compares the example tune with the documents that quote it. json.md 10.1
+ * must be equal to {@code doc/tunes/example.json}, and csv.md 8.1 to
+ * {@code doc/tunes/example.csv}.
  *
- * <p>json.md 10.1 quotes {@code doc/tunes/example.json} whole and csv.md
- * 8.1 quotes {@code doc/tunes/example.csv} whole. A quoted file is a
- * second copy of it, and a reader of the form reads that copy, so
- * this requires each block equal to the file it quotes: a tune written
- * again moves both.
- *
- * <p>{@code RecordTest} reads the record of that tune out of SPEC.md 7.6
- * the same way, and {@code ParityTest} crosses every tune of
- * {@code doc/tunes} both ways.
+ * <p>{@code RecordTest} does the same for its record, in SPEC.md 7.6.
  */
 final class ExampleTest {
 
-    /** The first fenced block of the document, its fences off. */
+    /** The first fenced block of the document, without its fences. */
     private static String fenced(Path at) throws IOException {
         List<String> lines = Files.readAllLines(at);
         int from = -1;
@@ -49,7 +43,7 @@ final class ExampleTest {
         throw new AssertionError(at + " has a fenced block that does not end");
     }
 
-    /** The block after the clause named, its fences off. */
+    /** The block after this clause, without its fences. */
     private static String quoted(Path at, String clause) throws IOException {
         List<String> lines = Files.readAllLines(at);
         int from = -1;
@@ -90,11 +84,10 @@ final class ExampleTest {
                 "csv.md 8.1 quotes another tune than doc/tunes/example.csv");
     }
 
-    /** The table of json.md 10.3 against the tune file, its runs read
-     *  (json.md 1.9): a row of the table is an operation of the file, or a
-     *  remap a row from its first row to its last, with the source, the
-     *  target, the parts and the transformations it lists, and every
-     *  operation of the file is in a row of the table. */
+    /** Compares the table of json.md 10.3 with the tune. Each row is one
+     *  operation, or the remaps in a range of rows, with its source, target,
+     *  parts and transformations. Every operation of the tune must be in the
+     *  table. */
     @Test
     void theFadeTableMatchesTheTuneFile() throws IOException {
         String document = Files.readString(Path.of("doc/json.md"));
@@ -159,8 +152,8 @@ final class ExampleTest {
                 .map(match -> match.group(1)).toList();
     }
 
-    /** The names of the transformations {@code parts} select, in order: a
-     *  part of 0 is the identity, and -1 is no list of parts. */
+    /** The names of the transformations that {@code parts} select, in order.
+     *  Those of 0 and -1 are left out. */
     private static List<String> selected(JsonNode tune, List<JsonNode> parts) {
         List<String> out = new ArrayList<>();
         for (JsonNode list : parts) {
@@ -174,8 +167,8 @@ final class ExampleTest {
         return out;
     }
 
-    /** Each timer and row at which some column of a timer object of {@code
-     *  tune} is other than -1, in the order of their text. */
+    /** Every timer and row with an operation, a claim or a restore, sorted as
+     *  text. */
     private static List<String> operations(JsonNode tune) {
         List<String> out = new ArrayList<>();
         for (YMXS.Timer timer : YMXS.Timer.values()) {
@@ -195,9 +188,8 @@ final class ExampleTest {
         return out.stream().sorted().toList();
     }
 
-    /** The parts a start of {@code timer} sets at row {@code at}, in the
-     *  order of the registers of its target, out of the column of each
-     *  register of the mapping object (json.md 6.7). */
+    /** The parts that a start of {@code timer} in row {@code at} sets, in the
+     *  order of the registers of its target (json.md 6.7). */
     private static JsonNode parts(JsonNode timer, int at) {
         com.fasterxml.jackson.databind.node.ArrayNode out =
                 new ObjectMapper().createArrayNode();

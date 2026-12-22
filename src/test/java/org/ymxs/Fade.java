@@ -16,21 +16,18 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
 /**
- * The tunes of the note of SPEC.md 3.6.5, built for the tests of each
- * form, of the check and of the record: a fade of voice A, a change of the
- * part of its volume a frame through {@code V15} to {@code V0}, and a start
- * that maps the volume of {@code setVoiceA} alone.
+ * The tunes of SPEC.md 3.6.5: a fade of voice A, which changes the part of
+ * its volume in each frame, from {@code V15} to {@code V0}, and a start of
+ * {@code setVoiceA} with a transformation for only the volume.
  */
 final class Fade {
 
     private Fade() {}
 
-    /** The number of entries of {@code Vn}, one a volume of a voice: its
-     *  keys are 0 to 15. */
+    /** The number of entries of {@code Vn}, one for each volume, 0 to 15. */
     static final int VOLUMES = 16;
 
-    /** {@code Vn} of SPEC.md 3.6.5: 16 entries, entry k k × n divided by
-     *  15, for the keys 0 to 15. */
+    /** {@code Vn} of SPEC.md 3.6.5: 16 entries, where entry k is k × n / 15. */
     static Transformation volumes(int n) {
         List<Integer> entries = new ArrayList<>();
         for (int key = 0; key < VOLUMES; key++) {
@@ -39,36 +36,35 @@ final class Fade {
         return new Transformation("V" + n, entries);
     }
 
-    /** A note on voice A: a tone period of 284 and a volume of 15, one
-     *  row repeating to row 0. */
+    /** A note on voice A with a period of 284 and a volume of 15, in one row
+     *  that repeats. */
     static final Source NOTE = new Source("note", Tunes.repeating(
             List.of(List.of(28, 1, 15)), 0));
 
-    /** A chord of two rows on voice A, its volumes 15 and 12. */
+    /** A chord of two rows on voice A, with volumes 15 and 12. */
     static final Source CHORD = new Source("chord", Tunes.repeating(
             List.of(List.of(28, 1, 15), List.of(214, 0, 12)), 0));
 
-    /** A start of {@code source} on {@code setVoiceA} through
-     *  {@code mapping}, at 64 ticks a second, both resets set. */
+    /** A start of {@code source} on {@code setVoiceA} with {@code mapping},
+     *  at 64 ticks a second and with both resets. */
     static Start voice(Source source, Map<Register, Integer> mapping) {
         return Lists.start(new SetVoice(Voice.A, false), source,
                 Tunes.retune(Prescaler.BY_200, 192, true, true), false, mapping);
     }
 
-    /** The part of the volume of voice A, R8, through {@code Vn}. */
+    /** A mapping with {@code Vn} for the volume of voice A, R8. */
     static Map<Register, Integer> volume(int n) {
         return Lists.through(Register.R8, volumes(n));
     }
 
-    /** The rows the fade has. */
+    /** The number of rows of the fade. */
     static final int ROWS = 23;
 
     /**
-     * The fade: row 0 starts the note, the timer keeping the identity for
-     * every register, rows 1 to 16 change the part of its volume through
-     * {@code V15} down to {@code V0}, rows 17 to 21 leave it at {@code V0},
-     * and row 22 stops it and sets the volume to 0. It plays once, at 50
-     * Hz.
+     * The fade. Row 0 starts the note with the identity for every register.
+     * Rows 1 to 16 change the part of its volume, from {@code V15} to
+     * {@code V0}. Rows 17 to 21 are empty, and row 22 stops the timer and
+     * sets the volume to 0. It plays once, at 50 Hz.
      */
     static Tune tune() {
         List<Row> rows = new ArrayList<>();
@@ -84,8 +80,8 @@ final class Fade {
         return Lists.tune("a fade", "", "Fade", 50, Tunes.once(rows));
     }
 
-    /** The chord through {@code V5} on its volume alone, started at row
-     *  0 of two rows that repeat to row 0. */
+    /** The chord with {@code V5} for its volume. Row 0 of two starts it, and
+     *  the tune repeats to that row. */
     static Tune wide() {
         return Lists.tune("a quieter chord", "", "Fade", 50, Tunes.repeating(List.of(
                 new Row(Map.of(Register.R7, 62), Map.of(Timer.A, voice(CHORD, volume(5))), Set.of(), Map.of(), Set.of(), Set.of()),

@@ -22,13 +22,13 @@ import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Tune;
 
 /**
- * The sources and the transformations of a tune a test builds. A start
- * selects a source, and a mapping a transformation, by the number {@link
- * #source} and {@link #transformation} return for it, one number for equal
- * values; {@link #tune} then lists those its rows select and numbers them
- * from 1 in first-use order: rows in order, timers A to D,
- * the source of a start, then the parts of a mapping in register order.
- * Copy from frame and the identity are 0 throughout.
+ * Makes the lists of a tune that a test builds. A test selects a source or a
+ * transformation with the number that {@link #source} or
+ * {@link #transformation} returns for it, which is the same for equal values.
+ * {@link #tune} then makes a tune with only those that its rows select,
+ * numbered from 1 in the order of first use. That order is by row, then
+ * Timers A to D, then the source of a start, then the parts of a mapping in
+ * the order of the registers. Copy from frame and the identity are always 0.
  */
 final class Lists {
 
@@ -37,7 +37,7 @@ final class Lists {
 
     private Lists() {}
 
-    /** The number a start of a test selects {@code source} by. */
+    /** The number for {@code source} in a start. */
     static synchronized int source(Source source) {
         int at = SOURCES.indexOf(source);
         if (at < 0) {
@@ -47,8 +47,7 @@ final class Lists {
         return at + 1;
     }
 
-    /** The number a mapping of a test selects {@code transformation}
-     *  by. */
+    /** The number for {@code transformation} in a mapping. */
     static synchronized int transformation(Transformation transformation) {
         int at = TRANSFORMATIONS.indexOf(transformation);
         if (at < 0) {
@@ -58,7 +57,7 @@ final class Lists {
         return at + 1;
     }
 
-    /** The part of {@code register} through {@code transformation}. */
+    /** A mapping with {@code transformation} for {@code register}. */
     static Map<Register, Integer> through(Register register, Transformation transformation) {
         return Map.of(register, transformation(transformation));
     }
@@ -72,8 +71,8 @@ final class Lists {
         return out;
     }
 
-    /** The parts of the registers of {@code target}, part i of {@code
-     *  parts} for register i, null the identity. */
+    /** A mapping for the registers of {@code target}, in its order. A null in
+     *  {@code parts} is the identity. */
     static Map<Register, Integer> on(Target target, @Nullable Transformation... parts) {
         Map<Register, Integer> out = new EnumMap<>(Register.class);
         List<Register> registers = Tunes.registers(target);
@@ -84,9 +83,9 @@ final class Lists {
         return out;
     }
 
-    /** The start of {@code source} on {@code target} at the prescaler, the
-     *  count and the resets of {@code rate}, through {@code mapping}, under
-     *  the whole table of the source. */
+    /** A start of {@code source} on {@code target}, with the prescaler, the
+     *  count and the resets of {@code rate}, and a cut of the whole source.
+     */
     static Start start(Target target, Source source, Change rate, boolean deferred,
                        Map<Register, Integer> mapping) {
         return new Start(source(source), Optional.of(target), deferred, new Change(
@@ -94,7 +93,7 @@ final class Lists {
                 rate.timerReset(), rate.placeReset()));
     }
 
-    /** The start of {@code source} on {@code target} setting every field. */
+    /** A start of {@code source} on {@code target} that sets every field. */
     static Start starting(Target target, Source source, Prescaler prescaler, int count,
             boolean timerReset, boolean placeReset, boolean deferred,
             Map<Register, Integer> mapping, Cut cut) {
@@ -102,21 +101,20 @@ final class Lists {
                 placeReset, deferred, mapping, cut);
     }
 
-    /** The start of copy from frame on {@code target} setting every
-     *  field. */
+    /** A start of copy from frame on {@code target} that sets every field. */
     static Start copying(Target target, Prescaler prescaler, int count, boolean timerReset,
             boolean placeReset, boolean deferred, Map<Register, Integer> mapping, Cut cut) {
         return Tunes.starting(Tunes.FRAME, target, prescaler, count, timerReset, placeReset,
                 deferred, mapping, cut);
     }
 
-    /** A tune of these rows, the three texts empty. */
+    /** A tune with these rows, and empty texts. */
     static Tune tune(int rate, Table<Row> table) {
         return tune("", "", "", rate, table);
     }
 
-    /** A tune of these rows, its sources and its transformations those
-     *  the rows select, numbered in first-use order. */
+    /** A tune with these rows. Its sources and transformations are those that
+     *  the rows select, numbered in the order of first use. */
     static synchronized Tune tune(String title, String composer, String writer, int rate,
                                   Table<Row> table) {
         List<Source> sources = new ArrayList<>();
@@ -140,16 +138,15 @@ final class Lists {
                 new Table<>(rows, table.repeat()));
     }
 
-    /** {@code tune} with these rows, whose sources and transformations are
-     *  numbers of the lists of {@code tune}. {@link #tune} reads the numbers
-     *  of {@link #source}, so the rows of a tune it returns come here. */
+    /** {@code tune} with these rows, whose numbers are already those of its
+     *  lists. {@link #tune} would read them as those of {@link #source}. */
     static Tune withRows(Tune tune, List<Row> rows) {
         return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
                 tune.sources(), tune.transformations(),
                 new Table<>(rows, tune.table().repeat()));
     }
 
-    /** The change with its parts numbered into {@code transformations}. */
+    /** The change with the numbers of its mapping in {@code transformations}. */
     private static Change change(Change change, List<Transformation> transformations) {
         Map<Register, Integer> mapping = new EnumMap<>(Register.class);
         for (Map.Entry<Register, Integer> one : Tunes.ordered(change.mapping()).entrySet()) {
@@ -160,7 +157,8 @@ final class Lists {
                 change.timerReset(), change.placeReset());
     }
 
-    /** The number of {@code value} in {@code list}, added where absent. */
+    /** The number of {@code value} in {@code list}. A value that is not in
+     *  the list yet is added at the end. */
     private static <T> int number(List<T> list, T value) {
         int at = list.indexOf(value);
         if (at < 0) {

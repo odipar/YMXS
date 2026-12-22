@@ -2,11 +2,9 @@ package ymxs
 
 import "testing"
 
-// Two sources are equal where they have one name, equal rows and one repeat
-// row. Two tables of one length and repeat whose rows begin at one element
-// of one array are equal without a read of the rows; any other pair of
-// tables of one length and repeat is read row by row up to the first row
-// that differs.
+// Two sources are equal where they have the same name, rows and repeat row.
+// Where both use the same array the rows are not compared. Otherwise they are
+// compared up to the first row that differs.
 func TestSourceEqualReadsTheRowsOfTwoArraysAlone(t *testing.T) {
 	x := [][]int{{1}, {2}, {3}, {4}}
 	copied := func(rows [][]int) [][]int {

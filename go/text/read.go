@@ -224,8 +224,8 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 			return ymxs.Tune{}, err
 		}
 	}
-	// A count below 1 is an error of the tune, and is found later (SPEC.md
-	// 1.11).
+	// A count below 1 is an error of the structure, and is found later
+	// (SPEC.md 1.11).
 	registers := make([]map[ymxs.Register]int, max(rows, 0))
 	operations := make([]map[ymxs.Timer]ymxs.Operation, max(rows, 0))
 	shapes := make([]map[ymxs.Timer]Shape, max(rows, 0))
@@ -277,8 +277,8 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	}
 	// json.md 5.5: from version 13 a -1 leaves the length as it is; in
 	// version 12 every row has the length of each voice, and 1 is the
-	// default. A length outside 1 to 16 is an error of the tune, and is found
-	// later
+	// default. A length outside 1 to 16 is an error of the structure, and is
+	// found later
 	left := 1
 	if version >= Change {
 		left = None
@@ -761,8 +761,8 @@ func (r reading) partsAt(columns *members, at int, timer ymxs.Timer) (map[ymxs.R
 	return out, nil
 }
 
-// RowError returns the error of a row as a whole, or nil (json.md 6.2, csv.md
-// 3.9):
+// RowError returns the error of a row as a whole, or nil (json.md 6.4, csv.md
+// 3.10):
 //
 // - a stop has no other field of an operation;
 // - a target or a deferral needs a source;

@@ -17,19 +17,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * The Java in doc/SPEC.md against the source it is quoted from.
+ * Compares doc/SPEC.md and the other documents with the code.
  *
- * <p>Section 1 is the tune data structure, and the declarations are the
- * specification of it. A block set apart from the source is a second
- * specification, so the block is {@code YMXS.java} with the javadoc off
- * and this reads the two against each other: an added record, a renamed
- * component or a rewrapped line fails here until the document has it.
- *
- * <p>This replaces a check that read the block with a regular expression
- * a declaration at a time and compared each against the type by
- * reflection. That parser had to be taught every turn of Java syntax the
- * source used, and a block it could parse was not therefore a block that
- * compiles. Equality with the source settles both at once.
+ * <p>Section 1 of SPEC.md quotes the types from {@code YMXS.java}. The quote
+ * must be equal to that file without its comments, so a change of the types
+ * fails here until the document has it too. That also shows that the quoted
+ * Java compiles.
  */
 final class SpecTest {
 
@@ -44,15 +37,9 @@ final class SpecTest {
     }
 
     /**
-     * Every line a table of a document reports reads the same in the two
-     * trees: a line reworded in one tree and the document, or in the
-     * document alone, fails here. The letters a table writes for a
-     * figure, V or N or B, and the figures a tool builds a line from
-     * are outside the comparison, and this reads the words around
-     * them.
-     *
-     * <p>The check came from YMXR, where a release took a descriptor's
-     * version to 2 in one clause and left another reading 1.
+     * Every message in a table of the documents must be in both trees. A
+     * change of a message in one of them, or only in a document, fails here.
+     * Only the words between the values of a message are compared.
      */
     @Test
     void everyLineATableReportsReadsTheSameInBothTrees() throws IOException {
@@ -69,8 +56,9 @@ final class SpecTest {
                 boolean inJava = java.contains(part);
                 boolean inGo = go.contains(part);
                 if (one.tree() == null) {
-                    // a line of a table that names no tree: both write it,
-                    // or it is a line of the shared tool or of a script
+                    // the table does not say which tree has this message, so
+                    // both must have it, or the part that all tools share, or
+                    // a script
                     if (!inJava) {
                         continue;
                     }
@@ -79,8 +67,7 @@ final class SpecTest {
                             + " lacks \"" + part + "\"");
                     continue;
                 }
-                // a table of the two trees against one another: the
-                // column names which tree writes the line
+                // the table has a column for each tree
                 if (one.tree().equals("Java") ? inJava : inGo) {
                     read++;
                 }
@@ -89,14 +76,13 @@ final class SpecTest {
         assertTrue(read >= 20, "the tables report " + read + " lines of the tools");
     }
 
-    /** A line a table reports, and the tree its column names, or null
-     *  where the table names none. */
+    /** A message in a table, and the tree of its column, or null where the
+     *  table has no such columns. */
     private record Reported(String said, @Nullable String tree) {
     }
 
-    /** The longest run of words of a line between the figures a tool
-     *  writes into it, and the empty text where the line is figures and
-     *  short runs. */
+    /** The longest run of words between the values in a message, or an empty
+     *  text where it only has values and short runs. */
     private static String longest(String said) {
         String longest = "";
         for (String part : said.split("\\b[A-Zi]\\b|[0-9][0-9,]*")) {
@@ -108,10 +94,10 @@ final class SpecTest {
         return longest;
     }
 
-    /** The lines the tables of a document report: a code span of three
-     *  words or more that opens in lower case, in the last cell of a
-     *  row, or in the cell of a tree where the table's header names the
-     *  Java tree and the Go tree. */
+    /** The messages in the tables of a document. A message is code of three
+     *  words or more that begins with a lower case letter. It is in the last
+     *  cell of a row, or in the cell of a tree where the table has a column
+     *  for each tree. */
     private static List<Reported> reported(String document) {
         List<Reported> out = new ArrayList<>();
         String[] header = new String[0];
@@ -153,8 +139,8 @@ final class SpecTest {
         return out;
     }
 
-    /** Every source of a tree, read as one text, a line built from two
-     *  strings read as one. */
+    /** All files of a tree as one text, in which a string that is split over
+     *  several lines is one string. */
     private static String tree(Path at, String ending) throws IOException {
         StringBuilder out = new StringBuilder();
         try (Stream<Path> found = Files.walk(at)) {
@@ -169,11 +155,11 @@ final class SpecTest {
     private static final Path SOURCE = Path.of("src/main/java/org/ymxs/YMXS.java");
 
     /**
-     * 3.5.3's table of the row a source begins at, recomputed from the
-     * rule: a deferred start with {@code placeReset} clear at R modulo R'
-     * (3.5.3), a start at its frame at the place P modulo R', which is P
-     * where R' is R or more (3.4.3), and either with {@code placeReset}
-     * set at row 0.
+     * Calculates the table of 3.5.3, the row on which a source begins. A
+     * deferred start without {@code placeReset} begins at R modulo R'
+     * (3.5.3). Any other start without it begins at P modulo R', which is P
+     * where R' is R or more (3.4.3). With {@code placeReset} both begin
+     * at row 0.
      */
     @Test
     void theTableOfTheRowASourceBeginsAtFollowsTheRule() throws IOException {
@@ -199,11 +185,10 @@ final class SpecTest {
     }
 
     /**
-     * 3.6.5's table of the volume written, recomputed from the rule: the
-     * key through the identity, and through {@code Vn} its entry at the
-     * key, the key times n divided by 15, the remainder discarded. The
-     * sentence that defines {@code Vn} is read too, so a table that
-     * follows a reworded rule fails here.
+     * Calculates the table of 3.6.5, the volume that is written. With the
+     * identity that is the key, and with {@code Vn} it is the key times n,
+     * divided by 15 and rounded down. The sentence that defines {@code Vn} is
+     * read too, so the test fails where only that sentence changes.
      */
     @Test
     void theTableOfTheVolumeWrittenFollowsTheRule() throws IOException {
@@ -241,7 +226,7 @@ final class SpecTest {
         assertTrue(rows >= 4, "3.6.5's table read as " + rows + " rows");
     }
 
-    /** The Java block of the document, its fences off. */
+    /** The Java code in the document, without its fences. */
     private static String quoted() throws IOException {
         List<String> lines = Files.readAllLines(SPEC);
         int from = lines.indexOf("```java");
@@ -251,8 +236,8 @@ final class SpecTest {
         return String.join("\n", lines.subList(from + 1, to)).strip() + "\n";
     }
 
-    /** The source with the javadoc off, and no run of blank lines where a
-     *  block came out. */
+    /** The source file without its comments, and with one empty line where
+     *  several are left. */
     private static String declared() throws IOException {
         List<String> out = new ArrayList<>();
         boolean skip = false;
@@ -281,9 +266,8 @@ final class SpecTest {
                 SPEC + " section 1 is not " + SOURCE + " with the javadoc off");
     }
 
-    /** The listing is an entry point for the reader, and the records are
-     *  the specification. A second copy of it is a second specification,
-     *  and this is where the one copy is. */
+    /** The Java code is in SPEC.md only, since a second copy would have to be
+     *  kept up to date too. */
     @Test
     void theRecordsAreListedInOneDocument() throws IOException {
         List<String> also = new ArrayList<>();
@@ -305,9 +289,8 @@ final class SpecTest {
                 + " as well as in " + SPEC + ", which is one thing said twice");
     }
 
-    /** The point of quoting the source: the block compiles as it is.
-     *  A record with no body, an enum written with an ellipsis or a
-     *  missing import would not, and each of those was here before. */
+    /** The quoted code compiles as it is: every record has a body, every enum
+     *  all its values, and no import is missing. */
     @Test
     void theBlockIsJavaThatCompiles() throws IOException {
         String java = quoted();
@@ -321,8 +304,8 @@ final class SpecTest {
         for (int at = 0; at < lines.size(); at++) {
             String said = lines.get(at);
             if (said.startsWith("record ") || said.startsWith("sealed interface ")) {
-                // a declaration whose parameters close on its line and whose
-                // implements clause is on the next has its body there
+                // the parameters end on this line, and the implements clause
+                // and the body are on the next
                 boolean next = said.endsWith(")") && at + 1 < lines.size()
                         && lines.get(at + 1).startsWith("implements ")
                         && lines.get(at + 1).endsWith("{ }");
@@ -331,14 +314,14 @@ final class SpecTest {
                         "a declaration on one line has a body: " + said);
             }
         }
-        // Braces balance, so the interface and every body it has close.
+        // the braces are in balance, so the interface and every body end
         long open = java.chars().filter(c -> c == '{').count();
         long close = java.chars().filter(c -> c == '}').count();
         assertEquals(open, close, "the braces of the block balance");
     }
 
-    /** The clauses one document defines: `**N.N**` and `## N.N`, a section
-     *  number marking itself and the clauses under it. */
+    /** The numbers of the clauses in a document: {@code **N.N**} and
+     *  {@code ## N.N}. The number of a section counts too. */
     private static Set<String> clausesOf(String said) {
         Set<String> out = new HashSet<>();
         Matcher m = Pattern.compile("(?m)^(?:\\*\\*|#+ )R?(\\d+(?:\\.\\d+)*)").matcher(said);
@@ -353,13 +336,9 @@ final class SpecTest {
     }
 
     /**
-     * Every citation of a specification lands on a clause of it.
-     *
-     * <p>A citation in these documents is the clause in brackets, `(2.2)`,
-     * and a reader follows it. 3.1.1 cited a 2.6 no document has until the
-     * first reader of the conformance kit found it, with the documents
-     * alone; this reads every citation at once, so one that lands nowhere
-     * is named where it is written.
+     * Every clause number in brackets, such as {@code (2.2)}, is a clause of
+     * the document. A reader of the conformance kit once found a reference to
+     * a clause that did not exist.
      */
     @Test
     void everyCitationLandsOnAClause() throws IOException {
@@ -378,9 +357,8 @@ final class SpecTest {
         assertTrue(wrong.isEmpty(), String.join("\n", wrong));
     }
 
-    /** csv.md 5.4 writes the line of tools.md 7.4, from its tool's name to
-     *  its {@code <value>}, and the text after it as a name in a reported
-     *  line. */
+    /** csv.md 5.4 has the same message as tools.md 7.4, without the name of
+     *  the tool. */
     @Test
     void theLineOfTheCsvEmitterIsTheLineOfToolsSevenFour() throws IOException {
         String tool = "ymxs-json-to-csv: ";
@@ -393,8 +371,8 @@ final class SpecTest {
         assertTrue(emitter.contains("SPEC.md 1.12"));
     }
 
-    /** {@code at} from the first {@code from} to the first {@code to}
-     *  after it. */
+    /** The text of {@code at} from the first {@code from} to the first
+     *  {@code to} after it. */
     private static String section(Path at, String from, String to) throws IOException {
         String said = Files.readString(at);
         int start = said.indexOf(from);
@@ -404,8 +382,8 @@ final class SpecTest {
         return said.substring(start, end);
     }
 
-    /** The lines the table of {@code section} reports: each code span in
-     *  the last cell of a row. */
+    /** The messages in the table of {@code section}, which are the code in
+     *  the last cell of each row. */
     private static List<String> lines(String section) {
         List<String> out = new ArrayList<>();
         for (String line : section.split("\n")) {
@@ -423,8 +401,8 @@ final class SpecTest {
         return out;
     }
 
-    /** {@code line} of a table as a regular expression: each word of
-     *  capital letters, {@code Rn} and {@code setRn} any text. */
+    /** A message from a table as a regular expression, where a word in
+     *  capital letters, {@code Rn} and {@code setRn} match any text. */
     private static String pattern(String line) {
         StringBuilder out = new StringBuilder();
         Matcher any = Pattern.compile("\\b(?:set)?Rn\\b|\\b[A-Z]+\\b").matcher(line);
@@ -436,8 +414,8 @@ final class SpecTest {
         return out.append(Pattern.quote(line.substring(at))).toString();
     }
 
-    /** Whether {@code reported} is one of {@code lines} after any number
-     *  of the {@code prefixes}, each read as {@link #pattern} reads it. */
+    /** Whether {@code reported} is one of {@code lines}, with any number of
+     *  the {@code prefixes} before it. Each is a {@link #pattern}. */
     private static boolean carries(List<String> lines, List<String> prefixes,
             String reported) {
         String before = prefixes.isEmpty() ? "" : "(?:" + String.join("|",
@@ -451,18 +429,15 @@ final class SpecTest {
     }
 
     /**
-     * A copy of the lines {@code ParityTest} reads from the tools in its
-     * case of a source of other values a row than its target reads and its
-     * case of a name in a reported line, kept in step with it by hand, are
-     * lines of the documents: a line of a JSON input is a line of json.md
-     * 8.1, a line of a CSV input one of csv.md 5.1, and a line of the
-     * structure one of SPEC.md 1.11 after the prefixes of 1.12, each word
-     * of capital letters, {@code Rn} and {@code setRn} in the table
-     * matching any text. The line of a source of W values a row is an
-     * error of the form in a file of version 12 or before and an error of
-     * the structure in a file of this version, so json.md 8.1, csv.md 5.1
-     * and the table of SPEC.md 1.11 have it, and SPEC.md 1.12, json.md 8.1
-     * and csv.md 5.1 write each line feed of a NAME as two characters.
+     * The messages that {@code ParityTest} expects in two of its tests are in
+     * the documents: for a source with another number of values than its
+     * target, and for a line feed in a name. They are copied here by hand, so
+     * a change there needs a change here. A message for JSON must be in
+     * json.md 8.1, one for CSV in csv.md 5.1, and one about the tune in
+     * SPEC.md 1.11, after the prefixes of 1.12. The message about the number
+     * of values is in all three tables, since up to version 12 it is an error
+     * of the form. SPEC.md 1.12, json.md 8.1 and csv.md 5.1 say how a line
+     * feed in a name is written.
      */
     @Test
     void theDocumentsHaveTheLinesOfAWidthAndOfANameInAReportedLine() throws IOException {

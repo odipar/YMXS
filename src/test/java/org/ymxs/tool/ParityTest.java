@@ -425,7 +425,7 @@ final class ParityTest {
 
     /**
      * In version 3 a source has one value a row and a target is 0 to 13
-     * (json.md 2.4). Other values are an error of the file, in JSON and in
+     * (json.md 2.4). Other values are an error of the form, in JSON and in
      * CSV (json.md 8.1, csv.md 5.1).
      */
     @Test
@@ -450,7 +450,7 @@ final class ParityTest {
     }
 
     /** The highest target is 24 in version 4, 27 in version 10 and 30 in the
-     *  current version. A higher one is an error of the file (json.md 8.1,
+     *  current version. A higher one is an error of the form (json.md 8.1,
      *  csv.md 5.1). */
     @Test
     void aTargetOutside0To24IsOneLineInBothTrees() throws Exception {
@@ -556,7 +556,7 @@ final class ParityTest {
      * it to CSV and back and checks it. Then it tries its errors (1.11,
      * 3.8.4), the warnings of a start that comes before the rows set its
      * registers (6.5), and source 0 in version 8, which is an error of the
-     * file (json.md 2.4, 8.1; csv.md 3.10, 5.1).
+     * form (json.md 2.4, 8.1; csv.md 3.10, 5.1).
      */
     @Test
     void copyFromFrameReadsTheSameInBothTrees() throws Exception {
@@ -601,7 +601,7 @@ final class ParityTest {
 
     /** The syncs of a row and the targets with a sync, with a tune of the
      *  conformance kit: to CSV and back, the check, and each error of the
-     *  file (json.md 2.4, 5.4, csv.md 3.8, SPEC.md 3.9). */
+     *  form (json.md 2.4, 5.4, csv.md 3.8, SPEC.md 3.9). */
     @Test
     void aSyncReadsTheSameInBothTrees() throws Exception {
         byte[] kit = file("doc/conformance/tunes/sync.json");
@@ -627,7 +627,7 @@ final class ParityTest {
 
     /** Sync lengths, with a tune of the conformance kit in version 12. Both
      *  read it as the lengths that its rows set. The test also has each error
-     *  of the file, and lengths outside 1 to 16 (json.md 2.4, 5.5, csv.md
+     *  of the form, and lengths outside 1 to 16 (json.md 2.4, 5.5, csv.md
      *  3.7, SPEC.md 1.11). */
     @Test
     void aSyncLengthReadsTheSameInBothTrees() throws Exception {
@@ -663,7 +663,7 @@ final class ParityTest {
     }
 
     /** Claims and restores, with a tune of the conformance kit: to CSV and
-     *  back, the check, and each error of the file and of the tune (json.md
+     *  back, the check, and each error of the form and of the tune (json.md
      *  2.4, 6.2, csv.md 3.10, SPEC.md 1.11). */
     @Test
     void aClaimAndARestoreReadTheSameInBothTrees() throws Exception {
@@ -940,7 +940,7 @@ final class ParityTest {
      * wrong number of entries, a wrong entry, a key past the last entry, a
      * mapped value too large for its register, and a remap before or after
      * the starts on its timer. In version 7 a mapping with another number of
-     * parts than a target of its timer has values is an error of the file,
+     * parts than a target of its timer has values is an error of the form,
      * reported for the first such row.
      *
      * <p>Where the number of entries is wrong, the keys are not checked. For
@@ -1155,7 +1155,7 @@ final class ParityTest {
     /**
      * In version 7 a remap must fit every start on its timer, at any row:
      * part i is for value i of each target. The first one that does not is an
-     * error of the file (json.md 8.1). Here it is the remap of row 1 on Timer
+     * error of the form (json.md 8.1). Here it is the remap of row 1 on Timer
      * A, which has one part, while row 2 starts setToneA.
      */
     @Test
@@ -1342,7 +1342,7 @@ final class ParityTest {
 
     /**
      * A start whose source has another number of values than its target is an
-     * error of the file (json.md 8.1, csv.md 5.1). It is reported after an
+     * error of the form (json.md 8.1, csv.md 5.1). It is reported after an
      * error in another column of the start (json.md 7.1 step 8, csv.md 4.1
      * step 6), and before a register value that is too large in the same row
      * (SPEC.md 3.2.1). A source without rows counts as one value a row
@@ -1531,7 +1531,7 @@ final class ParityTest {
     }
 
     /**
-     * A source value that is not a whole number is an error of the file: in
+     * A source value that is not a whole number is an error of the form: in
      * JSON a single value and one of a row of two (json.md 8.1), in CSV a
      * text, an empty cell and a number outside 32 bits (csv.md 1.7, 5.2).
      */
@@ -1979,7 +1979,7 @@ final class ParityTest {
 
     /**
      * A row count below 1 (json.md 7.1 step 5, csv.md 4.1 step 4). A tune
-     * with a cell then has an error of the file, with the count as it is
+     * with a cell then has an error of the form, with the count as it is
      * there. A tune without one has the error of an empty table (SPEC.md
      * 1.11).
      */

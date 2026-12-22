@@ -110,7 +110,7 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 
 	rows := ymxs.Rows(tune)
 	// a voice has a sync column where some row syncs it, and a length column
-	// where some row sets its length (csv.md 3.8)
+	// where some row sets its length (csv.md 3.7)
 	var synced, stepped []ymxs.Voice
 	for _, voice := range ymxs.Voices {
 		for _, one := range rows {
@@ -242,7 +242,7 @@ func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row) {
 }
 
 // mappingCell returns the cell of a mapping: rN:k for each register it lists,
-// with a space between them (csv.md 3.9).
+// with a space between them (csv.md 3.10).
 func mappingCell(mapping map[ymxs.Register]int) string {
 	var pairs []string
 	for _, one := range ymxs.Ordered(mapping) {
@@ -414,8 +414,8 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	var repeating []bool
 	var values [][][]int
 	var transformations []ymxs.Transformation
-	// A count below 1 is an error of the tune, and is found later (SPEC.md
-	// 1.11).
+	// A count below 1 is an error of the structure, and is found later
+	// (SPEC.md 1.11).
 	registers := make([]map[ymxs.Register]int, max(count, 0))
 	operations := make([]map[ymxs.Timer]ymxs.Operation, max(count, 0))
 	shapes := make([]map[ymxs.Timer]text.Shape, max(count, 0))
@@ -668,13 +668,13 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 }
 
 // SyncName returns the name of the column with the syncs of a voice, syncA to
-// syncC (csv.md 3.8).
+// syncC (csv.md 3.7).
 func SyncName(voice ymxs.Voice) string {
 	return "sync" + voice.String()
 }
 
 // StepsName returns the name of the column with the sync lengths of a voice,
-// syncStepsA to syncStepsC (csv.md 3.8).
+// syncStepsA to syncStepsC (csv.md 3.7).
 func StepsName(voice ymxs.Voice) string {
 	return "syncSteps" + voice.String()
 }
@@ -917,7 +917,7 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 }
 
 // pairs returns the mapping in a cell, from version 13: pairs rN:k with white
-// space between them, N from 0 to 13 (csv.md 3.9). Another text, or a
+// space between them, N from 0 to 13 (csv.md 3.10). Another text, or a
 // register with two pairs, is an error (csv.md 5.1). A transformation that
 // the tune does not have is found later, with the tune.
 func pairs(cell string) (map[ymxs.Register]int, error) {
@@ -958,7 +958,7 @@ func registerOf(named string) (ymxs.Register, bool) {
 }
 
 // setOf returns whether a flag is set, from version 13: 1, or an empty cell
-// (csv.md 3.9).
+// (csv.md 3.10).
 func setOf(acts *block, one []string, named string, at int, timer ymxs.Timer) (bool, error) {
 	cell := acts.of(one, named)
 	if cell == "1" {

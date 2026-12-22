@@ -8,9 +8,8 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// ym3 is a dump of frames frames, register r of frame f being r*16+f with
-// the bits outside the register still in it, and under YM3b loop after the
-// vectors (ym.md 2.6).
+// ym3 returns a dump where register r of frame f is r*16+f, also in the bits
+// that the register does not have. YM3b has loop at the end (ym.md 2.6).
 func ym3(format string, frames int, loop int) []byte {
 	trailing := 0
 	if format == "YM3b" {
@@ -80,7 +79,8 @@ func TestALoopFramePastTheLastRowRepeatsToRowZero(t *testing.T) {
 	}
 }
 
-// A dump has at most the rows of a tune as frames (ym.md 3, SPEC.md 1.4).
+// A dump can have as many frames as a tune can have rows (ym.md 3, SPEC.md
+// 1.4).
 func TestADumpHasAtMostTheRowsOfATune(t *testing.T) {
 	song, err := ym.Read(ym3("YM3!", ymxs.MostRows, 0))
 	if err != nil || song.Frames != 1048576 {

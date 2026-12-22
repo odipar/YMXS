@@ -7,9 +7,9 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// The cases of LeanTest: a field an operation sets to the value its timer
-// keeps in every pass is left out, and the values every timer keeps after
-// each row are those of the tune before (SPEC.md 1.7).
+// The cases of the Java LeanTest. Lean leaves out a field that its timer has
+// already in every pass, and after each row the timers must keep the same
+// values as before (SPEC.md 1.7).
 
 var (
 	leanSquare = ymxs.RepeatingSource("square", []int{12, 0}, 0)
@@ -31,15 +31,15 @@ func leanTune(repeat int, rows ...ymxs.Row) ymxs.Tune {
 		Sources: []ymxs.Source{leanSquare, leanFour}, Table: ymxs.Repeating(rows, repeat)}
 }
 
-// leanPasses is the rows of the first pass, then those of the loop.
+// leanPasses returns the rows of the first pass, and then those of the loop.
 func leanPasses(tune ymxs.Tune) []ymxs.Row {
 	repeat, _ := tune.Table.Repeat()
 	rows := append([]ymxs.Row{}, tune.Table.Rows...)
 	return append(rows, tune.Table.Rows[repeat:]...)
 }
 
-// sameKept reports whether two timers keep the same values: the target,
-// the prescaler, the count and the part of every register.
+// sameKept reports whether two timers keep the same target, prescaler, count
+// and parts.
 func sameKept(a, b ymxs.Kept) bool {
 	if a.Target != b.Target || (a.Prescaler == nil) != (b.Prescaler == nil) ||
 		(a.Count == nil) != (b.Count == nil) {

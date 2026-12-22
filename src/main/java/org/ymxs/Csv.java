@@ -134,7 +134,7 @@ public final class Csv {
 
         List<Row> rows = Tunes.rows(tune);
         // a voice has a sync column where some row syncs it, and a length
-        // column where some row sets its length (3.8)
+        // column where some row sets its length (3.7)
         List<Voice> synced = new ArrayList<>();
         List<Voice> stepped = new ArrayList<>();
         for (Voice voice : Voice.values()) {
@@ -260,7 +260,7 @@ public final class Csv {
     }
 
     /** The cell of a mapping: {@code rN:k} for each register it lists, with a
-     *  space between them (3.9). */
+     *  space between them (3.10). */
     private static String mapping(Map<Register, Integer> mapping) {
         List<String> pairs = new ArrayList<>();
         for (Map.Entry<Register, Integer> one : Tunes.ordered(mapping).entrySet()) {
@@ -688,7 +688,7 @@ public final class Csv {
      * The operation of one row on a timer in a file from version 13, or null
      * where the line has none (3.9). The cells are read and checked first, in
      * the order of {@link Json#COLUMNS}, and then the row as a whole, by the
-     * rules of json.md 6.2. A claim or a restore goes to {@code claims} and
+     * rules of json.md 6.4. A claim or a restore goes to {@code claims} and
      * {@code restores}. Where a row has two lines the last one counts. A
      * source or transformation that the tune does not have is found later,
      * with the tune (SPEC.md 1.11).
@@ -776,7 +776,7 @@ public final class Csv {
     }
 
     /** The mapping in a cell, from version 13: pairs {@code rN:k} with white
-     *  space between them, N from 0 to 13 (3.9). Another text, or a register
+     *  space between them, N from 0 to 13 (3.10). Another text, or a register
      *  with two pairs, is an error (5.1). A transformation that the tune does
      *  not have is found later, with the tune. */
     private static Map<Register, Integer> pairs(String cell) {
@@ -808,7 +808,7 @@ public final class Csv {
         return out;
     }
 
-    /** Whether a flag is set, from version 13: 1, or an empty cell (3.9). */
+    /** Whether a flag is set, from version 13: 1, or an empty cell (3.10). */
     private static boolean set(Block acts, List<String> one, String named, int at,
             Timer timer) {
         String cell = acts.of(one, named);
@@ -830,13 +830,13 @@ public final class Csv {
     }
 
     /** The name of the column with the syncs of a voice, {@code syncA} to
-     *  {@code syncC} (3.8). */
+     *  {@code syncC} (3.7). */
     static String name(Voice voice) {
         return "sync" + voice.name();
     }
 
     /** The name of the column with the sync lengths of a voice,
-     *  {@code syncStepsA} to {@code syncStepsC} (3.8). */
+     *  {@code syncStepsA} to {@code syncStepsC} (3.7). */
     static String steps(Voice voice) {
         return "syncSteps" + voice.name();
     }

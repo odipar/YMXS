@@ -1,8 +1,8 @@
-// wasm/ymxs.js under Node (doc/tools.md 13.4): first as Node loads it, then
-// as a page loads it. For the page the Web Worker it starts is a thread of
-// worker_threads with the self, postMessage and fetch of a worker in a page.
-// WasmTest runs this with YMXS_LIBRARY, the directory of the scripts and the
-// module it built:
+// Tests wasm/ymxs.js under Node (doc/tools.md 13.4), first as Node loads it,
+// and then as a page does. For the page a thread of worker_threads takes the
+// place of the Web Worker, with the same self, postMessage and fetch.
+// WasmTest runs this file, and builds the directory in YMXS_LIBRARY, with the
+// scripts and the module:
 //
 //   YMXS_LIBRARY=dist/wasm node --test src/test/js/ymxs.test.mjs
 
@@ -40,7 +40,7 @@ class PageWorker {
     this.thread = new Thread(pathToFileURL(prelude), { workerData: String(script) });
     this.thread.on("message", (data) => this.onmessage?.({ data }));
     this.thread.on("error", (error) => this.onerror?.(error));
-    // a listener refs the thread, which then keeps the process running
+    // with a listener the thread would keep the process running
     this.thread.unref();
   }
   postMessage(message) {
@@ -52,14 +52,15 @@ class PageWorker {
 }
 
 const node = await import(library);
-// a query makes the page a second instance of the library
+// the query makes Node load the library a second time, for the page
 const page = await import(library + "?page");
 const places = [["Node", node, undefined], ["a page", page, PageWorker]];
 
 for (const [place, { run }, worker] of places) {
   const within = (name, body) => test(`${place}: ${name}`, async () => {
     globalThis.Worker = worker;
-    // the thread of a page's worker does not keep the process running
+    // the thread of the worker does not keep the process running, so this
+    // does
     const alive = setInterval(() => {}, 1000);
     try {
       await body();

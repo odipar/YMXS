@@ -109,8 +109,10 @@ form errors (8.1).
 | Key | Value | Meaning |
 |---|---|---|
 | `title` | Text | Title |
+| `author` | Text | Person who made the tune (SPEC.md 1.3) |
 | `composer` | Text | Composer |
 | `writer` | Text | Program or person that produced the tune |
+| `comments` | Text | Lines about the tune, separated by line feeds |
 | `rate` | Whole number ≥ 1 | Player calls per second |
 | `rows` | Whole number R ≥ 1 | Expanded column length |
 | `repeat` | Whole number 0 to R - 1 or `null` | Repeat row or play once |
@@ -126,6 +128,8 @@ form errors (8.1).
 
 | Field | If omitted | Emit |
 |---|---|---|
+| `author` | Empty text | When not empty |
+| `comments` | Empty text | When not empty |
 | `repeat` | `null` | Always |
 | `registers` | `{}` | Always |
 | `syncs` | `{}` | When any row syncs a voice |
@@ -135,7 +139,8 @@ form errors (8.1).
 Reject `null` for any object above and for `evenSyncs` (8.1). Always
 emit `transformations`.
 
-**3.3** Allow empty `title`, `composer` and `writer` strings.
+**3.3** Allow empty `title`, `author`, `composer`, `writer` and
+`comments` strings.
 
 **3.4** Emit sources and transformations in number order, n at
 index n - 1. Through version 12 rebuild both lists (6.9).
@@ -363,8 +368,9 @@ together (8.3). Return the multi on success.
 7. Read optional register and sync objects in the order below.
    Require R whole-number cells per column (1.9), read from 0.
 8. Read present timers from `timerA` to `timerD` as below.
-9. Read `title`, `composer` and `writer` as text, `rate` as a whole
-   number, then `repeat`. Both here and in step 6 accept a whole
+9. Read `title`, `composer` and `writer` as text, then `author` and
+   `comments` as text where present, `rate` as a whole number, then
+   `repeat`. Both here and in step 6 accept a whole
    number, `null` or omission for `repeat`.
 10. In versions 7 to 12 require mapping 0 or one part per target
     value. Check each start against its target and each remap against
@@ -453,6 +459,7 @@ unless the condition includes missing keys. Apply 1.4 to whole numbers.
 | Versions 7 to 15. Missing or non-array `transformations` or `entries` | `KEY is X, and this form requires an array` |
 | `rows` or `rate` missing or not a whole number | `KEY is X, and this form requires a whole number` |
 | Missing or non-text `title`, `composer`, `writer` or source `name` | `KEY is X, and this form requires a text` |
+| Non-text `author` or `comments` | `KEY is X, and this form requires a text` |
 | Versions 7 to 15. Missing or non-text transformation `name` | `KEY is X, and this form requires a text` |
 | `repeat` present, neither `null` nor a whole number | `repeat is X, and this form requires a row number or null` |
 | Scalar or array element in `values` not a whole number | `NAME at row J is X, and this form requires a whole number`, X that element |

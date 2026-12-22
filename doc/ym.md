@@ -273,9 +273,10 @@ last frame.
 
 ## 8. The tune
 
-**8.1** Copy name and author unchanged to title and composer. Set
-writer to `ym-to-ymxs` and rate to H. Emit F rows. Row f combines
-the registers (6) and operations (7) for frame f.
+**8.1** Copy name and author unchanged to title and composer. Copy
+the comment to comments, writing a line feed for each CR LF pair and
+for each other CR. Set writer to `ym-to-ymxs` and rate to H. Emit F
+rows. Row f combines the registers (6) and operations (7) for frame f.
 
 **8.2** With `-rROW` repeat at ROW, 0 ≤ ROW < F, and with `-r` play
 once. Any other ROW and a second option are errors (tools.md 9.2,

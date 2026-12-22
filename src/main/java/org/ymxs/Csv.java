@@ -53,6 +53,10 @@ import org.jspecify.annotations.Nullable;
  * row here, with a column a register, and an empty cell is a register the
  * row does not set.
  *
+ * <p>A tune with an author has an {@code author} column after
+ * {@code repeat}, and a tune with comments has a {@code comments} block
+ * after its tune block, a row a line of the comments (csv.md 3.4).
+ *
  * <p>Blocks after a tune block belong to that tune. Value blocks append
  * rows to the preceding source; entry blocks append lookup entries to
  * the preceding transformation. Position determines these relationships.
@@ -83,9 +87,22 @@ public final class Csv {
 
     /** One tune: its `tune` table, then the tables that belong to it. */
     private static void tune(StringBuilder out, Tune tune) {
-        table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat");
-        row(out, tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                Tunes.size(tune.table()), repeat(tune.table()));
+        if (tune.author().isEmpty()) {
+            table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat");
+            row(out, tune.title(), tune.composer(), tune.writer(), tune.rate(),
+                    Tunes.size(tune.table()), repeat(tune.table()));
+        } else {
+            table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat",
+                    "author");
+            row(out, tune.title(), tune.composer(), tune.writer(), tune.rate(),
+                    Tunes.size(tune.table()), repeat(tune.table()), tune.author());
+        }
+        if (!tune.comments().isEmpty()) {
+            table(out, "comments", "line");
+            for (String line : tune.comments().split("\n", -1)) {
+                row(out, line);
+            }
+        }
 
         for (Source source : tune.sources()) {
             table(out, "source", "name", "repeat");
@@ -409,6 +426,7 @@ public final class Csv {
             claims.add(EnumSet.noneOf(Timer.class));
             restores.add(EnumSet.noneOf(Timer.class));
         }
+        List<String> lines = new ArrayList<>();
         List<Block> acts = new ArrayList<>();
         for (Block block : mine) {
             switch (block.name()) {
@@ -462,6 +480,11 @@ public final class Csv {
                     }
                     mapped.add(block.of(block.rows().get(0), "name"));
                     entries.add(new ArrayList<>());
+                }
+                case "comments" -> {
+                    for (List<String> line : block.rows()) {
+                        lines.add(block.of(line, "line"));
+                    }
                 }
                 case "entry" -> {
                     if (version < Json.MAPPED) {
@@ -579,11 +602,14 @@ public final class Csv {
         String title = told.of(one, "title");
         String composer = told.of(one, "composer");
         String writer = told.of(one, "writer");
+        String author = told.of(one, "author");
+        String comments = String.join("\n", lines);
         int rate = number(told.of(one, "rate"), "rate");
         OptionalInt repeat = maybe(told.of(one, "repeat"));
         if (version < Json.CHANGE) {
-            return Version12.tune(title, composer, writer, rate, registers, shapes, syncs,
-                    lengths, repeat, sources, transformations);
+            return Tunes.credited(Version12.tune(title, composer, writer, rate, registers,
+                    shapes, syncs, lengths, repeat, sources, transformations), author,
+                    comments);
         }
         List<Row> rows = new ArrayList<>();
         for (int at = 0; at < count; at++) {
@@ -591,7 +617,7 @@ public final class Csv {
                     lengths.get(at), claims.get(at), restores.get(at)));
         }
         return new Tune(title, composer, writer, rate, sources, transformations,
-                new Table<>(rows, repeat));
+                new Table<>(rows, repeat), author, comments);
     }
 
     /** The error of a block of tune {@code number} whose name is outside

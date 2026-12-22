@@ -196,8 +196,9 @@ func TestAHeadingNamesTheTableAndTheLineAfterItTheColumns(t *testing.T) {
 			}
 		}
 	}
-	if opened != 3 {
-		t.Errorf("circus is rows alone, so it opens 3 tables and %d were read", opened)
+	if opened != 4 {
+		t.Errorf("circus is rows and a comment, so it opens 4 tables and %d were read",
+			opened)
 	}
 }
 
@@ -1548,5 +1549,67 @@ func TestAClaimAndARestoreCrossTheTables(t *testing.T) {
 			err.Error() != one.line {
 			t.Errorf("%q reads as %v", one.line, err)
 		}
+	}
+}
+
+// credited is doc/tunes/example.json with an author, and comments of four
+// lines: a line, an empty line, a line that opens with spaces and has a
+// comma, and an empty last line.
+func credited(t *testing.T) ymxs.Multi {
+	t.Helper()
+	said, err := os.ReadFile("../../doc/tunes/example.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	multi, err := text.Read(string(said))
+	if err != nil {
+		t.Fatal(err)
+	}
+	multi.Tunes[0].Author = "Steen"
+	multi.Tunes[0].Comments = "one\n\n  two, three\n"
+	return multi
+}
+
+// A tune's author is a column after repeat, and its comments a block
+// after its tune block, a row a line; each reads back as written, in both
+// forms (csv.md 3.4; json.md 3.1).
+func TestAnAuthorIsAColumnAndCommentsARowALine(t *testing.T) {
+	multi := credited(t)
+	said, err := csv.Write(multi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		"title,composer,writer,rate,rows,repeat,author\n" +
+			"\"Four rows, one square\",,by hand,50,4,0,Steen\n",
+		"### comments\nline\none\n\"\"\n\"  two, three\"\n\"\"\n",
+	} {
+		if !strings.Contains(said, line) {
+			t.Errorf("the CSV has no %q:\n%s", line, said)
+		}
+	}
+	if got, err := csv.Read(said); err != nil || !reflect.DeepEqual(got, multi) {
+		t.Errorf("the CSV reads back as %+v, %v", got.Tunes[0], err)
+	}
+	json := text.Write(multi)
+	if !strings.Contains(json, "\"title\": \"Four rows, one square\",\n"+
+		"      \"author\": \"Steen\",\n      \"composer\": \"\",\n"+
+		"      \"writer\": \"by hand\",\n"+
+		"      \"comments\": \"one\\n\\n  two, three\\n\",\n") {
+		t.Errorf("the JSON has the credits elsewhere:\n%s", json)
+	}
+	if got, err := text.Read(json); err != nil || !reflect.DeepEqual(got, multi) {
+		t.Errorf("the JSON reads back as %+v, %v", got.Tunes[0], err)
+	}
+}
+
+// A carriage return in the comments is the error of csv.md 5.4, as it is
+// in a title: a reader strips it at the end of a line.
+func TestACarriageReturnInTheCommentsIsAnError(t *testing.T) {
+	multi := credited(t)
+	multi.Tunes[0].Comments = "one\r\ntwo"
+	if _, err := csv.Write(multi); err == nil || !strings.Contains(err.Error(),
+		"a value with a line feed or a carriage return in it") {
+		t.Errorf("comments with a carriage return write with %v", err)
 	}
 }

@@ -542,7 +542,14 @@ public final class Tunes {
                     row.claims(), row.restores()));
         }
         return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(), new Table<>(out, repeat));
+                tune.sources(), tune.transformations(), new Table<>(out, repeat),
+                tune.author(), tune.comments());
+    }
+
+    /** {@code tune} with {@code author} and {@code comments} (SPEC.md 1.3). */
+    static Tune credited(Tune tune, String author, String comments) {
+        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
+                tune.sources(), tune.transformations(), tune.table(), author, comments);
     }
 
     /** {@code operation} with the fields {@code once} and {@code twice},

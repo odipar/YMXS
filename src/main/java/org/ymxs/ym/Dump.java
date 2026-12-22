@@ -34,11 +34,20 @@ public final class Dump {
      * @param drums the digidrum samples as stored
      * @param name what the dump calls the tune
      * @param author the author the dump records
+     * @param comment the comment the dump records, its line breaks line feeds
      * @param registers the frames, a vector a register
      */
     public record Song(String format, int frames, int playerHz, long loopFrame,
                        long attributes, byte[][] drums, String name, String author,
-                       byte[][] registers) {
+                       String comment, byte[][] registers) {
+
+        /** A song with an empty comment. */
+        public Song(String format, int frames, int playerHz, long loopFrame,
+                    long attributes, byte[][] drums, String name, String author,
+                    byte[][] registers) {
+            this(format, frames, playerHz, loopFrame, attributes, drums, name, author, "",
+                    registers);
+        }
 
         /** The registers in the file, R0 to R15. */
         public static final int REGISTERS = 16;
@@ -109,7 +118,7 @@ public final class Dump {
         }
         String name = string();
         String author = string();
-        string();                                   // the comment, which no one reads
+        String comment = string().replace("\r\n", "\n").replace('\r', '\n');
         if (frames <= 0 || frames > Integer.MAX_VALUE) {
             throw new Unreadable("a frame count of " + frames);
         }
@@ -119,7 +128,7 @@ public final class Dump {
         int count = (int) frames;
         byte[][] registers = (attributes & 1) != 0 ? vectors(count) : records(count);
         return new Song(format, count, playerHz, loopFrame, attributes, drums, name, author,
-                registers);
+                comment, registers);
     }
 
     /** The registers a YM3 dump has, R0 to R13. R14 and R15, where this
@@ -153,7 +162,7 @@ public final class Dump {
             }
         }
         long loopFrame = trailing > 0 ? u32() : 0;
-        return new Song(format, frames, YM3_HZ, loopFrame, 1, new byte[0][], "", "",
+        return new Song(format, frames, YM3_HZ, loopFrame, 1, new byte[0][], "", "", "",
                 registers);   // attribute bit 0: the frames are vectors
     }
 

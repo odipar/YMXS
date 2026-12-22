@@ -30,11 +30,15 @@ type Multi struct {
 
 // Tune is one tune: its title, its sources and its transformations, which
 // a start and a mapping select by number, and its rows, one a frame at the
-// tune's rate (SPEC.md 1.3, 1.9).
+// tune's rate (SPEC.md 1.3, 1.9). The author made the tune, the composer
+// wrote its music, and the comments are lines of text about it, separated
+// by line feeds; each is empty where a tune has none.
 type Tune struct {
 	Title           string
+	Author          string
 	Composer        string
 	Writer          string
+	Comments        string
 	Rate            int
 	Sources         []Source
 	Transformations []Transformation

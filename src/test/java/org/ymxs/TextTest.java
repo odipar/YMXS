@@ -1686,4 +1686,22 @@ final class TextTest {
                 "an error of the structure");
     }
 
+    /** An author and comments are optional texts: a file without them reads
+     *  them empty, a file of any version reads them, and a value other than
+     *  a text is an error of the form (json.md 3.1, 3.2, 8.1). */
+    @Test
+    void anAuthorAndCommentsAreOptionalTexts() {
+        Tune tune = Text.read(SEVEN.replace("\"composer\":\"\"",
+                "\"author\":\"Steen\",\"composer\":\"\",\"comments\":\"one\\ntwo\""))
+                .tunes().get(0);
+        assertEquals("Steen", tune.author(), "version 7 reads the author");
+        assertEquals("one\ntwo", tune.comments(), "version 7 reads the comments");
+        Tune plain = Text.read(SEVEN).tunes().get(0);
+        assertEquals("", plain.author() + plain.comments(), "a file without them");
+        assertEquals("author is 3, and this form requires a text", wrong(SEVEN.replace(
+                "\"composer\":\"\"", "\"author\":3,\"composer\":\"\"")));
+        assertEquals("comments is null, and this form requires a text", wrong(SEVEN.replace(
+                "\"composer\":\"\"", "\"composer\":\"\",\"comments\":null")));
+    }
+
 }

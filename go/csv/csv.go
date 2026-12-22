@@ -58,9 +58,22 @@ type unwritable string
 // written puts one tune down: its tune table, then the tables that belong
 // to it.
 func written(out *strings.Builder, tune ymxs.Tune) {
-	table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat")
-	row(out, tune.Title, tune.Composer, tune.Writer, tune.Rate, len(tune.Table.Rows),
-		repeatOf(tune.Table.Repeat))
+	if tune.Author == "" {
+		table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat")
+		row(out, tune.Title, tune.Composer, tune.Writer, tune.Rate, len(tune.Table.Rows),
+			repeatOf(tune.Table.Repeat))
+	} else {
+		table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat",
+			"author")
+		row(out, tune.Title, tune.Composer, tune.Writer, tune.Rate, len(tune.Table.Rows),
+			repeatOf(tune.Table.Repeat), tune.Author)
+	}
+	if tune.Comments != "" {
+		table(out, "comments", "line")
+		for _, line := range strings.Split(tune.Comments, "\n") {
+			row(out, line)
+		}
+	}
 
 	for _, source := range tune.Sources {
 		table(out, "source", "name", "repeat")
@@ -415,9 +428,14 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 		shapes[at] = map[ymxs.Timer]text.Shape{}
 		lengths[at] = map[ymxs.Voice]int{}
 	}
+	var lines []string
 	var acts []*block
 	for _, one := range mine {
 		switch one.name {
+		case "comments":
+			for _, line := range one.rows {
+				lines = append(lines, one.of(line, "line"))
+			}
 		case "source":
 			if len(one.rows) != 1 {
 				return ymxs.Tune{}, fmt.Errorf("tune %d opens a source with %d rows, and"+
@@ -638,12 +656,16 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	}
 	title, composer, writer := told.of(one, "title"), told.of(one, "composer"),
 		told.of(one, "writer")
+	author, comments := told.of(one, "author"), strings.Join(lines, "\n")
 	if version < text.Change {
-		return text.Version12(title, composer, writer, rate, table, shapes, sources,
+		tune, err := text.Version12(title, composer, writer, rate, table, shapes, sources,
 			transformations)
+		tune.Author, tune.Comments = author, comments
+		return tune, err
 	}
-	return ymxs.Tune{Title: title, Composer: composer, Writer: writer, Rate: rate,
-		Sources: sources, Transformations: transformations, Table: table}, nil
+	return ymxs.Tune{Title: title, Author: author, Composer: composer, Writer: writer,
+		Comments: comments, Rate: rate, Sources: sources, Transformations: transformations,
+		Table: table}, nil
 }
 
 // SyncName is the name of a voice's sync cell in the registers table:

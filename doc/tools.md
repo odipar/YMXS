@@ -108,7 +108,8 @@ Apply 4.4 and 4.5 to older files before checking the structure.
 
 **4.2.1 JSON** (json.md 7.1). Check `format`, `version`, `tunes`.
 Per tune check row count, sources, transformations, register and sync
-columns, timers A to D, title, composer, writer, rate and repeat.
+columns, timers A to D, title, composer, writer, author, comments, rate
+and repeat.
 
 **4.2.2 CSV** (csv.md 4.1). Split blocks and check `multi`. Per tune,
 read non-timer blocks then timer blocks in file order within each
@@ -209,8 +210,9 @@ on the first conversion to CSV. It stays at 15 on return to JSON.
 
 [release]: https://github.com/odipar/YMXS/releases/tag/v0.16.0
 
-**7.4** Before warnings, reject LF or CR in title, composer, writer,
-source name or transformation name (exit 1, empty output).
+**7.4** Before warnings, reject LF or CR in title, author, composer,
+writer, source name or transformation name, and CR in the comments
+(exit 1, empty output).
 
     ymxs-json-to-csv: a value with a line feed or a carriage return in it, which this form cannot write: <value>
 

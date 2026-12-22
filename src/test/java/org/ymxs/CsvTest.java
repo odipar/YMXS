@@ -124,8 +124,8 @@ final class CsvTest {
                 .toList();
         List<String> named = lines.stream().filter(one -> one.startsWith("###"))
                 .map(one -> one.substring(3).strip()).toList();
-        assertEquals(List.of("multi", "tune", "registers"), named,
-                "circus is rows alone, so those are the three tables it opens");
+        assertEquals(List.of("multi", "tune", "comments", "registers"), named,
+                "circus is rows and a comment, so those are the four tables it opens");
         int rows = lines.indexOf("### registers");
         assertEquals(List.of("row", "r0", "r1", "r2", "r3", "r4", "r5", "r6",
                 "r7", "r8", "r9", "r10", "r11", "r12", "r13"),
@@ -1277,6 +1277,47 @@ final class CsvTest {
         assertEquals("timerA claim, and version 15 has claimRestore", wrong(fifteen));
         assertEquals("timerA restore, and version 15 has claimRestore", wrong(fifteen
                 .replace("stop,claim,restore\n", "stop,other,restore\n")));
+    }
+
+    /** doc/tunes/example.json with an author, and comments of four lines:
+     *  a line, an empty line, a line that opens with spaces and has a
+     *  comma, and an empty last line. */
+    private static Multi credited(String comments) throws IOException {
+        Tune tune = Text.read(Files.readString(Path.of("doc/tunes/example.json")))
+                .tunes().get(0);
+        return new Multi(List.of(new Tune(tune.title(), tune.composer(), tune.writer(),
+                tune.rate(), tune.sources(), tune.transformations(), tune.table(), "Steen",
+                comments)));
+    }
+
+    /** A tune's author is a column after repeat, and its comments a block
+     *  after its tune block, a row a line; each reads back as written, in
+     *  both forms (csv.md 3.4; json.md 3.1). */
+    @Test
+    void anAuthorIsAColumnAndCommentsARowALine() throws IOException {
+        Multi multi = credited("one\n\n  two, three\n");
+        String said = Csv.write(multi);
+        assertTrue(said.contains("title,composer,writer,rate,rows,repeat,author\n"
+                + "\"Four rows, one square\",,by hand,50,4,0,Steen\n"), said);
+        assertTrue(said.contains("### comments\nline\none\n\"\"\n\"  two, three\"\n\"\"\n"),
+                said);
+        assertEquals(multi, Csv.read(said), "the CSV reads back as written");
+        String json = Text.write(multi);
+        assertTrue(json.contains("\"title\": \"Four rows, one square\",\n"
+                + "      \"author\": \"Steen\",\n      \"composer\": \"\",\n"
+                + "      \"writer\": \"by hand\",\n"
+                + "      \"comments\": \"one\\n\\n  two, three\\n\",\n"), json);
+        assertEquals(multi, Text.read(json), "the JSON reads back as written");
+    }
+
+    /** A carriage return in the comments is the error of csv.md 5.4, as it
+     *  is in a title: a reader strips it at the end of a line. */
+    @Test
+    void aCarriageReturnInTheCommentsIsAnError() throws IOException {
+        Multi multi = credited("one\r\ntwo");
+        assertTrue(String.valueOf(assertThrows(IllegalArgumentException.class,
+                () -> Csv.write(multi)).getMessage())
+                .startsWith("a value with a line feed or a carriage return"));
     }
 
 }

@@ -11,7 +11,7 @@ From any directory, use the [release tag](../../doc/RELEASES.md), 0.16.0 or
 later, without the `go/` prefix of the Go tag:
 
 ```bash
-go run github.com/odipar/ymxs/go/cases/check@v0.16.0 path/to/ym-to-ymxs
+go run github.com/odipar/ymxs/go/cases/check@v0.17.0 path/to/ym-to-ymxs
 ```
 
 Arguments after the program come before those of a case, for example
@@ -53,16 +53,11 @@ lines, err := cases.Check("path/to/ym-to-ymxs")
 | Effects | Square, buzzer, recordings, preemption, a recording cut at repeat, a sinus and a missing sample (ym.md 5 to 7) |
 | Errors of a dump | Every line of ym.md 3 and 3.1 |
 
-**5. Compatibility.** The cases differ from release 0.14.1 in these calls.
+**5. Compatibility.** The cases differ from release 0.16.0 in these calls.
 
-| Call | 0.14.1 | The cases |
+| Call | 0.16.0 | The cases |
 |---|---|---|
-| Any with a tune as output | Version 14 | Version 15 |
-| Two repeat options | The last `-rROW`, or play once | Exit 2 |
-| `-rROW` past the last row | An invalid tune, exit 0 | Exit 2 |
-| A loop frame past the last row | Repeats to row 0 | The same, with a clause in the report |
-| `-help`, `-h`, `--help` | Exit 2 | The help, exit 0 |
-| An unknown argument | A line without `-help` | A line with it |
+| A YM5 or YM6 dump with a comment | A tune without `comments` | The comment as `comments` |
 
 **6. Maintenance.** `cases_test.go` builds each input from its fields and
 compares the file. It writes a missing input or output and fails. Read a

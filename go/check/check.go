@@ -1,19 +1,17 @@
-// Package check validates YMXS structures and writer rules.
+// Package check checks a tune against the rules of SPEC.md, in two parts.
 //
-// Tune checks transformations, starts, changes and register values,
-// reporting every error in SPEC.md 1.12 order. A start selects its source
-// and a mapping its transformations by number, so a number outside the
-// lists of the tune, and a source of another width than its target writes,
-// are conditions here (SPEC.md 1.11). Optional lookups require valid entry
-// counts, keys and mapped register values. The mapping and the cut of a
-// change are checked against every start on its timer, including earlier
-// and later starts. Tune reads the starts on a timer once, at the first
-// change on it with a mapping or a cut, and each mapping and each cut of a
-// change once a timer. The values a timer keeps are read in row order from
-// row 0 (SPEC.md 1.7).
+// Tune finds errors (SPEC.md 1.11): a value that does not fit a register, a
+// count that a timer cannot count, or a number of a source that the tune does
+// not have. A player cannot play such a tune.
 //
-// Writing separately reports breaches of the writer rules in SPEC.md 6.
-// Form-specific parsing belongs to the text and csv packages.
+// Writing finds warnings (SPEC.md 6). These rules are about several rows
+// together, such as a row that writes a register while an effect runs on it.
+// A tune that breaks one plays, but may sound different from what its writer
+// meant.
+//
+// Each function returns every fault, so that a writer can correct them in one
+// go. Errors of a file, such as a missing key, are reported by the packages
+// text and csv.
 package check
 
 import (
@@ -26,7 +24,7 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Multi lists what is wrong with the multi, or an empty list.
+// Multi returns the errors of the multi. The list is empty where it has none.
 func Multi(multi ymxs.Multi) []string {
 	var said []string
 	if len(multi.Tunes) == 0 {
@@ -40,25 +38,25 @@ func Multi(multi ymxs.Multi) []string {
 	return said
 }
 
-// Tune lists what is wrong with the tune, or an empty list, in the order
-// of SPEC.md 1.12: the rate, the table, each transformation in number
-// order under its number and its name, then each row.
+// Tune returns the errors of the tune, in the order of SPEC.md 1.12: the
+// rate, the table, the transformations, then the rows. An error of a
+// transformation starts with its number and name.
 func Tune(tune ymxs.Tune) []string {
 	return tuneOf(tune, &work{})
 }
 
-// work counts what a tune check reads, for a test of its cost: the rows of
-// the tune read for starts, the starts read, and the source rows read
-// through the mapping of a change.
+// work counts the work of a check, for a test of its cost: the rows read to
+// find starts, the starts read, and the source rows read for the mapping of a
+// change.
 type work struct {
 	rows    int
 	starts  int
 	sources int
 }
 
-// tuneOf is Tune, counting what it reads in w. The starts on a timer are
-// read once, at the first change on it with a mapping or a cut, and each
-// mapping and each cut once a timer.
+// tuneOf is Tune, and also counts its work. To keep the cost low, the starts
+// on a timer are read once, and so is each different mapping and each
+// different cut.
 func tuneOf(tune ymxs.Tune, w *work) []string {
 	var said []string
 	if tune.Rate < 1 {
@@ -72,13 +70,13 @@ func tuneOf(tune ymxs.Tune, w *work) []string {
 				ymxs.Reported(transformation.Name), one))
 		}
 	}
-	// the mapping and the cut of a change are read against every start on
-	// its timer, at any row; the values a timer keeps are read in row order
-	// from row 0 (SPEC.md 1.11)
+	// a change is checked against every start on its timer, earlier and
+	// later; the values a timer keeps follow from the rows in order (SPEC.md
+	// 1.11)
 	kept := ymxs.KeptAfter(tune.Table.Rows)
 	starts := &changes{tune: tune, kept: kept}
-	// the host has each explicit timer before row 0, and the claims and the
-	// restores of the rows move it, read in row order (SPEC.md 1.11)
+	// the host has each explicit timer before row 0, and then the claims and
+	// restores of the rows move it (SPEC.md 1.11)
 	explicit := ymxs.Explicit(tune)
 	var claimed [4]bool
 	before := make([][4]bool, len(tune.Table.Rows))
@@ -108,11 +106,11 @@ func tuneOf(tune ymxs.Tune, w *work) []string {
 	return said
 }
 
-// ownership lists what is wrong with the claims, the operations and the
-// restores of one row on the explicit timers, SPEC.md 1.12 item 2.4.4:
-// claimed is the explicit timers the tune has before the row, which this sets
-// to those it has after the row. A timer the row claims is the tune's for
-// the frame of the row, and one it restores the host's after it (4.7).
+// ownership returns the errors of one row about explicit timers (SPEC.md
+// 1.12, item 2.4.4). claimed is the explicit timers that the tune has before
+// the row, and is updated to those after it. A timer belongs to the tune in
+// the frame of the row that claims it, and to the host after the frame that
+// restores it (4.7).
 func ownership(row ymxs.Row, explicit []ymxs.Timer, claimed *[4]bool) []string {
 	var said []string
 	for _, timer := range explicit {
@@ -147,9 +145,8 @@ func ownership(row ymxs.Row, explicit []ymxs.Timer, claimed *[4]bool) []string {
 	return said
 }
 
-// Transformation lists what is wrong with a transformation, or an empty
-// list: the number of its entries, where it is outside 1 to 256, then each
-// entry outside 0 to 255 in key order.
+// Transformation returns the errors of a transformation: its number of
+// entries, and then each entry that is outside a byte.
 func Transformation(transformation ymxs.Transformation) []string {
 	var said []string
 	if _, counted := ymxs.LastKey(transformation); !counted {
@@ -165,12 +162,11 @@ func Transformation(transformation ymxs.Transformation) []string {
 	return said
 }
 
-// rowOf lists what is wrong with a row of the tune: the registers, each
-// timer with a start or a change, A to D, then the sync lengths it sets, A
-// to C. kept is the values each timer keeps after the row, and the mapping
-// and the cut of a change are read against the starts on its timer in the
-// tune of starts. A voice keeps the length a row sets, so a length outside 1
-// to 16 is the line of the row that sets it.
+// rowOf returns the errors of one row: its registers, the operation on each
+// timer, and the sync lengths. starts is the starts of the tune on each
+// timer, and kept the values that each timer keeps after the row. A voice
+// keeps its sync length, so a wrong length is reported once, for the row that
+// sets it.
 func rowOf(starts *changes, row ymxs.Row, kept map[ymxs.Timer]ymxs.Kept,
 	w *work) []string {
 	var said []string
@@ -196,13 +192,11 @@ func rowOf(starts *changes, row ymxs.Row, kept map[ymxs.Timer]ymxs.Kept,
 	return said
 }
 
-// operationIn lists what is wrong with one row's operation on the effect of
-// the timer, in the order of SPEC.md 1.12 item 2.4.2. kept is the values the
-// timer keeps after the row: their target is the target of a start, their
-// prescaler and their count the rate of a start and of a change with a
-// prescaler or a count, and their parts the parts a start reads its source
-// through. The mapping and the cut of a change are read against the starts
-// on its timer in starts.
+// operationIn returns the errors of the operation on one timer, in the order
+// of SPEC.md 1.12, item 2.4.2. kept is the values that the timer keeps after
+// the row. A start is checked with these, since it may have left some of them
+// out. The mapping and the cut of a change are checked against every start on
+// the timer, in starts.
 func operationIn(starts *changes, timer ymxs.Timer, effect ymxs.Operation, kept ymxs.Kept,
 	w *work) []string {
 	tune := starts.tune
@@ -235,8 +229,8 @@ func operationIn(starts *changes, timer ymxs.Timer, effect ymxs.Operation, kept 
 			said = append(said, "a change of no field and no reset: a change sets one at"+
 				" least")
 		}
-		// a change of the mapping or the cut alone leaves the rate as it was,
-		// and its line is the line of the row that set it
+		// the rate was reported already for the row that set it, where this
+		// change has only a mapping or a cut
 		if e.Prescaler != nil || e.Count != nil {
 			said = append(said, rated(e, kept)...)
 		}
@@ -254,9 +248,9 @@ func operationIn(starts *changes, timer ymxs.Timer, effect ymxs.Operation, kept 
 	panic(fmt.Sprintf("no effect %T", effect))
 }
 
-// rated is the count of the change where it has one, then the rate of the
-// prescaler and the count the timer keeps, where it keeps both (SPEC.md
-// 1.11).
+// rated returns the errors of the rate of a change: its count, and then the
+// ticks a second of the prescaler and count that the timer keeps after it
+// (SPEC.md 1.11).
 func rated(change ymxs.Change, kept ymxs.Kept) []string {
 	var said []string
 	if change.Count != nil {
@@ -268,9 +262,8 @@ func rated(change ymxs.Change, kept ymxs.Kept) []string {
 	return said
 }
 
-// numbered is the line of each part of the mapping of the change outside 0
-// to the transformations of the tune, in register order (SPEC.md 1.11,
-// 1.12).
+// numbered returns an error for each number in the mapping of a change that
+// no transformation of the tune has, in register order (SPEC.md 1.11, 1.12).
 func numbered(change ymxs.Change, tune ymxs.Tune) []string {
 	var said []string
 	most := len(tune.Transformations)
@@ -283,11 +276,9 @@ func numbered(change ymxs.Change, tune ymxs.Tune) []string {
 	return said
 }
 
-// cutOf lists what is wrong with the cut of a start against its source of
-// rows rows: the first row outside the source, the last row outside it, and
-// a last row below the first. Each rests on the row count, so a source of
-// no rows has none of them (SPEC.md 1.12). Copy from frame is a source of
-// one row (SPEC.md 3.8.4).
+// cutOf returns the errors of the cut of a start, for a source of that many
+// rows. A source without rows has another error, so its cut is not checked
+// (SPEC.md 1.12). Copy from frame has one row (SPEC.md 3.8.4).
 func cutOf(cut ymxs.Cut, rows int) []string {
 	if rows == 0 {
 		return nil
@@ -295,8 +286,8 @@ func cutOf(cut ymxs.Cut, rows int) []string {
 	return append(within(cut, rows), ordered(cut)...)
 }
 
-// within lists the lines of a cut whose first or last row is outside the
-// rows of a source of rows rows, 1 or more (SPEC.md 3.7.1).
+// within returns an error for the first and for the last row of a cut, where
+// it is outside the rows of the source (SPEC.md 3.7.1).
 func within(cut ymxs.Cut, rows int) []string {
 	var said []string
 	if cut.First < 0 || cut.First >= rows {
@@ -310,8 +301,8 @@ func within(cut ymxs.Cut, rows int) []string {
 	return said
 }
 
-// ordered is the line of a cut whose last row is below its first, or none
-// (SPEC.md 3.7.1).
+// ordered returns the error of a cut that ends before it begins (SPEC.md
+// 3.7.1).
 func ordered(cut ymxs.Cut) []string {
 	if cut.Last < cut.First {
 		return []string{fmt.Sprintf("a cut of rows %d to %d: a cut ends at or after the row"+
@@ -320,9 +311,9 @@ func ordered(cut ymxs.Cut) []string {
 	return nil
 }
 
-// begins is the line of a change of the cut whose first row is below 0, or
-// none. The rows of each source are read apart from it, and a timer of no
-// start has no source to read (SPEC.md 1.12).
+// begins returns the error of a change whose cut begins below row 0. It does
+// not depend on a source, so it is also found on a timer without a start
+// (SPEC.md 1.12).
 func begins(cut ymxs.Cut) []string {
 	if cut.First < 0 {
 		return []string{fmt.Sprintf("a cut of rows %d to %d: a cut begins at row 0 or after"+
@@ -331,23 +322,22 @@ func begins(cut ymxs.Cut) []string {
 	return nil
 }
 
-// mostValues is the most values a row of a source has (SPEC.md 1.8).
+// mostValues is the most values in a row of a source (SPEC.md 1.8).
 const mostValues = 3
 
-// Source lists what is wrong with a source apart from a target, or an empty
-// list: its table, a row of a number of values outside 1 to 3, rows of two
-// numbers of values, then each value below 0 in row order. The values
-// against a register and a transformation rest on the start that runs it,
-// and Tune reads those.
+// Source returns the errors of a source that do not depend on a target: its
+// table, the number of values in its rows, and values below 0. The upper
+// limit of a value depends on the register and the transformation, and is
+// checked for each start.
 func Source(source ymxs.Source) []string {
 	said := table(len(source.Table.Rows), source.Table.Repeat, "the source")
 	said = append(said, widths(source)...)
 	return append(said, below(source)...)
 }
 
-// widths lists the lines of the widths of the rows of a source: the first
-// row of a number of values outside 1 to 3, then the first row of another
-// number than row 0 (SPEC.md 1.11).
+// widths returns the errors in the number of values: the first row without 1
+// to 3 values, and the first row with another number than row 0 (SPEC.md
+// 1.11).
 func widths(source ymxs.Source) []string {
 	var said []string
 	rows := source.Table.Rows
@@ -368,7 +358,7 @@ func widths(source ymxs.Source) []string {
 	return said
 }
 
-// below lists the line of each value of a source below 0, in row order.
+// below returns an error for each value below 0, in row order.
 func below(source ymxs.Source) []string {
 	var said []string
 	for at, row := range source.Table.Rows {
@@ -382,9 +372,9 @@ func below(source ymxs.Source) []string {
 	return said
 }
 
-// widthsOn lists the lines of the widths of a source of a start on the
-// target: those of the source, then the line of a row 0 of another number of
-// values than the target writes (SPEC.md 1.11).
+// widthsOn returns the errors in the number of values, for a source that a
+// start plays on the target. Row 0 must have a value for each register of the
+// target (SPEC.md 1.11).
 func widthsOn(source ymxs.Source, target ymxs.Target) []string {
 	said := widths(source)
 	rows := source.Table.Rows
@@ -395,19 +385,17 @@ func widthsOn(source ymxs.Source, target ymxs.Target) []string {
 	return said
 }
 
-// read is one row a check reads of the source of a start: its number, and
-// its values, value i -1 where the row leaves it out. A value of -1 is
-// under every most and every last key, and a transformation reads none.
+// read is a row of values to check, with its number. A value is -1 where a
+// row of the tune does not set that register. No check reports a -1 here.
 type read struct {
 	at     int
 	values []int
 }
 
-// reads is the rows a check reads of source number of the tune on the
-// target: each row of its table, or of copy from frame each row of the tune
-// that sets a register of the target to a value 0 to its most, value i -1
-// where that row leaves register i unset or sets it outside that (SPEC.md
-// 3.8.4).
+// reads returns the rows to check for a start of a source on the target. For
+// copy from frame these are the rows of the tune that set a register of the
+// target. A value that does not fit its register is -1 there, since it is an
+// error of that row already (SPEC.md 3.8.4).
 func reads(tune ymxs.Tune, number int, target ymxs.Target) []read {
 	var out []read
 	if source, ok := ymxs.SourceAt(tune, number); ok {
@@ -436,10 +424,9 @@ func reads(tune ymxs.Tune, number int, target ymxs.Target) []read {
 	return out
 }
 
-// through is the transformation a part selects, with true, and false for
-// the identity and for a number outside the transformations of the tune,
-// which a check reports as the line of the mapping and reads no value
-// through.
+// through returns the transformation with this number, and true. It returns
+// false for the identity, and also for a number that the tune does not have,
+// which is reported as an error of the mapping.
 func through(tune ymxs.Tune, part int) (ymxs.Transformation, bool) {
 	if part >= 1 && part <= len(tune.Transformations) {
 		return tune.Transformations[part-1], true
@@ -447,10 +434,9 @@ func through(tune ymxs.Tune, part int) (ymxs.Transformation, bool) {
 	return ymxs.Transformation{}, false
 }
 
-// key is the line of value i of row at of a source on the target, above the
-// last key of the transformation it is read through, or of copy from frame
-// where copies is set: row at of the tune sets register i of the target to
-// it (SPEC.md 3.8.4).
+// key returns the error of a source value that is too large for its
+// transformation: value i of row at. With copies the value is that of a
+// register in row at of the tune (SPEC.md 3.8.4).
 func key(target ymxs.Target, copies bool, at, i, value, last int) string {
 	if copies {
 		return fmt.Sprintf("row %d sets %s to %d, which copy from frame on %s reads, and a"+
@@ -461,13 +447,18 @@ func key(target ymxs.Target, copies bool, at, i, value, last int) string {
 		ymxs.TargetName(target), at, value, last)
 }
 
-// runs lists what is wrong with the source of a start on the target, the
-// target the timer keeps after its row, read through the parts kept for the
-// registers of that target: the table of the source, its widths, its values
-// below 0; where its rows have the values the target writes, values above
-// the register's most through the identity and keys above the last key of
-// a transformation, then values mapped through a transformation above the
-// register's most; then its cut (SPEC.md 1.12 item 2.4.2.4).
+// runs returns the errors of the source of a start, in the order of SPEC.md
+// 1.12, item 2.4.2.4.
+//
+//   - Its table, the number of values in its rows, and values below 0.
+//   - Values too large for their register, or for their transformation. This is
+//     skipped where the rows do not have the number of values that the target
+//     writes.
+//   - Results of a transformation that are too large for the register.
+//   - The cut.
+//
+// target and kept are the target and the mapping that the timer keeps after
+// the row.
 func runs(tune ymxs.Tune, start ymxs.Start, target ymxs.Target, kept ymxs.Kept) []string {
 	source, ok := ymxs.SourceAt(tune, start.Source)
 	copies := !ok
@@ -506,13 +497,15 @@ func runs(tune ymxs.Tune, start ymxs.Start, target ymxs.Target, kept ymxs.Kept) 
 	return append(said, cutOf(ymxs.StartCut(tune, start), ymxs.SizeOf(tune, start.Source))...)
 }
 
-// mapped lists mapped values above their target register limits, in
-// source-row and value order, parts the part of each register of the
-// target. Skip lookups with an invalid entry count, key or selected entry,
-// and parts outside the transformations of the tune (SPEC.md 1.12).
+// mapped returns the errors of mapped values that are too large for their
+// register, in the order of the source rows. parts has the number of a
+// transformation for each register. A value is skipped where its
+// transformation has an error or does not exist, since that was reported
+// before (SPEC.md 1.12).
 //
-// For the mapping of a change, also check identity values and report keys
-// outside the lookup table here. A start checks those before this pass.
+// For a change this also reports values that are too large through the
+// identity, or for their transformation. For a start both were checked
+// before.
 func mapped(tune ymxs.Tune, target ymxs.Target, copies bool, rows []read, parts []int,
 	change bool) []string {
 	var said []string
@@ -559,18 +552,16 @@ func mapped(tune ymxs.Tune, target ymxs.Target, copies bool, rows []read, parts 
 	return said
 }
 
-// changes is the starts of a tune that the mappings and the cuts of its
-// changes are read against, the starts on a timer read at the first change on
-// it with a mapping or a cut. A timer without one has its starts left
-// unread. kept is the values each timer keeps after each row.
+// changes has the starts on each timer, for the check of a change. They are
+// read only for a timer that has a change with a mapping or a cut, at the
+// first one. kept is the values that each timer keeps after each row.
 type changes struct {
 	tune   ymxs.Tune
 	kept   []map[ymxs.Timer]ymxs.Kept
 	timers map[ymxs.Timer]*started
 }
 
-// on is the starts on the timer, read in one pass over the rows at the first
-// call for it.
+// on returns the starts on the timer. The first call reads all rows.
 func (r *changes) on(timer ymxs.Timer, w *work) *started {
 	if on, read := r.timers[timer]; read {
 		return on
@@ -591,9 +582,9 @@ func (r *changes) on(timer ymxs.Timer, w *work) *started {
 	return on
 }
 
-// begun is one start a change is read against: its row, its source, the
-// target and the parts the timer keeps after its row, and whether the rows
-// of its source have the values its target writes.
+// begun is a start, for the check of a change: its row and source, and the
+// target and mapping that its timer keeps after the row. fits is whether the
+// source has a value for each register of the target.
 type begun struct {
 	row    int
 	source int
@@ -602,10 +593,10 @@ type begun struct {
 	fits   bool
 }
 
-// started is the starts on one timer of a tune, read once for every change
-// on it with a mapping or a cut: each start whose source the tune has and
-// whose timer keeps a target after its row, in row order. mappings maps the
-// key of each mapping read against them to its lines, and cuts each cut.
+// started has the starts on one timer, in row order. A start with an error in
+// its source number or target is left out. mappings and cuts have the errors
+// of each mapping and cut that was checked before, so that an equal one is
+// not checked again.
 type started struct {
 	tune     ymxs.Tune
 	begun    []begun
@@ -613,9 +604,9 @@ type started struct {
 	cuts     map[ymxs.Cut][]string
 }
 
-// add reads a start at row at, kept the values its timer keeps after the
-// row. A start of a source outside the tune, or of no target, is left out:
-// a check reads no source of it (SPEC.md 1.12).
+// add adds the start at row at. It is left out where the tune does not have
+// its source, or the timer has no target: the start itself has the error
+// (SPEC.md 1.12).
 func (s *started) add(at int, start ymxs.Start, kept ymxs.Kept) {
 	if !ymxs.Selects(s.tune, start.Source) || kept.Target == nil {
 		return
@@ -625,12 +616,10 @@ func (s *started) add(at int, start ymxs.Start, kept ymxs.Kept) {
 		kept: kept, fits: !ok || len(widthsOn(source, kept.Target)) == 0})
 }
 
-// ofCut lists what is wrong with a change of the cut to the cut on this
-// timer: a first row below 0, a last row below the first, then for each
-// source a start on the timer runs, in first-start order, the first row and
-// the last row outside its rows, prefixed with "start of row S: " (SPEC.md
-// 1.12). A source of no rows has those lines left out. Equal cuts have equal
-// lines, so each is read once.
+// ofCut returns the errors of a change to the cut: a first row below 0, an
+// end before the beginning, and then, for each source that a start on this
+// timer plays, a row outside it. The last kind begins with "start of row S: "
+// (SPEC.md 1.12). A source without rows is skipped.
 func (s *started) ofCut(cut ymxs.Cut) []string {
 	if said, ok := s.cuts[cut]; ok {
 		return said
@@ -655,8 +644,7 @@ func (s *started) ofCut(cut ymxs.Cut) []string {
 	return said
 }
 
-// ofMapping lists what is wrong with a change of the mapping to the mapping
-// on this timer. Equal mappings have equal lines, so each is read once.
+// ofMapping returns the errors of a change to the mapping on this timer.
 func (s *started) ofMapping(mapping map[ymxs.Register]int, w *work) []string {
 	key := keyOf(mapping)
 	if said, ok := s.mappings[key]; ok {
@@ -667,14 +655,13 @@ func (s *started) ofMapping(mapping map[ymxs.Register]int, w *work) []string {
 	return said
 }
 
-// read checks the mapping against every start on the timer, including
-// earlier and later starts: each start's source on the target its timer
-// keeps after its row, through the part of the mapping for each register
-// of the target it lists and the part the timer keeps at that start for the
-// others. A source, a target and parts are read once, at their first start
-// in row order, its errors prefixed "start of row S: ", keys and mapped
-// values in source-row and value order (SPEC.md 1.12). A start whose source
-// has other values a row than its target writes is left out.
+// read checks a mapping against every start on the timer, before and after
+// the change. The registers that the mapping leaves out keep the part they
+// have at that start. An error begins with "start of row S: " (SPEC.md 1.12).
+//
+// Starts with the same source, target and parts are checked once, for the
+// first of them. A start is skipped where its source does not have the number
+// of values that its target writes.
 func (s *started) read(mapping map[ymxs.Register]int, w *work) []string {
 	var said []string
 	seen := map[string]bool{}
@@ -706,9 +693,8 @@ func (s *started) read(mapping map[ymxs.Register]int, w *work) []string {
 	return said
 }
 
-// keyOf is the key of a mapping: its parts in register order. Two mappings
-// have one key where they list the same registers, each through the same
-// part.
+// keyOf returns a text of the mapping, for use as the key of a map. Equal
+// mappings have equal texts.
 func keyOf(mapping map[ymxs.Register]int) string {
 	var b []byte
 	for _, one := range ymxs.Ordered(mapping) {
@@ -720,9 +706,8 @@ func keyOf(mapping map[ymxs.Register]int) string {
 	return string(b)
 }
 
-// rate reads what a rate must satisfy: a 68000 services the ticks it comes
-// to. The count is read first, since a count outside the register makes no
-// rate.
+// rate returns the errors of a rate. A 68000 must be able to serve its ticks.
+// Where the count itself is wrong only that is reported.
 func rate(prescaler ymxs.Prescaler, at int) []string {
 	if at < 0 || at > ymxs.MostCount {
 		return nil
@@ -745,9 +730,9 @@ func count(at int) []string {
 	return nil
 }
 
-// TooManyRows is the line of a tune of rows rows, more than a tune has
-// (SPEC.md 1.11). A reader reports it before it builds the rows (json.md
-// 8.1, csv.md 5.1).
+// TooManyRows returns the message for a tune with too many rows (SPEC.md
+// 1.11). A reader checks this before it builds the rows (json.md 8.1, csv.md
+// 5.1).
 func TooManyRows(rows int) string {
 	return fmt.Sprintf("the tune has %d rows, and a tune has 1 to %d", rows, ymxs.MostRows)
 }
@@ -767,8 +752,8 @@ func table(rows int, repeat func() (int, bool), what string) []string {
 	return said
 }
 
-// MustMulti is the multi itself, where the check finds no fault, and
-// otherwise an error reporting everything that is.
+// MustMulti returns the multi where it has no errors, and otherwise an error
+// with all of them.
 func MustMulti(multi ymxs.Multi) (ymxs.Multi, error) {
 	if said := Multi(multi); len(said) > 0 {
 		return multi, errors.New(strings.Join(said, "\n"))
@@ -776,8 +761,8 @@ func MustMulti(multi ymxs.Multi) (ymxs.Multi, error) {
 	return multi, nil
 }
 
-// MustTune is the tune itself, where the check finds no fault, and
-// otherwise an error reporting everything that is.
+// MustTune returns the tune where it has no errors, and otherwise an error
+// with all of them.
 func MustTune(tune ymxs.Tune) (ymxs.Tune, error) {
 	if said := Tune(tune); len(said) > 0 {
 		return tune, errors.New(strings.Join(said, "\n"))
@@ -787,10 +772,9 @@ func MustTune(tune ymxs.Tune) (ymxs.Tune, error) {
 
 // ------------------------------------------------------- SPEC.md 6
 
-// effect is the effect of a start: the start, with the values the timer
-// keeps after its row, the target among them, and the cut of the start,
-// fixed at its row (SPEC.md 1.7). A pending start keeps these while a change
-// sets the running effect.
+// effect is an effect that a start puts on a timer. The target, mapping, rate
+// and cut are those at the row of the start, also for a deferred start that
+// begins later (SPEC.md 1.7).
 type effect struct {
 	start ymxs.Start
 	kept  ymxs.Kept
@@ -801,15 +785,14 @@ func (e effect) target() ymxs.Target {
 	return e.kept.Target
 }
 
-// copies is whether the source of the effect is copy from frame.
+// copies reports whether the source of the effect is copy from frame.
 func (e effect) copies() bool {
 	return e.start.Source == ymxs.Frame
 }
 
-// running records one timer's run: the effect, the row it begins on, the
-// row its source ends on, and the rows that set the target's register while
-// it ran. begun is set where the effect begins at a row reckoned for the end
-// of the one before it, a deferred start's.
+// running is the effect that runs on one timer, its first row, the row on
+// which it ends, and the rows that wrote one of its registers in that time.
+// begun is set for a deferred start, whose first row is an estimate.
 type running struct {
 	effect     effect
 	from       int
@@ -824,22 +807,18 @@ func (r *running) target() ymxs.Target {
 	return r.effect.target()
 }
 
-// reckoned is whether a reading of this run rests on the reckoning: its end
-// is reckoned, or its first row is (SPEC.md 6.3).
+// reckoned reports whether the first or the last row of this run is an
+// estimate (SPEC.md 6.3).
 func (r *running) reckoned() bool {
 	return r.until != math.MaxInt32 || r.begun
 }
 
-// Writing reads the rules of SPEC.md 6 across the tune's rows. A tune that
-// breaks one of them plays, but not as written.
+// Writing returns the warnings of SPEC.md 6. A tune that breaks one of these
+// rules plays, but may sound different from what its writer meant.
 //
-// Every rule is read here (SPEC.md 6.3). A change neither ends a run nor
-// begins one: its mapping changes the values written, and the registers
-// an effect runs on are those of its target (SPEC.md 6.2).
-//
-// A source that plays once has a start in the rows and no end, so its
-// duration is reckoned from its rate (ymxs.Frames). Every reading resting
-// on that reckoning is reported as such.
+// A tune has no row for the end of a source that plays once, so that end is
+// estimated from its rate (ymxs.Frames). A warning that depends on it has
+// that in its text.
 func Writing(tune ymxs.Tune) []string {
 	w := &writing{tune: tune,
 		running: map[ymxs.Timer]*running{},
@@ -848,15 +827,15 @@ func Writing(tune ymxs.Tune) []string {
 	return w.run()
 }
 
-// writing is a walk over a tune's rows, with what each timer runs at every
-// row and the values each timer keeps.
+// writing goes through the rows, and follows what runs on each timer and the
+// values that it keeps.
 type writing struct {
 	tune    ymxs.Tune
 	said    []string
 	running map[ymxs.Timer]*running
 	pending map[ymxs.Timer]effect
 	kept    map[ymxs.Timer]ymxs.Kept
-	set     map[ymxs.Register]bool // the registers the rows before set, for rule 4
+	set     map[ymxs.Register]bool // the registers set so far, for rule 4
 }
 
 func (w *writing) run() []string {
@@ -884,8 +863,8 @@ func (w *writing) run() []string {
 	return w.said
 }
 
-// begin starts each pending start at the row the effect before it has run
-// out by, ahead of the row's operations (SPEC.md 6.3 step 1).
+// begin begins a pending start where the effect before it has ended. This
+// comes before the operations of the row (SPEC.md 6.3 step 1).
 func (w *writing) begin(at int) {
 	for _, timer := range ymxs.Timers {
 		pending, on := w.pending[timer]
@@ -900,16 +879,16 @@ func (w *writing) begin(at int) {
 	}
 }
 
-// repeats is whether this is the row the tune repeats to, where a writer
-// stops every effect so that the wrap resumes from a known setting.
+// repeats reports whether this is the repeat row. A writer stops every effect
+// there, so that the loop starts in the same way each time.
 func (w *writing) repeats(at int) bool {
 	to, on := w.tune.Table.Repeat()
 	return on && to == at
 }
 
-// shared reads rule 2: where two timers write one register, the writer
-// fixes the order. The rule is the writer's to settle, and the row where
-// the second starts is where it arises.
+// shared checks rule 2: two effects write one register, so the order of their
+// ticks decides the sound. It is reported for the row where the second one
+// starts.
 func (w *writing) shared(at int, timer ymxs.Timer, target ymxs.Target, begun bool) {
 	registers := written(target)
 	for _, one := range ymxs.Timers {
@@ -929,9 +908,8 @@ func (w *writing) shared(at int, timer ymxs.Timer, target ymxs.Target, begun boo
 	}
 }
 
-// wrap reads rule 1 at the wrap: an effect running when the last row has
-// played runs on through the row the tune repeats to, which no row of the
-// next pass started.
+// wrap checks rule 1 at the end of the tune: an effect still runs when the
+// tune repeats, so it goes on in the loop, where no row started it.
 func (w *writing) wrap() {
 	to, on := w.tune.Table.Repeat()
 	if !on {
@@ -943,14 +921,13 @@ func (w *writing) wrap() {
 		if !running || last >= runs.until {
 			continue
 		}
-		// copy from frame reads the rows, which rule 1(e) excludes
+		// copy from frame is allowed, as in rule 1(e)
 		if runs.effect.copies() {
 			continue
 		}
-		// a change at the repeat row with no prescaler, no count and
-		// timerReset clear leaves the effect running from the pass before, as a
-		// row that leaves the timer alone does; one with any of them writes the
-		// timer, as a start and a stop do (rule 1(d))
+		// rule 1(d): a change here stops the warning only where it sets the
+		// rate or resets the timer; with a mapping or a cut alone the effect
+		// from the pass before goes on
 		set := false
 		for _, one := range ymxs.Operations(w.tune.Table.Rows[to]) {
 			change, changes := one.Operation.(ymxs.Change)
@@ -972,8 +949,8 @@ func (w *writing) wrap() {
 	}
 }
 
-// collided is one run of an effect, with the rows that set its register
-// reported as one line.
+// collided makes one warning for all rows that wrote a register of this
+// effect.
 func (w *writing) collided(timer ymxs.Timer, runs *running) {
 	if runs.collisions == 0 {
 		return
@@ -994,10 +971,9 @@ func (w *writing) collided(timer ymxs.Timer, runs *running) {
 	runs.collisions = 0
 }
 
-// operation reads one operation, in the order a frame performs them. A
-// change leaves the effect, its run and a pending start as they were
-// (SPEC.md 6.3 step 2). A start of a source outside the tune, or of no
-// target, is an error of the structure, and the walk leaves it out.
+// operation follows one operation, in the order of a frame. A change leaves
+// the effect and a pending start as they are (SPEC.md 6.3 step 2). A start
+// without a valid source or target is skipped, since it has an error already.
 func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 	row ymxs.Row) {
 	switch o := operation.(type) {
@@ -1009,8 +985,8 @@ func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 		started := effect{start: o, kept: after, cut: ymxs.StartCut(w.tune, o)}
 		w.frame(at, timer, started, row)
 		if runs, on := w.runs(timer, at); o.Deferred && on {
-			// the effect plays its source once from here, and the start
-			// follows it
+			// the running effect now plays to its end once, and then the
+			// start begins
 			runs.until = min(runs.until, w.until(at, runs.effect, false))
 			w.pending[timer] = started
 			return
@@ -1021,10 +997,10 @@ func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 		delete(w.pending, timer)
 		runs, on := w.running[timer]
 		delete(w.running, timer)
-		// A stop of a source that has run out by the reckoning is within
-		// rule 3 (3(b)), and the row a tune repeats to stops every effect
-		// so that the wrap resumes from a known setting. Neither is a
-		// slip. A stop where this timer has run no source is one.
+		// Rule 3: a stop where no source ran on this timer is reported. Two
+		// stops are allowed: one of a source that has ended by the estimate
+		// (3(b)), and one on the repeat row, where a writer stops every
+		// effect so that the loop starts in the same way each time.
 		if !on && !w.repeats(at) {
 			w.say(at, timer, "stops an effect this timer has not started", false)
 		}
@@ -1034,9 +1010,8 @@ func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 	}
 }
 
-// restores stops each timer the row restores after the registers of its
-// row, and discards the start pending on it (SPEC.md 4.7): the effect has
-// run at step 4 of the frame, and ends after it.
+// restores stops the effect of each timer the row restores, at the end of the
+// frame, and drops a pending start (SPEC.md 4.7).
 func (w *writing) restores(row ymxs.Row) {
 	for _, timer := range ymxs.Timers {
 		if !row.Restores[timer] {
@@ -1051,8 +1026,8 @@ func (w *writing) restores(row ymxs.Row) {
 	}
 }
 
-// starts puts the effect of a start in the model from this row, replacing
-// the one before it; begun where a pending start begins at a reckoned row.
+// starts puts the effect on the timer from this row on, in place of the one
+// before. begun is set for a deferred start.
 func (w *writing) starts(at int, timer ymxs.Timer, started effect, begun bool) {
 	w.shared(at, timer, started.target(), begun)
 	if before, on := w.running[timer]; on {
@@ -1062,9 +1037,9 @@ func (w *writing) starts(at int, timer ymxs.Timer, started effect, begun bool) {
 		until: w.until(at, started, true), begun: begun, first: -1, last: -1}
 }
 
-// frame reads rule 4: a start of copy from frame follows a row that sets
-// each register its target writes, this row or one before it. Before the
-// first such row the frame value of a register is 0 (SPEC.md 3.8.1).
+// frame checks rule 4: before copy from frame starts on a register, a row
+// must have set it, this one or an earlier one. Until then its frame value is
+// 0 (SPEC.md 3.8.1).
 func (w *writing) frame(at int, timer ymxs.Timer, started effect, row ymxs.Row) {
 	if !started.copies() {
 		return
@@ -1078,9 +1053,8 @@ func (w *writing) frame(at int, timer ymxs.Timer, started effect, row ymxs.Row) 
 	}
 }
 
-// registers reads rule 1: while an effect runs on a register, a row does
-// not set that register. The rows set the registers of copy from frame,
-// which rule 1(e) excludes.
+// registers checks rule 1: a row sets a register while an effect runs on it.
+// With copy from frame the row is meant to set the register (rule 1(e)).
 func (w *writing) registers(at int, row ymxs.Row) {
 	for _, timer := range ymxs.Timers {
 		runs, on := w.running[timer]
@@ -1111,11 +1085,9 @@ func (w *writing) registers(at int, row ymxs.Row) {
 	}
 }
 
-// syncs reads rule 1(f): a row that syncs a voice while an effect runs on
-// a register of the voice's period at step 4, copy from frame included,
-// leaves that sync to the effect (SPEC.md 3.9.3). The effect runs on a
-// target of any kind that writes the period, a tone target and a voice
-// target with Sync set among them.
+// syncs checks rule 1(f): a row syncs a voice while an effect runs on its
+// period. The sync is then left to the effect (SPEC.md 3.9.3). This is so for
+// any target with the period of the voice, and for copy from frame too.
 func (w *writing) syncs(at int, row ymxs.Row) {
 	for _, voice := range ymxs.Voices {
 		if !row.Syncs[voice] {
@@ -1147,16 +1119,15 @@ func (w *writing) runs(timer ymxs.Timer, at int) (*running, bool) {
 	return nil, false
 }
 
-// reckoned records what a reading rests on where the source is one that plays
-// once: its end is reckoned from its rate rather than read off a row.
+// reckoned is the end of a warning that depends on an estimate.
 const reckoned = ", which rests on how long a source that plays once runs, reckoned" +
 	" from its rate"
 
-// until is the row the source of the effect ends on from row at, or no row
-// where it repeats, as copy from frame does, and where repeating is set; a
-// source that plays once is reckoned at the prescaler and the count of the
-// effect (SPEC.md 6.4). A structure without either is outside the check,
-// and its source runs on.
+// until returns the row on which an effect that starts at row at ends
+// (SPEC.md 6.4). An effect without a rate has no end; it is an error already.
+// A source that repeats, copy from frame included, has no end where repeating
+// is set. Otherwise this is the end of its first pass, for a deferred start
+// that waits for it.
 func (w *writing) until(at int, of effect, repeating bool) int {
 	if repeating && ymxs.RepeatsOf(w.tune, of.start.Source) || of.kept.Prescaler == nil ||
 		of.kept.Count == nil {
@@ -1166,13 +1137,12 @@ func (w *writing) until(at int, of effect, repeating bool) int {
 		w.tune.Rate)
 }
 
-// written is the registers a target writes, value i of a row to register
-// i (ymxs.TargetRegisters).
+// written returns the registers a target writes, in the order of its values.
 func written(target ymxs.Target) []ymxs.Register {
 	return ymxs.TargetRegisters(target)
 }
 
-// has is whether the registers have that one in them.
+// has reports whether the register is in the list.
 func has(registers []ymxs.Register, one ymxs.Register) bool {
 	for _, register := range registers {
 		if register == one {

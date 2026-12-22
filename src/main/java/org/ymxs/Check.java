@@ -29,30 +29,27 @@ import org.ymxs.YMXS.Voice;
 import org.ymxs.Tunes.Kept;
 
 /**
- * The rules a structure must satisfy for a player to play it, read off the
- * structure rather than stored in it.
+ * Checks a tune against the rules of SPEC.md, in two parts.
  *
- * <p>Every function reports every fault rather than throwing at the first,
- * so one call reports every fault a writer must correct. {@link #must} is
- * the inverse, for a caller that stops at the first.
+ * <p>{@link #of} finds errors (SPEC.md 1.11): a value that does not fit a
+ * register, a count that a timer cannot count, or a number of a source that
+ * the tune does not have. A player cannot play such a tune.
  *
- * <p>A structure is bound by the two chips and the music: what fits a
- * register and what a timer counts. A start selects its source and a
- * mapping its transformations by number, so a number outside the lists of
- * the tune, and a source of another width than its target writes, are
- * conditions here (SPEC.md 1.11). What a form can write belongs to that
- * form, and no limit of one appears here.
+ * <p>{@link #writing} finds warnings (SPEC.md 6). These rules are about
+ * several rows together, such as a row that writes a register while an effect
+ * runs on it. A tune that breaks one plays, but may sound different from what
+ * its writer meant.
  *
- * <p>{@link #writing} is the other half: the rules of SPEC.md 6 read
- * across rows rather than within one, and a tune that breaks one of them
- * plays, but not as written, rather than failing to play.
+ * <p>Each function returns every fault, so that a writer can correct them in
+ * one go. {@link #must} throws instead. Errors of a file, such as a missing
+ * key, are reported by its reader.
  */
 public final class Check {
 
     private Check() {
     }
 
-    /** What is wrong with {@code multi}, or an empty list. */
+    /** The errors of {@code multi}. The list is empty where it has none. */
     public static List<String> of(Multi multi) {
         List<String> said = new ArrayList<>();
         if (multi.tunes().isEmpty()) {
@@ -66,26 +63,25 @@ public final class Check {
         return said;
     }
 
-    /** What is wrong with {@code tune}, or an empty list, in the order of
-     *  SPEC.md 1.12: the rate, the table, the transformations, then the
-     *  rows. The lines of a transformation are prefixed with its number
-     *  and its name, the name through {@link #named}. */
+    /** The errors of {@code tune}, in the order of SPEC.md 1.12: the rate,
+     *  the table, the transformations, then the rows. An error of a
+     *  transformation starts with its number and name. */
     public static List<String> of(Tune tune) {
         return of(tune, new Work());
     }
 
-    /** What a tune check reads, counted for a test of its cost: the rows of
-     *  the tune read for starts, the starts read, and the source rows read
-     *  through the mapping of a change. */
+    /** Counts the work of a check, for a test of its cost: the rows read to
+     *  find starts, the starts read, and the source rows read for the mapping
+     *  of a change. */
     static final class Work {
         int rows;
         int starts;
         int sources;
     }
 
-    /** {@link #of(Tune)}, counting what it reads in {@code work}. The starts
-     *  on a timer are read once, at the first change on it with a mapping
-     *  or a cut, and each mapping and each cut once a timer. */
+    /** {@link #of(Tune)}, which also counts its work. To keep the cost low,
+     *  the starts on a timer are read once, and so is each different mapping
+     *  and each different cut. */
     static List<String> of(Tune tune, Work work) {
         List<String> said = new ArrayList<>();
         if (tune.rate() < 1) {
@@ -100,14 +96,14 @@ public final class Check {
                         + named(transformations.get(at).name()) + ": " + one);
             }
         }
-        // the mapping and the cut of a change are read against every start on
-        // its timer, at any row; the values a timer keeps are read in row
-        // order from row 0 (SPEC.md 1.11)
+        // a change is checked against every start on its timer, earlier and
+        // later; the values a timer keeps follow from the rows in order
+        // (SPEC.md 1.11)
         List<Row> rows = tune.table().rows();
         List<Map<Timer, Kept>> kept = Tunes.kept(rows);
         Changes starts = new Changes(tune, kept);
-        // the host has each explicit timer before row 0, and the claims and
-        // the restores of the rows move it, read in row order (SPEC.md 1.11)
+        // the host has each explicit timer before row 0, and then the claims
+        // and restores of the rows move it (SPEC.md 1.11)
         Set<Timer> explicit = Tunes.explicit(tune);
         Set<Timer> claimed = EnumSet.noneOf(Timer.class);
         List<Set<Timer>> before = new ArrayList<>();
@@ -135,12 +131,11 @@ public final class Check {
         return said;
     }
 
-    /** What is wrong with the claims, the operations and the restores of
-     *  one row on the explicit timers, SPEC.md 1.12 item 2.4.4: {@code
-     *  claimed} the explicit timers the tune has before the row, which this
-     *  sets to those it has after the row. A timer the row claims is the
-     *  tune's for the frame of the row, and one it restores the host's
-     *  after it (4.7). */
+    /** The errors of one row about explicit timers (SPEC.md 1.12, item
+     *  2.4.4). {@code claimed} is the explicit timers that the tune has
+     *  before the row, and is updated to those after it. A timer belongs to
+     *  the tune in the frame of the row that claims it, and to the host after
+     *  the frame that restores it (4.7). */
     private static List<String> ownership(Row row, Set<Timer> explicit, Set<Timer> claimed) {
         List<String> said = new ArrayList<>();
         for (Timer timer : explicit) {
@@ -169,12 +164,11 @@ public final class Check {
         return said;
     }
 
-    /** What is wrong with one row, or an empty list: its registers, its
-     *  operation on each timer, {@code starts} the starts of the tune on
-     *  each timer and {@code kept} the values each timer keeps after the
-     *  row, then the sync lengths it sets. A voice keeps the length a row
-     *  sets, so a length outside 1 to 16 is the line of the row that sets
-     *  it. */
+    /** The errors of one row: its registers, the operation on each timer, and
+     *  the sync lengths. {@code starts} is the starts of the tune on each
+     *  timer, and {@code kept} the values that each timer keeps after the
+     *  row. A voice keeps its sync length, so a wrong length is reported
+     *  once, for the row that sets it. */
     private static List<String> of(Changes starts, Row row, Map<Timer, Kept> kept,
                                    Work work) {
         List<String> said = new ArrayList<>();
@@ -201,14 +195,11 @@ public final class Check {
         return said;
     }
 
-    /** What is wrong with one row's operation on the effect of a timer, or
-     *  an empty list, in the order of SPEC.md 1.12 item 2.4.2. {@code kept}
-     *  is the values the timer keeps after the row: their target is the
-     *  target of a start, their prescaler and their count the rate of a
-     *  start and of a change with a prescaler or a count, and their parts
-     *  the parts a start reads its source through. The mapping and the cut
-     *  of a change are read against the starts on its timer in {@code
-     *  starts}. */
+    /** The errors of the operation on one timer, in the order of SPEC.md
+     *  1.12, item 2.4.2. {@code kept} is the values that the timer keeps
+     *  after the row. A start is checked with these, since it may have left
+     *  some of them out. The mapping and the cut of a change are checked
+     *  against every start on the timer, in {@code starts}. */
     private static List<String> of(Changes starts, Timer timer, Operation effect,
                                    Kept kept, Work work) {
         Tune tune = starts.tune;
@@ -243,8 +234,8 @@ public final class Check {
                         && !change.timerReset() && !change.placeReset()) {
                     said.add("a change of no field and no reset: a change sets one at least");
                 }
-                // a change of the mapping or the cut alone leaves the rate as
-                // it was, and its line is the line of the row that set it
+                // the rate was reported already for the row that set it,
+                // where this change has only a mapping or a cut
                 if (change.prescaler().isPresent() || change.count().isPresent()) {
                     said.addAll(rated(change, kept));
                 }
@@ -261,8 +252,8 @@ public final class Check {
         };
     }
 
-    /** The count of {@code change} where it has one, then the rate of the
-     *  prescaler and the count {@code kept}, where the timer keeps both
+    /** The errors of the rate of a change: its count, and then the ticks a
+     *  second of the prescaler and count that the timer keeps after it
      *  (SPEC.md 1.11). */
     private static List<String> rated(Change change, Kept kept) {
         List<String> said = new ArrayList<>();
@@ -273,8 +264,8 @@ public final class Check {
         return said;
     }
 
-    /** The line of each part of the mapping of {@code change} outside 0 to
-     *  the transformations of the tune, in register order (SPEC.md 1.11,
+    /** An error for each number in the mapping of a change that no
+     *  transformation of the tune has, in register order (SPEC.md 1.11,
      *  1.12). */
     private static List<String> numbered(Change change, Tune tune) {
         List<String> said = new ArrayList<>();
@@ -288,11 +279,9 @@ public final class Check {
         return said;
     }
 
-    /** What is wrong with the cut of a start against its source of {@code
-     *  rows} rows, or an empty list: the first row outside the source, the
-     *  last row outside it, and a last row below the first. Each rests on
-     *  the row count, so a source of no rows has none of them (SPEC.md
-     *  1.12). Copy from frame is a source of one row (SPEC.md 3.8.4). */
+    /** The errors of the cut of a start, for a source of {@code rows} rows. A
+     *  source without rows has another error, so its cut is not checked
+     *  (SPEC.md 1.12). Copy from frame has one row (SPEC.md 3.8.4). */
     private static List<String> cut(Cut cut, int rows) {
         if (rows == 0) {
             return List.of();
@@ -302,8 +291,8 @@ public final class Check {
         return said;
     }
 
-    /** The lines of a cut whose first or last row is outside the rows of a
-     *  source of {@code rows} rows, 1 or more (SPEC.md 3.7.1). */
+    /** An error for the first and for the last row of a cut, where it is
+     *  outside the {@code rows} rows of the source (SPEC.md 3.7.1). */
     private static List<String> within(Cut cut, int rows) {
         List<String> said = new ArrayList<>();
         if (cut.first() < 0 || cut.first() >= rows) {
@@ -317,8 +306,7 @@ public final class Check {
         return said;
     }
 
-    /** The line of a cut whose last row is below its first, or an empty
-     *  list (SPEC.md 3.7.1). */
+    /** The error of a cut that ends before it begins (SPEC.md 3.7.1). */
     private static List<String> ordered(Cut cut) {
         if (cut.last() < cut.first()) {
             return List.of("a cut of rows " + cut.first() + " to " + cut.last()
@@ -327,9 +315,9 @@ public final class Check {
         return List.of();
     }
 
-    /** The line of a change of the cut whose first row is below 0, or an
-     *  empty list. The rows of each source are read apart from it, and a
-     *  timer of no start has no source to read (SPEC.md 1.12). */
+    /** The error of a change whose cut begins below row 0. It does not depend
+     *  on a source, so it is also found on a timer without a start (SPEC.md
+     *  1.12). */
     private static List<String> begins(Cut cut) {
         if (cut.first() < 0) {
             return List.of("a cut of rows " + cut.first() + " to " + cut.last()
@@ -338,9 +326,8 @@ public final class Check {
         return List.of();
     }
 
-    /** What is wrong with a transformation, or an empty list: the number
-     *  of its entries where it is outside 1 to 256, then each entry outside
-     *  a byte in key order. */
+    /** The errors of a transformation: its number of entries, and then each
+     *  entry that is outside a byte. */
     public static List<String> of(Transformation transformation) {
         List<String> said = new ArrayList<>();
         List<Integer> entries = transformation.entries();
@@ -357,43 +344,39 @@ public final class Check {
         return said;
     }
 
-    /** The most entries of a transformation, so that a key is a byte
+    /** The most entries of a transformation. A source value is a byte
      *  (SPEC.md 3.6.1, 3.6.5). */
     private static final int MOST_ENTRIES = 256;
 
-    /** The most an entry of a transformation is, the most of a byte
-     *  (SPEC.md 3.6.1). */
+    /** The largest entry of a transformation (SPEC.md 3.6.1). */
     private static final int MOST_ENTRY = 255;
 
-    /** The most values a row of a source has (SPEC.md 1.8). */
+    /** The most values in a row of a source (SPEC.md 1.8). */
     private static final int MOST_VALUES = 3;
 
-    /** Whether a transformation has 1 to 256 entries, so that it has a
-     *  last key, the number of its entries less one (SPEC.md 3.6.1). */
+    /** Whether the number of entries is allowed (SPEC.md 3.6.1). */
     private static boolean sized(Transformation transformation) {
         int entries = transformation.entries().size();
         return entries >= 1 && entries <= MOST_ENTRIES;
     }
 
-    /** The last key of a transformation of 1 to 256 entries: its keys are
-     *  0 to this (SPEC.md 3.6.1). */
+    /** The largest source value that a transformation can map (SPEC.md
+     *  3.6.1). */
     private static int lastKey(Transformation transformation) {
         return transformation.entries().size() - 1;
     }
 
-    /** The transformation a part selects, or null for the identity and for
-     *  a number outside the transformations of the tune, which a check
-     *  reports as the line of the mapping and reads no value through. */
+    /** The transformation with number {@code part}. It is null for the
+     *  identity, and also for a number that the tune does not have, which is
+     *  reported as an error of the mapping. */
     private static @Nullable Transformation through(Tune tune, int part) {
         return part >= 1 && part <= tune.transformations().size()
                 ? tune.transformations().get(part - 1) : null;
     }
 
-    /** The line of value {@code value} of row {@code at} of a source on
-     *  {@code target}, above the last key of the transformation it is
-     *  read through, or of copy from frame where {@code copy} is set: row
-     *  {@code at} of the tune sets register {@code i} of the target to it
-     *  (SPEC.md 3.8.4). */
+    /** The error of a source value that is too large for its transformation:
+     *  value {@code i} of row {@code at}. With {@code copy} the value is that
+     *  of a register in row {@code at} of the tune (SPEC.md 3.8.4). */
     private static String key(Target target, boolean copy, int at, int i, int value,
                               Transformation transformation) {
         if (copy) {
@@ -405,16 +388,16 @@ public final class Check {
                 + ", and a key is 0 to " + lastKey(transformation);
     }
 
-    /** One row a check reads of the source of a start: its number, and its
-     *  values, value i null where the row leaves it out. */
+    /** A row of values to check, with its number. A value is null where a row
+     *  of the tune does not set that register. */
     private record Read(int at, List<@Nullable Integer> values) {
     }
 
-    /** The rows a check reads of source {@code number} of the tune on
-     *  {@code target}: each row of its table, or of copy from frame each row
-     *  of the tune that sets a register of the target to a value 0 to its
-     *  most, value i null where that row leaves register i unset (SPEC.md
-     *  3.8.4). */
+    /** The rows to check for a start of source {@code number} on
+     *  {@code target}. For copy from frame these are the rows of the tune
+     *  that set a register of the target. A value that does not fit its
+     *  register is null there, since it is an error of that row already
+     *  (SPEC.md 3.8.4). */
     private static List<Read> reads(Tune tune, int number, Target target) {
         List<Read> out = new ArrayList<>();
         Source source = Tunes.source(tune, number);
@@ -444,11 +427,10 @@ public final class Check {
     }
 
     /**
-     * What is wrong with a source apart from a target, or an empty list:
-     * its table, a row of a number of values outside 1 to 3, rows of two
-     * numbers of values, then each value below 0 in row order. The values
-     * against a register and a transformation rest on the start that runs
-     * it, and the tune check reads those.
+     * The errors of a source that do not depend on a target: its table, the
+     * number of values in its rows, and values below 0. The upper limit of a
+     * value depends on the register and the transformation, and is checked
+     * for each start.
      */
     public static List<String> of(Source source) {
         List<String> said = new ArrayList<>(table(source.table(), "the source"));
@@ -457,9 +439,9 @@ public final class Check {
         return said;
     }
 
-    /** The lines of the widths of the rows of a source: the first row of a
-     *  number of values outside 1 to 3, then the first row of another number
-     *  than row 0 (SPEC.md 1.11). */
+    /** The errors in the number of values: the first row without 1 to 3
+     *  values, and the first row with another number than row 0 (SPEC.md
+     *  1.11). */
     private static List<String> widths(Source source) {
         List<String> said = new ArrayList<>();
         List<List<Integer>> rows = source.table().rows();
@@ -481,7 +463,7 @@ public final class Check {
         return said;
     }
 
-    /** The line of each value of a source below 0, in row order. */
+    /** An error for each value below 0, in row order. */
     private static List<String> below(Source source) {
         List<String> said = new ArrayList<>();
         List<List<Integer>> rows = source.table().rows();
@@ -495,9 +477,9 @@ public final class Check {
         return said;
     }
 
-    /** The lines of the widths of a source of a start on {@code target}:
-     *  those of the source, then the line of a row 0 of another number of
-     *  values than the target writes (SPEC.md 1.11). */
+    /** The errors in the number of values, for a source that a start plays on
+     *  {@code target}. Row 0 must have a value for each register of the
+     *  target (SPEC.md 1.11). */
     private static List<String> widths(Source source, Target target) {
         List<String> said = widths(source);
         List<List<Integer>> rows = source.table().rows();
@@ -509,14 +491,20 @@ public final class Check {
     }
 
     /**
-     * What is wrong with the source of a start on {@code target}, the target
-     * the timer keeps after its row, read through the parts {@code kept}
-     * for the registers of that target: the table of the source, its
-     * widths, its values below 0; where its rows have the values the target
-     * writes, values above the register's most through the identity and
-     * keys above the last key of a transformation, then values mapped
-     * through a transformation above the register's most; then its cut
-     * (SPEC.md 1.12 item 2.4.2.4).
+     * The errors of the source of a start, in the order of SPEC.md 1.12, item
+     * 2.4.2.4.
+     *
+     * <ul>
+     * <li>Its table, the number of values in its rows, and values below 0.
+     * <li>Values too large for their register, or for their transformation.
+     *     This is skipped where the rows do not have the number of values
+     *     that the target writes.
+     * <li>Results of a transformation that are too large for the register.
+     * <li>The cut.
+     * </ul>
+     *
+     * <p>{@code target} and {@code kept} are the target and the mapping that
+     * the timer keeps after the row.
      */
     private static List<String> runs(Tune tune, Start start, Target target, Kept kept) {
         Source source = Tunes.source(tune, start.source());
@@ -560,15 +548,15 @@ public final class Check {
     }
 
     /**
-     * Reports mapped values above their target register limits, in
-     * source-row and value order, {@code parts} the part of each register
-     * of the target. Skip lookups with an invalid entry count, key or
-     * selected entry, and parts outside the transformations of the tune
-     * (SPEC.md 1.12).
+     * The errors of mapped values that are too large for their register, in
+     * the order of the source rows. {@code parts} has the number of a
+     * transformation for each register. A value is skipped where its
+     * transformation has an error or does not exist, since that was reported
+     * before (SPEC.md 1.12).
      *
-     * <p>For the mapping of a change, also check identity values and
-     * report keys outside the lookup table here. A start checks those
-     * before this pass.
+     * <p>For a change this also reports values that are too large through the
+     * identity, or for their transformation. For a start both were checked
+     * before.
      */
     private static List<String> mapped(Tune tune, Target target, boolean copy,
                                        List<Read> rows, List<Integer> parts, boolean change) {
@@ -620,25 +608,22 @@ public final class Check {
         return said;
     }
 
-    /** The starts of a tune that the mappings and the cuts of its changes
-     *  are read against, the starts on a timer read at the first change on
-     *  it with a mapping or a cut. A timer without one has its starts left
-     *  unread. */
+    /** The starts on each timer, for the check of a change. They are read
+     *  only for a timer that has a change with a mapping or a cut, at the
+     *  first one. */
     private static final class Changes {
 
         final Tune tune;
         private final List<Map<Timer, Kept>> kept;
         private final Map<Timer, Starts> timers = new EnumMap<>(Timer.class);
 
-        /** The starts of {@code tune}, {@code kept} the values each timer
-         *  keeps after each row. */
+        /** {@code kept} is the values that each timer keeps after each row. */
         Changes(Tune tune, List<Map<Timer, Kept>> kept) {
             this.tune = tune;
             this.kept = kept;
         }
 
-        /** The starts on {@code timer}, read in one pass over the rows at the
-         *  first call for it. */
+        /** The starts on {@code timer}. The first call reads all rows. */
         Starts on(Timer timer, Work work) {
             Starts on = timers.get(timer);
             if (on == null) {
@@ -657,18 +642,17 @@ public final class Check {
         }
     }
 
-    /** One start a change is read against: its row, its source, the target
-     *  and the parts the timer keeps after its row, and whether the rows of
-     *  its source have the values its target writes. */
+    /** A start, for the check of a change: its row and source, and the target
+     *  and mapping that its timer keeps after the row. {@code fits} is
+     *  whether the source has a value for each register of the target. */
     private record Begun(int row, int source, Target target, Kept kept, boolean fits) {
     }
 
     /**
-     * The starts on one timer of a tune, read once for every change on it
-     * with a mapping or a cut: each start whose source the tune has and whose
-     * timer keeps a target after its row, in row order. {@code mappings}
-     * maps each mapping read against them to its lines, and {@code cuts}
-     * each cut.
+     * The starts on one timer, in row order. A start with an error in its
+     * source number or target is left out. {@code mappings} and {@code cuts}
+     * have the errors of each mapping and cut that was checked before, so
+     * that an equal one is not checked again.
      */
     private static final class Starts {
 
@@ -681,10 +665,9 @@ public final class Check {
             this.tune = tune;
         }
 
-        /** Reads a start at {@code row}, {@code kept} the values its timer
-         *  keeps after the row. A start of a source outside the tune, or of
-         *  no target, is left out: a check reads no source of it (SPEC.md
-         *  1.12). */
+        /** Adds the start at {@code row}. It is left out where the tune does
+         *  not have its source, or the timer has no target: the start itself
+         *  has the error (SPEC.md 1.12). */
         void add(int row, Start start, Kept kept) {
             if (!Tunes.selects(tune, start.source()) || kept.target().isEmpty()) {
                 return;
@@ -696,12 +679,11 @@ public final class Check {
         }
 
         /**
-         * What is wrong with a change of the cut to {@code cut} on this
-         * timer: a first row below 0, a last row below the first, then for
-         * each source a start on the timer runs, in first-start order, the
-         * first row and the last row outside its rows, prefixed {@code start
-         * of row S: } (SPEC.md 1.12). A source of no rows has those lines
-         * left out. Equal cuts have equal lines, so each is read once.
+         * The errors of a change to {@code cut}: a first row below 0, an end
+         * before the beginning, and then, for each source that a start on
+         * this timer plays, a row outside it. The last kind begins with
+         * {@code start of row S: } (SPEC.md 1.12). A source without rows is
+         * skipped.
          */
         List<String> ofCut(Cut cut) {
             List<String> said = cuts.get(cut);
@@ -728,9 +710,7 @@ public final class Check {
             return said;
         }
 
-        /** What is wrong with a change of the mapping to {@code mapping} on
-         *  this timer. Equal mappings have equal lines, so each is read
-         *  once. */
+        /** The errors of a change to {@code mapping} on this timer. */
         List<String> ofMapping(Map<Register, Integer> mapping, Work work) {
             List<String> said = mappings.get(mapping);
             if (said == null) {
@@ -741,15 +721,14 @@ public final class Check {
         }
 
         /**
-         * Checks this mapping against every start on the timer, including
-         * earlier and later starts: each start's source on the target its
-         * timer keeps after its row, through the part of the mapping for
-         * each register of the target it lists and the part the timer keeps
-         * at that start for the others. A source, a target and parts are
-         * read once, at their first start in row order, its errors prefixed
-         * {@code start of row S: }, keys and mapped values in source-row and
-         * value order (SPEC.md 1.12). A start whose source has other values
-         * a row than its target writes is left out.
+         * Checks a mapping against every start on the timer, before and after
+         * the change. The registers that the mapping leaves out keep the part
+         * they have at that start. An error begins with
+         * {@code start of row S: } (SPEC.md 1.12).
+         *
+         * <p>Starts with the same source, target and parts are checked once,
+         * for the first of them. A start is skipped where its source does not
+         * have the number of values that its target writes.
          */
         private List<String> read(Map<Register, Integer> mapping, Work work) {
             List<String> said = new ArrayList<>();
@@ -777,19 +756,16 @@ public final class Check {
         }
     }
 
-    /** The name of a source or of a transformation, or the text of the
-     *  CSV emitter's line, in a reported line: each line feed as the two
-     *  characters {@code \n} and each carriage return as {@code \r}, so a
-     *  line with such a text in it is one line (SPEC.md 1.12, json.md 8.1,
-     *  csv.md 5.1, 5.4). The check, the readers of both forms and the CSV
-     *  emitter write every such text through this. */
+    /** A name as it is written in a message (SPEC.md 1.12, json.md 8.1,
+     *  csv.md 5.1, 5.4). A line feed in it becomes the two characters
+     *  {@code \n} and a carriage return {@code \r}, so that the message stays
+     *  on one line. */
     public static String named(String name) {
         return name.replace("\n", "\\n").replace("\r", "\\r");
     }
 
-    /** What a rate must satisfy: a 68000 services the ticks it comes to.
-     *  The count is read first, since a count outside the register makes
-     *  no rate. */
+    /** The errors of a rate. A 68000 must be able to serve its ticks. Where
+     *  the count itself is wrong only that is reported. */
     private static List<String> rate(Prescaler prescaler, int count) {
         if (count < 0 || count > Chip.MOST_COUNT) {
             return List.of();
@@ -813,9 +789,8 @@ public final class Check {
         return List.of();
     }
 
-    /** The line of a tune of {@code rows} rows, more than a tune has
-     *  (SPEC.md 1.11). A reader reports it before it builds the rows
-     *  (json.md 8.1, csv.md 5.1). */
+    /** The message for a tune with too many rows (SPEC.md 1.11). A reader
+     *  checks this before it builds the rows (json.md 8.1, csv.md 5.1). */
     static String tooManyRows(int rows) {
         return "the tune has " + rows + " rows, and a tune has 1 to " + Tunes.MOST_ROWS;
     }
@@ -837,21 +812,20 @@ public final class Check {
     }
 
     /**
-     * The rules of SPEC.md 6, read across the tune's rows. A tune that
-     * breaks one of them plays, but not as written.
+     * The warnings of SPEC.md 6. A tune that breaks one of these rules plays,
+     * but may sound different from what its writer meant.
      *
-     * <p>A source that plays once has a start in the rows and no end, so
-     * its duration is reckoned from its rate ({@link Chip#frames}). Every
-     * reading resting on that reckoning is reported as such.
+     * <p>A tune has no row for the end of a source that plays once, so that
+     * end is estimated from its rate ({@link Chip#frames}). A warning that
+     * depends on it has that in its text.
      */
     public static List<String> writing(Tune tune) {
         return new Writing(tune).run();
     }
 
-    /** The effect of a start: the start, with the values the timer keeps
-     *  after its row, the target among them, and the cut of the start, fixed
-     *  at its row (SPEC.md 1.7). A pending start keeps these while a change
-     *  sets the running effect. */
+    /** An effect that a start puts on a timer. The target, mapping, rate and
+     *  cut are those at the row of the start, also for a deferred start that
+     *  begins later (SPEC.md 1.7). */
     private record Effect(Start start, Kept kept, Target target, Cut cut) {
 
         /** Whether the source of the effect is copy from frame. */
@@ -860,9 +834,8 @@ public final class Check {
         }
     }
 
-    /** What one timer runs: the effect, the row it begins on, the row its
-     *  source ends on, and the rows that set the target's register while it
-     *  ran. */
+    /** What runs on one timer: the effect, its first row, the row on which it
+     *  ends, and the rows that wrote one of its registers in that time. */
     private static final class Running {
 
         private final Effect effect;
@@ -873,8 +846,8 @@ public final class Check {
         private int last = -1;
         private int collisions;
 
-        /** {@code begun} is set where the effect begins at a row reckoned
-         *  for the end of the one before it, a deferred start's. */
+        /** {@code begun} is set for a deferred start, whose first row is an
+         *  estimate. */
         Running(Effect effect, int from, int until, boolean begun) {
             this.effect = effect;
             this.from = from;
@@ -886,8 +859,8 @@ public final class Check {
             return effect.target();
         }
 
-        /** Whether a reading of this run rests on the reckoning: its end is
-         *  reckoned, or its first row is (6.3). */
+        /** Whether the first or the last row of this run is an estimate
+         *  (6.3). */
         boolean reckoned() {
             return until != Integer.MAX_VALUE || begun;
         }
@@ -901,13 +874,12 @@ public final class Check {
         }
     }
 
-    /** What a reading rests on where the source is one that plays once:
-     *  its end is reckoned from its rate rather than read off a row. */
+    /** The end of a warning that depends on an estimate. */
     private static final String RECKONED = ", which rests on how long a source that plays"
             + " once runs, reckoned from its rate";
 
-    /** A walk over a tune's rows, with what each timer runs at every
-     *  row and the values each timer keeps. */
+    /** Goes through the rows, and follows what runs on each timer and the
+     *  values that it keeps. */
     private static final class Writing {
 
         private final Tune tune;
@@ -915,7 +887,7 @@ public final class Check {
         private final Map<Timer, Running> running = new EnumMap<>(Timer.class);
         private final Map<Timer, Effect> pending = new EnumMap<>(Timer.class);
         private final Map<Timer, Kept> kept = new EnumMap<>(Timer.class);
-        // the registers the rows before this one set, which rule 4 reads
+        // the registers set so far, for rule 4
         private final Set<Register> set = EnumSet.noneOf(Register.class);
 
         Writing(Tune tune) {
@@ -944,8 +916,8 @@ public final class Check {
             return said;
         }
 
-        /** A pending start begins at the row the effect before it has run
-         *  out by, ahead of the row's operations (6.3 step 1). */
+        /** Begins a pending start where the effect before it has ended. This
+         *  comes before the operations of the row (6.3 step 1). */
         private void begin(int at) {
             for (Timer timer : Timer.values()) {
                 Effect start = pending.get(timer);
@@ -957,11 +929,10 @@ public final class Check {
             }
         }
 
-        /** The operations come first, in the order a frame performs them. A
-         *  change leaves the effect, its run and a pending start as they
-         *  were (6.3 step 2). A start of a source outside the tune, or of no
-         *  target, is an error of the structure, and the walk leaves it
-         *  out. */
+        /** Follows one operation, in the order of a frame. A change leaves
+         *  the effect and a pending start as they are (6.3 step 2). A start
+         *  without a valid source or target is skipped, since it has an error
+         *  already. */
         private void effect(int at, Timer timer, Operation operation, Row row) {
             switch (operation) {
                 case Start start -> {
@@ -974,8 +945,8 @@ public final class Check {
                     frame(at, timer, effect, row);
                     Running runs = runs(timer, at);
                     if (start.deferred() && runs != null) {
-                        // the effect plays its source once from here, and
-                        // the start follows it
+                        // the running effect now plays to its end once, and
+                        // then the start begins
                         runs.until = Math.min(runs.until, until(at, runs.effect, false));
                         pending.put(timer, effect);
                         return;
@@ -988,11 +959,11 @@ public final class Check {
                 case Stop ignored -> {
                     pending.remove(timer);
                     Running runs = running.remove(timer);
-                    // A stop of a source that has run out by the reckoning
-                    // is within rule 3 (3(b)), and the row a tune repeats
-                    // to stops every effect so that the wrap resumes from
-                    // a known setting. Neither is a slip. A stop where
-                    // this timer has run no source is one.
+                    // Rule 3: a stop where no source ran on this timer is
+                    // reported. Two stops are allowed: one of a source that
+                    // has ended by the estimate (3(b)), and one on the repeat
+                    // row, where a writer stops every effect so that the loop
+                    // starts in the same way each time.
                     if (runs == null && !repeats(at)) {
                         say(at, timer, "stops an effect this timer has not started",
                                 false);
@@ -1004,9 +975,8 @@ public final class Check {
             }
         }
 
-        /** A restore stops the timer after the registers of its row, and
-         *  discards the start pending on it (SPEC.md 4.7): the effect has
-         *  run at step 4 of the frame, and ends after it. */
+        /** A restore stops the effect of its timer at the end of the frame,
+         *  and drops a pending start (SPEC.md 4.7). */
         private void restores(Row row) {
             for (Timer timer : Tunes.restores(row)) {
                 pending.remove(timer);
@@ -1017,9 +987,8 @@ public final class Check {
             }
         }
 
-        /** The effect of a start in the model from this row, replacing the
-         *  one before it; {@code begun} where a pending start begins at a
-         *  reckoned row. */
+        /** Puts the effect on the timer from this row on, in place of the one
+         *  before. {@code begun} is set for a deferred start. */
         private void starts(int at, Timer timer, Effect effect, boolean begun) {
             shared(at, timer, effect.target(), begun);
             Running before = running.get(timer);
@@ -1029,17 +998,16 @@ public final class Check {
             running.put(timer, new Running(effect, at, until(at, effect, true), begun));
         }
 
-        /** Whether this is the row the tune repeats to, where a writer
-         *  stops every effect so that the wrap resumes from a known
-         *  setting. */
+        /** Whether this is the repeat row. A writer stops every effect there,
+         *  so that the loop starts in the same way each time. */
         private boolean repeats(int at) {
             return tune.table().repeat().isPresent()
                     && tune.table().repeat().getAsInt() == at;
         }
 
-        /** Rule 2: where two timers write one register, the writer fixes
-         *  the order. The rule is the writer's to settle, and the row
-         *  where the second starts is where it arises. */
+        /** Rule 2: two effects write one register, so the order of their
+         *  ticks decides the sound. It is reported for the row where the
+         *  second one starts. */
         private void shared(int at, Timer timer, Target target, boolean begun) {
             List<Register> registers = written(target);
             for (Map.Entry<Timer, Running> one : running.entrySet()) {
@@ -1058,10 +1026,9 @@ public final class Check {
             }
         }
 
-        /** Rule 1 at the wrap: an effect running when the last row has
-         *  played runs on through the row the tune repeats to, which no
-         *  row of the next pass started. Copy from frame reads the rows,
-         *  which rule 1(e) excludes. */
+        /** Rule 1 at the end of the tune: an effect still runs when the tune
+         *  repeats, so it goes on in the loop, where no row started it. Copy
+         *  from frame is allowed, as in rule 1(e). */
         private void wrap(List<Row> rows) {
             if (tune.table().repeat().isEmpty()) {
                 return;
@@ -1069,10 +1036,9 @@ public final class Check {
             int to = tune.table().repeat().getAsInt();
             int last = rows.size() - 1;
             for (Map.Entry<Timer, Running> one : running.entrySet()) {
-                // a change at the repeat row with no prescaler, no count and
-                // timerReset clear leaves the effect running from the pass
-                // before, as a row that leaves the timer alone does; one with
-                // any of them writes the timer, as a start and a stop do (1(d))
+                // rule 1(d): a change here stops the warning only where it
+                // sets the rate or resets the timer; with a mapping or a cut
+                // alone the effect from the pass before goes on
                 Operation there = rows.get(to).operations().get(one.getKey());
                 if (last >= one.getValue().until || there != null && !(there instanceof Change
                         change && change.prescaler().isEmpty() && change.count().isEmpty()
@@ -1088,8 +1054,7 @@ public final class Check {
             }
         }
 
-        /** One run of an effect, with the rows that set its register
-         *  reported as one line. */
+        /** One warning for all rows that wrote a register of this effect. */
         private void collided(Timer timer, Running runs) {
             if (runs.collisions == 0) {
                 return;
@@ -1108,10 +1073,9 @@ public final class Check {
             runs.collisions = 0;
         }
 
-        /** Rule 4: a start of copy from frame follows a row that sets each
-         *  register its target writes, this row or one before it. Before
-         *  the first such row the frame value of a register is 0 (SPEC.md
-         *  3.8.1). */
+        /** Rule 4: before copy from frame starts on a register, a row must
+         *  have set it, this one or an earlier one. Until then its frame
+         *  value is 0 (SPEC.md 3.8.1). */
         private void frame(int at, Timer timer, Effect effect, Row row) {
             if (!effect.copies()) {
                 return;
@@ -1125,11 +1089,10 @@ public final class Check {
             }
         }
 
-        /** Rule 1: while an effect runs on a register, a row does not set
-         *  that register. The rows of one run are reported as one line
-         *  ({@link #collided}), since a run of a hundred rows is one
-         *  fault and not a hundred. The rows set the registers of copy
-         *  from frame, which rule 1(e) excludes. */
+        /** Rule 1: a row sets a register while an effect runs on it. The rows
+         *  of one effect are collected and reported together, in
+         *  {@link #collided}. With copy from frame the row is meant to set
+         *  the register (rule 1(e)). */
         private void registers(int at, Row row) {
             for (Map.Entry<Timer, Running> one : running.entrySet()) {
                 Running runs = one.getValue();
@@ -1144,12 +1107,10 @@ public final class Check {
             }
         }
 
-        /** Rule 1(f): a row that syncs a voice while an effect runs on a
-         *  register of the voice's period at step 4, copy from frame
-         *  included, leaves that sync to the effect (SPEC.md 3.9.3). The
-         *  effect runs on a target of any kind that writes the period, a
-         *  tone target and a voice target with {@code sync} set among
-         *  them. */
+        /** Rule 1(f): a row syncs a voice while an effect runs on its period.
+         *  The sync is then left to the effect (SPEC.md 3.9.3). This is so
+         *  for any target with the period of the voice, and for copy from
+         *  frame too. */
         private void syncs(int at, Row row) {
             for (Voice voice : Voice.values()) {
                 if (!row.syncs().contains(voice)) {
@@ -1172,17 +1133,18 @@ public final class Check {
             }
         }
 
-        /** What this timer runs at this row, or null where it is idle. */
+        /** The effect that runs on this timer at this row, or null where the
+         *  timer is idle. */
         private @Nullable Running runs(Timer timer, int at) {
             Running runs = running.get(timer);
             return runs != null && at < runs.until ? runs : null;
         }
 
-        /** The row the source of {@code effect} ends on from row {@code at},
-         *  or no row where it repeats, as copy from frame does, and where
-         *  {@code repeating} is set; a source that plays once is reckoned at
-         *  the prescaler and the count of the effect (6.4). A structure
-         *  without either is outside the check, and its source runs on. */
+        /** The row on which an effect that starts at row {@code at} ends
+         *  (6.4). An effect without a rate has no end; it is an error
+         *  already. A source that repeats, copy from frame included, has no
+         *  end where {@code repeating} is set. Otherwise this is the end of
+         *  its first pass, for a deferred start that waits for it. */
         private int until(int at, Effect effect, boolean repeating) {
             if (repeating && Tunes.repeats(tune, effect.start().source())
                     || effect.kept().prescaler().isEmpty()
@@ -1204,10 +1166,9 @@ public final class Check {
         }
     }
 
-    /** {@code multi} itself, where the check finds no fault.
+    /** Returns {@code multi} where it has no errors.
      *
-     * @throws IllegalArgumentException reporting everything that is
-     */
+     *  @throws IllegalArgumentException with all errors */
     public static Multi must(Multi multi) {
         List<String> said = of(multi);
         if (!said.isEmpty()) {
@@ -1216,10 +1177,9 @@ public final class Check {
         return multi;
     }
 
-    /** {@code tune} itself, where the check finds no fault.
+    /** Returns {@code tune} where it has no errors.
      *
-     * @throws IllegalArgumentException reporting everything that is
-     */
+     *  @throws IllegalArgumentException with all errors */
     public static Tune must(Tune tune) {
         List<String> said = of(tune);
         if (!said.isEmpty()) {

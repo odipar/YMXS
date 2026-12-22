@@ -39,6 +39,10 @@ public final class Main {
             if (arg.startsWith("-r") && !arg.equals("-r")) {
                 int row;
                 try {
+                    // the digits 0 to 9 alone: parseInt reads those of any script
+                    if (!arg.substring(2).matches("[+-]?[0-9]+")) {
+                        throw new NumberFormatException(arg);
+                    }
                     row = Integer.parseInt(arg.substring(2));
                 } catch (NumberFormatException wrong) {
                     throw tool.usage(arg + " is not a row number");

@@ -410,6 +410,9 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	if err != nil {
 		return ymxs.Tune{}, err
 	}
+	if count > ymxs.MostRows {
+		return ymxs.Tune{}, errors.New(check.TooManyRows(count))
+	}
 	var names []string
 	var repeats []int
 	var repeating []bool

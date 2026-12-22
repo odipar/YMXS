@@ -1,5 +1,7 @@
 package org.ymxs.ym;
 
+import java.io.ByteArrayOutputStream;
+
 /**
  * Unpacks the LHA archives that distributed {@code .ym} files come wrapped
  * in, entirely in memory.
@@ -42,6 +44,7 @@ public final class Lha {
     private int bitcount;
     private int pending;
     private int pendingAt;
+    private int dry;                        // the bytes read past the end of the member
     private final byte[] window = new byte[BUFSIZE];
 
     private final int[] left = new int[2 * NC - 1];
@@ -78,7 +81,8 @@ public final class Lha {
      * <p>Public with {@link #isArchive}, and for the same reader.
      *
      * @throws IllegalArgumentException with a printable reason when the
-     *     header is damaged or the method is one no YM archive uses
+     *     header or the member is damaged or the method is one no YM
+     *     archive uses
      */
     public static byte[] unpack(byte[] archive) {
         if (!isArchive(archive)) {
@@ -105,7 +109,7 @@ public final class Lha {
         int compressedSize = little32(archive, 7);
         int originalSize = little32(archive, 11);
         if (compressedSize < 0 || compressedSize > archive.length - dataAt) {
-            throw new IllegalArgumentException("LHA member is truncated");
+            throw truncated();
         }
         if (originalSize < 0) {
             throw new IllegalArgumentException("LHA member claims a negative size");
@@ -117,7 +121,7 @@ public final class Lha {
             // the unpacked size is copied from the bytes after the header,
             // so a larger one is a truncated member (ym.md 2.5)
             if (originalSize > archive.length - dataAt) {
-                throw new IllegalArgumentException("LHA member is truncated");
+                throw truncated();
             }
             byte[] data = new byte[originalSize];
             System.arraycopy(archive, dataAt, data, 0, originalSize);
@@ -136,22 +140,37 @@ public final class Lha {
 
     // ------------------------------------------------------------- inflate
 
+    /** A member that ends before its unpacked size (ym.md 3.1). */
+    private static IllegalArgumentException truncated() {
+        return new IllegalArgumentException("LHA member is truncated");
+    }
+
+    /** A code table no packer writes (ym.md 3.1). */
+    private static IllegalArgumentException damaged() {
+        return new IllegalArgumentException("LHA code table is damaged");
+    }
+
+    /** The unpacked member. The result grows a slice at a time: the size is
+     *  a field of the archive, and a damaged one can be 2 GB. */
     private byte[] inflate(int originalSize) {
-        byte[] result = new byte[originalSize];
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
         byte[] slice = new byte[DICSIZ];
         pending = 0;
         initGetbits();
         blocksize = 0;
         matchLeft = 0;
 
-        int at = 0;
-        while (at < originalSize) {
-            int n = Math.min(originalSize - at, DICSIZ);
+        while (result.size() < originalSize) {
+            int n = Math.min(originalSize - result.size(), DICSIZ);
             decode(n, slice);
-            System.arraycopy(slice, 0, result, at, n);
-            at += n;
+            // The bit buffer is two bytes ahead of the last code, so a
+            // third byte past the end is one a code read.
+            if (dry > BITBUFSIZ / 8) {
+                throw truncated();
+            }
+            result.write(slice, 0, n);
         }
-        return result;
+        return result.toByteArray();
     }
 
     // ------------------------------------------------------------- bit I/O
@@ -173,7 +192,8 @@ public final class Lha {
                 pending--;
                 subbitbuf = window[pendingAt++] & 0xFF;
             } else {
-                subbitbuf = 0;              // ran dry: the sizes bound the read
+                subbitbuf = 0;              // past the end: inflate reads the count
+                dry++;
             }
             bitcount = 8;
         }
@@ -196,6 +216,10 @@ public final class Lha {
 
     // ------------------------------------------------- Huffman table build
 
+    /** Builds the table of a code from the lengths of its characters. The
+     *  lengths of a packer fill the 16-bit code space exactly, or all of
+     *  them are 0. Any other sum is a damaged member, and its codes run past
+     *  the table. */
     private void makeTable(int nchar, byte[] bitlen, int tablebits, int[] table) {
         int[] count = new int[17];
         int[] weight = new int[17];
@@ -207,6 +231,9 @@ public final class Lha {
         start[1] = 0;
         for (int i = 1; i <= 16; i++) {
             start[i + 1] = start[i] + (count[i] << (16 - i));
+        }
+        if (start[17] != 0 && start[17] != 1 << 16) {
+            throw damaged();
         }
 
         int jutbits = 16 - tablebits;
@@ -278,8 +305,14 @@ public final class Lha {
 
     private void readPtLen(int nn, int nbit, int special) {
         int n = getbits(nbit);
+        if (n > nn) {
+            throw damaged();
+        }
         if (n == 0) {
             int c = getbits(nbit);
+            if (c >= nn) {
+                throw damaged();
+            }
             for (int i = 0; i < nn; i++) {
                 ptLen[i] = 0;
             }
@@ -296,6 +329,9 @@ public final class Lha {
                         mask >>= 1;
                         c++;
                     }
+                }
+                if (c > 16) {
+                    throw damaged();
                 }
                 fillbuf(c < 7 ? 3 : c - 3);
                 ptLen[i++] = (byte) c;
@@ -315,8 +351,14 @@ public final class Lha {
 
     private void readCLen() {
         int n = getbits(CBIT);
+        if (n > NC) {
+            throw damaged();
+        }
         if (n == 0) {
             int c = getbits(CBIT);
+            if (c >= NC) {
+                throw damaged();
+            }
             for (int i = 0; i < NC; i++) {
                 cLen[i] = 0;
             }
@@ -342,6 +384,9 @@ public final class Lha {
                         c = getbits(4) + 3;
                     } else {
                         c = getbits(CBIT) + 20;
+                    }
+                    if (c > NC - i) {
+                        throw damaged();
                     }
                     while (--c >= 0) {
                         cLen[i++] = 0;

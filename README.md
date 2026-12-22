@@ -75,7 +75,7 @@ alternately. Row 3 switches to source 2.
 
 See the [command guide](doc/tools.md) for checking and merging tunes.
 For YM5 or YM6 see [effect conversion](doc/ym.md) and
-[loop defaults by package](doc/tools.md#9-ym-to-ymxs).
+[loop rules](doc/tools.md#9-ym-to-ymxs).
 
 </details>
 

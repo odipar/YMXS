@@ -254,6 +254,23 @@ final class ReadTest {
                 String.valueOf(no.getMessage()));
     }
 
+    /** A dump has at most the rows of a tune as frames (ym.md 3, SPEC.md
+     *  1.4). */
+    @Test
+    void aDumpHasAtMostTheRowsOfATune() {
+        assertEquals(1048576, Dump.read(ym3(Tunes.MOST_ROWS)).frames());
+        Dump.Unreadable no = assertThrows(Dump.Unreadable.class,
+                () -> Dump.read(ym3(Tunes.MOST_ROWS + 1)));
+        assertEquals("a frame count of 1048577", no.getMessage());
+    }
+
+    /** A YM3! dump of {@code frames} frames of silence (ym.md 2.6). */
+    private static byte[] ym3(int frames) {
+        byte[] dump = new byte[4 + 14 * frames];
+        System.arraycopy("YM3!".getBytes(StandardCharsets.US_ASCII), 0, dump, 0, 4);
+        return dump;
+    }
+
     @Test
     void aFileThatIsNotADumpIsSaidToBeNone() {
         Dump.Unreadable no = assertThrows(Dump.Unreadable.class,

@@ -409,6 +409,9 @@ public final class Csv {
         }
         List<String> one = told.rows().get(0);
         int count = number(told.of(one, "rows"), "rows");
+        if (count > Tunes.MOST_ROWS) {
+            throw new IllegalArgumentException(Check.tooManyRows(count));
+        }
         List<String> names = new ArrayList<>();
         List<OptionalInt> repeats = new ArrayList<>();
         List<List<List<Integer>>> values = new ArrayList<>();

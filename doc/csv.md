@@ -14,7 +14,8 @@ All clauses are normative except section 8 and `Note:` sentences.
 
 **1.1** Use the terms of SPEC.md and json.md 1.1 and 1.2.
 
-**1.2** Read UTF-8. Skip one initial byte order mark (U+FEFF).
+**1.2** Read UTF-8. Other bytes are an error (5.1). Skip one initial
+byte order mark (U+FEFF).
 End each *line* at line feed (U+000A) or end of file. Strip one
 trailing carriage return (U+000D) per line. Preserve all others.
 
@@ -111,7 +112,7 @@ for `value` and `transformation` for `entry`. Read timers last
 | `composer` | Text | Composer |
 | `writer` | Text | Program or person that produced the tune |
 | `rate` | ≥ 1 | Player calls per second |
-| `rows` | R ≥ 1 | Row count |
+| `rows` | R, 1 to 1,048,576 | Row count |
 | `repeat` | 0 to R - 1 or empty | Repeat row or play once |
 | `author` | Text | Person who made the tune, for a tune with an author |
 
@@ -286,8 +287,9 @@ together (5.3). Return the multi on success.
    then whole number `version` from 3 to 15 (json.md 2.4).
 3. At end of file go to step 9. Otherwise require `tune` next.
    Apply steps 4 to 8 per tune from 1 (3.2).
-4. Require one `tune` row line. Read integer `rows` R. Below 1 the
-   table is empty (SPEC.md 1.11). Report R as supplied (5.1).
+4. Require one `tune` row line. Read integer `rows` R. Above 1,048,576
+   is an error (5.1). Below 1 the table is empty (SPEC.md 1.11).
+   Report R as supplied (5.1).
 5. Read blocks in file order as below, then check source widths.
 6. Read saved timer blocks in file order as below.
 7. Read `title`, `composer`, `writer` and `author` as text, and join
@@ -359,6 +361,7 @@ then all unused transformations in block order, one line each.
 
 | condition | the line |
 |---|---|
+| Input that is not UTF-8. Line L, from 1, has the first such byte, HH in hexadecimal | `this is not UTF-8: line L has the byte HH` |
 | Empty heading name | `a table with no name: LINE` |
 | Comma in heading name | `the table name "NAME" has a comma in it: a name is alone on its line, and the column names on the line after it` |
 | Heading followed by another heading or end of file | `the "### NAME" table names no columns: the line after the name is the column names` |
@@ -370,6 +373,7 @@ then all unused transformations in block order, one line each.
 | Version 3. Filled `value2` or `value3` cell in a `value` block | `source NAME has a row of several values, and version 3 has one value a row` |
 | Block between `multi` and first `tune` | `a "### NAME" table before any tune opens` |
 | `tune` row count K ≠ 1 | `tune N is opened by K rows, and one row opens it` |
+| `rows` above 1,048,576 | `the tune has R rows, and a tune has 1 to 1048576` |
 | `source` row count K ≠ 1 | `tune N opens a source with K rows, and one row opens it` |
 | `value` before first `source` in tune | `tune N opens values before any source` |
 | Versions 7 to 15. `transformation` row count K ≠ 1 | `tune N opens a transformation with K rows, and one row opens it` |

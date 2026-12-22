@@ -130,6 +130,27 @@ final class ParityTest {
         return java.out();
     }
 
+    /** Text is UTF-8 in every locale (tools.md 1.7): the output and the
+     *  report of a dump whose author has two accented letters, in the
+     *  locale C, are those of any other locale in both trees. */
+    @Test
+    void aTextOutsideAsciiIsUtf8InTheLocaleC() throws Exception {
+        Path input = Path.of("go/cases/input/ym6-texts.ym");
+        byte[] want = both("ym-to-ymxs", Files.readAllBytes(input));
+        for (Path where : List.of(Path.of("bin"), built())) {
+            Path said = Files.createTempFile("said", ".txt");
+            ProcessBuilder call = new ProcessBuilder(where.resolve("ym-to-ymxs").toString())
+                    .redirectInput(input.toFile()).redirectError(said.toFile());
+            call.environment().put("LC_ALL", "C");
+            Process ran = call.start();
+            byte[] out = ran.getInputStream().readAllBytes();
+            assertEquals(0, ran.waitFor(), where + " exits with 0");
+            assertArrayEquals(want, out, where + " writes the same bytes");
+            assertTrue(Files.readString(said).contains("\u00e9t\u00e9"),
+                    where + " reports the author: " + Files.readString(said));
+        }
+    }
+
     private static Path built() {
         Path where = built;
         if (where == null) {
@@ -2040,6 +2061,63 @@ final class ParityTest {
                 new Wrong("ymxs-csv-to-json", none, empty))) {
             wrongInBothTrees(wrong);
         }
+    }
+
+    /** A tune has 1 to 1,048,576 rows (SPEC.md 1.4), and a reader reports a
+     *  larger count before it builds the rows (json.md 7.1, csv.md 4.1). */
+    @Test
+    void aRowCountAboveTheMostIsOneLineInBothTrees() throws Exception {
+        String json = new String(file("doc/tunes/example.json"), StandardCharsets.UTF_8);
+        String csv = new String(file("doc/tunes/example.csv"), StandardCharsets.UTF_8);
+        for (String rows : List.of("1048577", "2147483647")) {
+            String line = "the tune has " + rows + " rows, and a tune has 1 to 1048576";
+            String many = json.replace("\"rows\": 4,", "\"rows\": " + rows + ",");
+            wrongInBothTrees(new Wrong("ymxs-check", many, line));
+            wrongInBothTrees(new Wrong("ymxs-merge", many, line));
+            wrongInBothTrees(new Wrong("ymxs-csv-to-json",
+                    csv.replace(",50,4,0\n", ",50," + rows + ",0\n"), line));
+        }
+    }
+
+    /** Input that is not UTF-8 is an error with the line and the first byte
+     *  outside it (json.md 8.1, csv.md 5.1): a title of ISO 8859-1, an
+     *  encoded surrogate, a character that ends early, and a file of
+     *  UTF-16. */
+    @Test
+    void inputThatIsNotUtf8IsOneLineInBothTrees() throws Exception {
+        byte[] json = file("doc/tunes/example.json");
+        byte[] csv = file("doc/tunes/example.csv");
+        String line = "this is not UTF-8: line ";
+        for (String tool : List.of("ymxs-check", "ymxs-json-to-csv", "ymxs-merge",
+                "ymxs-csv-to-json")) {
+            byte[] tune = tool.equals("ymxs-csv-to-json") ? csv : json;
+            wrongInBothTrees(tool, after(tune, 3, 0xE9, 't'), 1, line + "4 has the byte E9");
+            wrongInBothTrees(tool, after(tune, 1, 0xC3, 0xA9, 0xED, 0xA0, 0x80), 1,
+                    line + "2 has the byte ED");
+            wrongInBothTrees(tool, after(tune, 0, 0xF0, 0x9F, 0x8E), 1, line + "1 has the byte F0");
+            wrongInBothTrees(tool, new String(tune, StandardCharsets.UTF_8)
+                    .getBytes(StandardCharsets.UTF_16), 1, line + "1 has the byte FE");
+            wrongInBothTrees(tool, new byte[] {'a', '\n', (byte) 0xE2, (byte) 0x82}, 1,
+                    line + "2 has the byte E2");
+        }
+    }
+
+    /** {@code file} with {@code bytes} after its first {@code lines} line
+     *  feeds. */
+    private static byte[] after(byte[] file, int lines, int... bytes) {
+        int at = 0;
+        for (int seen = 0; seen < lines; at++) {
+            if (file[at] == '\n') {
+                seen++;
+            }
+        }
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        out.write(file, 0, at);
+        for (int one : bytes) {
+            out.write(one);
+        }
+        out.write(file, at, file.length - at);
+        return out.toByteArray();
     }
 
     /** A YM6! dump of two frames of silence, with a name and an author of

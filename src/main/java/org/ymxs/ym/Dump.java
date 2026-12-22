@@ -1,6 +1,7 @@
 package org.ymxs.ym;
 
 import java.nio.charset.StandardCharsets;
+import org.ymxs.Tunes;
 
 /**
  * A YM3!/YM3b/YM5!/YM6! register dump, read in the terms of the file.
@@ -119,7 +120,7 @@ public final class Dump {
         String name = string();
         String author = string();
         String comment = string().replace("\r\n", "\n").replace('\r', '\n');
-        if (frames <= 0 || frames > Integer.MAX_VALUE) {
+        if (frames <= 0 || frames > Tunes.MOST_ROWS) {
             throw new Unreadable("a frame count of " + frames);
         }
         if (playerHz <= 0) {
@@ -153,6 +154,9 @@ public final class Dump {
                     + " bytes");
         }
         int frames = rest / YM3_REGISTERS;
+        if (frames > Tunes.MOST_ROWS) {
+            throw new Unreadable("a frame count of " + frames);
+        }
         byte[][] registers = new byte[Song.REGISTERS][];
         for (int r = 0; r < Song.REGISTERS; r++) {
             registers[r] = new byte[frames];

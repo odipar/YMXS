@@ -124,6 +124,9 @@ public final class Tunes {
         return out;
     }
 
+    /** The most rows of a tune, 5.8 hours at 50 Hz (SPEC.md 1.4, 1.11). */
+    public static final int MOST_ROWS = 1 << 20;
+
     /** The most steps of a sync length, which is 1 to this (SPEC.md 1.6,
      *  1.11). */
     public static final int MOST_STEPS = 16;

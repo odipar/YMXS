@@ -170,7 +170,8 @@ the composer wrote its music. The comments are lines of text about the
 tune, separated by line feeds (U+000A).
 
 **1.4 A table.** Number R ≥ 1 rows from 0. Read one tune row per
-frame (4) and one source row per tick (5).
+frame (4) and one source row per tick (5). A tune has at most
+1,048,576 rows, 5.8 hours at 50 Hz.
 
 **1.5 Row order.** Advance by one. After R - 1 return to the repeat
 row (0 to R - 1) if present, otherwise end the table.
@@ -270,6 +271,7 @@ checks as specified there.
 | Empty multi | `a multi of no tunes: a host plays one` |
 | Tune rate H < 1 | `a rate of H: a player is called at least once a second` |
 | Empty tune table | `the tune has no rows: a clock reads one` |
+| Tune table of R > 1,048,576 rows | `the tune has R rows, and a tune has 1 to 1048576` |
 | Tune repeat row X outside 0 to R - 1 | `the tune has R rows and repeats to row X` |
 | Transformation length E outside 1 to 256 | `the transformation has E entries, and a transformation has 1 to 256` |
 | Transformation entry K has V outside 0 to 255 | `entry K is V, and an entry is 0 to 255` |
@@ -298,6 +300,7 @@ checks as specified there.
 | `Start` on nonempty source, L < F | `a cut of rows F to L: a cut ends at or after the row it begins at` |
 | Mapping `Change` part i, source row J key V > K | `a source on setRn whose row J is V, and a key is 0 to K` |
 | Mapping `Change` part i, source row J maps to V > M | `value i of row J maps to V on setRn, and the target is 0 to M` |
+| Cut `Change` with F < 0 | `a cut of rows F to L: a cut begins at row 0 or after it` |
 | Cut `Change` with L < F | `a cut of rows F to L: a cut ends at or after the row it begins at` |
 | Cut `Change` on nonempty source, F outside 0 to R - 1 | `the source has R rows and the cut begins at row F` |
 | Cut `Change` on nonempty source, L outside 0 to R - 1 | `the source has R rows and the cut ends at row L` |
@@ -318,7 +321,8 @@ checks use the prescaler and count kept after the row.
   target and parts kept after its row.
 - Check mapping and cut changes against every start on the timer,
   earlier or later. For mappings replace only the changed parts
-  (3.6.5). For cuts check each source (3.7.1).
+  (3.6.5). For cuts check each source (3.7.1). A cut below row 0 is
+  an error on any timer.
 - For starts and mapping changes check copy from frame as one row
   with the values in 3.8.4.
 
@@ -332,7 +336,7 @@ checking a multi. Prefixes accumulate.
 
 **Per tune**
 
-1. Check rate, empty table, then repeat row.
+1. Check rate, empty table, row count above 1,048,576, then repeat row.
 2. Visit transformations in number order (1.9). Prefix lines with
    `transformation F, NAME: ` (number and escaped name). Check entry
    count, then entries outside 0 to 255 in key order.
@@ -365,8 +369,9 @@ checking a multi. Prefixes accumulate.
    target and parts started on this timer with matching width.
    In source row order check keys above the last key and mapped
    values above the register maximum.
-7. For a cut `Change` check L below F. For each distinct nonempty
-   source started on this timer check F then L against 0 to R - 1.
+7. For a cut `Change` check F below 0, then L below F. For each
+   distinct nonempty source started on this timer check F then L
+   against 0 to R - 1.
 
 In steps 6 and 7 consider only starts with source 0 to S and a kept
 target. Visit combinations or sources in first start order. Prefix

@@ -320,6 +320,17 @@ func ordered(cut ymxs.Cut) []string {
 	return nil
 }
 
+// begins is the line of a change of the cut whose first row is below 0, or
+// none. The rows of each source are read apart from it, and a timer of no
+// start has no source to read (SPEC.md 1.12).
+func begins(cut ymxs.Cut) []string {
+	if cut.First < 0 {
+		return []string{fmt.Sprintf("a cut of rows %d to %d: a cut begins at row 0 or after"+
+			" it", cut.First, cut.Last)}
+	}
+	return nil
+}
+
 // mostValues is the most values a row of a source has (SPEC.md 1.8).
 const mostValues = 3
 
@@ -615,16 +626,16 @@ func (s *started) add(at int, start ymxs.Start, kept ymxs.Kept) {
 }
 
 // ofCut lists what is wrong with a change of the cut to the cut on this
-// timer: a last row below the first, then for each source a start on the
-// timer runs, in first-start order, the first row and the last row outside
-// its rows, prefixed with "start of row S: " (SPEC.md 1.12). A source of no
-// rows has those lines left out. Equal cuts have equal lines, so each is
-// read once.
+// timer: a first row below 0, a last row below the first, then for each
+// source a start on the timer runs, in first-start order, the first row and
+// the last row outside its rows, prefixed with "start of row S: " (SPEC.md
+// 1.12). A source of no rows has those lines left out. Equal cuts have equal
+// lines, so each is read once.
 func (s *started) ofCut(cut ymxs.Cut) []string {
 	if said, ok := s.cuts[cut]; ok {
 		return said
 	}
-	said := ordered(cut)
+	said := append(begins(cut), ordered(cut)...)
 	read := map[int]bool{}
 	for _, one := range s.begun {
 		if read[one.source] {
@@ -734,10 +745,20 @@ func count(at int) []string {
 	return nil
 }
 
+// TooManyRows is the line of a tune of rows rows, more than a tune has
+// (SPEC.md 1.11). A reader reports it before it builds the rows (json.md
+// 8.1, csv.md 5.1).
+func TooManyRows(rows int) string {
+	return fmt.Sprintf("the tune has %d rows, and a tune has 1 to %d", rows, ymxs.MostRows)
+}
+
 func table(rows int, repeat func() (int, bool), what string) []string {
 	var said []string
 	if rows == 0 {
 		said = append(said, what+" has no rows: a clock reads one")
+	}
+	if rows > ymxs.MostRows {
+		said = append(said, TooManyRows(rows))
 	}
 	if at, repeats := repeat(); repeats && (at < 0 || at >= rows) {
 		said = append(said, fmt.Sprintf("%s has %d rows and repeats to row %d",

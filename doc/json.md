@@ -22,7 +22,8 @@ volume levels, 15 and 0, while active.
 *player* reads only the structure. Distinguish the *writer* role
 from the `writer` text field (3.1).
 
-**1.3** Read UTF-8. Skip one initial byte order mark (U+FEFF).
+**1.3** Read UTF-8. Other bytes are an error (8.1). Skip one initial
+byte order mark (U+FEFF).
 Read only the first JSON value (RFC 8259), an object (2).
 Note: for multiple values see tools.md 8.
 
@@ -114,7 +115,7 @@ form errors (8.1).
 | `writer` | Text | Program or person that produced the tune |
 | `comments` | Text | Lines about the tune, separated by line feeds |
 | `rate` | Whole number ≥ 1 | Player calls per second |
-| `rows` | Whole number R ≥ 1 | Expanded column length |
+| `rows` | Whole number R, 1 to 1,048,576 | Expanded column length |
 | `repeat` | Whole number 0 to R - 1 or `null` | Repeat row or play once |
 | `sources` | Array (4) | Sources in number order (SPEC.md 1.9) |
 | `transformations` | Array (3.7) | Transformations in number order (SPEC.md 1.9) |
@@ -359,8 +360,9 @@ together (8.3). Return the multi on success.
 2. Require `format` text `ymxs`.
 3. Read `version` as a whole number from 3 to 15 (2.4).
 4. Read `tunes`. Apply steps 5 to 11 to each object in array order.
-5. Read `rows` as a whole number R. Below 1 the table is empty
-   (SPEC.md 1.11). Report R as supplied (8.1).
+5. Read `rows` as a whole number R. Above 1,048,576 is an error (8.1).
+   Below 1 the table is empty (SPEC.md 1.11). Report R as supplied
+   (8.1).
 6. Read `sources`. Per source read the `values` array, `name` text,
    rows in order (below), then `repeat`. From version 7 read
    `transformations` next. Per transformation read the `entries`
@@ -449,6 +451,7 @@ unless the condition includes missing keys. Apply 1.4 to whole numbers.
 
 | condition | the line |
 |---|---|
+| Input that is not UTF-8. Line L, from 1, has the first such byte, HH in hexadecimal | `this is not UTF-8: line L has the byte HH` |
 | Invalid JSON | `this is not JSON: ` followed by the parser's report |
 | Missing or non-text `format` | `format is X, and this form requires a text` |
 | `format` text other than `ymxs` | `a tree of X, and this reads ymxs` |
@@ -458,6 +461,7 @@ unless the condition includes missing keys. Apply 1.4 to whole numbers.
 | Missing or non-array `tunes`, `sources` or `values` | `KEY is X, and this form requires an array` |
 | Versions 7 to 15. Missing or non-array `transformations` or `entries` | `KEY is X, and this form requires an array` |
 | `rows` or `rate` missing or not a whole number | `KEY is X, and this form requires a whole number` |
+| `rows` above 1,048,576 | `the tune has R rows, and a tune has 1 to 1048576` |
 | Missing or non-text `title`, `composer`, `writer` or source `name` | `KEY is X, and this form requires a text` |
 | Non-text `author` or `comments` | `KEY is X, and this form requires a text` |
 | Versions 7 to 15. Missing or non-text transformation `name` | `KEY is X, and this form requires a text` |

@@ -1,4 +1,4 @@
-// Command ymxs-csv-to-json is CSV to JSON (cli/ymxscsvtojson, doc/tools.md 2).
+// Command ymxs-csv-to-json converts CSV to JSON (doc/tools.md 7).
 package main
 
 import "github.com/odipar/ymxs/go/cli/ymxscsvtojson"

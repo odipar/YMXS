@@ -1,15 +1,15 @@
-// Package tool is shared by every tool here: it reads one input on
-// standard input, writes one output on standard output, and reports
-// progress and faults on standard error. A tool therefore composes in a
-// pipe, and a redirected run contains the output alone.
+// Package tool is the part that all tools share. A tool reads standard input,
+// writes its result to standard output, and reports progress, warnings and
+// errors on standard error. So tools can be connected in a pipe, and a file
+// that the output is redirected to has only the result.
+//
+// With -silent a tool reports only warnings and errors.
 //
 // The exit codes:
 //
 //	0  the tool completed
-//	1  the input is wrong, and the fault is reported
-//	2  the call is wrong, or reading or writing failed
-//
-// -silent reduces the report to faults.
+//	1  the input has an error
+//	2  the call is wrong, or a read or a write failed
 package tool
 
 import (
@@ -22,20 +22,19 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Done is the exit of a tool that completed.
+// Done is the exit code of a tool that completed.
 const Done = 0
 
-// Wrong is the exit of a tool whose input is wrong.
+// Wrong is the exit code for an error in the input.
 const Wrong = 1
 
-// Failed is the exit of a tool whose call is wrong, or that could not read
-// or write.
+// Failed is the exit code for a wrong call, or a read or a write that failed.
 const Failed = 2
 
-// Silent is the flag that reduces the report to faults.
+// Silent is the flag to report only warnings and errors.
 const Silent = "-silent"
 
-// Tool is one tool's name and whether it reports progress.
+// Tool is the name of a tool, and whether it reports progress.
 type Tool struct {
 	named   string
 	reports bool
@@ -45,10 +44,9 @@ type Tool struct {
 	exit    func(int)
 }
 
-// Of is a tool of this name, and the arguments that are left. The flags
-// every tool reads are removed from args; the rest are returned. A tool
-// that reads a flag beside these is called with it here, and an argument
-// left over is then a wrong call.
+// Of returns a tool with this name, and its other arguments. The flags that
+// every tool has are removed from args, and so are flags, the ones that only
+// this tool has. An argument that is left after that is a wrong call.
 func Of(named string, args []string, flags ...string) (*Tool, []string) {
 	t := &Tool{named: named, reports: true,
 		in: os.Stdin, out: os.Stdout, err: os.Stderr, exit: os.Exit}
@@ -67,8 +65,8 @@ func Of(named string, args []string, flags ...string) (*Tool, []string) {
 	return t, rest
 }
 
-// Text is everything on standard input, as text. Input outside UTF-8 is an
-// error (doc/tools.md 1.7).
+// Text returns standard input as text. Input that is not UTF-8 is an error
+// (doc/tools.md 1.7).
 func (t *Tool) Text() string {
 	said, err := text.Decoded(t.Bytes())
 	if err != nil {
@@ -77,7 +75,7 @@ func (t *Tool) Text() string {
 	return said
 }
 
-// Bytes is everything on standard input.
+// Bytes returns standard input as bytes.
 func (t *Tool) Bytes() []byte {
 	read, err := io.ReadAll(t.in)
 	if err != nil {
@@ -86,21 +84,21 @@ func (t *Tool) Bytes() []byte {
 	return read
 }
 
-// Write puts said on standard output, the tool's one product.
+// Write writes the result to standard output.
 func (t *Tool) Write(said string) {
 	t.WriteBytes([]byte(said))
 }
 
-// WriteBytes puts a file on standard output.
+// WriteBytes writes a file to standard output.
 func (t *Tool) WriteBytes(file []byte) {
 	if _, err := t.out.Write(file); err != nil {
 		t.Wrong(Failed, "cannot write standard output")
 	}
 }
 
-// Characters is the character count of a text in UTF-16 code units
-// (tools.md 1.7): two for a character outside the Basic Multilingual Plane,
-// one for any other.
+// Characters returns the number of characters as the Java tools count them,
+// in UTF-16 (tools.md 1.7). A character outside the Basic Multilingual Plane
+// counts as two.
 func Characters(said string) int {
 	count := 0
 	for _, one := range said {
@@ -112,8 +110,8 @@ func Characters(said string) int {
 	return count
 }
 
-// Count is a count and its noun, one for a count of 1 and many for any
-// other: "1 row", "0 rows", "2 rows".
+// Count returns a number with its noun, singular or plural: "1 row", "2
+// rows".
 func Count(count int, one, many string) string {
 	if count == 1 {
 		return fmt.Sprintf("%d %s", count, one)
@@ -121,32 +119,29 @@ func Count(count int, one, many string) string {
 	return fmt.Sprintf("%d %s", count, many)
 }
 
-// Report puts progress on standard error, unless -silent was passed.
+// Report reports progress on standard error, unless -silent is set.
 func (t *Tool) Report(said string) {
 	if t.reports {
 		fmt.Fprintln(t.err, t.named+": "+said)
 	}
 }
 
-// Note puts a note on standard error, indented, whether the
-// report is on or off.
+// Note writes an indented line to standard error, with -silent too.
 func (t *Tool) Note(said string) {
 	fmt.Fprintln(t.err, "  "+said)
 }
 
-// Reports is whether the tool reports progress.
+// Reports returns whether progress is reported.
 func (t *Tool) Reports() bool {
 	return t.reports
 }
 
-// Warnings is the warnings of SPEC.md 6 for every tune of multi, one line
-// each on standard error, and how many there were.
+// Warnings reports the warnings of SPEC.md 6 for every tune, one on each
+// line, and returns how many there are.
 //
-// Every tool that reads a tune reports these, so a fault a writer left in
-// is named where the tune is used rather than only where it is checked. A
-// warning is a tune that plays, but not as written, so it is reported whether
-// or not -silent was passed: that flag quiets what a tool reports of its
-// work, and this reports what the tune gets wrong.
+// Every tool that reads a tune does this, so that a writer sees them without
+// a separate check. They are reported with -silent too, since they are about
+// the tune and not about the progress of the tool.
 func (t *Tool) Warnings(multi ymxs.Multi) int {
 	count := 0
 	for at, tune := range multi.Tunes {
@@ -162,20 +157,19 @@ func (t *Tool) Warnings(multi ymxs.Multi) int {
 	return count
 }
 
-// Named is the name the tool reports under.
+// Named returns the name of the tool.
 func (t *Tool) Named() string {
 	return t.named
 }
 
-// Wrong puts a fault on standard error and exits with that code. It does
-// not return.
+// Wrong reports an error and exits with that code. It never returns.
 func (t *Tool) Wrong(with int, said string) {
 	fmt.Fprintln(t.err, t.named+": "+said)
 	t.exit(with)
-	panic(said) // an exit that returns is a separate fault
+	panic(said) // os.Exit does not return
 }
 
-// Usage puts the calling convention on standard error and exits 2.
+// Usage reports a wrong call, and exits with 2.
 func (t *Tool) Usage(said string) {
 	t.Wrong(Failed, said)
 }

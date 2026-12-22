@@ -1,12 +1,13 @@
-// Command check runs the shared cases of ym-to-ymxs through a command and
-// writes a line for each difference (cases/README.md):
+// Command check runs the test cases with a build of ym-to-ymxs, and writes a
+// line for each difference (cases/README.md):
 //
 //	go run github.com/odipar/ymxs/go/cases/check path/to/ym-to-ymxs
 //
-// Arguments after the program come before those of a case, so a tool
-// behind another program runs too: check node ymxs-node.mjs ym-to-ymxs.
-// It exits with 0 where every case passes, 1 where one differs, and 2
-// where the command does not run.
+// The command can have arguments, as in check node ymxs-node.mjs ym-to-ymxs.
+// Those of a case come after them.
+//
+// The exit code is 0 where every case passes, 1 where one differs, and 2
+// where the command does not start.
 package main
 
 import (

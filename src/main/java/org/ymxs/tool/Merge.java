@@ -8,13 +8,9 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Tune;
 
 /**
- * {@code ymxs-merge}: several tunes on standard input, one multi on
- * standard output.
- *
- * <p>Every other tool reads one input and writes one output. A multi
- * contains several tunes, and this tool combines them: JSON puts no count
- * in front of a stream of values, so several such files concatenated read
- * as several multis, and their tunes combine into one in input order.
+ * The tool {@code ymxs-merge}: reads several files on standard input, one
+ * after another, and writes one with all their tunes, in the same order
+ * (tools.md 6).
  *
  * <pre>
  *   cat one.json two.json | ymxs-merge &gt; both.json

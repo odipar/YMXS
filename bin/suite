@@ -1,32 +1,31 @@
 #!/bin/sh
-# The Java suite as .github/workflows/test.yml runs it, on this machine.
-# A test that skips is a check that did not run, so this writes what the
-# skipping tests need, runs the suite, and reads the skip count back: a
-# count above 0 ends this with exit 1 and the lines that report it.
-# doc/tools.md 11.6.
+# Runs the Java tests, as .github/workflows/test.yml does (doc/tools.md 11.6).
+# A test is skipped where something it needs is missing. This script prepares
+# what they need, and exits with 1 where a test was skipped anyway, with the
+# lines that report it.
 #
 #   bin/suite [maven argument ...]
 set -e
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 
-# ParityTest reads the Go tree against the Java one, and skips where go is
-# absent.
+# ParityTest compares the Go tools with the Java tools, and is skipped without
+# go.
 if ! command -v go >/dev/null 2>&1; then
     echo "suite: ParityTest reads the Go tree, and go is not on the path" >&2
     exit 2
 fi
 
-# WasmTest runs the WebAssembly module of the tools under Node, and skips
-# where node is absent.
+# WasmTest runs the WebAssembly module under Node, and is skipped without
+# node.
 if ! command -v node >/dev/null 2>&1; then
     echo "suite: WasmTest runs the module under Node, and node is not on the" \
          "path" >&2
     exit 2
 fi
 
-# PipeTest and ParityTest run the tools through bin/, which reads
-# target/classpath.txt; the test phase alone leaves that file unwritten.
+# PipeTest and ParityTest run the tools with bin/, which needs
+# target/classpath.txt. The tests alone do not write that file.
 mvn -B --no-transfer-progress "$@" dependency:build-classpath \
     -Dmdep.outputFile=target/classpath.txt >/dev/null
 

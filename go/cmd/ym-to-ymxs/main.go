@@ -1,4 +1,4 @@
-// Command ym-to-ymxs is a register dump to JSON (cli/ymtoymxs, doc/tools.md 2).
+// Command ym-to-ymxs converts a YM dump to JSON (doc/tools.md 9).
 package main
 
 import "github.com/odipar/ymxs/go/cli/ymtoymxs"

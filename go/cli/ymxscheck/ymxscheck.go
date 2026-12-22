@@ -1,19 +1,17 @@
-// Package ymxscheck is the tool ymxs-check: cmd/ymxs-check runs it as an
-// executable, wasm/ runs it by name, and another module can call Main.
+// Package ymxscheck is the tool ymxs-check: it checks the tunes on standard
+// input, and copies the same text to standard output, so that it can be part
+// of a pipe (tools.md 5).
 //
-// The tool reads a tune on standard input, writes the same text on standard
-// output, and puts the faults on standard error. It runs in a pipe and
-// leaves what passes through it unchanged.
+// With an error, in the file or in a tune, a player cannot play the tune. The
+// output is then empty and the exit code 1, so that the rest of the pipe does
+// not go on with it.
 //
-// It separates two kinds of fault.
+// With a warning a tune breaks a rule of SPEC.md 6. It plays, but may sound
+// different from what its writer meant. Only the writer can judge that, so
+// the text is copied and the exit code is 0.
 //
-// An error is a tune no player plays: text outside this form, or a
-// structure outside the two chips. Standard output stays empty and the
-// exit is 1, so the pipe stops rather than passing broken data on.
-//
-// A warning is a tune that plays, but not as written: it breaks a rule of
-// doc/SPEC.md 6. The tune passes through and the exit is 0, since a player
-// plays it and only the writer can judge the result.
+// cmd/ymxs-check is the program of this package and wasm/ has it by name.
+// Another module can call Main.
 package ymxscheck
 
 import (
@@ -25,8 +23,8 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Main runs the tool on os.Args and the standard streams, and exits with
-// the code of doc/tools.md 3.6.
+// Main runs the tool on os.Args and the standard streams, and exits with an
+// exit code of doc/tools.md 3.6.
 func Main() {
 	help.Of("ymxs-check", os.Args[1:])
 	t, _ := tool.Of("ymxs-check", os.Args[1:])

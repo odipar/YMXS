@@ -1,8 +1,8 @@
-// Package ymxsjsontocsv is the tool ymxs-json-to-csv: cmd/ymxs-json-to-csv runs it as an
-// executable, wasm/ runs it by name, and another module can call Main.
+// Package ymxsjsontocsv is the tool ymxs-json-to-csv: it reads JSON on
+// standard input and writes CSV on standard output (doc/csv.md).
 //
-// The tool reads JSON on standard input and writes CSV on standard output
-// (doc/csv.md).
+// cmd/ymxs-json-to-csv is the program of this package and wasm/ has it by
+// name. Another module can call Main.
 package ymxsjsontocsv
 
 import (
@@ -16,8 +16,8 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Main runs the tool on os.Args and the standard streams, and exits with
-// the code of doc/tools.md 3.6.
+// Main runs the tool on os.Args and the standard streams, and exits with an
+// exit code of doc/tools.md 3.6.
 func Main() {
 	help.Of("ymxs-json-to-csv", os.Args[1:])
 	t, _ := tool.Of("ymxs-json-to-csv", os.Args[1:])

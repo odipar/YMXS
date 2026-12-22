@@ -1,12 +1,9 @@
 #!/bin/sh
-# What every tool in this directory runs through. It builds where a source,
-# a help text or the pom is newer than the last build, and runs the class
-# it is handed on its command line.
+# Runs a Java tool, and builds it first where a source, a help text or the pom
+# is newer than the last build. The scripts beside this one each call it with
+# a class:
 #
-#   bin/run org.ymxs.tool.Checking [what to hand it ...]
-#
-# Everything a tool does is Java's, so a script beside this one is one
-# class name. doc/tools.md.
+#   bin/run org.ymxs.tool.Checking [argument ...]
 set -e
 
 if [ $# -eq 0 ]; then
@@ -20,8 +17,7 @@ path=$root/target/classpath.txt
 built=$classes/.built
 lock=$root/target/.building
 
-# Whether a build is owed: no build yet, no classpath written, or a
-# source or a help text newer than the last build.
+# Whether a build is needed.
 owed() {
     [ ! -f "$built" ] || [ ! -f "$path" ] || [ -n "$(find "$root/src/main/java" \
         "$root/go/help" "$root/pom.xml" -newer "$built" -print -quit 2>/dev/null)" ]
@@ -34,9 +30,9 @@ build() {
 }
 
 if owed; then
-    # A pipe starts every tool at once, so two of them can owe the same
-    # build. mkdir either makes the directory or does not, so the first
-    # one through builds and the rest wait on it.
+    # A pipe starts all its tools at the same time, so several can need the
+    # build. Only one can make this directory. That one builds, and the others
+    # wait for it.
     mkdir -p "$root/target"
     waited=0
     while ! mkdir "$lock" 2>/dev/null; do
@@ -48,7 +44,7 @@ if owed; then
         sleep 1
     done
     trap 'rmdir "$lock" 2>/dev/null || true' EXIT INT TERM
-    # The one that waited may find the build already done.
+    # After the wait another one may have built already.
     if owed; then
         build
     fi

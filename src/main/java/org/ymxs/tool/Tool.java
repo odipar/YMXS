@@ -11,33 +11,31 @@ import org.ymxs.Text;
 import org.ymxs.YMXS.Multi;
 
 /**
- * What every tool here shares: it reads one input on standard input,
- * writes one output on standard output, and reports progress and faults on
- * standard error. A tool therefore composes in a pipe, and a redirected
- * run contains the output alone.
+ * The part that all tools share. A tool reads standard input, writes its
+ * result to standard output, and reports progress, warnings and errors on
+ * standard error. So tools can be connected in a pipe, and a file that the
+ * output is redirected to has only the result.
  *
- * <p>The exit codes:
+ * <p>With {@code -silent} a tool reports only warnings and errors.
  *
- * <table><caption>exits</caption>
+ * <table><caption>The exit codes</caption>
  * <tr><td>0</td><td>the tool completed</td></tr>
- * <tr><td>1</td><td>the input is wrong, and the fault is reported</td></tr>
- * <tr><td>2</td><td>the call is wrong, or reading or writing failed</td></tr>
+ * <tr><td>1</td><td>the input has an error</td></tr>
+ * <tr><td>2</td><td>the call is wrong, or a read or a write failed</td></tr>
  * </table>
- *
- * <p>{@code -silent} reduces the report to faults.
  */
 public final class Tool {
 
-    /** The tool completed. */
+    /** The exit code of a tool that completed. */
     public static final int DONE = 0;
 
-    /** The input is wrong. */
+    /** The exit code for an error in the input. */
     public static final int WRONG = 1;
 
-    /** The call is wrong, or reading or writing failed. */
+    /** The exit code for a wrong call, or a read or a write that failed. */
     public static final int FAILED = 2;
 
-    /** The flag that reduces the report to faults. */
+    /** The flag to report only warnings and errors. */
     public static final String SILENT = "-silent";
 
     private final String named;
@@ -47,8 +45,8 @@ public final class Tool {
         this.named = named;
     }
 
-    /** A tool of this name. The flags every tool reads are removed from
-     *  {@code args}; the rest remain. */
+    /** A tool with this name. The flags that every tool has are removed from
+     *  {@code args}. */
     public static Tool of(String named, List<String> args, String... flags) {
         Tool tool = new Tool(named);
         List<String> rest = new ArrayList<>();
@@ -68,8 +66,8 @@ public final class Tool {
         return tool;
     }
 
-    /** Everything on standard input, as text. Input outside UTF-8 is an
-     *  error (doc/tools.md 1.7). */
+    /** Standard input as text. Input that is not UTF-8 is an error
+     *  (doc/tools.md 1.7). */
     public String text() {
         try {
             return Text.decoded(bytes());
@@ -78,7 +76,7 @@ public final class Tool {
         }
     }
 
-    /** Everything on standard input, as bytes. */
+    /** Standard input as bytes. */
     public byte[] bytes() {
         try {
             return System.in.readAllBytes();
@@ -87,7 +85,7 @@ public final class Tool {
         }
     }
 
-    /** {@code said} on standard output, the tool's one product. */
+    /** Writes the result to standard output. */
     public void write(String said) {
         PrintStream out = System.out;
         byte[] text = said.getBytes(StandardCharsets.UTF_8);
@@ -98,43 +96,40 @@ public final class Tool {
         }
     }
 
-    /** {@code said} and a line feed on standard error (doc/tools.md 1.3).
-     *  The bytes are UTF-8 in every locale (1.7): a print of the text would
-     *  write a {@code ?} for each character outside the locale. */
+    /** Writes a line to standard error, always in UTF-8 (doc/tools.md 1.3,
+     *  1.7). A print would use the locale, and write a {@code ?} for each
+     *  character that it does not have. */
     private static void line(String said) {
         byte[] text = (said + "\n").getBytes(StandardCharsets.UTF_8);
         System.err.write(text, 0, text.length);
         System.err.flush();
     }
 
-    /** A count and its noun, {@code one} for a count of 1 and {@code many}
-     *  for any other: {@code 1 row}, {@code 0 rows}, {@code 2 rows}. */
+    /** A number with its noun, singular or plural: {@code 1 row},
+     *  {@code 2 rows}. */
     public static String count(int count, String one, String many) {
         return count + " " + (count == 1 ? one : many);
     }
 
-    /** Progress, on standard error, unless {@code -silent} was passed. */
+    /** Reports progress on standard error, unless {@code -silent} is set. */
     public void report(String said) {
         if (reports) {
             line(named + ": " + said);
         }
     }
 
-    /** Whether the tool reports progress. */
+    /** Whether progress is reported. */
     public boolean reports() {
         return reports;
     }
 
     /**
-     * The warnings of SPEC.md 6 for every tune of {@code multi}, one line
-     * each on standard error, and how many there were.
+     * Reports the warnings of SPEC.md 6 for every tune, one on each line, and
+     * returns how many there are.
      *
-     * <p>Every tool that reads a tune reports these, so a fault a writer
-     * left in is named where the tune is used rather than only where it
-     * is checked. A warning is a tune that plays, but not as written, so
-     * it is reported whether or not {@code -silent} was passed: that flag
-     * quiets what a tool reports of its work, and this reports what the tune
-     * gets wrong.
+     * <p>Every tool that reads a tune does this, so that a writer sees them
+     * without a separate check. They are reported with {@code -silent} too,
+     * since they are about the tune and not about the progress of the tool.
      */
     public int warnings(Multi multi) {
         int count = 0;
@@ -150,9 +145,9 @@ public final class Tool {
     }
 
     /**
-     * A fault, on standard error, and an exit of {@code with}. This never
-     * returns; it is declared as though it did, so that a caller can throw
-     * it and a compiler can see the path ends.
+     * Reports an error and exits. This never returns. It has a return type so
+     * that a caller can write {@code throw tool.wrong(...)}, which tells the
+     * compiler that the code ends there.
      */
     public RuntimeException wrong(int with, String said) {
         line(named + ": " + said);
@@ -160,7 +155,7 @@ public final class Tool {
         throw new UncheckedIOException(new IOException(said));
     }
 
-    /** The calling convention, on standard error, and an exit of 2. */
+    /** Reports a wrong call, and exits with 2. */
     public RuntimeException usage(String said) {
         return wrong(FAILED, said);
     }

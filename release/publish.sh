@@ -1,37 +1,25 @@
 #!/bin/sh
-# The standalone YMXS executables: the five tools of doc/tools.md, one set
-# per platform, each a single file a machine runs with none of this
-# beside it. A seventh target, wasm, is the five as one WebAssembly module
-# beside the scripts of wasm/, which run it in a page and under Node
-# (doc/tools.md 13).
+# Builds the packages of a release (doc/tools.md 12): the five tools for each
+# of six platforms, and the WebAssembly module with the scripts of wasm/.
 #
-#   release/publish.sh [version]      # the seven targets below
+#   release/publish.sh [version]      # all seven
 #   TARGETS="linux-x64" release/publish.sh
 #   OUT=dir release/publish.sh
 #
-# They are built from go/, so there are six of them: go build
-# cross-compiles to any target from any host, with no toolchain installed
-# for that target.
-#
-# NO JAVA RUNS HERE. The Java tree is the reference and ParityTest checks
-# the two against one another, byte for byte; a release is built from one
-# tree.
-#
-# A Go executable runs as it is: a Java tool runs through bin/run,
-# which finds the classpath first, and these run with no wrapper.
+# The tools are built from go/, because Go builds for every platform from any
+# computer, and the result is one file that runs without Java or a script.
+# ParityTest checks that the Java and Go tools have the same output, byte for
+# byte.
 set -e
 cd "$(dirname "$0")/.."
 REPO=$(pwd)
 OUT=${OUT:-dist}
-# A relative OUT counts from the repository, and every use below is the
-# resolved one: a build runs from go/, where a relative path counts from
-# somewhere else.
+# The builds run in go/, so a relative OUT is made absolute here.
 case $OUT in /*) ;; *) OUT=$REPO/$OUT ;; esac
 TARGETS=${TARGETS:-"win-x64 win-arm64 osx-x64 osx-arm64 linux-x64 linux-arm64 wasm"}
 TOOLS="ym-to-ymxs ymxs-check ymxs-csv-to-json ymxs-json-to-csv ymxs-merge"
 
-# The version names the zips. The pom is where it is recorded, and this
-# reads the text rather than running anything.
+# The version is in the name of each zip. By default it is that of pom.xml.
 VERSION=${1:-$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' pom.xml | head -1)}
 if [ -z "$VERSION" ]; then
     echo "publish: pom.xml does not name a version" >&2
@@ -65,13 +53,13 @@ for target in $TARGETS; do
         *) echo "publish: $target does not name an architecture" >&2; exit 1 ;;
     esac
 
-    # The directory is where a built tool gets tried out, so the build
-    # starts from an empty one.
+    # Start from an empty directory: an old one can have files from trying a
+    # tool.
     rm -rf "$OUT/$target"
     mkdir -p "$OUT/$target"
     for tool in $TOOLS; do
-        # CGO off makes the binary static and the cross-build runs; -s -w
-        # drop the symbol and debug tables, which no tool here reads.
+        # CGO_ENABLED=0 makes a static program, which can be built for another
+        # platform. -s -w leave out the symbols and debug tables.
         (cd go && CGO_ENABLED=0 GOOS=$os GOARCH=$arch \
             go build -ldflags="-s -w" -o "$OUT/$target/$tool$ext" \
             ./cmd/"$tool")
@@ -84,9 +72,8 @@ done
 # What the release contains, by name, size and hash: release/manifest.sh.
 release/manifest.sh "$VERSION" "$OUT/release"
 
-# The host's executables, tried as a user would: from a directory that is
-# not this repository, and with no tool beside them. A dump goes in and the
-# tables come out, which is every tool but the merge in one pipe.
+# Try the tools for this computer as a user would: from another directory,
+# with only the package. The pipe uses all of them except the merge.
 case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) host=osx-arm64 ;;
     Darwin-x86_64) host=osx-x64 ;;
@@ -106,8 +93,8 @@ if [ -n "$host" ] && [ -d "$OUT/$host" ]; then
     rm -rf "$try"
 fi
 
-# The module, tried the same way where node is on the path, from the
-# directory of its zip.
+# Try the module in the same way, from the directory of its zip, where Node is
+# installed.
 if [ -d "$OUT/wasm" ] && command -v node >/dev/null 2>&1; then
     dump=$REPO/src/test/resources/packed.ym
     (cd "$OUT/wasm" && node ymxs-node.mjs ym-to-ymxs -silent < "$dump" \

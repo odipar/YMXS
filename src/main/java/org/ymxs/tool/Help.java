@@ -7,10 +7,10 @@ import java.io.UncheckedIOException;
 import java.util.List;
 
 /**
- * The text each tool writes for {@code -help}, {@code -h} or
- * {@code --help}: one file a tool, {@code go/help/<tool>.txt}, which the
- * build copies onto the class path and the Go tree embeds, so both trees
- * write the same bytes (doc/tools.md 3.8).
+ * The help of each tool, for {@code -help}, {@code -h} and {@code --help}. It
+ * is in the file {@code go/help/<tool>.txt}, which the build copies for this
+ * class. The Java and Go tools therefore write the same text (doc/tools.md
+ * 3.8).
  */
 public final class Help {
 
@@ -20,7 +20,7 @@ public final class Help {
     private Help() {
     }
 
-    /** The help of the tool named, as the file has it. */
+    /** The help of a tool. */
     public static byte[] text(String tool) {
         try (InputStream in = Help.class.getResourceAsStream("help/" + tool + ".txt")) {
             if (in == null) {
@@ -33,10 +33,10 @@ public final class Help {
     }
 
     /**
-     * The help of the tool named on standard output and an exit of 0 where
-     * {@code args} has one of the three names, before any other argument or
-     * standard input is read; otherwise a return. A write that fails is an
-     * exit of 2, as for the output of a tool (doc/tools.md 3.5).
+     * Writes the help and exits with 0 where {@code args} has one of these
+     * flags, and otherwise returns. This comes before any other argument or
+     * the input is read. The exit code is 2 where the write fails
+     * (doc/tools.md 3.5).
      */
     public static void of(String tool, String[] args) {
         if (List.of(args).stream().noneMatch(FLAGS::contains)) {

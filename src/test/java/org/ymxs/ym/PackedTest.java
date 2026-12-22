@@ -14,11 +14,11 @@ import org.ymxs.Tunes;
 import org.ymxs.YMXS.Tune;
 
 /**
- * A {@code .ym} as distributed: an archive containing the dump.
+ * Unpacks a {@code .ym} file, an archive with a dump in it.
  *
- * <p>{@code src/test/resources/packed.ym} is 162 bytes of {@code -lh5-},
- * and the tune inside it is the one in {@code doc/tunes/circus.json}, so
- * the result of the unpacking is compared against a tune read another way.
+ * <p>{@code src/test/resources/packed.ym} has the tune of
+ * {@code doc/tunes/circus.json} in 162 bytes of {@code -lh5-}, so the result
+ * can be compared with that file.
  */
 final class PackedTest {
 
@@ -51,8 +51,8 @@ final class PackedTest {
         assertEquals(4, Dump.read(dump).frames(), "and it reads as it is");
     }
 
-    /** Every byte of the member in turn is replaced: the archive unpacks
-     *  or has one of the two lines of ym.md 3.1, and ends either way. */
+    /** Replaces each byte of the packed data in turn. The archive must then
+     *  unpack, or have one of the two errors of ym.md 3.1. */
     @Test
     void aDamagedMemberIsAnErrorOfTheArchive() throws IOException {
         byte[] archive = Files.readAllBytes(PACKED);

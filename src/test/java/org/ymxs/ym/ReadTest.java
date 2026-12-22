@@ -25,8 +25,8 @@ import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Tune;
 
 /**
- * The example against a dump built here, so that its bytes are in the
- * test rather than in a file. {@link Dumps} writes the dump.
+ * Tests the conversion of a dump to a tune. {@link Dumps} builds the dumps,
+ * so that a test shows what is in them.
  */
 final class ReadTest {
 
@@ -126,8 +126,9 @@ final class ReadTest {
         assertEquals(text, Text.write(Text.read(text)));
     }
 
-    /** A start and a change set the fields their timer keeps otherwise,
-     *  in both passes of a tune that repeats (tools.md 9.1; SPEC.md 1.7). */
+    /** A start and a change set only the fields that their timer does not
+     *  have already, also when the tune repeats (tools.md 9.1; SPEC.md 1.7).
+     */
     @Test
     void anOperationSetsTheFieldsItsTimerKeepsOtherwise() {
         Tune tune = Read.of(Dump.read(Dumps.lean().bytes()), "a test", OptionalInt.of(8))
@@ -154,8 +155,8 @@ final class ReadTest {
                 "the loop reaches row 8 at the count 130 of row 10");
     }
 
-    /** A tune repeats to the loop frame of the dump, the last row included,
-     *  and to row 0 where that is past the last row (ym.md 8.3). */
+    /** A tune repeats to the loop frame of the dump, which can be the last
+     *  row, and to row 0 where that is past the last row (ym.md 8.3). */
     @Test
     void aLoopFramePastTheLastRowIsRowZero() {
         int[][] cases = {{0, 0}, {7, 7}, {8, 0}, {9, 0}, {-1, 0}};
@@ -166,8 +167,8 @@ final class ReadTest {
         }
     }
 
-    /** A caller fixes a row of the dump, or none for a tune that plays
-     *  once; any other row is an error (ym.md 8.2). */
+    /** A caller can select the repeat row, or none for a tune that plays
+     *  once. A row outside the dump is an error (ym.md 8.2). */
     @Test
     void aRowOutsideTheDumpIsAnError() {
         Dump.Song song = Dump.read(Dumps.looping(8, 0).bytes());
@@ -182,8 +183,9 @@ final class ReadTest {
         }
     }
 
-    /** The slots of a sinus and those of a sample outside the dump are two
-     *  counts, and their sum is the slots not read (ym.md 9). */
+    /** The slots with a sinus and those with a sample that the dump does not
+     *  have are counted separately, and their sum is the number of dropped
+     *  slots (ym.md 9). */
     @Test
     void aSinusAndAMissingSampleAreTwoCounts() {
         Read.Said said = Read.of(Dump.read(Dumps.unread(0).bytes()), "a test",
@@ -192,8 +194,9 @@ final class ReadTest {
         assertEquals(3, said.dropped());
     }
 
-    /** The two texts of a dump cross as they are, spaces included, and
-     *  sample N is the source {@code recording N} (ym.md 5.1, 8.1). */
+    /** The name and author of a dump are copied as they are, with their
+     *  spaces, and sample N is the source {@code recording N} (ym.md 5.1,
+     *  8.1). */
     @Test
     void theTextsAndTheNameOfARecordingAreThoseOfTheDump() {
         Dumps dumped = new Dumps(2, 0, List.of(new byte[] {(byte) 0x40}))
@@ -204,15 +207,14 @@ final class ReadTest {
         assertEquals("recording 0", tune.sources().get(0).name());
     }
 
-    /** The values of a source of one value a row. */
+    /** The values of a source with one value a row. */
     private static List<Integer> values(Source source) {
         return source.table().rows().stream().map(row -> row.get(0)).toList();
     }
 
-    /** A dump reads into this version, every start leaving the parts its
-     *  timer keeps, the identity for every register, so the tune maps
-     *  through no transformation and its timers have no mapping (tools.md
-     *  9.1, ym.md 6). */
+    /** The tune of a dump has no transformations. Every start leaves the
+     *  mapping as it is, which is the identity for every register, so no
+     *  timer has a mapping (tools.md 9.1, ym.md 6). */
     @Test
     void everyStartOfADumpLeavesTheIdentity() {
         Dumps dumped = new Dumps(8, 0, List.of()).set(2, 8, 12).set(3, 8, 12)
@@ -240,8 +242,7 @@ final class ReadTest {
 
     @Test
     void anArchiveThatWillNotUnpackIsSaidToBeOne() {
-        // an -lh5- header long enough to read as an archive, with no
-        // member behind it
+        // the header of an -lh5- archive without a file after it
         byte[] archive = new byte[22];
         archive[0] = 0x22;
         archive[2] = '-';
@@ -254,8 +255,8 @@ final class ReadTest {
                 String.valueOf(no.getMessage()));
     }
 
-    /** A dump has at most the rows of a tune as frames (ym.md 3, SPEC.md
-     *  1.4). */
+    /** A dump can have as many frames as a tune can have rows (ym.md 3,
+     *  SPEC.md 1.4). */
     @Test
     void aDumpHasAtMostTheRowsOfATune() {
         assertEquals(1048576, Dump.read(ym3(Tunes.MOST_ROWS)).frames());
@@ -264,7 +265,7 @@ final class ReadTest {
         assertEquals("a frame count of 1048577", no.getMessage());
     }
 
-    /** A YM3! dump of {@code frames} frames of silence (ym.md 2.6). */
+    /** A YM3! dump of {@code frames} silent frames (ym.md 2.6). */
     private static byte[] ym3(int frames) {
         byte[] dump = new byte[4 + 14 * frames];
         System.arraycopy("YM3!".getBytes(StandardCharsets.US_ASCII), 0, dump, 0, 4);

@@ -25,37 +25,31 @@ import org.junit.jupiter.api.Test;
 import org.ymxs.Json;
 
 /**
- * The two trees against each other, byte for byte.
+ * Compares the Java tools with the Go tools (doc/tools.md 11). For the same
+ * input both must have the same output, byte for byte, the same exit code,
+ * and the same error line.
  *
- * <p>One input has one output. Java and Go read the same dumps, write the
- * same JSON, cross to CSV and back the same way and report the same
- * faults, so a caller reading either has the same bytes at every step.
+ * <p>The tools run as a user runs them, with the input on standard input.
  *
- * <p>The tools are run as a caller runs them: the input on standard input,
- * the output on standard output. What is compared is standard output and
- * the exit; a report is prose and is compared where the two write one.
- *
- * <p>Skipped where Go is not installed, or where the Java tools have not
- * been built.
+ * <p>The test is skipped where Go is not installed or the Java tools are not
+ * built.
  */
 final class ParityTest {
 
-    /** The five tools, by the name each is called by. */
+    /** The names of the five tools. */
     private static final List<String> TOOLS = List.of("ym-to-ymxs", "ymxs-check",
             "ymxs-csv-to-json", "ymxs-json-to-csv", "ymxs-merge");
 
-    /** The tools whose input is the JSON form (json.md), which alone report
-     *  the conditions of json.md 8.1. */
+    /** The tools that read JSON. Only these have the errors of json.md 8.1. */
     private static final List<String> READ_JSON =
             List.of("ymxs-check", "ymxs-json-to-csv", "ymxs-merge");
 
-    /** The line of tools.md 7.4 between the tool's name and the text, read
-     *  out of the document; the CSV emitter writes the text as a name in a
-     *  reported line (csv.md 5.4). */
+    /** The message of tools.md 7.4 for a text that CSV cannot have, read from
+     *  the document (csv.md 5.4). */
     private static final String UNWRITABLE = unwritable();
 
-    /** The indented line after the heading of tools.md 7.4, its tool's name
-     *  and its {@code <value>} cut. */
+    /** Reads that message: the indented line below the heading of tools.md
+     *  7.4, without the name of the tool and without {@code <value>}. */
     private static String unwritable() {
         String tools;
         try {
@@ -77,7 +71,8 @@ final class ParityTest {
         return said.substring(tool.length(), said.length() - value.length());
     }
 
-    /** Where the Go tools are built, once for every test here. */
+    /** The directory of the Go tools, which are built once for all tests
+     *  here. */
     private static @Nullable Path built;
 
     @BeforeAll
@@ -103,10 +98,11 @@ final class ParityTest {
         }
     }
 
-    /** What one run came to. */
+    /** The result of one run. */
     private record Ran(int exit, byte[] out, String said) { }
 
-    /** {@code tool} run on {@code in}, out of the tree {@code where} names. */
+    /** Runs {@code tool} with the input {@code in}, from the directory
+     *  {@code where}. */
     private static Ran ran(Path where, String tool, byte[] in, String... flags)
             throws IOException, InterruptedException {
         Path input = Files.createTempFile("in", ".bin");
@@ -119,7 +115,8 @@ final class ParityTest {
         return new Ran(ran.waitFor(), out, said);
     }
 
-    /** The same call in both trees, which must come to the same bytes. */
+    /** Runs the same call with both tools, checks that the results are equal,
+     *  and returns the output. */
     private static byte[] both(String tool, byte[] in, String... flags) throws Exception {
         Ran java = ran(Path.of("bin"), tool, in, flags);
         Ran go = ran(built(), tool, in, flags);
@@ -130,9 +127,9 @@ final class ParityTest {
         return java.out();
     }
 
-    /** Text is UTF-8 in every locale (tools.md 1.7): the output and the
-     *  report of a dump whose author has two accented letters, in the
-     *  locale C, are those of any other locale in both trees. */
+    /** The output and the report are UTF-8 in every locale (tools.md 1.7).
+     *  The dump has an author with two accented letters, and the locale is C.
+     */
     @Test
     void aTextOutsideAsciiIsUtf8InTheLocaleC() throws Exception {
         Path input = Path.of("go/cases/input/ym6-texts.ym");
@@ -172,9 +169,9 @@ final class ParityTest {
         both("ym-to-ymxs", dump, "-r2");
     }
 
-    /** A dump of a square that starts, stops, bends and restarts at the row
-     *  the tune repeats to: each operation sets the fields its timer keeps
-     *  otherwise, the same in both trees (tools.md 9.1). */
+    /** A square wave that starts, changes, stops, and starts again at the
+     *  repeat row. Each operation sets only the fields that its timer does
+     *  not have already (tools.md 9.1). */
     @Test
     void aDumpOfAnEffectReadsTheSameInBothTrees() throws Exception {
         byte[] dump = org.ymxs.ym.Dumps.lean().bytes();
@@ -183,10 +180,9 @@ final class ParityTest {
         both("ym-to-ymxs", dump, "-r");
     }
 
-    /** The repeat option of ym-to-ymxs is the same in both trees (tools.md
-     *  9.2, 9.3): a row of the dump repeats to it, a second option or a ROW
-     *  that is no number of 0 to 2147483647 is a wrong call before the input
-     *  is read, and a row past the last is a wrong call after it. */
+    /** The option -r of ym-to-ymxs (tools.md 9.2, 9.3). A second option, or a
+     *  ROW that is not a number from 0 to 2147483647, is reported before the
+     *  input is read, and a ROW past the last row after it. */
     @Test
     void theFlagsOfYmToYmxsReadTheSameInBothTrees() throws Exception {
         byte[] dump = org.ymxs.ym.Dumps.looping(8, 3).bytes();
@@ -216,9 +212,9 @@ final class ParityTest {
                 "a header field declares 4 bytes and 0 are left", "-r9");
     }
 
-    /** A loop frame past the last row is a clause of the progress line where
-     *  no option selects the row, and the slots not read are one count
-     *  (tools.md 9.4). */
+    /** The progress line says where the loop frame of the dump is past the
+     *  last row, unless an option selects the repeat row. It has one count
+     *  for all dropped slots (tools.md 9.4). */
     @Test
     void theProgressOfADumpIsTheSameInBothTrees() throws Exception {
         String start = "ym-to-ymxs: YM6! \"  a tune \" by \" a composer  \", 4 rows at 50 Hz,"
@@ -242,9 +238,8 @@ final class ParityTest {
         }
     }
 
-    /** The shared cases of ym-to-ymxs pass in both trees: go/cases/check
-     *  runs each through a command and compares the exit code, the output
-     *  and the report (tools.md 11.4). */
+    /** Both tools pass the shared cases of go/cases, which compare the exit
+     *  code, the output and the report (tools.md 11.4). */
     @Test
     void theSharedCasesPassInBothTrees() throws Exception {
         Process built = new ProcessBuilder("go", "build", "-o", built() + "/", "./cases/check")
@@ -262,16 +257,16 @@ final class ParityTest {
         }
     }
 
-    /** The line of tools.md that begins with {@code start}, an indented one. */
+    /** The indented line of tools.md that begins with {@code start}. */
     private static String line(String start) throws IOException {
         return Files.readString(Path.of("doc/tools.md")).lines()
                 .filter(one -> one.startsWith("    " + start)).findFirst().orElseThrow()
                 .strip();
     }
 
-    /** Each name of the help flag writes the text of the tool and exits
-     *  with 0, before any other argument is read (tools.md 3.8), and any
-     *  other flag is the line of tools.md 3.2 or 9.2. */
+    /** Each name of the help flag writes the help and exits with 0, before
+     *  any other argument is read (tools.md 3.8). Any other flag is the error
+     *  of tools.md 3.2 or 9.2. */
     @Test
     void theHelpAndAWrongFlagAreTheSameInBothTrees() throws Exception {
         for (String tool : List.of("ym-to-ymxs", "ymxs-check", "ymxs-csv-to-json",
@@ -293,8 +288,8 @@ final class ParityTest {
         }
     }
 
-    /** Every JSON tune of the documents, found rather than listed: a
-     *  list is a place a tune added later is not. */
+    /** Every JSON tune in the documents. They are searched for, so that a new
+     *  one is tested too. */
     private static List<Path> tunes() throws IOException {
         try (java.util.stream.Stream<Path> at = Files.list(Path.of("doc/tunes"))) {
             return at.filter(one -> one.toString().endsWith(".json")).sorted().toList();
@@ -314,10 +309,8 @@ final class ParityTest {
         }
     }
 
-    /** A count of 1 is followed by the singular noun (tools.md 1.4): a
-     *  tune of one row through the three tools that read a tune, and a
-     *  YM3! dump of one frame, 14 zero bytes after the format, through
-     *  ym-to-ymxs. */
+    /** A count of 1 has a singular noun (tools.md 1.4): for a tune of one
+     *  row, and for a dump of one frame. */
     @Test
     void aCountOfOneIsSingularInBothTrees() throws Exception {
         byte[] json = file("doc/conformance/tunes/one-row.json");
@@ -337,11 +330,9 @@ final class ParityTest {
     }
 
     /**
-     * Values one tree read and the other reported, now reported by both: a
-     * JSON {@code version}, {@code rows}, {@code rate} or {@code repeat}
-     * outside 32 bits (json.md 1.4), a JSON {@code repeat} of -1 on a tune
-     * or a source (SPEC.md 1.11), and a CSV {@code timerReset} or
-     * {@code placeReset} cell other than 1 or empty (csv.md 3.9, 5.1).
+     * Values that once were an error in only one of the two: a JSON number
+     * outside 32 bits (json.md 1.4), a {@code repeat} of -1 (SPEC.md 1.11),
+     * and a CSV reset that is not 1 or empty (csv.md 3.9, 5.1).
      */
     @Test
     void aValueOneTreeReadIsOneLineInBothTrees() throws Exception {
@@ -396,7 +387,7 @@ final class ParityTest {
         assertTrue(merged.length > one.length, "two tunes in one multi");
     }
 
-    /** A tune of version 3 in CSV: one value a row, and R8 its target. */
+    /** A tune of version 3 in CSV, with one value a row and target R8. */
     private static final String THREE_CSV = """
             ### multi
             format,version,tunes
@@ -429,16 +420,13 @@ final class ParityTest {
             "prescaler":[50,-1],"count":[60,-1],"timerReset":[1,-1],"placeReset":[1,-1]}}]}
             """;
 
-    /** One input of version 3 in another shape, and the line a tool
-     *  reports for it. */
+    /** An input with an error, and the line that a tool reports for it. */
     private record Wrong(String tool, String in, String line) { }
 
     /**
-     * A file of version 3 has one value a row in every source and a target
-     * of 0 to 13 (json.md 2.4). Such a file reads the same in both trees, in
-     * both forms, and a row of several values or a target above 13 is one
-     * error of the form, the same line and exit in both trees (json.md 8.1,
-     * csv.md 5.1).
+     * In version 3 a source has one value a row and a target is 0 to 13
+     * (json.md 2.4). Other values are an error of the file, in JSON and in
+     * CSV (json.md 8.1, csv.md 5.1).
      */
     @Test
     void aFileOfVersion3IsReadTheSameInBothTrees() throws Exception {
@@ -461,10 +449,9 @@ final class ParityTest {
         }
     }
 
-    /** A target outside 0 to 24 in a file of version 4, outside 0 to 27 in
-     *  a file of version 10, and outside 0 to 30 in a file of this version,
-     *  is one error of the form, the same line in both trees and both forms
-     *  (json.md 8.1, csv.md 5.1). */
+    /** The highest target is 24 in version 4, 27 in version 10 and 30 in the
+     *  current version. A higher one is an error of the file (json.md 8.1,
+     *  csv.md 5.1). */
     @Test
     void aTargetOutside0To24IsOneLineInBothTrees() throws Exception {
         String four = "target 30, and version 4 reaches 0 to 24";
@@ -490,12 +477,11 @@ final class ParityTest {
     }
 
     /**
-     * A deferred start reads the same in both trees (SPEC.md 3.5): the
-     * check of {@code doc/tunes/deferred.json} with R8 set at rows 5 and 6
-     * reports the square's run to row 6 by the reckoning and the fall's
-     * from there (6.3, 6.4); a reader skips the {@code deferred} column of
-     * a file of version 4, and a start of version 12 without it is one
-     * error of the form (json.md 2.4, 8.1; csv.md 5.2).
+     * A deferred start (SPEC.md 3.5). With R8 set at rows 5 and 6, the check
+     * of {@code doc/tunes/deferred.json} finds that the square runs until row
+     * 6 and the fall from there on (6.3, 6.4). A file of version 4 has no
+     * {@code deferred} column, so it is skipped there. In version 12 a start
+     * without it is an error (json.md 2.4, 8.1; csv.md 5.2).
      */
     @Test
     void aDeferredStartReadsTheSameInBothTrees() throws Exception {
@@ -525,14 +511,11 @@ final class ParityTest {
     }
 
     /**
-     * A cut outside its source, a recut that ends before it begins and a
-     * recut read against the source of a start on its timer are errors of
-     * the structure, the same lines in both trees in the order of SPEC.md
-     * 1.12: {@code doc/tunes/cut.json} with the cut of its start ending at
-     * row 40 of 32, the recut of row 1 from row 17 to row 2 and the recut
-     * of row 2 ending at row 33, in JSON and in CSV. With a stop before its
-     * last change of the cut, the change sets the values its timer keeps,
-     * and the check reports the stop after it alone in both trees (SPEC.md
+     * The errors of a cut (SPEC.md 1.12), in {@code doc/tunes/cut.json} with
+     * three changes: the start has a cut that ends at row 40 of 32, row 1 a
+     * cut from row 17 to row 2, and row 2 a cut that ends at row 33. With a
+     * stop before the last change of the cut, the change sets values that the
+     * timer keeps, and the check reports only the stop after it (SPEC.md
      * 6.5).
      */
     @Test
@@ -568,15 +551,12 @@ final class ParityTest {
     }
 
     /**
-     * Copy from frame reads the same in both trees (SPEC.md 3.8): the kit's
-     * {@code copy-from-frame.json} to CSV and back and through the check;
-     * its errors of the structure with a frame value above the last key of
-     * its transformation, an entry above the most of the register and a
-     * change of the cut outside row 0 (1.11, 3.8.4); the rule 4 lines of a
-     * start before
-     * the rows set its registers (6.5); and source 0 in a file of version 8,
-     * one error of the form in JSON and in CSV (json.md 2.4, 8.1; csv.md
-     * 3.10, 5.1).
+     * Copy from frame (SPEC.md 3.8), with the tune
+     * {@code copy-from-frame.json} of the conformance kit. The test converts
+     * it to CSV and back and checks it. Then it tries its errors (1.11,
+     * 3.8.4), the warnings of a start that comes before the rows set its
+     * registers (6.5), and source 0 in version 8, which is an error of the
+     * file (json.md 2.4, 8.1; csv.md 3.10, 5.1).
      */
     @Test
     void copyFromFrameReadsTheSameInBothTrees() throws Exception {
@@ -619,10 +599,9 @@ final class ParityTest {
                 "row 0 starts source 0, and the tune runs 1"));
     }
 
-    /** A row's syncs and the targets of a sync, the kit's tune of them: the
-     *  two trees cross the forms and check it to the same bytes, and report
-     *  the same line for each error of the forms (json.md 2.4, 5.4, csv.md
-     *  3.8, SPEC.md 3.9). */
+    /** The syncs of a row and the targets with a sync, with a tune of the
+     *  conformance kit: to CSV and back, the check, and each error of the
+     *  file (json.md 2.4, 5.4, csv.md 3.8, SPEC.md 3.9). */
     @Test
     void aSyncReadsTheSameInBothTrees() throws Exception {
         byte[] kit = file("doc/conformance/tunes/sync.json");
@@ -646,10 +625,9 @@ final class ParityTest {
                 "syncC at row 0 is 3, and a sync is 1 or empty"));
     }
 
-    /** A row's sync lengths, the kit's tune of them at version 12: the two
-     *  trees read it as the lengths its rows set, cross the forms and check
-     *  it to the same bytes, and report the same line for each error of the
-     *  forms and of a sync length outside 1 to 16 (json.md 2.4, 5.5, csv.md
+    /** Sync lengths, with a tune of the conformance kit in version 12. Both
+     *  read it as the lengths that its rows set. The test also has each error
+     *  of the file, and lengths outside 1 to 16 (json.md 2.4, 5.5, csv.md
      *  3.7, SPEC.md 1.11). */
     @Test
     void aSyncLengthReadsTheSameInBothTrees() throws Exception {
@@ -676,18 +654,17 @@ final class ParityTest {
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", csv.replace(four,
                 "4,,,,,,,,,,,,,,,1,1,x,8,\n"),
                 "syncStepsA is \"x\", and this form requires a whole number"));
-        // the repeat row sets the length where it differs from the last
-        // row's, so the loop syncs as the first pass does (json.md 5.5)
+        // the repeat row sets the length where the last row has another one,
+        // so that the loop sounds the same each time (json.md 5.5)
         String looped = new String(both("ymxs-merge", new String(kit, StandardCharsets.UTF_8)
                 .replace("\"a\": [1,2,8,1,3,1,1,1],", "\"a\": [1,2,8,1,3,1,1,5],")
                 .getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
         assertTrue(looped.contains("\"a\": [1,2,8,1,3,1,-1,5],"), looped);
     }
 
-    /** A row's claims and restores, the kit's tune of them: the two trees
-     *  cross the forms and check it to the same bytes, and report the same
-     *  line for each error of the forms and of the structure (json.md 2.4,
-     *  6.2, csv.md 3.10, SPEC.md 1.11). */
+    /** Claims and restores, with a tune of the conformance kit: to CSV and
+     *  back, the check, and each error of the file and of the tune (json.md
+     *  2.4, 6.2, csv.md 3.10, SPEC.md 1.11). */
     @Test
     void aClaimAndARestoreReadTheSameInBothTrees() throws Exception {
         byte[] kit = file("doc/conformance/tunes/claims.json");
@@ -724,10 +701,10 @@ final class ParityTest {
         aFileOfVersion14ReadsTheSameInBothTrees(json, csv);
     }
 
-    /** The kit's tune of claims at version 14, a {@code claim} and a {@code
-     *  restore} column a timer: the two trees read it in both forms as
-     *  {@code json}, the tune at this version, and report the same line for
-     *  each column of the other version (json.md 2.4, csv.md 3.10). */
+    /** The same tune in version 14, which has the columns {@code claim} and
+     *  {@code restore}. Both read it as {@code json}, the tune in the current
+     *  version. A column of the other version is an error (json.md 2.4,
+     *  csv.md 3.10). */
     private static void aFileOfVersion14ReadsTheSameInBothTrees(String json, String csv)
             throws Exception {
         String columns = "\"claim\": [-1,1,-3,1],\n        \"restore\": [-3,1,-2]";
@@ -765,10 +742,9 @@ final class ParityTest {
                 "timerC claimRestore, and version 14 has claim and restore"));
     }
 
-    /** A file of version 11, the kit's tune of even syncs: the two trees read
-     *  each even sync as a sync length of 2 in both forms, write the tune
-     *  at this version to the same bytes, and report the same line for each
-     *  error of the forms (json.md 2.4, csv.md 3.10). */
+    /** The even syncs of version 11. Both read an even sync as a sync length
+     *  of 2, and write the tune in the current version (json.md 2.4, csv.md
+     *  3.10). */
     @Test
     void anEvenSyncOfVersionElevenReadsTheSameInBothTrees() throws Exception {
         byte[] kit = file("doc/conformance/tunes/even-syncs.json");
@@ -806,8 +782,8 @@ final class ParityTest {
                 "evenSyncB at row 4 is 3, and an even sync is 1 or empty"));
     }
 
-    /** The first {@code entries} entries of {@code half}, entry k the key
-     *  k divided by 2, separated by commas. */
+    /** The first {@code entries} entries of the transformation {@code half},
+     *  which divides by 2. */
     private static String halves(int entries) {
         StringBuilder out = new StringBuilder();
         for (int key = 0; key < entries; key++) {
@@ -816,9 +792,9 @@ final class ParityTest {
         return out.toString();
     }
 
-    /** A tune of version 7 in JSON: two rows, a square on R8 started at
-     *  row 0 through transformation 1, {@code half} of 256 entries, and
-     *  remapped at row 1 through the mapping of no parts. */
+    /** A tune of version 7 in JSON. Row 0 starts a square on R8 with
+     *  transformation 1, {@code half} with 256 entries. Row 1 is a remap to
+     *  the identity. */
     private static final String SEVEN_JSON = """
             {"format":"ymxs","version":7,"tunes":[{"title":"","composer":"",
             "writer":"t","rate":50,"rows":2,"repeat":0,
@@ -830,14 +806,13 @@ final class ParityTest {
             """.replace("HALVES", halves(256));
 
     /**
-     * A tune through transformations reads the same in both trees:
-     * {@code doc/tunes/fade.json} and the kit's {@code transformations.json}
-     * through the check, to CSV and back, and the two through ymxs-merge
-     * (SPEC.md 3.6; json.md 3.7, 6.7; csv.md 3.9, 3.11). The kit's file
-     * lists its transformations in another order than json.md 6.9, for a
-     * file of version 12 or before, numbers them, and the JSON written back
-     * lists them in that number order (json.md 3.4). A transformation of the empty name crosses to CSV as a row
-     * line of {@code ""} and back (csv.md 2.5, 6.4).
+     * Transformations (SPEC.md 3.6; json.md 3.7, 6.7; csv.md 3.9, 3.11), with
+     * {@code doc/tunes/fade.json} and {@code transformations.json} of the
+     * conformance kit: the check, to CSV and back, and a merge of the two. In
+     * the second file the transformations are not in the order of their
+     * numbers, and the output has them in that order (json.md 3.4, 6.9). A
+     * transformation with an empty name is the row {@code ""} in CSV (csv.md
+     * 2.5, 6.4).
      */
     @Test
     void aTuneThroughTransformationsReadsTheSameInBothTrees() throws Exception {
@@ -871,13 +846,11 @@ final class ParityTest {
     }
 
     /**
-     * Each condition of json.md 8.1 that version 7 adds is one line in
-     * both trees, X the value as JSON text, each number in it as written
-     * in the file; and a reader skips the transformations and the mapping
-     * column of a file of version 6 (json.md 2.4). A transformation name
-     * with a line feed, and one with a carriage return, is the one line of
-     * tools.md 7.4, the line feed written as the two characters {@code \n}
-     * and the carriage return as {@code \r}.
+     * The errors of json.md 8.1 that came with version 7. The message has the
+     * value as it is in the file. A file of version 6 has no transformations
+     * and no mapping, so both are skipped there (json.md 2.4). A
+     * transformation whose name has a line feed or a carriage return is the
+     * error of tools.md 7.4, with {@code \n} or {@code \r} in the message.
      */
     @Test
     void eachErrorOfTheJsonFormOfVersion7IsOneLineInBothTrees() throws Exception {
@@ -955,26 +928,26 @@ final class ParityTest {
         }
     }
 
-    /** The {@code transformations} of {@code SEVEN_JSON}, one
-     *  transformation named {@code name} of the entries {@code entries}. */
+    /** The {@code transformations} of {@code SEVEN_JSON} with one
+     *  transformation: {@code name}, with {@code entries}. */
     private static String transformation(String name, String entries) {
         return "\"transformations\":[{\"name\":\"" + name + "\",\"entries\":[" + entries
                 + "]}],";
     }
 
     /**
-     * Compares structure errors across both trees (SPEC.md 1.11, 1.12):
-     * invalid transformation sizes and entries, keys beyond the last
-     * entry, mapped values beyond register limits, and remaps before or
-     * after their starts; and a mapping of another number of parts than a
-     * target of its timer reads, an error of the form of a file of version
-     * 7, the first in row order.
+     * The errors of transformations and mappings (SPEC.md 1.11, 1.12): a
+     * wrong number of entries, a wrong entry, a key past the last entry, a
+     * mapped value too large for its register, and a remap before or after
+     * the starts on its timer. In version 7 a mapping with another number of
+     * parts than a target of its timer has values is an error of the file,
+     * reported for the first such row.
      *
-     * <p>Dependent key checks are skipped after an invalid entry count.
-     * Start key errors precede mapped-value errors; remap values are
-     * reported once per connection, in row order, with the start-row
-     * prefix. Valid tables include 255 entries and two differently
-     * sized tables under one name.
+     * <p>Where the number of entries is wrong, the keys are not checked. For
+     * a start the errors of the keys come before those of the mapped values.
+     * For a remap an error is reported once for each connection, in row
+     * order, with the row of the start. Tables of 255 entries, and two tables
+     * of different sizes with the same name, are correct.
      */
     @Test
     void eachErrorOfTheStructureOfVersion7IsOneLineInBothTrees() throws Exception {
@@ -1063,10 +1036,9 @@ final class ParityTest {
                         + merged);
     }
 
-    /** A tune of version 7 in JSON: sources {@code a} and {@code b}, each
-     *  of one row of 16, started on R8 at rows 0 and 1, a remap at row 2
-     *  through {@code half} of 16 entries, and {@code a} started again at
-     *  row 3. */
+    /** A tune of version 7 in JSON. The sources {@code a} and {@code b} both
+     *  have one row of 16. They start on R8 at rows 0 and 1. Row 2 is a remap
+     *  to {@code half} with 16 entries, and row 3 starts {@code a} again. */
     private static final String EQUAL_ROWS = """
             {"format":"ymxs","version":7,"tunes":[{"title":"","composer":"",
             "writer":"t","rate":50,"rows":4,"repeat":0,
@@ -1079,15 +1051,14 @@ final class ParityTest {
             """.replace("HALVES", halves(16));
 
     /**
-     * The prefixes of SPEC.md 1.12, and the entries a check reads, are the
-     * same in both trees. A line of a transformation is prefixed with its
-     * number of SPEC.md 1.9 and its name, in that number order, where the
-     * file lists the transformations in the other order. A line of the
-     * values of a remap is prefixed with the row of the start it is read
-     * against, one line for each source of equal rows under two names, at
-     * the first start that connects each. A value through a table of 16
-     * entries with entry 1 of 300 is read against the last key and through
-     * entry 0, at the start and at the remap.
+     * What a message begins with, and which entries are checked (SPEC.md
+     * 1.12). An error in a transformation begins with its number and name,
+     * and the errors are in the order of the numbers (1.9), also where the
+     * file has another order. An error in a value of a remap begins with the
+     * row of the start that it belongs to. Two sources with equal rows and
+     * different names each have a line, at their first start. In the last
+     * case the table has 16 entries and entry 1 is 300, and its values are
+     * checked at the start and at the remap.
      */
     @Test
     void thePrefixesAndTheEntriesOfSpec112AreTheSameInBothTrees() throws Exception {
@@ -1136,10 +1107,10 @@ final class ParityTest {
         }
     }
 
-    /** A tune of version 7 in JSON with errors in remaps on Timers A, B
-     *  and D: several targets and connections on each timer, a connection
-     *  started at two rows, a remap before a later start, and equal
-     *  mappings at several rows. {@code big} has 256 entries, entry k k. */
+    /** A tune of version 7 in JSON with errors in the remaps on Timers A, B
+     *  and D. Each timer has several targets and sources. One source starts
+     *  at two rows, a remap comes before a later start, and some rows have
+     *  equal mappings. Entry k of {@code big} is k, for 256 entries. */
     private static final String REMAPPED = """
             {"format":"ymxs","version":7,"tunes":[{"title":"","composer":"",
             "writer":"remap errors","rate":50,"rows":12,"repeat":0,
@@ -1182,11 +1153,10 @@ final class ParityTest {
             .mapToObj(String::valueOf).toList()));
 
     /**
-     * A remap of a file of version 7 is read against every start on its
-     * timer at any row, part i for register i of the target of each, and
-     * the first of another number of parts than such a target reads is the
-     * one line of json.md 8.1 in both trees: the remap of row 1 on Timer A,
-     * of one part, against the start of setToneA of row 2.
+     * In version 7 a remap must fit every start on its timer, at any row:
+     * part i is for value i of each target. The first one that does not is an
+     * error of the file (json.md 8.1). Here it is the remap of row 1 on Timer
+     * A, which has one part, while row 2 starts setToneA.
      */
     @Test
     void aRemapOfAnotherNumberOfPartsIsOneLineInBothTrees() throws Exception {
@@ -1194,12 +1164,14 @@ final class ParityTest {
                 "row 1: Timer A: a mapping of 1 parts on setToneA, which reads 2");
     }
 
-    /** {@link #REMAPPED} at version 13, a change of the mapping a part a
-     *  register: the part of R8 through {@code up} on Timer A, of R1 through
-     *  {@code V15} at row 6, of R9 through {@code V15} and of R8 through
-     *  {@code big} on Timer B, and of R10 and R8 through {@code up} and
-     *  {@code V15} on Timer D, each start setting the identity for every
-     *  register of its target. */
+    /**
+     * {@link #REMAPPED} in version 13, where a mapping has a part for each
+     * register. On Timer A the changes set {@code up} for R8, and at row 6
+     * {@code V15} for R1. On Timer B they set {@code V15} for R9 and
+     * {@code big} for R8. On Timer D they set {@code up} and {@code V15} in
+     * turn, each for R8 and R10. Each start sets the identity for every
+     * register of its target.
+     */
     private static final String REMAPPED13 = """
             {"format":"ymxs","version":13,"tunes":[{"title":"","composer":"",
             "writer":"remap errors","rate":50,"rows":12,"repeat":0,
@@ -1244,13 +1216,12 @@ final class ParityTest {
             .mapToObj(String::valueOf).toList()));
 
     /**
-     * A change of the mapping is read against every start on its timer at
-     * any row, in both trees alike: each source on its target through its
-     * parts once, under the row of its first start, in source-row and value
-     * order, a register the change lists through its part and every other
-     * through the part the timer keeps at that start (SPEC.md 1.12). Timer
-     * A has two starts, B two and D four, on five targets. CheckTest reads
-     * the same tune built as a structure.
+     * A change of the mapping must fit every start on its timer, at any row
+     * (SPEC.md 1.12). Each source is checked once with each target, at the
+     * row of its first start, in the order of the source rows and values. A
+     * register that the change lists has its new part, and any other the part
+     * it has at that start. Timer A has two starts, B two and D four, with
+     * five targets. CheckTest checks the same tune, built in code.
      */
     @Test
     void changesOfTheMappingOnThreeTimersReadTheSameInBothTrees() throws Exception {
@@ -1295,17 +1266,13 @@ final class ParityTest {
     }
 
     /**
-     * A name in a reported line is one line in both trees, each line feed
-     * in it written as the two characters {@code \n} and each carriage
-     * return as {@code \r} (SPEC.md 1.12; json.md 8.1, csv.md 5.1). In JSON,
-     * for each of the two: a transformation with an entry of 300, through
-     * ymxs-check and through ymxs-json-to-csv, which reports the structure
-     * before the line of tools.md 7.4; a transformation with an entry of
-     * {@code 1e1}; a source with a value of {@code "x"}; and an unstarted
-     * source and an unused transformation. In CSV, where a line feed ends
-     * the line (csv.md 2.6), a carriage return: a transformation with an
-     * entry of 300, an unstarted source and an unused transformation, and a
-     * source of a row of several values in a file of version 3.
+     * A name with a line feed or a carriage return in it is written with
+     * {@code \n} or {@code \r}, so that a message is always one line (SPEC.md
+     * 1.12; json.md 8.1, csv.md 5.1). The JSON cases are names in errors of a
+     * transformation, a source and a value, and in the warnings of a source
+     * and a transformation that no row uses. ymxs-json-to-csv reports the
+     * error in the tune before that of tools.md 7.4. In CSV a line feed ends
+     * the line (csv.md 2.6), so its cases have a carriage return.
      */
     @Test
     void aNameInAReportedLineIsOneLineInBothTrees() throws Exception {
@@ -1336,7 +1303,7 @@ final class ParityTest {
         String whole = ", and this form requires a whole number";
         List<Wrong> wrong = new ArrayList<>();
         for (String escape : List.of("\\n", "\\r")) {
-            // the JSON escape of each character is its form in the line
+            // the message has the character as its JSON escape
             String ha = "ha" + escape + "lf";
             String idle = "id" + escape + "le";
             String other = "ot" + escape + "her";
@@ -1374,20 +1341,13 @@ final class ParityTest {
     }
 
     /**
-     * A start whose source has other values a row than its target reads is
-     * the one line of json.md 8.1 and csv.md 5.1 in both trees, read after
-     * the columns of the start, so the line of a register the same row sets
-     * above its most is left unreported (SPEC.md 3.2.1): a source of one
-     * value a row on {@code setNoiseB}, and of two on {@code setR8}, in
-     * each form. The register alone is its line of SPEC.md 1.11. Where a
-     * column of that start read after its target is an error of the form,
-     * the line of that column is the one line (json.md 7.1 step 8, csv.md
-     * 4.1 step 6): a mapping through transformation 2 of a tune of one
-     * transformation on {@code setNoiseB}, and a count of {@code "x"} on
-     * {@code setR8}, in each form. A source of no rows on {@code setNoiseB}
-     * is the line of a source of 1 values a row (json.md 4.2, csv.md 3.6):
-     * in JSON an empty {@code values}, and in CSV a source with no {@code
-     * value} block and one whose {@code value} block has no row line.
+     * A start whose source has another number of values than its target is an
+     * error of the file (json.md 8.1, csv.md 5.1). It is reported after an
+     * error in another column of the start (json.md 7.1 step 8, csv.md 4.1
+     * step 6), and before a register value that is too large in the same row
+     * (SPEC.md 3.2.1). A source without rows counts as one value a row
+     * (json.md 4.2, csv.md 3.6). In CSV that is a source with an empty
+     * {@code value} block, or without one.
      */
     @Test
     void aSourceOfOtherValuesARowThanItsTargetReadsIsOneLineInBothTrees() throws Exception {
@@ -1446,14 +1406,11 @@ final class ParityTest {
     }
 
     /**
-     * Each condition of csv.md 5.1 that version 7 adds is one line in both
-     * trees. White space is the Unicode property White_Space, so U+00A0
-     * splits a {@code mapping} cell and ends a whole number, and a whole
-     * number is of the digits 0 to 9 (csv.md 1.3, 1.7). A reader reads a
-     * transformation of any number of entries, an absent {@code entry}
-     * block for 0, and a count outside 1 to 256 is a line of the structure
-     * (csv.md 3.12; SPEC.md 1.11), as is a value of 16 through a table of
-     * 16 entries.
+     * The errors of csv.md 5.1 that came with version 7. White space is as
+     * Unicode defines it, so U+00A0 separates the pairs of a mapping and can
+     * follow a number, and a number has only the digits 0 to 9 (csv.md 1.3,
+     * 1.7). The reader accepts any number of entries, and the check reports
+     * one outside 1 to 256 (csv.md 3.12; SPEC.md 1.11).
      */
     @Test
     void eachErrorOfTheCsvFormOfVersion7IsOneLineInBothTrees() throws Exception {
@@ -1531,13 +1488,11 @@ final class ParityTest {
     }
 
     /**
-     * In a CSV file of version 6 or before, a reader skips the
-     * {@code mapping} column and reads a {@code transformation} or an
-     * {@code entry} block as a block of any other name (csv.md 3.10, 4.1
-     * step 5): the first such block in file order is the line of the tools
-     * of 0.6.0, read before the cells of the block and before the timer
-     * blocks. Without the two blocks, a remap there is a shape outside 0
-     * to 2.
+     * Up to version 6 a CSV file has no {@code mapping} column, so it is
+     * skipped. A {@code transformation} or an {@code entry} block is an
+     * unknown block there, reported as tools 0.6.0 do, before its cells and
+     * before the timer blocks (csv.md 3.10, 4.1 step 5). A remap without
+     * these blocks is a shape outside 0 to 2.
      */
     @Test
     void aTransformationOrAnEntryBlockOfVersion6IsOneLineInBothTrees() throws Exception {
@@ -1576,10 +1531,9 @@ final class ParityTest {
     }
 
     /**
-     * A source value that is not a whole number is one error of the form,
-     * the same line in both trees: in JSON for a value and for an element of
-     * a row of two (json.md 8.1), in CSV for a {@code value} cell that is a
-     * text, empty, or outside 32 bits (csv.md 1.7, 5.2).
+     * A source value that is not a whole number is an error of the file: in
+     * JSON a single value and one of a row of two (json.md 8.1), in CSV a
+     * text, an empty cell and a number outside 32 bits (csv.md 1.7, 5.2).
      */
     @Test
     void aSourceValueThatIsNotAWholeNumberIsOneLineInBothTrees() throws Exception {
@@ -1609,25 +1563,23 @@ final class ParityTest {
         }
     }
 
-    /** The last version of a timer of a {@code shape} column (json.md
+    /** The last version with a {@code shape} column for each timer (json.md
      *  2.4). */
     private static final int SHAPES = 12;
 
-    /** The columns of a timer in a file of version 3 to 12, in the order an
-     *  emitter of version 12 emits them. */
+    /** The columns of a timer in versions 3 to 12, in the order of version
+     *  12. */
     private static final List<String> SHAPED = List.of("shape", "target", "source",
             "prescaler", "count", "timerReset", "placeReset", "deferred", "mapping", "first",
             "last");
 
     /**
-     * The cells of one row of a timer of version 13, {@code cells} by
-     * column name, as the cells of {@link #SHAPED}: shape 2 where the row
-     * stops, 0 where it sets a source, 1 where it sets a prescaler or a
-     * count, 3 where it sets a mapping and 4 where it sets a cut, each cell
-     * the shape selects as it is but a reset or a deferral, 1 or 0, and
-     * {@code none} in every other cell. A row that leaves the timer is
-     * {@code none} in every cell. A tune of version 12 written again at
-     * version 13 has a change of one of these alone at a row.
+     * Converts a row of a timer from version 13 to the cells of
+     * {@link #SHAPED}. {@code cells} has the cells by the name of their
+     * column, and {@code none} is an empty cell. The shape is 2 for a stop, 0
+     * for a start, 1 for a retune, 3 for a remap and 4 for a recut. A flag is
+     * 1 or 0, and a cell that the shape does not use is empty. In a tune that
+     * came from version 12 each change is only one of these.
      */
     private static List<String> shaped(Map<String, String> cells, String none) {
         java.util.function.Predicate<String> has =
@@ -1664,7 +1616,7 @@ final class ParityTest {
     }
 
     /** Whether a file of {@code version} has the column {@code named} of
-     *  {@link #SHAPED}, {@code leave} the columns a fixture leaves out
+     *  {@link #SHAPED}. {@code leave} is the columns that a test leaves out
      *  (json.md 2.4). */
     private static boolean has(String named, int version, String... leave) {
         return !List.of(leave).contains(named)
@@ -1673,8 +1625,8 @@ final class ParityTest {
                 && (version >= 5 || !named.equals("deferred"));
     }
 
-    /** {@code json}, a file of this version, with each column of runs
-     *  written as its cells (json.md 1.9). */
+    /** The JSON file with every cell of a column written out, without runs
+     *  (json.md 1.9). */
     private static String cells(String json) throws IOException {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode tree = (ObjectNode) mapper.readTree(json);
@@ -1682,8 +1634,7 @@ final class ParityTest {
         return mapper.writeValueAsString(tree);
     }
 
-    /** {@code tree}, a file of this version, with each column of runs
-     *  written as its cells (json.md 1.9). */
+    /** Does so for the tree of such a file. */
     private static void expand(ObjectNode tree) {
         for (JsonNode tune : tree.get("tunes")) {
             for (String key : List.of("registers", "syncSteps", "timerA", "timerB", "timerC",
@@ -1695,9 +1646,9 @@ final class ParityTest {
         }
     }
 
-    /** {@code json}, a file of this version, as a file of {@code version}
-     *  of the shape layout, without the columns {@code leave}: each column of
-     *  runs read into its cells (json.md 1.9). */
+    /** Converts a JSON file from the current version to {@code version},
+     *  which has shapes and no runs. The columns {@code leave} are left out.
+     */
     private static String shaped(String json, int version, String... leave) throws IOException {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode tree = (ObjectNode) mapper.readTree(json);
@@ -1757,9 +1708,9 @@ final class ParityTest {
         return mapper.writeValueAsString(tree);
     }
 
-    /** {@code columns}, an object of columns of a file of this version, each
-     *  column and each column of an object in it written as its cells: an
-     *  element -n below -1 n elements of -1 (json.md 1.9). */
+    /** Writes out every cell of the columns in an object, and in the objects
+     *  within it. A run is an element -n below -1, for n cells of -1 (json.md
+     *  1.9). */
     private static void columns(ObjectNode columns) {
         List<String> keys = new ArrayList<>();
         columns.properties().forEach(one -> keys.add(one.getKey()));
@@ -1783,9 +1734,9 @@ final class ParityTest {
         }
     }
 
-    /** The parts of {@code parts}, keyed by register as a form names it,
-     *  for the registers of target {@code target} in its order, 0 where a
-     *  register is absent. */
+    /** The parts for the registers of a target, in its order. {@code parts}
+     *  has them by the name of the register, and a register that is not in it
+     *  has 0. */
     private static List<String> parts(Map<String, Integer> parts, int target) {
         List<String> out = new ArrayList<>();
         for (org.ymxs.YMXS.Register register : org.ymxs.Tunes.registers(
@@ -1795,9 +1746,8 @@ final class ParityTest {
         return out;
     }
 
-    /** A mapping of the shape layout: 0 where every part is 0, and
-     *  otherwise the parts, separated by {@code between}, in an array in
-     *  JSON. */
+    /** A mapping up to version 12: 0 where every part is 0, and otherwise the
+     *  parts with {@code between} between them, in an array for JSON. */
     private static String mapping(List<String> parts, String between) {
         if (parts.stream().allMatch(part -> part.equals("0"))) {
             return "0";
@@ -1806,10 +1756,10 @@ final class ParityTest {
         return between.equals(",") ? "[" + joined + "]" : joined;
     }
 
-    /** {@code csv}, tables of this version, as tables of {@code version} of
-     *  the shape layout, without the columns {@code leave}. A mapping cell
-     *  of pairs is the parts of the target of the start of its row, or of
-     *  the first start of its timer, in the order of that target. */
+    /** Converts a CSV file from the current version to {@code version}, which
+     *  has shapes. The columns {@code leave} are left out. The parts of a
+     *  mapping are in the order of the target that the row starts, or of the
+     *  first start on its timer. */
     private static String tables(String csv, int version, String... leave) {
         StringBuilder out = new StringBuilder();
         @Nullable List<String> header = null;
@@ -1872,13 +1822,14 @@ final class ParityTest {
         return out.substring(0, out.length() - 1);
     }
 
-    /** The input of {@code wrong} in both trees: exit 1, and its line. */
+    /** Runs {@code wrong} with both tools, and checks the exit code 1 and the
+     *  line. */
     private static void wrongInBothTrees(Wrong wrong) throws Exception {
         wrongInBothTrees(wrong.tool(), wrong.in().getBytes(), 1, wrong.line());
     }
 
-    /** {@code in} through {@code tool} with {@code flags} in both trees:
-     *  exit {@code exit}, standard output empty, and {@code line}. */
+    /** Runs a call that is an error with both tools, and checks the exit
+     *  code, the line and the empty output. */
     private static void wrongInBothTrees(String tool, byte[] in, int exit, String line,
             String... flags) throws Exception {
         Ran java = ran(Path.of("bin"), tool, in, flags);
@@ -1892,8 +1843,8 @@ final class ParityTest {
         assertEquals(java.said(), go.said(), tool + " reports the same");
     }
 
-    /** A level-0 LHA archive of one stored member, {@code dump}, whose
-     *  header declares {@code unpacked} bytes (ym.md 2.5). */
+    /** An LHA archive of level 0 with {@code dump} in it, not compressed. Its
+     *  header has {@code unpacked} as the size (ym.md 2.5). */
     private static byte[] stored(byte[] dump, int unpacked) {
         java.io.ByteArrayOutputStream header = new java.io.ByteArrayOutputStream();
         header.writeBytes("-lh0-".getBytes(StandardCharsets.US_ASCII));
@@ -1902,7 +1853,7 @@ final class ParityTest {
                 header.write(size >> (8 * at));
             }
         }
-        // the time, the attribute, level 0, and a name of four bytes
+        // the time, the attribute, level 0, and the length of the name
         header.writeBytes(new byte[] {0, 0, 0, 0, 0x20, 0, 4});
         header.writeBytes("a.ym".getBytes(StandardCharsets.US_ASCII));
         header.writeBytes(new byte[] {0, 0});
@@ -1920,11 +1871,10 @@ final class ParityTest {
     }
 
     /**
-     * Four inputs that ended an invocation with an uncaught exception or a
-     * panic end it with a line in both trees: a line feed in a writer
-     * through ymxs-json-to-csv (tools.md 7.4), text after a multi through
-     * ymxs-merge (8.5), a stored LHA member whose unpacked size is above
-     * the bytes after its header (ym.md 2.5, 3.1), and a ROW below 0 (9.3).
+     * Four inputs that once ended a tool with an exception or a panic: a
+     * writer with a line feed (tools.md 7.4), text after the JSON for
+     * ymxs-merge (8.5), an archive that is shorter than its size field (ym.md
+     * 2.5, 3.1), and a ROW below 0 (9.3).
      */
     @Test
     void anInputThatCrashedEndsWithALineInBothTrees() throws Exception {
@@ -1934,7 +1884,8 @@ final class ParityTest {
         wrongInBothTrees(new Wrong("ymxs-json-to-csv",
                 json.replace(writer, "\"writer\": \"by\\nhand\""), UNWRITABLE + "by\\nhand"));
 
-        // the two trees parse with two parsers, and share the prefix alone
+        // the two trees have different parsers, so only the beginning of the
+        // line is the same
         byte[] trailing = (json + "xyz").getBytes(StandardCharsets.UTF_8);
         for (Ran one : List.of(ran(Path.of("bin"), "ymxs-merge", trailing),
                 ran(built(), "ymxs-merge", trailing))) {
@@ -1955,9 +1906,9 @@ final class ParityTest {
         }
     }
 
-    /** A tune of version 15 of six rows with a run in every kind of column
-     *  of runs, the tune of TextTest.RUNS: a register, a sync length, each
-     *  column of a timer object and a column of its mapping. */
+    /** A tune of six rows in version 15 that has a run in every kind of
+     *  column: a register, a sync length, and each column of a timer and of
+     *  its mapping. It is TextTest.RUNS. */
     private static final String RUNS = """
             {"format":"ymxs","version":15,"tunes":[{"title":"runs","composer":"",
             "writer":"TextTest","rate":50,"rows":6,"repeat":0,
@@ -1972,13 +1923,10 @@ final class ParityTest {
             "last":[1,-5],"stop":[-5,1]}}]}""";
 
     /**
-     * Runs of -1 read and write the same in both trees (json.md 1.9): the
-     * tune of a run in every kind of column of runs, of its runs and of its
-     * cells, to the one text and the one table; a run past the last row the
-     * line of its length, L the cells once the runs are read; an element that
-     * is not a whole number the line of the row of its cell; a value below -1
-     * in a column of syncs, and in a file of version 12, as that column reads
-     * it.
+     * Runs of -1 (json.md 1.9). The tune with runs and the tune with every
+     * cell written out have the same output, in JSON and CSV. The errors are
+     * a run past the last row, an element that is not a whole number, and a
+     * value below -1 in a column of syncs or in a file of version 12.
      */
     @Test
     void aRunReadsTheSameInBothTrees() throws Exception {
@@ -2030,10 +1978,10 @@ final class ParityTest {
     }
 
     /**
-     * A row count below 1 is a tune of no rows (json.md 7.1 step 5, csv.md
-     * 4.1 step 4): a column or a row cell of the tune is the line of the
-     * form with the count as read, and a tune of no columns is the empty
-     * table of SPEC.md 1.11, the same line and exit 1 in both trees.
+     * A row count below 1 (json.md 7.1 step 5, csv.md 4.1 step 4). A tune
+     * with a cell then has an error of the file, with the count as it is
+     * there. A tune without one has the error of an empty table (SPEC.md
+     * 1.11).
      */
     @Test
     void aRowCountBelow1IsOneLineInBothTrees() throws Exception {
@@ -2063,8 +2011,8 @@ final class ParityTest {
         }
     }
 
-    /** A tune has 1 to 1,048,576 rows (SPEC.md 1.4), and a reader reports a
-     *  larger count before it builds the rows (json.md 7.1, csv.md 4.1). */
+    /** A tune has 1 to 1,048,576 rows (SPEC.md 1.4). A larger count is
+     *  reported before the rows are built (json.md 7.1, csv.md 4.1). */
     @Test
     void aRowCountAboveTheMostIsOneLineInBothTrees() throws Exception {
         String json = new String(file("doc/tunes/example.json"), StandardCharsets.UTF_8);
@@ -2079,9 +2027,9 @@ final class ParityTest {
         }
     }
 
-    /** Input that is not UTF-8 is an error with the line and the first byte
-     *  outside it (json.md 8.1, csv.md 5.1): a title of ISO 8859-1, an
-     *  encoded surrogate, a character that ends early, and a file of
+    /** Input that is not UTF-8 is an error, with the line and the first wrong
+     *  byte (json.md 8.1, csv.md 5.1). The cases are a title in ISO 8859-1,
+     *  an encoded surrogate, a character that ends early, and a file in
      *  UTF-16. */
     @Test
     void inputThatIsNotUtf8IsOneLineInBothTrees() throws Exception {
@@ -2102,8 +2050,8 @@ final class ParityTest {
         }
     }
 
-    /** {@code file} with {@code bytes} after its first {@code lines} line
-     *  feeds. */
+    /** The file with {@code bytes} inserted after its first {@code lines}
+     *  lines. */
     private static byte[] after(byte[] file, int lines, int... bytes) {
         int at = 0;
         for (int seen = 0; seen < lines; at++) {
@@ -2120,13 +2068,14 @@ final class ParityTest {
         return out.toByteArray();
     }
 
-    /** A YM6! dump of two frames of silence, with a name and an author of
-     *  one byte a character (ym.md 2.3). */
+    /** A YM6! dump with two silent frames, and this name and author, with one
+     *  byte for each character (ym.md 2.3). */
     private static byte[] ym6(String name, String author) {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         out.writeBytes("YM6!LeOnArD!".getBytes(StandardCharsets.US_ASCII));
-        // 2 frames, attributes 0, 0 samples, a clock of 2,000,000, 50 Hz,
-        // loop 0 and extra data 0, each field most significant byte first
+        // 2 frames, no attributes, no samples, a clock of 2,000,000, 50 Hz,
+        // loop frame 0 and no extra data; the high byte of a number comes
+        // first
         out.writeBytes(new byte[] {0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0x1E, (byte) 0x84,
             (byte) 0x80, 0, 50, 0, 0, 0, 0, 0, 0});
         for (String text : new String[] {name, author, ""}) {
@@ -2144,13 +2093,13 @@ final class ParityTest {
     }
 
     /**
-     * Inputs on which the Go tree departed from the documents, read the same
-     * in both trees: the columns of a JSON start in the order of json.md 7.1
-     * step 8; a root, tune or source that is not an object (json.md 8.2); a
-     * CSV {@code repeat} cell at its source block (csv.md 4.1 step 5); a
-     * cell or a table name as read (csv.md 5.1); a character outside the
-     * Basic Multilingual Plane counted as two (tools.md 1.7); and a dump's
-     * name, author and opening bytes (tools.md 9.4, ym.md 3).
+     * Inputs that the Go tools once read differently from the documents: the
+     * order in which the columns of a JSON start are read (json.md 7.1 step
+     * 8), a file, tune or source that is not an object (json.md 8.2), the
+     * {@code repeat} of a CSV source (csv.md 4.1 step 5), the text of a cell
+     * or a block name in a message (csv.md 5.1), a character that counts as
+     * two (tools.md 1.7), and the name, author and first bytes of a dump
+     * (tools.md 9.4, ym.md 3).
      */
     @Test
     void theGoTreeReadsAsTheDocumentsDefine() throws Exception {
@@ -2224,9 +2173,9 @@ final class ParityTest {
                 + " opens with \"a\"\\\u0001\"");
     }
 
-    /** A file with a byte order mark at its start (json.md 1.3, csv.md
-     *  1.2) through the four tools that read one: the output is that of
-     *  the file without the mark, and ymxs-check writes the text it read. */
+    /** A file that begins with a byte order mark has the same output as the
+     *  file without it (json.md 1.3, csv.md 1.2). ymxs-check copies the mark,
+     *  as it does the rest of the text. */
     @Test
     void aByteOrderMarkIsSkippedInBothTrees() throws Exception {
         byte[] json = file("doc/tunes/example.json");
@@ -2237,9 +2186,10 @@ final class ParityTest {
         assertArrayEquals(marked(json), both("ymxs-check", marked(json)));
     }
 
-    /** A CSV file as a spreadsheet saves it (csv.md 1.2 to 2.1), with an
-     *  unnamed source that plays once, its row commas alone: the output is
-     *  that of the file it opened; and two errors of such a file. */
+    /** A CSV file as a spreadsheet saves it (csv.md 1.2 to 2.1). It has a
+     *  source without a name that plays once, so that its row has only
+     *  commas. The output is the same as for the file before it was saved.
+     *  Two errors in such a file follow. */
     @Test
     void aFileASpreadsheetSavedReadsTheSameInBothTrees() throws Exception {
         String csv = new String(file("doc/tunes/example.csv"), StandardCharsets.UTF_8);
@@ -2257,7 +2207,7 @@ final class ParityTest {
                 "a row before any table opens: a,");
     }
 
-    /** A file with the three bytes of the mark before it. */
+    /** The file with a byte order mark before it. */
     private static byte[] marked(byte[] file) {
         byte[] out = new byte[file.length + 3];
         out[0] = (byte) 0xEF;
@@ -2279,9 +2229,9 @@ final class ParityTest {
     }
 
     /**
-     * A text that is no JSON at all. json.md 8.1 has the line as
-     * {@code this is not JSON: } and the parser's report after it, and the
-     * two trees parse with two parsers, so they share the prefix alone.
+     * A text that is not JSON. The message ends with that of the parser,
+     * which differs between the two trees, so only its beginning is compared
+     * (json.md 8.1).
      */
     @Test
     void aTextThatIsNotJsonIsOneConditionInBothTrees() throws Exception {

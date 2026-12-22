@@ -17,29 +17,25 @@ import org.ymxs.Tunes;
 import org.ymxs.YMXS.Multi;
 
 /**
- * The tools as invoked in practice: input on standard input, output on
- * standard output, progress and faults on standard error.
+ * Runs the tools in a pipe, as a user does, and checks the output of the last
+ * one.
  *
- * <p>Each tool composes in a pipe, so this runs them in one and reads the
- * output of the last.
- *
- * <p>They run out of {@code target/classes}, so this runs where they have
- * been built and skips where they have not: a test starts no build inside
- * a build.
+ * <p>The tools run from {@code target/classes}. The test is skipped where
+ * they are not built, since a test should not start a build within the build.
  */
 @EnabledIf("theToolsAreBuilt")
 final class PipeTest {
 
-    /** Whether the tools can run without a further build. */
+    /** Whether the tools are built. */
     static boolean theToolsAreBuilt() {
         return Files.exists(Path.of("target/classes/org/ymxs/tool/Tool.class"))
                 && Files.exists(Path.of("target/classpath.txt"));
     }
 
-    /** What one run of a pipeline came to. */
+    /** The result of a pipe. */
     private record Ran(int exit, String out, String said) { }
 
-    /** {@code tools} run one into the next, the first reading {@code in}. */
+    /** Runs the tools as a pipe, where the first one reads {@code in}. */
     private static Ran pipe(byte[] in, String... tools) throws IOException,
             InterruptedException {
         Path said = Files.createTempFile("said", ".txt");
@@ -143,8 +139,8 @@ final class PipeTest {
         assertTrue(ran.said().contains("standard input"), ran.said());
     }
 
-    /** The multi of tools.md 4.1: four rows repeating to row 4, and a
-     *  source of two rows repeating to row 2. */
+    /** The file of tools.md 4.1: a tune of four rows that repeats to row 4,
+     *  with a source of two rows that repeats to row 2. */
     private static final String TWO_FAULTS = "{\"format\":\"ymxs\",\"version\":4,"
             + "\"tunes\":[{\"title\":\"Four rows, one square\",\"composer\":\"\","
             + "\"writer\":\"by hand\",\"rate\":50,\"rows\":4,\"repeat\":4,"
@@ -155,16 +151,15 @@ final class PipeTest {
             + "\"count\":[60,-1,-1,-1],\"timerReset\":[1,-1,-1,-1],"
             + "\"placeReset\":[1,-1,-1,-1]}}]}";
 
-    /** The tool names a quoted line of the document begins with, and the
-     *  prefix of the second line of an error of several. */
+    /** The beginning of a line that a tool writes: the name of the tool, or
+     *  the prefix of the second line where a tune has several errors. */
     private static final java.util.regex.Pattern OF_A_RUN =
             java.util.regex.Pattern.compile("^(ym-to-ymxs|ymxs-check|ymxs-json-to-csv"
                     + "|ymxs-csv-to-json|ymxs-merge|tune \\d+): ");
 
-    /** Every line the document quotes of a run: a line of a fenced block
-     *  or of one indented four spaces, written by a tool. A line with a
-     *  placeholder in it replaces many lines and is left out: the
-     *  document writes those as {@code <name>} and as X, the argument. */
+    /** The lines in the document that a tool writes, in a fenced block or
+     *  indented by four spaces. A line with a placeholder, such as
+     *  {@code <name>} or X, is left out. */
     private static List<String> quoted(String document) {
         List<String> lines = new ArrayList<>();
         boolean fenced = false;
@@ -185,10 +180,9 @@ final class PipeTest {
     }
 
     /**
-     * Every line tools.md quotes of a run against the run that writes it.
-     * The figures in them - 2,098 rows and 4 sources, 828 characters in
-     * and 494 out, the two warnings of the tune of SPEC.md 6.6 - move
-     * with the tunes beside them, and no check read one back.
+     * Runs the examples of tools.md and compares each line that the document
+     * quotes. The figures in those lines change with the tunes, and this test
+     * finds a document that was not updated.
      */
     @Test
     void everyLineTheDocumentQuotesIsALineARunWrites() throws Exception {
@@ -223,14 +217,14 @@ final class PipeTest {
                 + said);
     }
 
-    /** A JSON array of 256 entries, each 0. */
+    /** A JSON array of 256 zeros. */
     private static String silent() {
         return "[" + String.join(",", java.util.Collections.nCopies(256, "0")) + "]";
     }
 
-    /** tools.md 4.1 and 4.5: an unstarted source and an unused
-     *  transformation are one text, the line of the source first and the
-     *  name of the tool before it alone. */
+    /** A source that no row starts and a transformation that no row uses are
+     *  one message of two lines. The source is on the first line, which alone
+     *  has the name of the tool (tools.md 4.1, 4.5). */
     @Test
     void anUnusedTransformationIsOneTextAfterTheUnstartedSources() throws Exception {
         String json = "{\"format\":\"ymxs\",\"version\":7,\"tunes\":[{\"title\":\"\","
@@ -246,9 +240,9 @@ final class PipeTest {
                 + " does not map through is dropped where this form is read\n", ran.said());
     }
 
-    /** tools.md 7.4: a transformation name with a line feed in it is an
-     *  error of ymxs-json-to-csv, one line, the line feed in it written as
-     *  the two characters {@code \n}. */
+    /** A transformation whose name has a line feed is an error of
+     *  ymxs-json-to-csv. The message has it as {@code \n}, and so is one line
+     *  (tools.md 7.4). */
     @Test
     void aTransformationNameWithALineFeedStopsTheCsvEmitter() throws Exception {
         String json = "{\"format\":\"ymxs\",\"version\":7,\"tunes\":[{\"title\":\"\","

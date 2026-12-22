@@ -1,9 +1,8 @@
-# The Java suite, run by hand. It is the whole of what
-# this tree checks: doc/tools.md 11 lists the tools it reads.
+# The Java tests (doc/tools.md 11).
 name: test
 
-# Off by default: no push and no pull request starts it. A caller starts
-# it from the Actions tab, or with `gh workflow run test.yml`.
+# It only runs when someone starts it, from the Actions tab or with `gh
+# workflow run test.yml`. A push or a pull request does not.
 on:
   workflow_dispatch:
 
@@ -20,17 +19,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
-      # WasmTest runs the WebAssembly module of the tools under Node, and
-      # skips where node is absent.
+      # WasmTest needs Node, and is skipped without it.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # ParityTest reads the Go tree against the Java one and skips
-      # where go is absent, so a runner without it is green and asleep.
+      # ParityTest needs Go, and is skipped without it.
       - run: go version && node --version
-      # A skipped test is a check that did not run, and a run that skips
-      # one is green and asleep. bin/suite (doc/tools.md 11.6) writes what
-      # the skipping tests need, runs the suite and ends with 1 where the
-      # count is above 0; a caller runs the same script here.
+      # A skipped test would go unnoticed, so bin/suite exits with 1 where one
+      # was skipped (doc/tools.md 11.6).
       - name: the suite, and no skip
         run: bin/suite

@@ -1278,9 +1278,13 @@ have a value.
 | `"w":{...}` | Key by register number. Include each value set by the row, R7 limited to six bits (2.4, 4.4). |
 | `"s":[...]` | Voices the row syncs, including syncs left to effects (3.9.3) |
 | `"lengths":{...}` | Key by voice. Include each length above 1 after the row (1.6). |
-| `"claims":[...]` | Timers claimed by the row |
-| `"restores":[...]` | Timers restored by the row |
+| `"claims":[...]` | Timers the row claims: `claimRestore` 1 or 3 in a file |
+| `"restores":[...]` | Timers the row restores: `claimRestore` 2 or 3 in a file |
 | `"e":{...}` | Key by timer. Include operations on timers outside the tune (4.3). |
+
+A record is not a tune file, and its fields differ from the columns of
+one. A file has one column `claimRestore` for each timer (json.md 6.1). A
+record has two lists of timers.
 
 Voices are in the order `"A"` to `"C"`, timers `"A"` to `"D"`, and
 registers `"0"` to `"13"` as numbers, so `"2"` comes before `"10"`.

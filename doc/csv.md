@@ -162,7 +162,7 @@ The values must fit the registers they are written to, or the keys of a
 transformation (json.md 4.3, SPEC.md 3.6.5).
 
 A source without rows is an error of the structure at each of its starts
-(SPEC.md 1.11, 5.3). Up to version 12 an empty source counts as one value
+(5.3, SPEC.md 1.11). Up to version 12 an empty source counts as one value
 a row. On a wider target it is then an error of the form, at step 6 of
 4.1: `a source of 1 values a row on setRn, which reads U` (5.1).
 

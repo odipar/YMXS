@@ -183,7 +183,7 @@ expanded (1.9).
 
 An element that is not a whole number is an error of the form (8.1). A
 number of entries outside 1 to 256, or a value outside 0 to 255, is an
-error of the structure (SPEC.md 1.11, 8.3).
+error of the structure (8.3, SPEC.md 1.11).
 
 **3.8** Part n of a mapping is transformation n (6.7, SPEC.md 3.6.3).
 
@@ -205,7 +205,7 @@ three values an array of whole numbers. All rows of a source have the same
 number of values (8.1).
 
 An empty `values` is an error of the structure at each start of the source
-(SPEC.md 1.11, 8.3). Up to version 12 an empty source counts as one value
+(8.3, SPEC.md 1.11). Up to version 12 an empty source counts as one value
 a row. On a wider target it is then an error of the form, at step 8 of
 7.1: `a source of 1 values a row on setRn, which reads U` (8.1).
 
@@ -326,7 +326,7 @@ combinations after that. These are errors of the form, in this order
 | `target` | 0 to 13 in version 3, 0 to 24 in 4 to 9, 0 to 27 in 10 to 12, 0 to 30 thereafter | Form (8.1) |
 | `source` through version 8 | 1 to S | Form |
 | `source` in versions 9 to 12 | 0 to S | Form |
-| `source` in versions 13 to 15 | 0 to S after expanding runs below -1 (1.9) | Structure (SPEC.md 1.11, 8.3) |
+| `source` in versions 13 to 15 | 0 to S after expanding runs below -1 (1.9) | Structure (8.3, SPEC.md 1.11) |
 | `prescaler` | One of the seven divisors (6.1) | Form |
 | `count` | 0 to 255 | Structure |
 | Rate | At most 125,000 ticks per second (SPEC.md 3.3) | Structure |
@@ -336,7 +336,7 @@ combinations after that. These are errors of the form, in this order
 for each register whose part a row sets, in `r0` to `r13` order. A cell is
 -1 where the part stays the same, 0 for the identity, and n for
 transformation n. Every cell is a whole number (1.4, 8.1), and one above M
-is an error of the structure (SPEC.md 1.11, 8.3). A `mapping` without
+is an error of the structure (8.3, SPEC.md 1.11). A `mapping` without
 columns is left out.
 
 **6.8 Up to version 12** a column `shape` selects the operation. It

@@ -4,40 +4,31 @@ import java.nio.charset.StandardCharsets;
 import org.ymxs.Tunes;
 
 /**
- * A YM3!/YM3b/YM5!/YM6! register dump, read in the terms of the file.
+ * Reads a register dump, YM3!, YM3b, YM5! or YM6!, as it is in the file
+ * (doc/ym.md 2).
  *
- * <p>The YM5 layout is a fixed header, extra data, the digidrum samples,
- * three strings ended by a zero, and then the frames: either sixteen vectors
- * of one register each, or one record of sixteen bytes a frame. Both come out
- * as sixteen register vectors.
+ * <p>A YM5 or YM6 dump has a header, extra data, digidrum samples, three
+ * strings and then the frames. The frames are stored by register or by frame,
+ * and in both cases the result is by register. A YM3 dump has only the
+ * frames, by register. In YM3b the loop frame follows them.
  *
- * <p>A YM3 dump opens with the frames: fourteen vectors of one register each
- * follow the four bytes of the format, and under YM3b a long after them is
- * the frame the dump repeats to. See {@link #ym3}.
- *
- * <p>A distributed {@code .ym} is usually an archive containing the dump,
- * and {@link Lha} unpacks one, so both forms read here.
+ * <p>Most dumps come in an archive, which {@link Lha} unpacks first.
  */
 public final class Dump {
 
-    /** The header fields, the frames as read, and the samples as
-     *  stored.
+    /** A dump. {@code registers[r][frame]} is register r, all 16 of them: the
+     *  two I/O ports have the timer counts of the effects.
      *
-     *  <p>{@code registers[r][frame]} is R{@code r} as the file has it,
-     *  all sixteen: the two I/O ports are where this format files an
-     *  effect's timer count.
-     *
-     * @param format YM3!, YM3b, YM5! or YM6!
-     * @param frames how many frames the dump runs
-     * @param playerHz how often the dump's player was called
-     * @param loopFrame the frame the dump repeats to
-     * @param attributes the header's flag bits
-     * @param drums the digidrum samples as stored
-     * @param name what the dump calls the tune
-     * @param author the author the dump records
-     * @param comment the comment the dump records, its line breaks line feeds
-     * @param registers the frames, a vector a register
-     */
+     *  @param format YM3!, YM3b, YM5! or YM6!
+     *  @param frames the number of frames
+     *  @param playerHz the frames a second
+     *  @param loopFrame the frame to repeat to
+     *  @param attributes the flags of the header
+     *  @param drums the digidrum samples, as stored
+     *  @param name the name of the tune
+     *  @param author the author of the tune
+     *  @param comment the comment, with a line feed at the end of each line
+     *  @param registers the values of each register, one a frame */
     public record Song(String format, int frames, int playerHz, long loopFrame,
                        long attributes, byte[][] drums, String name, String author,
                        String comment, byte[][] registers) {
@@ -50,14 +41,15 @@ public final class Dump {
                     registers);
         }
 
-        /** The registers in the file, R0 to R15. */
+        /** The registers of a frame, R0 to R15. */
         public static final int REGISTERS = 16;
 
-        /** Attribute bit 2: the samples are one four-bit value a byte. */
+        /** Attribute bit 2: a sample has its level in the low four bits of a
+         *  byte. */
         public static final int DRUMS_ARE_4_BIT = 4;
     }
 
-    /** What this reader cannot read. */
+    /** The error of a dump that cannot be read. */
     public static final class Unreadable extends RuntimeException {
         public Unreadable(String said) {
             super(said);
@@ -71,10 +63,10 @@ public final class Dump {
         this.data = data;
     }
 
-    /** The song in {@code data}.
+    /** The dump in {@code data}, or in the archive in it.
      *
-     * @throws Unreadable where it is not a YM3!, YM3b, YM5! or YM6! dump
-     */
+     *  @throws Unreadable where it is not a dump of these four formats, or is
+     *      damaged */
     public static Song read(byte[] data) {
         if (Lha.isArchive(data)) {
             try {
@@ -102,7 +94,7 @@ public final class Dump {
         long frames = u32();
         long attributes = u32();
         int digidrums = u16();
-        u32();                                      // the master clock, which no one reads
+        u32();                                      // the master clock, not used
         int playerHz = u16();
         long loopFrame = u32();
         skip(u16(), "the extra data");
@@ -132,18 +124,14 @@ public final class Dump {
                 comment, registers);
     }
 
-    /** The registers a YM3 dump has, R0 to R13. R14 and R15, where this
-     *  format files an effect's count, are outside YM3, and the rate it
-     *  leaves unsaid is 50 Hz. */
+    /** The registers in a frame of a YM3 dump, R0 to R13. */
     private static final int YM3_REGISTERS = 14;
     private static final int YM3_HZ = 50;
 
     /**
-     * A YM3 dump: the four bytes of the format, then fourteen vectors of one
-     * register each, R0 to R13, and under YM3b a long after them, the frame
-     * the dump repeats to. The frame count is the vectors' length, the name
-     * and the author are empty, the sample count is 0, and R14 and R15 are
-     * zero, so every slot of every frame is off (4.2).
+     * Reads a YM3 dump (ym.md 2.6). Its effect slots are off in every frame,
+     * because R14 and R15 are 0. The rate is 50 Hz, and the name and author
+     * are empty.
      */
     private Song ym3(String format) {
         int trailing = format.equals("YM3b") ? 4 : 0;
@@ -167,10 +155,10 @@ public final class Dump {
         }
         long loopFrame = trailing > 0 ? u32() : 0;
         return new Song(format, frames, YM3_HZ, loopFrame, 1, new byte[0][], "", "", "",
-                registers);   // attribute bit 0: the frames are vectors
+                registers);   // bit 0: stored by register
     }
 
-    /** Sixteen vectors of one register each. */
+    /** Reads frames that are stored by register. */
     private byte[][] vectors(int frames) {
         need((long) frames * Song.REGISTERS, "the frames");
         byte[][] registers = new byte[Song.REGISTERS][];
@@ -182,7 +170,7 @@ public final class Dump {
         return registers;
     }
 
-    /** One record of sixteen bytes a frame. */
+    /** Reads frames that are stored by frame, 16 bytes each. */
     private byte[][] records(int frames) {
         need((long) frames * Song.REGISTERS, "the frames");
         byte[][] registers = new byte[Song.REGISTERS][frames];

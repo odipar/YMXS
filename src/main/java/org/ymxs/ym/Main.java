@@ -11,16 +11,12 @@ import org.ymxs.tool.Help;
 import org.ymxs.tool.Tool;
 
 /**
- * {@code ym-to-ymxs}: a YM3!/YM3b/YM5!/YM6! register dump on standard input,
- * JSON on standard output. A distributed {@code .ym} is usually an archive
- * containing the dump, and both forms read.
+ * The tool {@code ym-to-ymxs}: reads a YM dump on standard input, packed or
+ * not, and writes it as JSON on standard output (tools.md 9).
  *
- * <p>One dump is one tune, so the output is a multi of one.
- * {@code ymxs-merge} combines several.
- *
- * <p>{@code -r} produces a tune that plays once, and {@code -rROW} one
- * that repeats to that row; without either, a tune repeats to the frame
- * the dump marks, or to row 0 where that is past the last row.
+ * <p>With {@code -rROW} the tune repeats to that row, and with {@code -r} it
+ * plays once. Otherwise it repeats to the loop frame of the dump, or to row 0
+ * where that is past the last row.
  */
 public final class Main {
 
@@ -31,15 +27,15 @@ public final class Main {
         Help.of("ym-to-ymxs", args);
         List<String> rest = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxs", rest, "-r");
-        // One option at most: -r plays once, and -rROW repeats to ROW
-        // (tools.md 9.2).
+        // -r or -rROW, and only one of them (tools.md 9.2).
         OptionalInt repeat = OptionalInt.empty();
         String chosen = "";
         for (String arg : rest) {
             if (arg.startsWith("-r") && !arg.equals("-r")) {
                 int row;
                 try {
-                    // the digits 0 to 9 alone: parseInt reads those of any script
+                    // only the digits 0 to 9: parseInt also reads those of
+                    // other scripts
                     if (!arg.substring(2).matches("[+-]?[0-9]+")) {
                         throw new NumberFormatException(arg);
                     }
@@ -47,7 +43,7 @@ public final class Main {
                 } catch (NumberFormatException wrong) {
                     throw tool.usage(arg + " is not a row number");
                 }
-                // rows are numbered from 0 (SPEC.md 1.4)
+                // the first row is 0 (SPEC.md 1.4)
                 if (row < 0) {
                     throw tool.usage(arg + " is not a row number");
                 }
@@ -81,8 +77,8 @@ public final class Main {
         said(tool, song, reading, looped);
     }
 
-    /** What the dump came to, on standard error. {@code looped} is whether
-     *  the tune repeats to the row of the dump. */
+    /** Writes the progress line on standard error. {@code looped} is whether
+     *  the tune repeats to the loop frame of the dump. */
     private static void said(Tool tool, Dump.Song song, Read.Reading reading,
                              boolean looped) {
         if (!tool.reports()) {

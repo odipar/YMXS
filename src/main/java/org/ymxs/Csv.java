@@ -33,14 +33,12 @@ import org.ymxs.Version12.Shape;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The other form: a tune as tables, for reading in a spreadsheet
- * (doc/csv.md). It writes what {@link Text} writes, and both read into the
- * same structure.
+ * Reads and writes a tune as CSV, for a spreadsheet (doc/csv.md).
+ * {@link Text} does the same for JSON, and both have the same content.
  *
- * <p>A line beginning {@link #TABLE} opens a table and names it. The line
- * after it names the columns, and every line after that is one row of the
- * table, in ordinary comma-separated values, until the next such line. The
- * column names are over the cells they name.
+ * <p>A file consists of blocks. A line that begins with {@link #TABLE} is the
+ * name of a block, the next line has the names of its columns, and each line
+ * after that is a row.
  *
  * <pre>
  *   ### tune
@@ -48,25 +46,18 @@ import org.jspecify.annotations.Nullable;
  *   Circus Attractions #2,Mad Max,ym-to-ymxs,50,4,0
  * </pre>
  *
- * <p>These are ordinary tables, and they are the tables {@link Json}
- * writes as JSON: one form follows from the other. A row of a tune is a
- * row here, with a column a register, and an empty cell is a register the
- * row does not set.
+ * <p>The place of a block decides what it belongs to. The blocks after a
+ * {@code tune} block are part of that tune, a value block has the rows of the
+ * source before it, and an entry block the entries of the transformation
+ * before it.
  *
- * <p>A tune with an author has an {@code author} column after
- * {@code repeat}, and a tune with comments has a {@code comments} block
- * after its tune block, a row a line of the comments (csv.md 3.4).
- *
- * <p>Blocks after a tune block belong to that tune. Value blocks append
- * rows to the preceding source; entry blocks append lookup entries to
- * the preceding transformation. Position determines these relationships.
- * A mapping cell is the parts a row sets, a pair {@code rN:k} each,
- * register N through part k, separated by white space. The first and
- * last cells are the rows of a cut.
+ * <p>An empty cell leaves its register or field as it is. A mapping is
+ * written as pairs {@code rN:k}, transformation k for register N, with spaces
+ * between them.
  */
 public final class Csv {
 
-    /** What a line opening a table begins with. */
+    /** The beginning of a line with the name of a block. */
     public static final String TABLE = "### ";
 
     private Csv() {
@@ -74,7 +65,7 @@ public final class Csv {
 
     // ---------------------------------------------------------------- out
 
-    /** {@code multi} as tables. */
+    /** The text of {@code multi}. */
     public static String write(Multi multi) {
         StringBuilder out = new StringBuilder();
         table(out, "multi", "format", "version", "tunes");
@@ -85,7 +76,7 @@ public final class Csv {
         return out.toString();
     }
 
-    /** One tune: its `tune` table, then the tables that belong to it. */
+    /** Writes the blocks of one tune. */
     private static void tune(StringBuilder out, Tune tune) {
         if (tune.author().isEmpty()) {
             table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat");
@@ -142,8 +133,8 @@ public final class Csv {
         }
 
         List<Row> rows = Tunes.rows(tune);
-        // a voice's sync cell where some row syncs that voice, and its sync
-        // length cell where some row sets its sync length (3.8)
+        // a voice has a sync column where some row syncs it, and a length
+        // column where some row sets its length (3.8)
         List<Voice> synced = new ArrayList<>();
         List<Voice> stepped = new ArrayList<>();
         for (Voice voice : Voice.values()) {
@@ -190,11 +181,10 @@ public final class Csv {
         }
     }
 
-    /** One timer's table, written where some row acts on that timer,
-     *  claims it or restores it, with every column of {@link Json#COLUMNS}
-     *  after {@code row}, {@code claimRestore} where some row claims or
-     *  restores the timer. The values are the ones {@link Json} writes, and
-     *  a cell is empty where that form writes {@code -1} (6.2, 6.3). */
+    /** Writes the block of one timer, unless no row uses it. It has the
+     *  columns of {@link Json#COLUMNS}, with {@code claimRestore} only where
+     *  some row claims or restores the timer. A cell is empty where JSON has
+     *  -1 (6.2, 6.3). */
     private static void timer(StringBuilder out, Timer timer, List<Row> rows) {
         boolean any = false;
         boolean explicit = false;
@@ -257,21 +247,20 @@ public final class Csv {
         }
     }
 
-    /** Whether {@code row} acts on {@code timer}, claims it or restores
-     *  it, so that the timer's table has a row line for it. */
+    /** Whether the row has an operation, a claim or a restore on the timer,
+     *  and so a line in its block. */
     private static boolean acts(Row row, Timer timer) {
         return row.operations().containsKey(timer) || row.claims().contains(timer)
                 || row.restores().contains(timer);
     }
 
-    /** The cell of a field that is set or clear: 1, or empty (6.3). */
+    /** 1 for a flag that is set, and otherwise an empty cell (6.3). */
     private static String flag(boolean set) {
         return set ? "1" : "";
     }
 
-    /** The cell of a mapping: a pair {@code rN:k} for each part it sets,
-     *  in register order, one space between two, and empty where it sets
-     *  none (3.9). */
+    /** The cell of a mapping: {@code rN:k} for each register it lists, with a
+     *  space between them (3.9). */
     private static String mapping(Map<Register, Integer> mapping) {
         List<String> pairs = new ArrayList<>();
         for (Map.Entry<Register, Integer> one : Tunes.ordered(mapping).entrySet()) {
@@ -280,7 +269,8 @@ public final class Csv {
         return String.join(" ", pairs);
     }
 
-    /** A line opening a table and naming its columns, after a blank line. */
+    /** Writes an empty line, the name of a block and the names of its
+     *  columns. */
     private static void table(StringBuilder out, Object... named) {
         if (out.length() > 0) {
             out.append('\n');
@@ -289,9 +279,10 @@ public final class Csv {
         row(out, Arrays.copyOfRange(named, 1, named.length));
     }
 
-    /** One row, each cell quoted where it has a comma, a quote or a
-     *  leading or trailing white space, and a row of one empty cell as
-     *  {@code ""}: a reader skips a blank line (2.1, 2.5). */
+    /** Writes one row. A cell is quoted where it has a comma, a quote, or
+     *  white space at its beginning or end. A row with one empty cell is
+     *  written as {@code ""}, since a reader skips an empty line (2.1, 2.5).
+     */
     private static void row(StringBuilder out, Object... cells) {
         for (int at = 0; at < cells.length; at++) {
             out.append(at > 0 ? "," : "").append(cell(String.valueOf(cells[at])));
@@ -302,9 +293,8 @@ public final class Csv {
         out.append('\n');
     }
 
-    /** {@code said} as a cell. A text with a line feed or a carriage
-     *  return in it is the error of 5.4, the text in its line written as
-     *  {@link Check#named} writes a name, so the line is one line. */
+    /** The text as a cell. A line feed or a carriage return in it is an error
+     *  (5.4). */
     private static String cell(String said) {
         if (said.indexOf('\n') >= 0 || said.indexOf('\r') >= 0) {
             throw new IllegalArgumentException("a value with a line feed or a carriage return"
@@ -321,11 +311,11 @@ public final class Csv {
 
     // ----------------------------------------------------------------- in
 
-    /** One table: its name, its column names, and its rows. */
+    /** A block: its name, the names of its columns, and its rows. */
     private record Block(String name, List<String> columns, List<List<String>> rows) {
 
-        /** The cell {@code named} of {@code row}, or empty text where the
-         *  table defines no such column. */
+        /** The cell of a row in the column {@code named}, or an empty text
+         *  where the block has no such column. */
         String of(List<String> row, String named) {
             int at = columns.indexOf(named);
             return at < 0 || at >= row.size() ? "" : row.get(at);
@@ -334,9 +324,8 @@ public final class Csv {
 
     /** The multi in {@code text}.
      *
-     * @throws IllegalArgumentException where the text is not this form, or
-     *     is a structure no player plays
-     */
+     *  @throws IllegalArgumentException where the text does not follow
+     *      csv.md, or a tune in it has an error */
     public static Multi read(String text) {
         List<Block> sections = sections(Text.unmarked(text));
         if (sections.isEmpty() || !sections.get(0).name().equals("multi")) {
@@ -376,11 +365,9 @@ public final class Csv {
         return Check.must(new Multi(tunes));
     }
 
-    /** One source out of its name, its rows and its repeat: a row of one
-     *  value where the value block has the `value` cell alone, and of two
-     *  or three where it has `value2` and `value3` (3.6). A file of
-     *  version 3 has one value a row (json.md 2.4). A line of an error has
-     *  the name through {@link Check#named} (5.1). */
+    /** One source. A row has one value in the column {@code value}, or two or
+     *  three in {@code value1} to {@code value3} (3.6). In version 3 it can
+     *  have only one (json.md 2.4). */
     private static Source source(String name, List<List<Integer>> rows,
             OptionalInt repeat, int version) {
         for (List<Integer> row : rows) {
@@ -399,9 +386,8 @@ public final class Csv {
                 repeat));
     }
 
-    /** One tune, from the table that opens it and the tables after it. A
-     *  source opens a `source` table, and the values after it belong to
-     *  that source. */
+    /** One tune: {@code told} is its {@code tune} block, and {@code mine} the
+     *  blocks after it. */
     private static Tune tune(Block told, List<Block> mine, int number, int version) {
         if (told.rows().size() != 1) {
             throw new IllegalArgumentException("tune " + number + " is opened by "
@@ -451,9 +437,8 @@ public final class Csv {
                     List<List<Integer>> last = values.get(values.size() - 1);
                     for (List<String> line : block.rows()) {
                         List<Integer> row = new ArrayList<>();
-                        // the first value is the value cell where it is
-                        // filled, and the value1 cell otherwise (3.6), read
-                        // as a whole number whether filled or empty (5.2)
+                        // the first value is in the column value, or in
+                        // value1 where value is empty (3.6)
                         String first = block.of(line, "value");
                         String named = "value";
                         if (first.isEmpty()) {
@@ -470,8 +455,8 @@ public final class Csv {
                         last.add(row);
                     }
                 }
-                // in a file of version 6 or before either block is a block
-                // of any other name (3.10, 4.1 step 5)
+                // up to version 6 a block of this name is unknown, as any
+                // other name (3.10, 4.1 step 5)
                 case "transformation" -> {
                     if (version < Json.MAPPED) {
                         throw absent(number, block);
@@ -535,10 +520,9 @@ public final class Csv {
                                 throw new IllegalArgumentException(name(voice) + " at row "
                                         + at + " is " + cell + ", and a sync is 1 or empty");
                             }
-                            // 3.8: a whole number is the sync length the row
-                            // sets; in a file of version 12, 1 is the voice
-                            // left out and every other whole number its
-                            // sync length at the row
+                            // 3.8: a number is the length the row sets; in
+                            // version 12 every row has the length of each
+                            // voice, and 1 is the default
                             String stepsCell = block.of(line, steps(voice));
                             if (!stepsCell.isEmpty()) {
                                 int length = number(stepsCell, steps(voice));
@@ -548,7 +532,7 @@ public final class Csv {
                                     lengths.get(at).put(voice, length);
                                 }
                             }
-                            // 3.10: an even sync of version 11 is a sync
+                            // 3.10: an even sync, in version 11, is a sync
                             // length of 2
                             String evenCell = block.of(line, even(voice));
                             if (evenCell.equals("1")) {
@@ -580,7 +564,8 @@ public final class Csv {
         }
         for (Block block : acts) {
             Timer timer = timer(block.name(), number);
-            // 3.10: a claim or a restore column of another version
+            // 3.10: only version 14 has claim and restore, and only later
+            // ones claimRestore
             String wrong = Json.claimError(block.columns()::contains, timer, version);
             if (wrong != null) {
                 throw new IllegalArgumentException(wrong);
@@ -623,14 +608,14 @@ public final class Csv {
                 new Table<>(rows, repeat), author, comments);
     }
 
-    /** The error of a block of tune {@code number} whose name is outside
-     *  the names of a block of a tune (4.1 step 5). */
+    /** The error of a block with an unknown name in tune {@code number} (4.1
+     *  step 5). */
     private static IllegalArgumentException absent(int number, Block block) {
         return new IllegalArgumentException("tune " + number + " opens a \"" + TABLE
                 + block.name() + "\" table, which this form does not have");
     }
 
-    /** The timer a table of that name is for. */
+    /** The timer of a block with this name. */
     private static Timer timer(String table, int tune) {
         String said = table.substring("timer".length());
         for (Timer timer : Timer.values()) {
@@ -643,20 +628,16 @@ public final class Csv {
                 + Timer.values()[Timer.values().length - 1]);
     }
 
-    /** One row's operation on the effect of one timer in a file of version
-     *  3 to 12, its target, its deferral, its mapping and its cut read
-     *  against the version (json.md 2.4), and a start's source verified to
-     *  have the values a row its target reads as the start is built (5.1).
-     *  A start sets every field, a retune is a change of the prescaler and
-     *  the count with its resets, and a remap and a recut a change of the
-     *  mapping and of the cut, both resets clear. */
+    /** The operation of one row on a timer in a file up to version 12 (5.1).
+     *  {@link Version12} makes the current operation of it (json.md 2.4). */
     private static Shape effect(Block acts, List<String> one, List<Source> sources,
             List<Transformation> transformations, int at, int version) {
         int shape = number(acts.of(one, "shape"), "shape");
         return switch (shape) {
             case Json.START -> {
                 int number = number(acts.of(one, "source"), "source");
-                // source 0 is copy from frame, from version 9 (3.10, SPEC.md 3.8)
+                // from version 9 a source of 0 is copy from frame (3.10,
+                // SPEC.md 3.8)
                 boolean copy = number == 0 && version >= Json.FRAME;
                 if (!copy && (number < 1 || number > sources.size())) {
                     throw new IllegalArgumentException("row " + at + " starts source "
@@ -704,18 +685,13 @@ public final class Csv {
     }
 
     /**
-     * One row's operation on the effect of one timer in a file of version
-     * 13 to 15, or null where every cell of an operation in the row line is
-     * empty (3.9). The cells are read in the order of {@link Json#COLUMNS},
-     * each verified as it is read, an empty cell a field the row leaves, the
-     * claim and the restore into {@code claims} and {@code restores}, from
-     * {@code claim} and {@code restore} in a file of version 14, a later row
-     * line of the row replacing them; then the row line, as json.md 6.2
-     * reads a row: a stop sets no other cell of an operation, a start alone
-     * sets a target or a deferral, and a cut is its first row and its last
-     * row together. A source and a part are read into the structure as they
-     * are, and one outside the lists of the tune is an error of the
-     * structure (SPEC.md 1.11).
+     * The operation of one row on a timer in a file from version 13, or null
+     * where the line has none (3.9). The cells are read and checked first, in
+     * the order of {@link Json#COLUMNS}, and then the row as a whole, by the
+     * rules of json.md 6.2. A claim or a restore goes to {@code claims} and
+     * {@code restores}. Where a row has two lines the last one counts. A
+     * source or transformation that the tune does not have is found later,
+     * with the tune (SPEC.md 1.11).
      */
     private static @Nullable Operation operation(Block acts, List<String> one, int at,
             Timer timer, int version, Set<Timer> claims, Set<Timer> restores) {
@@ -799,11 +775,10 @@ public final class Csv {
         return new Start(source, Optional.ofNullable(target), deferred, change);
     }
 
-    /** The parts of a mapping cell of a file of version 13 to 15: a pair
-     *  {@code rN:k} each, N 0 to 13 and k a whole number, separated by white
-     *  space (3.9). A pair of another form, and a register of two pairs, are
-     *  errors of the form (5.1); a part outside the transformations of the
-     *  tune is an error of the structure. */
+    /** The mapping in a cell, from version 13: pairs {@code rN:k} with white
+     *  space between them, N from 0 to 13 (3.9). Another text, or a register
+     *  with two pairs, is an error (5.1). A transformation that the tune does
+     *  not have is found later, with the tune. */
     private static Map<Register, Integer> pairs(String cell) {
         Map<Register, Integer> out = new EnumMap<>(Register.class);
         List<String> pairs = split(cell);
@@ -818,7 +793,7 @@ public final class Csv {
             try {
                 part = whole(pair.substring(colon + 1));
             } catch (NumberFormatException wrong) {
-                // the line of a pair other than rN:k, below
+                // the error is the same as for any other wrong pair, below
             }
             if (register == null || part == null) {
                 throw new IllegalArgumentException("mapping is \"" + cell + "\", and this"
@@ -833,8 +808,7 @@ public final class Csv {
         return out;
     }
 
-    /** A cell of a field that is set or clear in a file of version 13 to 15:
-     *  1 where it is set, and empty where it is clear (3.9). */
+    /** Whether a flag is set, from version 13: 1, or an empty cell (3.9). */
     private static boolean set(Block acts, List<String> one, String named, int at,
             Timer timer) {
         String cell = acts.of(one, named);
@@ -848,33 +822,32 @@ public final class Csv {
         return false;
     }
 
-    /** The cut of a start or a recut: the {@code first} cell, then the
-     *  {@code last} cell, each a whole number. Its range against the source
-     *  is an error of the structure (5.3). */
+    /** The first and last row of a cut, up to version 12. Rows outside the
+     *  source are found later, with the tune (5.3). */
     private static Cut cut(Block acts, List<String> one) {
         int first = number(acts.of(one, "first"), "first");
         return new Cut(first, number(acts.of(one, "last"), "last"));
     }
 
-    /** The name of a voice's sync cell in the registers table: {@code
-     *  syncA}, {@code syncB} or {@code syncC} (3.8). */
+    /** The name of the column with the syncs of a voice, {@code syncA} to
+     *  {@code syncC} (3.8). */
     static String name(Voice voice) {
         return "sync" + voice.name();
     }
 
-    /** The cell of a voice's sync length in the registers block, {@code
-     *  syncStepsA} to {@code syncStepsC} (3.8). */
+    /** The name of the column with the sync lengths of a voice,
+     *  {@code syncStepsA} to {@code syncStepsC} (3.8). */
     static String steps(Voice voice) {
         return "syncSteps" + voice.name();
     }
 
-    /** The cell of a voice's even sync in the registers block of a file of
-     *  version 11, {@code evenSyncA} to {@code evenSyncC} (3.10). */
+    /** The name of the column with the even syncs of a voice in version 11,
+     *  {@code evenSyncA} to {@code evenSyncC} (3.10). */
     static String even(Voice voice) {
         return "evenSync" + voice.name();
     }
 
-    /** The error of a shape outside the shapes of {@code version}. */
+    /** The error of a {@code shape} that this version does not have. */
     private static IllegalArgumentException shape(int at, int shape, int version) {
         return new IllegalArgumentException("row " + at + " sets shape " + shape
                 + " of an effect, and a shape is " + Json.START + ", " + Json.RETUNE
@@ -882,11 +855,9 @@ public final class Csv {
     }
 
     /**
-     * Reads a mapping cell of a file of version 7 to 12 by splitting at
-     * white space and requiring whole numbers. A single 0 is the mapping
-     * of no parts, the identity for every value. Otherwise, reject all-zero
-     * lists, then verify each part number against the transformations of
-     * the file (csv.md 3.10).
+     * The mapping in a cell of a file of version 7 to 12: numbers with white
+     * space between them, or a single 0 for the identity in every part. A
+     * list with only zeros is an error, as it must be written as 0 (3.10).
      */
     private static List<Integer> mapping(String cell, int at,
                                          List<Transformation> transformations) {
@@ -917,8 +888,8 @@ public final class Csv {
         return List.copyOf(parts);
     }
 
-    /** The register a form calls {@code named}, {@code r0} to {@code r13},
-     *  or null for another text. */
+    /** The register with this name, {@code r0} to {@code r13}, or null for
+     *  another text. */
     private static @Nullable Register register(String named) {
         for (Register register : Register.values()) {
             if (Json.name(register).equals(named)) {
@@ -928,8 +899,7 @@ public final class Csv {
         return null;
     }
 
-    /** The text between the runs of white space of a cell, the white space
-     *  before the first and after the last removed. */
+    /** The parts of a cell between its white space. */
     private static List<String> split(String cell) {
         List<String> out = new ArrayList<>();
         StringBuilder one = new StringBuilder();
@@ -976,12 +946,10 @@ public final class Csv {
         }
     }
 
-    /** A whole number (1.7) with its white space removed: an optional
-     *  {@code +} or {@code -} and the digits {@code 0} to {@code 9}, in 32
-     *  bits.
+    /** A whole number of 32 bits, with an optional {@code +} or {@code -}.
+     *  White space around it is ignored (1.7).
      *
-     * @throws NumberFormatException where {@code said} is no such number
-     */
+     *  @throws NumberFormatException where {@code said} is no such number */
     private static int whole(String said) {
         int digits = said.startsWith("+") || said.startsWith("-") ? 1 : 0;
         if (digits == said.length()) {
@@ -995,15 +963,14 @@ public final class Csv {
         return Integer.parseInt(said);
     }
 
-    /** Whether {@code c} is white space: a character of the Unicode
-     *  property White_Space (1.3). */
+    /** Whether {@code c} is white space, as Unicode defines it (1.3). */
     static boolean white(int c) {
         return c >= 0x09 && c <= 0x0D || c == 0x20 || c == 0x85 || c == 0xA0 || c == 0x1680
                 || c >= 0x2000 && c <= 0x200A || c == 0x2028 || c == 0x2029 || c == 0x202F
                 || c == 0x205F || c == 0x3000;
     }
 
-    /** {@code said} with the white space before and after it removed. */
+    /** The text without the white space at its beginning and end. */
     static String trimmed(String said) {
         int from = 0;
         int to = said.length();
@@ -1016,7 +983,7 @@ public final class Csv {
         return said.substring(from, to);
     }
 
-    /** A cell of 1 or 0, as {@link Json} writes one. */
+    /** Whether a flag is set, up to version 12: 1 or 0. */
     private static boolean flag(String said) {
         return number(said, "true or false") == 1;
     }
@@ -1025,12 +992,11 @@ public final class Csv {
         return said.isEmpty() ? OptionalInt.empty() : OptionalInt.of(number(said, "repeat"));
     }
 
-    /** The tables in the text, in file order. */
+    /** The blocks of the text, in order. */
     private static List<Block> sections(String text) {
         List<Block> out = new ArrayList<>();
         Block here = null;
-        // The table whose column names the next line is, none where the
-        // line is a row of the table open.
+        // The name of a block whose column names are still to come.
         String naming = null;
         for (String read : text.split("\n", -1)) {
             String line = read.endsWith("\r") ? read.substring(0, read.length() - 1) : read;
@@ -1071,9 +1037,8 @@ public final class Csv {
         return out;
     }
 
-    /** {@code said} without the commas and the white space at its end: a
-     *  spreadsheet fills each line with commas to the length of the
-     *  longest (csv.md 1.3, 1.4). */
+    /** The line without the commas and white space at its end. A spreadsheet
+     *  adds commas to make every line as long as the longest (1.3, 1.4). */
     private static String unfilled(String said) {
         int to = said.length();
         while (to > 0 && (said.charAt(to - 1) == ',' || white(said.charAt(to - 1)))) {
@@ -1082,22 +1047,21 @@ public final class Csv {
         return said.substring(0, to);
     }
 
-    /** Whether {@code line}, of commas and white space alone, is the row of
-     *  the table open: the one row of a source or of a transformation,
-     *  whose every cell may be empty (csv.md 2.1). */
+    /** Whether a line of only commas and white space is a row. It is the
+     *  first row of a source or a transformation, since every cell of such a
+     *  row can be empty (2.1). Elsewhere the line is skipped. */
     private static boolean rowOfEmptyCells(@Nullable Block here, String line) {
         return here != null && here.rows().isEmpty() && line.indexOf(',') >= 0
                 && (here.name().equals("source") || here.name().equals("transformation"));
     }
 
-    /** A table whose name is the last line of it. */
+    /** The error of a block that ends after its name. */
     private static String unnamed(String name) {
         return "the \"" + TABLE + name + "\" table names no columns: the line after the"
                 + " name is the column names";
     }
 
-    /** One line's cells; a quoted cell is its content, and two quotes
-     *  inside one encode a single quote. */
+    /** The cells of a line. Within a quoted cell, two quotes are one quote. */
     static List<String> cells(String line) {
         List<String> out = new ArrayList<>();
         StringBuilder one = new StringBuilder();

@@ -1,16 +1,13 @@
-// Package ymtoymxs is the tool ym-to-ymxs: cmd/ym-to-ymxs runs it as an
-// executable, wasm/ runs it by name, and another module can call Main.
+// Package ymtoymxs is the tool ym-to-ymxs: it reads a YM dump on standard
+// input, packed or not, and writes it as JSON on standard output (tools.md
+// 9).
 //
-// The tool reads a YM3!/YM3b/YM5!/YM6! register dump on standard input and
-// writes JSON on standard output. A distributed .ym is usually an archive
-// containing the dump, and both forms read.
+// With -rROW the tune repeats to that row, and with -r it plays once.
+// Otherwise it repeats to the loop frame of the dump, or to row 0 where that
+// is past the last row.
 //
-// One dump is one tune, so the output is a multi of one. ymxs-merge
-// combines several.
-//
-// -r produces a tune that plays once, and -rROW one that repeats to that
-// row; without either, a tune repeats to the frame the dump marks, or to
-// row 0 where that is past the last row.
+// cmd/ym-to-ymxs is the program of this package and wasm/ has it by name.
+// Another module can call Main.
 package ymtoymxs
 
 import (
@@ -26,13 +23,12 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Main runs the tool on os.Args and the standard streams, and exits with
-// the code of doc/tools.md 3.6.
+// Main runs the tool on os.Args and the standard streams, and exits with an
+// exit code of doc/tools.md 3.6.
 func Main() {
 	help.Of("ym-to-ymxs", os.Args[1:])
 	t, rest := tool.Of("ym-to-ymxs", os.Args[1:], "-r")
-	// One option at most: -r plays once, and -rROW repeats to ROW (tools.md
-	// 9.2).
+	// -r or -rROW, and only one of them (tools.md 9.2).
 	repeat := 0
 	repeats := false
 	chosen := ""
@@ -41,7 +37,7 @@ func Main() {
 		case arg == "-r":
 		case strings.HasPrefix(arg, "-r"):
 			at, err := strconv.ParseInt(arg[2:], 10, 32)
-			// rows are numbered from 0 (SPEC.md 1.4)
+			// the first row is 0 (SPEC.md 1.4)
 			if err != nil || at < 0 {
 				t.Usage(arg + " is not a row number")
 			}
@@ -72,8 +68,8 @@ func Main() {
 	said(t, song, reading, chosen == "")
 }
 
-// said reports what the dump came to, on standard error. looped is whether
-// the tune repeats to the row of the dump.
+// said writes the progress line on standard error. looped is whether the tune
+// repeats to the loop frame of the dump.
 func said(t *tool.Tool, song ym.Song, reading ym.Reading, looped bool) {
 	if !t.Reports() {
 		return

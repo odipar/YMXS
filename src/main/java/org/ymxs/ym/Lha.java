@@ -3,21 +3,16 @@ package org.ymxs.ym;
 import java.io.ByteArrayOutputStream;
 
 /**
- * Unpacks the LHA archives that distributed {@code .ym} files come wrapped
- * in, entirely in memory.
+ * Unpacks an LHA archive in memory, since most {@code .ym} files are packed
+ * (doc/ym.md 2.5).
  *
- * <p>A port of the ST-Sound library's LZH depacker by Arnaud Carré, which
- * is based on LZH code by Haruhiko Okumura (1991) and Kerwin F. Medina
- * (1996). It reads a level-0 header, the kind in every distributed YM
- * archive, verifies its checksum, and inflates the {@code -lh5-} method;
- * an {@code -lh0-} member is stored uncompressed and copied out.
+ * <p>This is a port of the LZH depacker of the ST-Sound library by Arnaud
+ * Carré. That is based on LZH code by Haruhiko Okumura (1991) and Kerwin F.
+ * Medina (1996).
  *
- * <p>This is plumbing and no part of the format. It is here so that
- * {@link Dump} reads a {@code .ym} as distributed, without a separate
- * unpacking step.
- *
- * <p>YM archives contain exactly one member, so this returns the first
- * member's data and ignores anything after it.
+ * <p>It reads a header of level 0 and checks its checksum. It supports the
+ * methods {@code -lh5-}, and {@code -lh0-} for a file that is not compressed.
+ * Only the first file in the archive is unpacked.
  */
 public final class Lha {
 
@@ -44,7 +39,7 @@ public final class Lha {
     private int bitcount;
     private int pending;
     private int pendingAt;
-    private int dry;                        // the bytes read past the end of the member
+    private int dry;                        // the bytes read past the end
     private final byte[] window = new byte[BUFSIZE];
 
     private final int[] left = new int[2 * NC - 1];
@@ -64,11 +59,10 @@ public final class Lha {
         this.sourceLeft = size;
     }
 
-    /** Whether this is an LHA archive: any {@code -lh?-} method at offset 2.
+    /** Whether this is an LHA archive, of any method.
      *
-     * <p>Public for a reader of YM dumps outside this package: YMXR reads a
-     * packed dump through the same two calls its Go tree reads it through
-     * (doc/tools.md). */
+     *  <p>It is public because YMXR also reads packed dumps (doc/tools.md of
+     *  YMXR). */
     public static boolean isArchive(byte[] data) {
         return data.length >= 22 && (data[0] & 0xFF) != 0
                 && data[2] == '-' && data[3] == 'l' && data[4] == 'h'
@@ -76,13 +70,10 @@ public final class Lha {
     }
 
     /**
-     * Unpacks the archive's first member.
+     * Unpacks the first file of the archive. YMXR uses this too.
      *
-     * <p>Public with {@link #isArchive}, and for the same reader.
-     *
-     * @throws IllegalArgumentException with a printable reason when the
-     *     header or the member is damaged or the method is one no YM
-     *     archive uses
+     * @throws IllegalArgumentException where the archive is damaged or has
+     *     another method, with the reason
      */
     public static byte[] unpack(byte[] archive) {
         if (!isArchive(archive)) {
@@ -117,9 +108,9 @@ public final class Lha {
 
         String method = new String(archive, 2, 5,
                 java.nio.charset.StandardCharsets.US_ASCII);
-        if (method.equals("-lh0-")) {               // stored, not compressed
-            // the unpacked size is copied from the bytes after the header,
-            // so a larger one is a truncated member (ym.md 2.5)
+        if (method.equals("-lh0-")) {               // not compressed
+            // the bytes are copied, so a size above the rest of the archive
+            // means that a part is missing (ym.md 2.5)
             if (originalSize > archive.length - dataAt) {
                 throw truncated();
             }
@@ -140,18 +131,18 @@ public final class Lha {
 
     // ------------------------------------------------------------- inflate
 
-    /** A member that ends before its unpacked size (ym.md 3.1). */
+    /** The error of a file that ends before its unpacked size (ym.md 3.1). */
     private static IllegalArgumentException truncated() {
         return new IllegalArgumentException("LHA member is truncated");
     }
 
-    /** A code table no packer writes (ym.md 3.1). */
+    /** The error of a code table that is not valid (ym.md 3.1). */
     private static IllegalArgumentException damaged() {
         return new IllegalArgumentException("LHA code table is damaged");
     }
 
-    /** The unpacked member. The result grows a slice at a time: the size is
-     *  a field of the archive, and a damaged one can be 2 GB. */
+    /** Unpacks the file. The result grows in steps, since the size is a field
+     *  of the archive, and in a damaged one it can be 2 GB. */
     private byte[] inflate(int originalSize) {
         ByteArrayOutputStream result = new ByteArrayOutputStream();
         byte[] slice = new byte[DICSIZ];
@@ -163,8 +154,8 @@ public final class Lha {
         while (result.size() < originalSize) {
             int n = Math.min(originalSize - result.size(), DICSIZ);
             decode(n, slice);
-            // The bit buffer is two bytes ahead of the last code, so a
-            // third byte past the end is one a code read.
+            // The bit buffer reads two bytes ahead, so only a third byte past
+            // the end is a byte that a code needed.
             if (dry > BITBUFSIZ / 8) {
                 throw truncated();
             }
@@ -192,7 +183,7 @@ public final class Lha {
                 pending--;
                 subbitbuf = window[pendingAt++] & 0xFF;
             } else {
-                subbitbuf = 0;              // past the end: inflate reads the count
+                subbitbuf = 0;              // inflate checks this
                 dry++;
             }
             bitcount = 8;
@@ -216,10 +207,10 @@ public final class Lha {
 
     // ------------------------------------------------- Huffman table build
 
-    /** Builds the table of a code from the lengths of its characters. The
-     *  lengths of a packer fill the 16-bit code space exactly, or all of
-     *  them are 0. Any other sum is a damaged member, and its codes run past
-     *  the table. */
+    /** Builds the table for a code from the lengths of its symbols. In a
+     *  valid archive the codes fill the 16-bit code space exactly, or all
+     *  lengths are 0. Any other lengths are an error, as they would write
+     *  outside the table. */
     private void makeTable(int nchar, byte[] bitlen, int tablebits, int[] table) {
         int[] count = new int[17];
         int[] weight = new int[17];
@@ -264,9 +255,9 @@ public final class Lha {
                     table[i] = ch;
                 }
             } else {
-                // The code is longer than the table indexes: the tail bits
-                // walk a tree spliced into left[]/right[]. Which array a node
-                // lives in is part of the walk, so track it explicitly.
+                // A code longer than the index of the table continues in a
+                // tree, in left[] and right[]. {@code array} is the array of
+                // the current node.
                 int code = start[len];
                 int array = 0;                      // 0 table, 1 left, 2 right
                 int index = code >> jutbits;
@@ -438,7 +429,8 @@ public final class Lha {
         return j;
     }
 
-    /** One dictionary-sized slice of output; matches may carry over. */
+    /** Unpacks at most one dictionary of bytes. A match can continue in the
+     *  next call. */
     private void decode(int count, byte[] buffer) {
         int at = 0;
         while (--matchLeft >= 0) {

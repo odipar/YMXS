@@ -80,6 +80,18 @@ func TestALoopFramePastTheLastRowRepeatsToRowZero(t *testing.T) {
 	}
 }
 
+// A dump has at most the rows of a tune as frames (ym.md 3, SPEC.md 1.4).
+func TestADumpHasAtMostTheRowsOfATune(t *testing.T) {
+	song, err := ym.Read(ym3("YM3!", ymxs.MostRows, 0))
+	if err != nil || song.Frames != 1048576 {
+		t.Errorf("1048576 frames read as %d, %v", song.Frames, err)
+	}
+	_, err = ym.Read(ym3("YM3!", ymxs.MostRows+1, 0))
+	if err == nil || err.Error() != "a frame count of 1048577" {
+		t.Errorf("1048577 frames read as %v", err)
+	}
+}
+
 func TestFrameBytesThatAreNotAWholeFrameAreAnError(t *testing.T) {
 	whole := ym3("YM3!", 8, 0)
 	for _, one := range []struct {

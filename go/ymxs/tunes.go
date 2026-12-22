@@ -22,6 +22,10 @@ func NewRow(registers map[Register]int) Row {
 	return Row{Registers: registers, Operations: map[Timer]Operation{}}
 }
 
+// MostRows is the most rows of a tune, 5.8 hours at 50 Hz (SPEC.md 1.4,
+// 1.11).
+const MostRows = 1 << 20
+
 // MostSteps is the most steps of a sync length, which is 1 to this (SPEC.md
 // 1.6, 1.11).
 const MostSteps = 16

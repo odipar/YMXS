@@ -327,6 +327,17 @@ public final class Check {
         return List.of();
     }
 
+    /** The line of a change of the cut whose first row is below 0, or an
+     *  empty list. The rows of each source are read apart from it, and a
+     *  timer of no start has no source to read (SPEC.md 1.12). */
+    private static List<String> begins(Cut cut) {
+        if (cut.first() < 0) {
+            return List.of("a cut of rows " + cut.first() + " to " + cut.last()
+                    + ": a cut begins at row 0 or after it");
+        }
+        return List.of();
+    }
+
     /** What is wrong with a transformation, or an empty list: the number
      *  of its entries where it is outside 1 to 256, then each entry outside
      *  a byte in key order. */
@@ -686,16 +697,17 @@ public final class Check {
 
         /**
          * What is wrong with a change of the cut to {@code cut} on this
-         * timer: a last row below the first, then for each source a start on
-         * the timer runs, in first-start order, the first row and the last
-         * row outside its rows, prefixed {@code start of row S: } (SPEC.md
-         * 1.12). A source of no rows has those lines left out. Equal cuts
-         * have equal lines, so each is read once.
+         * timer: a first row below 0, a last row below the first, then for
+         * each source a start on the timer runs, in first-start order, the
+         * first row and the last row outside its rows, prefixed {@code start
+         * of row S: } (SPEC.md 1.12). A source of no rows has those lines
+         * left out. Equal cuts have equal lines, so each is read once.
          */
         List<String> ofCut(Cut cut) {
             List<String> said = cuts.get(cut);
             if (said == null) {
-                said = new ArrayList<>(ordered(cut));
+                said = new ArrayList<>(begins(cut));
+                said.addAll(ordered(cut));
                 Set<Integer> read = new HashSet<>();
                 for (Begun one : begun) {
                     if (!read.add(one.source())) {
@@ -801,10 +813,20 @@ public final class Check {
         return List.of();
     }
 
+    /** The line of a tune of {@code rows} rows, more than a tune has
+     *  (SPEC.md 1.11). A reader reports it before it builds the rows
+     *  (json.md 8.1, csv.md 5.1). */
+    static String tooManyRows(int rows) {
+        return "the tune has " + rows + " rows, and a tune has 1 to " + Tunes.MOST_ROWS;
+    }
+
     private static List<String> table(Table<?> table, String what) {
         List<String> said = new ArrayList<>();
         if (table.rows().isEmpty()) {
             said.add(what + " has no rows: a clock reads one");
+        }
+        if (table.rows().size() > Tunes.MOST_ROWS) {
+            said.add(tooManyRows(table.rows().size()));
         }
         if (table.repeat().isPresent() && (table.repeat().getAsInt() < 0
                 || table.repeat().getAsInt() >= table.rows().size())) {

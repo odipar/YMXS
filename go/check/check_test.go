@@ -1243,6 +1243,11 @@ func TestARecutIsReadAgainstTheSourceOfEachStartOnItsTimer(t *testing.T) {
 		"row 1: Timer A: start of row 2: the source has 3 rows and the cut begins at row 3"})
 	lines(t, "a recut on a timer of no start", check.Tune(tune([]ymxs.Row{recuts(4, 5)},
 		50)), nil)
+	lines(t, "a recut from below row 0 on a timer of no start", check.Tune(tune(
+		[]ymxs.Row{recuts(-5, -3), recuts(-1, -2)}, 50)), []string{
+		"row 0: Timer A: a cut of rows -5 to -3: a cut begins at row 0 or after it",
+		"row 1: Timer A: a cut of rows -1 to -2: a cut begins at row 0 or after it",
+		"row 1: Timer A: a cut of rows -1 to -2: a cut ends at or after the row it begins at"})
 }
 
 // A change of the cut leaves the run of the effect, a pending start and the
@@ -1620,4 +1625,12 @@ func TestARestoreEndsTheEffectAfterTheRegistersOfItsRow(t *testing.T) {
 		lines(t, one.named+", the structure", check.Tune(built), nil)
 		lines(t, one.named, check.Writing(built), one.said)
 	}
+}
+
+// A tune has 1 to 1,048,576 rows (SPEC.md 1.4, 1.11).
+func TestATuneOfMoreRowsThanTheMostIsAnError(t *testing.T) {
+	rows := make([]ymxs.Row, ymxs.MostRows+1)
+	lines(t, "1048576 rows", check.Tune(tune(rows[1:], 50)), nil)
+	lines(t, "1048577 rows", check.Tune(tune(rows, 50)), []string{
+		"the tune has 1048577 rows, and a tune has 1 to 1048576"})
 }

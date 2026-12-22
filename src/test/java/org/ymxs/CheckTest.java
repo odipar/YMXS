@@ -403,6 +403,17 @@ final class CheckTest {
         assertTrue(all >= 6, () -> "only " + all + " tunes read; the check is asleep");
     }
 
+    /** A tune has 1 to 1,048,576 rows (SPEC.md 1.4, 1.11). */
+    @Test
+    void aTuneOfMoreRowsThanTheMostIsAnError() {
+        for (int rows : new int[] {1048576, 1048577}) {
+            Tune tune = Lists.tune("", "", "", 50, new YMXS.Table<>(
+                    java.util.Collections.nCopies(rows, Tunes.EMPTY), OptionalInt.empty()));
+            assertEquals(rows == 1048576 ? List.of() : List.of(
+                    "the tune has 1048577 rows, and a tune has 1 to 1048576"), Check.of(tune));
+        }
+    }
+
     @Test
     void aTableRepeatingPastItsLastRowIsSaid() {
         Tune tune = Lists.tune("", "", "", 50, new YMXS.Table<>(List.of(Tunes.EMPTY), java.util.OptionalInt.of(4)));
@@ -1409,6 +1420,13 @@ final class CheckTest {
                 Check.of(of(square, recuts(3, 2), longer)));
         assertEquals(List.of(), Check.of(of(recuts(4, 5))),
                 "a timer that starts no source has none to read the cut against");
+        assertEquals(List.of(
+                "row 0: Timer A: a cut of rows -5 to -3: a cut begins at row 0 or after it",
+                "row 1: Timer A: a cut of rows -1 to -2: a cut begins at row 0 or after it",
+                "row 1: Timer A: a cut of rows -1 to -2: a cut ends at or after the row it"
+                        + " begins at"),
+                Check.of(of(recuts(-5, -3), recuts(-1, -2))),
+                "a cut below row 0, which JSON reads as a run of empty cells");
     }
 
     /** A recut leaves the run of the effect and a pending start as they

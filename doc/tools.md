@@ -29,7 +29,9 @@ only for 1 (`0 rows`, `1 row`, `2 rows`).
 **1.6** A *warning* reports a writer rule violation ([SPEC.md](SPEC.md)
 6) without changing output.
 
-**1.7** Read and write *text* as UTF-8. Count UTF-16 code units,
+**1.7** Read and write *text* as UTF-8 in every locale. Input that is
+not UTF-8 is an error (json.md 8.1, csv.md 5.1). For a CSV file from a
+spreadsheet choose the UTF-8 format on saving. Count UTF-16 code units,
 two per character outside the Basic Multilingual Plane.
 
 ---
@@ -56,11 +58,9 @@ with the exit code (3.6).
 
 ## 3. An invocation
 
-These rules cover standalone YMXS. The [YMXR package][ymxr] has a
-[separate YM importer][ym-import] (9.2).
+The [YMXR package][ymxr] includes the same five tools.
 
 [ymxr]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ymxs-tools
-[ym-import]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#ym-import
 
 **3.1 Arguments.** Check for help first (3.8). Then remove every
 `-silent`. Only `ym-to-ymxs` accepts other flags (`-r`, `-rROW`, 9.2).
@@ -257,13 +257,10 @@ fields (ym.md 8.4). See [import errors][errors].
 row in the dump. With neither, use the repeat row from ym.md 8.3. An
 option overrides the loop frame of the dump, valid or not.
 
-[YMXR][ym-import] differs for a loop frame past the last row (YM5 and
-YM6 play once, YM3b is an error), for several repeat options (it uses
-the first) and for a row past the last.
-
-Parse ROW as signed 32-bit decimal (optional `+` or `-`). Require 0 to
-2,147,483,647. Before reading input, check the arguments in order and
-exit 2 at the first error, with one of these lines.
+Parse ROW as signed 32-bit decimal (optional `+` or `-`, then digits
+`0` to `9`). Require 0 to 2,147,483,647. Before reading input, check the
+arguments in order and exit 2 at the first error, with one of these
+lines.
 
 - An invalid row X.
 - A repeat option Y after the repeat option X, equal or not.
@@ -434,6 +431,8 @@ Default exit is 1. Field cases use `example.json` with `ymxs-check`
 | Merge JSON followed by `xyz` | Empty output, prefix `this is not JSON: ` |
 | Either form, version 3 | Reject multi-value rows and targets above 13. |
 | Either form, version 4 | `target 30, and version 4 reaches 0 to 24` |
+| Title with the byte E9 alone | `this is not UTF-8: line L has the byte E9` from the four tools that read text |
+| `rows` = 1,048,577 or 2,147,483,647 | `the tune has R rows, and a tune has 1 to 1048576` |
 | `rows` = -1 or -2,147,483,648, also -1 without columns | Original R or `the tune has no rows: a clock reads one` |
 | `cut.json` in either form | Initial cut past end, change ending before first or past end. SPEC.md 1.11 errors follow 1.12 order. Last case uses `start of row 0: `. |
 

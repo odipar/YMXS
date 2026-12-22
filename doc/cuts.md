@@ -53,10 +53,11 @@ R rows (SPEC.md 1.11).
 | the last row of the cut is outside 0 to R - 1 | `the source has R rows and the cut ends at row L` |
 | the last row of the cut is below its first row | `a cut of rows F to L: a cut ends at or after the row it begins at` |
 
-For `Change`, check endpoint order once. Check bounds against every
-source started on that timer, including later starts. Prefix bounds
-errors with `start of row Z: ` for each source's first start
-(SPEC.md 1.12).
+For `Change`, first report F below 0 as `a cut of rows F to L: a cut
+begins at row 0 or after it`, then check endpoint order, each once.
+Check bounds against every source started on that timer, including later
+starts. Prefix bounds errors with `start of row Z: ` for each source's
+first start (SPEC.md 1.12).
 
 A cut change alone at repeat can leave the previous effect running
 across wrap (rule 1(d)).

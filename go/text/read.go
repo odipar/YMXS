@@ -2,12 +2,14 @@ package text
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/odipar/ymxs/go/check"
 	"github.com/odipar/ymxs/go/ymxs"
@@ -17,6 +19,27 @@ import (
 // (json.md 1.3, csv.md 1.2), which some editors write in a UTF-8 file.
 func Unmarked(said string) string {
 	return strings.TrimPrefix(said, "\uFEFF")
+}
+
+// Decoded is the text of a file. The error names the line, from 1, and the
+// first byte outside UTF-8 (json.md 1.3, csv.md 1.2).
+func Decoded(file []byte) (string, error) {
+	said := string(file)
+	if utf8.ValidString(said) {
+		return said, nil
+	}
+	line := 1
+	for at := 0; ; {
+		one, size := utf8.DecodeRuneInString(said[at:])
+		if one == utf8.RuneError && size <= 1 {
+			return "", fmt.Errorf("this is not UTF-8: line %d has the byte %02X", line,
+				said[at])
+		}
+		if one == '\n' {
+			line++
+		}
+		at += size
+	}
 }
 
 // ReadAll is every multi in the text, one after another. JSON puts no
@@ -195,6 +218,9 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	rows, err := number(at, "rows")
 	if err != nil {
 		return ymxs.Tune{}, err
+	}
+	if rows > ymxs.MostRows {
+		return ymxs.Tune{}, errors.New(check.TooManyRows(rows))
 	}
 	sources, err := sourcesOf(at, version)
 	if err != nil {

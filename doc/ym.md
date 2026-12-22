@@ -1,6 +1,6 @@
 # Importing a YM dump
 
-Standalone [`ym-to-ymxs`](tools.md#9-ym-to-ymxs) maps each frame to one
+[`ym-to-ymxs`](tools.md#9-ym-to-ymxs) maps each frame to one
 [YMXS](SPEC.md) row. For missing effects check [slot decoding](#4-the-slots)
 and [preemption](#7-the-effects-of-a-row). See [repeat options](#8-the-tune)
 for loops. The original dump measurements used these rules.
@@ -56,7 +56,7 @@ length S and S bytes. For each level use the low four bits if
 attribute bit 2 is set, otherwise the high four.
 
 **2.3 Strings.** Read zero-terminated ISO 8859-1 name, author and
-comment in order. Discard the comment.
+comment in order (8.1).
 
 **2.4 Frames.** Next read 16 × F bytes. For frame f (0 to F - 1)
 and register r (0 to 15) use offsets from the first frame data
@@ -86,7 +86,8 @@ Data starts at Hdr + 2. Produce the unpacked byte count.
   input (3.1).
 - `-lh5-` uses an 8,192-byte dictionary and matches of 3 to 256 bytes.
   Each Huffman block starts with a 16-bit code count and three
-  code-length tables of 19, 510 and 14 symbols.
+  code-length tables of 19, 510 and 14 symbols. The codes of a table
+  fill the 16-bit code space exactly, or all lengths are 0 (3.1).
 
 **2.6 YM3.** Exclude the four-byte signature and, for `YM3b`,
 the final 4 bytes encoding L. Divide remaining bytes by 14 for F.
@@ -102,7 +103,7 @@ Zero ports R14 and R15 disable both slots (4.2).
 
 Report the first error on standard error. Exit 1 with empty standard
 output (tools.md 4.1). Unpack first (2.5, 3.1), then check format.
-For YM3 check only frame data (2.6). For YM5 and YM6 read header
+For YM3 check only frame data (2.6), then F. For YM5 and YM6 read header
 fields in offset order, then samples and strings. Check F, H and
 frame size last, in that order.
 
@@ -115,7 +116,7 @@ frame size last, in that order.
 | `the extra data declares E bytes and L are left` | L < E |
 | `digidrum N declares S bytes and the file is shorter than that` | Sample N (from 0) exceeds remaining bytes |
 | `a header string with no zero after it` | Unterminated string |
-| `a frame count of F` | F is 0 or above 2,147,483,647 |
+| `a frame count of F` | F is 0 or above 1,048,576, the most rows of a tune (SPEC.md 1.4) |
 | `a player frequency of H Hz` | H is 0 |
 | `the frames declares B bytes and L are left` | B = 16 × F exceeds L bytes left |
 | `this is an archive with a dump inside, and it does not unpack: <reason>` | Archive error (3.1) |
@@ -127,7 +128,8 @@ frame size last, in that order.
 | `LHA header extends beyond the file` | Hdr + 2 exceeds file length |
 | `LHA header level N; YM archives use level 0` | Byte 20 is N ≠ 0 |
 | `LHA header checksum mismatch` | Incorrect sum (2.5) |
-| `LHA member is truncated` | Packed size negative or larger than remaining input, or stored member's unpacked size exceeds remaining input |
+| `LHA member is truncated` | Packed size negative or larger than remaining input, stored member's unpacked size exceeds remaining input, or the codes of an `-lh5-` member end before its unpacked size |
+| `LHA code table is damaged` | A code-length table of an `-lh5-` member with more symbols than 2.5 allows, a length above 16 or codes that do not fill the code space |
 | `LHA member claims a negative size` | Negative unpacked size |
 | `unsupported LHA method <method>` | Method other than `-lh0-` or `-lh5-` |
 

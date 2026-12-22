@@ -237,6 +237,7 @@ func inputs(t *testing.T) map[string][]byte {
 		"open-string.ym":     six[:38],
 		"no-frames.ym":       with(six, 12, 0, 0, 0, 0),
 		"many-frames.ym":     with(six, 12, 0xFF, 0xFF, 0xFF, 0xFF),
+		"frames-1048577.ym":  with(six, 12, 0x00, 0x10, 0x00, 0x01),
 		"no-rate.ym":         with(six, 26, 0, 0),
 		"short-frames.ym":    six[:len(six)-32],
 		"ym3-part-frame.ym":  ym3("YM3!", 4, 0)[:4+55],
@@ -249,6 +250,10 @@ func inputs(t *testing.T) map[string][]byte {
 		"lh1.ym":             with(archive, 1, archive[1]+1, '-', 'l', 'h', '1'),
 		"lh0-level-1.ym":     with(archive, 20, 1),
 		"lh0-text.ym":        stored([]byte("not a dump")),
+		// the count of the first code table is 31, and the most is 19
+		"lh5-table.ym": with(packed, int(packed[0])+4, 0xFF),
+		// 1,000 bytes declared of a member of 153
+		"lh5-short-size.ym": with(with(packed, 11, 0xE8, 0x03), 1, packed[1]-153+0xE8+0x03),
 	}
 }
 

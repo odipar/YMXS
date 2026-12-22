@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.ymxs.Check;
+import org.ymxs.Text;
 import org.ymxs.YMXS.Multi;
 
 /**
@@ -67,9 +68,14 @@ public final class Tool {
         return tool;
     }
 
-    /** Everything on standard input, as text. */
+    /** Everything on standard input, as text. Input outside UTF-8 is an
+     *  error (doc/tools.md 1.7). */
     public String text() {
-        return new String(bytes(), StandardCharsets.UTF_8);
+        try {
+            return Text.decoded(bytes());
+        } catch (IllegalArgumentException no) {
+            throw wrong(WRONG, String.valueOf(no.getMessage()));
+        }
     }
 
     /** Everything on standard input, as bytes. */
@@ -84,11 +90,21 @@ public final class Tool {
     /** {@code said} on standard output, the tool's one product. */
     public void write(String said) {
         PrintStream out = System.out;
-        out.print(said);
+        byte[] text = said.getBytes(StandardCharsets.UTF_8);
+        out.write(text, 0, text.length);
         out.flush();
         if (out.checkError()) {
             throw wrong(FAILED, "cannot write standard output");
         }
+    }
+
+    /** {@code said} and a line feed on standard error (doc/tools.md 1.3).
+     *  The bytes are UTF-8 in every locale (1.7): a print of the text would
+     *  write a {@code ?} for each character outside the locale. */
+    private static void line(String said) {
+        byte[] text = (said + "\n").getBytes(StandardCharsets.UTF_8);
+        System.err.write(text, 0, text.length);
+        System.err.flush();
     }
 
     /** A count and its noun, {@code one} for a count of 1 and {@code many}
@@ -100,7 +116,7 @@ public final class Tool {
     /** Progress, on standard error, unless {@code -silent} was passed. */
     public void report(String said) {
         if (reports) {
-            System.err.println(named + ": " + said);
+            line(named + ": " + said);
         }
     }
 
@@ -124,7 +140,7 @@ public final class Tool {
         int count = 0;
         for (int at = 0; at < multi.tunes().size(); at++) {
             for (String one : Check.writing(multi.tunes().get(at))) {
-                System.err.println(named + ": warning: "
+                line(named + ": warning: "
                         + (multi.tunes().size() == 1 ? "" : "tune " + (at + 1) + ": ")
                         + one);
                 count++;
@@ -139,7 +155,7 @@ public final class Tool {
      * it and a compiler can see the path ends.
      */
     public RuntimeException wrong(int with, String said) {
-        System.err.println(named + ": " + said);
+        line(named + ": " + said);
         System.exit(with);
         throw new UncheckedIOException(new IOException(said));
     }

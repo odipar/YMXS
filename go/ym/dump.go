@@ -20,6 +20,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/odipar/ymxs/go/ymxs"
 )
 
 // Registers is the registers in the file, R0 to R15.
@@ -164,7 +166,7 @@ func (d *dump) run() (Song, error) {
 		return Song{}, err
 	}
 	comment = strings.ReplaceAll(strings.ReplaceAll(comment, "\r\n", "\n"), "\r", "\n")
-	if frames <= 0 || frames > 0x7FFFFFFF {
+	if frames <= 0 || frames > ymxs.MostRows {
 		return Song{}, unreadable("a frame count of %d", frames)
 	}
 	if playerHz <= 0 {
@@ -201,6 +203,9 @@ func (d *dump) ym3(format string) (Song, error) {
 			" %d bytes", format, max(rest, 0), ym3Registers)
 	}
 	frames := rest / ym3Registers
+	if frames > ymxs.MostRows {
+		return Song{}, unreadable("a frame count of %d", frames)
+	}
 	values := make([][]byte, Registers)
 	for r := 0; r < Registers; r++ {
 		values[r] = make([]byte, frames)

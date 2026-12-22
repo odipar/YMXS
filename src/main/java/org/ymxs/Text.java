@@ -5,6 +5,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.module.SimpleModule;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import org.ymxs.YMXS.Multi;
 
 /**
@@ -44,6 +48,31 @@ public final class Text {
      *  file. */
     static String unmarked(String text) {
         return text.startsWith("\uFEFF") ? text.substring(1) : text;
+    }
+
+    /**
+     * The text of a file.
+     *
+     * @throws IllegalArgumentException where the file is not UTF-8. The
+     *     message names the line, from 1, and the first byte outside UTF-8
+     *     (json.md 1.3, csv.md 1.2)
+     */
+    public static String decoded(byte[] file) {
+        ByteBuffer in = ByteBuffer.wrap(file);
+        CharBuffer out = CharBuffer.allocate(file.length);
+        // a decoder of newDecoder reports a malformed byte, and its input is
+        // then at the first byte of the malformed sequence
+        if (!StandardCharsets.UTF_8.newDecoder().decode(in, out, true).isError()) {
+            return out.flip().toString();
+        }
+        int line = 1;
+        for (int at = 0; at < in.position(); at++) {
+            if (file[at] == '\n') {
+                line++;
+            }
+        }
+        throw new IllegalArgumentException("this is not UTF-8: line " + line + " has the byte "
+                + HexFormat.of().withUpperCase().toHexDigits(file[in.position()]));
     }
 
     /**

@@ -46,6 +46,7 @@ type lha struct {
 	bitcount  int
 	pending   int
 	pendingAt int
+	dry       int // the bytes read past the end of the member
 	window    [bufsize]byte
 
 	left      [2*nc - 1]int
@@ -67,8 +68,16 @@ func IsArchive(data []byte) bool {
 		data[2] == '-' && data[3] == 'l' && data[4] == 'h' && data[6] == '-'
 }
 
+// errTruncated is a member that ends before its unpacked size, and errTable
+// a code table no packer writes (ym.md 3.1).
+var (
+	errTruncated = errors.New("LHA member is truncated")
+	errTable     = errors.New("LHA code table is damaged")
+)
+
 // Unpack unpacks the archive's first member. The error names the reason
-// where the header is damaged or the method is one no YM archive uses.
+// where the header or the member is damaged or the method is one no YM
+// archive uses.
 func Unpack(archive []byte) ([]byte, error) {
 	if !IsArchive(archive) {
 		return nil, errors.New("not an LHA archive")
@@ -93,7 +102,7 @@ func Unpack(archive []byte) ([]byte, error) {
 	compressedSize := little32(archive, 7)
 	originalSize := little32(archive, 11)
 	if compressedSize < 0 || compressedSize > len(archive)-dataAt {
-		return nil, errors.New("LHA member is truncated")
+		return nil, errTruncated
 	}
 	if originalSize < 0 {
 		return nil, errors.New("LHA member claims a negative size")
@@ -104,7 +113,7 @@ func Unpack(archive []byte) ([]byte, error) {
 		// the unpacked size is copied from the bytes after the header, so a
 		// larger one is a truncated member (ym.md 2.5)
 		if originalSize > len(archive)-dataAt {
-			return nil, errors.New("LHA member is truncated")
+			return nil, errTruncated
 		}
 		data := make([]byte, originalSize)
 		copy(data, archive[dataAt:])
@@ -114,7 +123,7 @@ func Unpack(archive []byte) ([]byte, error) {
 		return nil, fmt.Errorf("unsupported LHA method %s", method)
 	}
 	l := &lha{source: archive, sourceAt: dataAt, sourceLeft: compressedSize}
-	return l.inflate(originalSize), nil
+	return l.inflate(originalSize)
 }
 
 func little32(data []byte, at int) int {
@@ -124,25 +133,29 @@ func little32(data []byte, at int) int {
 
 // -------------------------------------------------------------- inflate
 
-func (l *lha) inflate(originalSize int) []byte {
-	result := make([]byte, originalSize)
+// inflate is the unpacked member. The result grows a slice at a time: the
+// size is a field of the archive, and a damaged one can be 2 GB.
+func (l *lha) inflate(originalSize int) ([]byte, error) {
+	var result []byte
 	slice := make([]byte, dicsiz)
 	l.pending = 0
 	l.initGetbits()
 	l.blocksize = 0
 	l.matchLeft = 0
 
-	at := 0
-	for at < originalSize {
-		n := originalSize - at
-		if n > dicsiz {
-			n = dicsiz
+	for len(result) < originalSize {
+		n := min(originalSize-len(result), dicsiz)
+		if err := l.decode(n, slice); err != nil {
+			return nil, err
 		}
-		l.decode(n, slice)
-		copy(result[at:], slice[:n])
-		at += n
+		// The bit buffer is two bytes ahead of the last code, so a third
+		// byte past the end is one a code read.
+		if l.dry > bitbufsiz/8 {
+			return nil, errTruncated
+		}
+		result = append(result, slice[:n]...)
 	}
-	return result
+	return result, nil
 }
 
 // -------------------------------------------------------------- bit I/O
@@ -169,7 +182,8 @@ func (l *lha) fillbuf(n int) {
 			l.subbitbuf = int(l.window[l.pendingAt])
 			l.pendingAt++
 		} else {
-			l.subbitbuf = 0 // ran dry: the sizes bound the read
+			l.subbitbuf = 0 // past the end: inflate reads the count
+			l.dry++
 		}
 		l.bitcount = 8
 	}
@@ -193,7 +207,10 @@ func (l *lha) initGetbits() {
 
 // ----------------------------------------------- Huffman table build
 
-func (l *lha) makeTable(nchar int, bitlen []byte, tablebits int, table []int) {
+// makeTable builds the table of a code from the lengths of its characters.
+// The lengths of a packer fill the 16-bit code space exactly, or all of them
+// are 0. Any other sum is a damaged member, and its codes run past the table.
+func (l *lha) makeTable(nchar int, bitlen []byte, tablebits int, table []int) error {
 	var count [17]int
 	var weight [17]int
 	var start [18]int
@@ -204,6 +221,9 @@ func (l *lha) makeTable(nchar int, bitlen []byte, tablebits int, table []int) {
 	start[1] = 0
 	for i := 1; i <= 16; i++ {
 		start[i+1] = start[i] + (count[i] << (16 - i))
+	}
+	if start[17] != 0 && start[17] != 1<<16 {
+		return errTable
 	}
 
 	jutbits := 16 - tablebits
@@ -284,21 +304,28 @@ func (l *lha) makeTable(nchar int, bitlen []byte, tablebits int, table []int) {
 		}
 		start[length] = nextcode
 	}
+	return nil
 }
 
 // ------------------------------------------------- Huffman decoding
 
-func (l *lha) readPtLen(nn, nbit, special int) {
+func (l *lha) readPtLen(nn, nbit, special int) error {
 	n := l.getbits(nbit)
+	if n > nn {
+		return errTable
+	}
 	if n == 0 {
 		c := l.getbits(nbit)
+		if c >= nn {
+			return errTable
+		}
 		for i := 0; i < nn; i++ {
 			l.ptLen[i] = 0
 		}
 		for i := 0; i < 256; i++ {
 			l.ptTable[i] = c
 		}
-		return
+		return nil
 	}
 	i := 0
 	for i < n {
@@ -309,6 +336,9 @@ func (l *lha) readPtLen(nn, nbit, special int) {
 				mask >>= 1
 				c++
 			}
+		}
+		if c > 16 {
+			return errTable
 		}
 		if c < 7 {
 			l.fillbuf(3)
@@ -330,20 +360,26 @@ func (l *lha) readPtLen(nn, nbit, special int) {
 		l.ptLen[i] = 0
 		i++
 	}
-	l.makeTable(nn, l.ptLen[:], 8, l.ptTable[:])
+	return l.makeTable(nn, l.ptLen[:], 8, l.ptTable[:])
 }
 
-func (l *lha) readCLen() {
+func (l *lha) readCLen() error {
 	n := l.getbits(cbit)
+	if n > nc {
+		return errTable
+	}
 	if n == 0 {
 		c := l.getbits(cbit)
+		if c >= nc {
+			return errTable
+		}
 		for i := 0; i < nc; i++ {
 			l.cLen[i] = 0
 		}
 		for i := 0; i < 4096; i++ {
 			l.cTable[i] = c
 		}
-		return
+		return nil
 	}
 	i := 0
 	for i < n {
@@ -369,6 +405,9 @@ func (l *lha) readCLen() {
 			default:
 				c = l.getbits(cbit) + 20
 			}
+			if c > nc-i {
+				return errTable
+			}
 			for c > 0 {
 				c--
 				l.cLen[i] = 0
@@ -383,15 +422,21 @@ func (l *lha) readCLen() {
 		l.cLen[i] = 0
 		i++
 	}
-	l.makeTable(nc, l.cLen[:], 12, l.cTable[:])
+	return l.makeTable(nc, l.cLen[:], 12, l.cTable[:])
 }
 
-func (l *lha) decodeC() int {
+func (l *lha) decodeC() (int, error) {
 	if l.blocksize == 0 {
 		l.blocksize = l.getbits(16)
-		l.readPtLen(nt, tbit, 3)
-		l.readCLen()
-		l.readPtLen(np, pbit, -1)
+		if err := l.readPtLen(nt, tbit, 3); err != nil {
+			return 0, err
+		}
+		if err := l.readCLen(); err != nil {
+			return 0, err
+		}
+		if err := l.readPtLen(np, pbit, -1); err != nil {
+			return 0, err
+		}
 	}
 	l.blocksize--
 	j := l.cTable[(l.bitbuf>>(bitbufsiz-12))&0xFFF]
@@ -407,7 +452,7 @@ func (l *lha) decodeC() int {
 		}
 	}
 	l.fillbuf(int(l.cLen[j]))
-	return j
+	return j, nil
 }
 
 func (l *lha) decodeP() int {
@@ -431,7 +476,7 @@ func (l *lha) decodeP() int {
 }
 
 // decode is one dictionary-sized slice of output; matches may carry over.
-func (l *lha) decode(count int, buffer []byte) {
+func (l *lha) decode(count int, buffer []byte) error {
 	at := 0
 	for l.matchLeft > 0 {
 		l.matchLeft--
@@ -439,17 +484,20 @@ func (l *lha) decode(count int, buffer []byte) {
 		l.matchAt = (l.matchAt + 1) & (dicsiz - 1)
 		at++
 		if at == count {
-			return
+			return nil
 		}
 	}
 	l.matchLeft = 0
 	for {
-		c := l.decodeC()
+		c, err := l.decodeC()
+		if err != nil {
+			return err
+		}
 		if c <= 255 {
 			buffer[at] = byte(c)
 			at++
 			if at == count {
-				return
+				return nil
 			}
 		} else {
 			l.matchLeft = c - (255 + 1 - threshold)
@@ -460,7 +508,7 @@ func (l *lha) decode(count int, buffer []byte) {
 				l.matchAt = (l.matchAt + 1) & (dicsiz - 1)
 				at++
 				if at == count {
-					return
+					return nil
 				}
 			}
 		}

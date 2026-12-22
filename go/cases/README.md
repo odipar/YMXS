@@ -53,11 +53,15 @@ lines, err := cases.Check("path/to/ym-to-ymxs")
 | Effects | Square, buzzer, recordings, preemption, a recording cut at repeat, a sinus and a missing sample (ym.md 5 to 7) |
 | Errors of a dump | Every line of ym.md 3 and 3.1 |
 
-**5. Compatibility.** The cases differ from release 0.16.0 in these calls.
+**5. Compatibility.** The cases differ from earlier releases in these
+calls.
 
-| Call | 0.16.0 | The cases |
-|---|---|---|
-| A YM5 or YM6 dump with a comment | A tune without `comments` | The comment as `comments` |
+| Call | Releases | Their result | The cases |
+|---|---|---|---|
+| A YM5 or YM6 dump with a comment | Through 0.16.0 | A tune without `comments` | The comment as `comments` |
+| A frame count above 1,048,576 | Through 0.17.0 | A tune, or an error of the bytes left | An error of the frame count |
+| An `-lh5-` archive with a damaged code table | Through 0.17.0 | Exit 2 with a stack trace | Exit 1 with a line |
+| An `-lh5-` archive that ends before its unpacked size | Through 0.17.0 | Zero bytes after the end, exit 0 | Exit 1 with a line |
 
 **6. Maintenance.** `cases_test.go` builds each input from its fields and
 compares the file. It writes a missing input or output and fails. Read a

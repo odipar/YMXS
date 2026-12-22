@@ -613,6 +613,9 @@ public final class Json {
      *  and of its mapping is read with its runs (1.9). */
     public static Tune tune(JsonNode tree, int version) {
         int count = number(tree, "rows");
+        if (count > Tunes.MOST_ROWS) {
+            throw new IllegalArgumentException(Check.tooManyRows(count));
+        }
         List<Source> sources = new ArrayList<>();
         for (JsonNode one : array(tree, "sources")) {
             sources.add(source(one, version));

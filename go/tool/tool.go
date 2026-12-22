@@ -18,6 +18,7 @@ import (
 	"os"
 
 	"github.com/odipar/ymxs/go/check"
+	"github.com/odipar/ymxs/go/text"
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
@@ -66,9 +67,14 @@ func Of(named string, args []string, flags ...string) (*Tool, []string) {
 	return t, rest
 }
 
-// Text is everything on standard input, as text.
+// Text is everything on standard input, as text. Input outside UTF-8 is an
+// error (doc/tools.md 1.7).
 func (t *Tool) Text() string {
-	return string(t.Bytes())
+	said, err := text.Decoded(t.Bytes())
+	if err != nil {
+		t.Wrong(Wrong, err.Error())
+	}
+	return said
 }
 
 // Bytes is everything on standard input.

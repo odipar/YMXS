@@ -5,56 +5,55 @@ import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Voice;
 
 /**
- * The figures of the two chips. Every value here is the YM2149's or the
- * MC68901's, and none of it belongs to a form.
+ * The figures of the YM2149 and the MC68901.
  *
- * <p>Each function reads its argument by pattern matching over every
- * case, so a register or a prescaler added to {@link YMXS} stops this
- * compiling until it is read here.
+ * <p>The functions match on every case of their argument, so a new register
+ * or prescaler in {@link YMXS} does not compile until it is read here.
  */
 public final class Chip {
 
-    /** The MC68901's clock, in ticks a second. */
+    /** The clock of the MC68901 timers, in Hz. */
     public static final int CLOCK = 2457600;
 
-    /** The largest value a timer's data register reads. The register is a
-     *  byte and every value of it is a count, 0 among them. */
+    /** The largest count of a timer. Its data register is a byte, and 0 is a
+     *  count too. */
     public static final int MOST_COUNT = 255;
 
-    /** The ticks a count of 0 counts. A timer counts the register's value
-     *  down through zero, so 0 counts a whole byte round. */
+    /** A count of 0 counts 256 clock steps, since a timer counts down through
+     *  zero. */
     public static final int ZERO_COUNTS = 256;
 
-    /** The ticks {@code count} counts: the value itself, and
-     *  {@link #ZERO_COUNTS} where it is 0. */
+    /** The clock steps of {@code count}: {@link #ZERO_COUNTS} for 0, and
+     *  otherwise the count itself. */
     public static int ticks(int count) {
         return count == 0 ? ZERO_COUNTS : count;
     }
 
-    /** A 68000 on an Atari ST, in cycles a second. */
+    /** The clock of the 68000 in an Atari ST, in Hz, rounded. */
     public static final int CPU_CLOCK = 8_000_000;
 
-    /** The cycles a 68000 spends entering an interrupt and leaving it: 44
-     *  and 20 from the manual, with no cycle of a handler between them. */
+    /** The cycles to enter an interrupt and to leave it, 44 and 20 in the
+     *  manual. The code of the handler comes on top. */
     public static final int TICK_CYCLES = 64;
 
-    /** The ticks a second past which a 68000 spends every cycle it has
-     *  entering interrupts and leaving them, with none for a handler and
-     *  none for the frame. A tune below this may still be more than a
-     *  machine plays, which a player measures of itself. */
+    /** The number of ticks a second at which the 68000 only enters and leaves
+     *  interrupts, and has no cycle left for a handler or the frame. The real
+     *  limit of a player is lower, and is measured with that player. */
     public static final int MOST_TICKS = CPU_CLOCK / TICK_CYCLES;
 
     private Chip() {
     }
 
-    /** The largest value that fits {@code register}. The smallest is 0.
+    /** The largest value of {@code register}. The smallest is 0.
      *
-     *  <p>A voice's tone period and the envelope period each run over two
-     *  registers, one the divider's low bits and one its high, because a
-     *  row may set one and not the other. A volume is five bits: four a
-     *  level, and one that reads the level from the envelope generator
-     *  instead. In R7, bits 7 and 6 are the host's I/O port directions,
-     *  which no tune moves, so a row sets six bits. */
+     *  <ul>
+     *  <li>A tone period and the envelope period are in two registers, one
+     *      with the low bits and one with the high bits.
+     *  <li>A volume has 5 bits: 4 for the level, and 1 that selects the
+     *      envelope generator.
+     *  <li>R7 has 6 bits. Its bits 7 and 6 are the directions of the I/O
+     *      ports, which belong to the host.
+     *  </ul> */
     public static int most(Register register) {
         return switch (register) {
             case R0, R2, R4, R11, R12 -> 255;
@@ -64,7 +63,7 @@ public final class Chip {
         };
     }
 
-    /** What {@code register} reaches, as text. */
+    /** The range of {@code register}, as text for a message. */
     public static String reaches(Register register) {
         return switch (register) {
             case R0, R1 -> "voice A's tone period";
@@ -80,31 +79,29 @@ public final class Chip {
         };
     }
 
-    /** The fine byte of a voice's tone period: R0, R2 or R4. */
+    /** The register with the low bits of a tone period: R0, R2 or R4. */
     public static Register fine(Voice voice) {
         return register(2 * voice.ordinal());
     }
 
-    /** The coarse nibble of a voice's tone period: R1, R3 or R5. */
+    /** The register with the high bits of a tone period: R1, R3 or R5. */
     public static Register coarse(Voice voice) {
         return register(2 * voice.ordinal() + 1);
     }
 
-    /** The volume of a voice: R8, R9 or R10. */
+    /** The volume register of a voice: R8, R9 or R10. */
     public static Register volume(Voice voice) {
         return register(8 + voice.ordinal());
     }
 
-    /** The register number, 0 to 13, as the chip numbers them. */
+    /** The number of a register, 0 to 13. */
     public static int number(Register register) {
         return register.ordinal();
     }
 
-    /** The register numbered {@code at}.
+    /** The register with number {@code at}.
      *
-     * @throws IllegalArgumentException where the chip defines no such
-     *     register
-     */
+     *  @throws IllegalArgumentException where a tune has no such register */
     public static Register register(int at) {
         Register[] all = Register.values();
         if (at < 0 || at >= all.length) {
@@ -114,7 +111,7 @@ public final class Chip {
         return all[at];
     }
 
-    /** What {@code prescaler} divides the clock by. */
+    /** The number that {@code prescaler} divides the clock by. */
     public static int divides(Prescaler prescaler) {
         return switch (prescaler) {
             case BY_4 -> 4;
@@ -129,7 +126,7 @@ public final class Chip {
 
     /** The prescaler that divides by {@code by}.
      *
-     * @throws IllegalArgumentException where no prescaler divides by it
+     *  @throws IllegalArgumentException where the chip has no such prescaler
      */
     public static Prescaler prescaler(int by) {
         for (Prescaler one : Prescaler.values()) {
@@ -141,22 +138,20 @@ public final class Chip {
                 + ": a timer's are 4, 10, 16, 50, 64, 100 and 200");
     }
 
-    /** The rate a timer runs at with this prescaler and this count, in
-     *  ticks a second. */
+    /** The rate of a timer, in ticks a second. */
     public static int rate(Prescaler prescaler, int count) {
         return CLOCK / (divides(prescaler) * ticks(count));
     }
 
     /**
-     * The frames a source of {@code rows} rows runs for at this rate,
-     * where the player is called {@code called} times a second: rounded
-     * up, with a sixteenth of a frame for a start that falls inside the
-     * frame it begins in.
+     * The number of frames that a source of {@code rows} rows plays, in a
+     * tune of {@code called} frames a second. It is rounded up, with a
+     * sixteenth of a frame added because the start comes some time after the
+     * beginning of its frame.
      *
-     * <p>This is a reckoning and not a reading. A tune marks the row a
-     * source starts on and no row for its end, so the duration of one that
-     * plays once follows from its rate, and any reading resting on that is
-     * reported as such.
+     * <p>This is an estimate. A tune has the row on which a source starts,
+     * but not the one on which it ends, so a warning that depends on this
+     * figure is reported as an estimate too.
      */
     public static int frames(int rows, Prescaler prescaler, int count, int called) {
         long divisor = (long) divides(prescaler) * ticks(count);

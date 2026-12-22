@@ -6,18 +6,17 @@ import (
 	"strings"
 )
 
-// What is read off a structure, read rather than stored. Every function
-// here is pure: it reads a structure and returns a value, leaving its
-// argument unchanged.
+// Functions that read values from a tune, and that build one. None of them
+// changes its argument.
 
 // ------------------------------------------------------------- a table
 
-// Size is how many rows the table has.
+// Size returns the number of rows.
 func Size[T any](table Table[T]) int {
 	return len(table.Rows)
 }
 
-// NewRow is a row that sets these registers and leaves every effect alone.
+// NewRow returns a row that only sets registers.
 func NewRow(registers map[Register]int) Row {
 	return Row{Registers: registers, Operations: map[Timer]Operation{}}
 }
@@ -26,17 +25,15 @@ func NewRow(registers map[Register]int) Row {
 // 1.11).
 const MostRows = 1 << 20
 
-// MostSteps is the most steps of a sync length, which is 1 to this (SPEC.md
-// 1.6, 1.11).
+// MostSteps is the longest sync (SPEC.md 1.6, 1.11).
 const MostSteps = 16
 
-// FirstSteps is the sync length a voice keeps before the first row that sets
-// it (SPEC.md 1.6).
+// FirstSteps is the sync length of a voice before a row sets it (SPEC.md
+// 1.6).
 const FirstSteps = 1
 
-// Steps is the sync length voice keeps after row, before the length it keeps
-// before the row: the length the row sets, and before where the row leaves
-// it (SPEC.md 1.6).
+// Steps returns the sync length of the voice after the row: the length the
+// row sets, or otherwise before, the length before the row (SPEC.md 1.6).
 func Steps(row Row, voice Voice, before int) int {
 	if steps, ok := row.SyncSteps[voice]; ok {
 		return steps
@@ -44,12 +41,10 @@ func Steps(row Row, voice Voice, before int) int {
 	return before
 }
 
-// Operations is the operations this row performs, in the order the
-// timers are declared, as pairs.
+// Operations returns the operations of a row, in the order of the timers.
 //
-// A row is built on a plain map, whose iteration order belongs to the
-// caller rather than the row. A form that writes one row twice must write
-// it identically both times, and reads the row through this.
+// The row has them in a map, which has no fixed order. A writer reads the row
+// through this function, so that it writes the same file every time.
 func Operations(row Row) []TimerOperation {
 	var out []TimerOperation
 	for _, timer := range Timers {
@@ -60,27 +55,26 @@ func Operations(row Row) []TimerOperation {
 	return out
 }
 
-// TimerOperation is one timer and the operation a row performs on it.
+// TimerOperation is a timer and the operation of a row on it.
 type TimerOperation struct {
 	Timer     Timer
 	Operation Operation
 }
 
-// RegisterValue is one register and a value: the value a row sets it to,
-// or the number of the part of a mapping.
+// RegisterValue is a register with a value, or with the number of a
+// transformation.
 type RegisterValue struct {
 	Register Register
 	Value    int
 }
 
-// Registered is the registers this row sets, in the order they are
-// declared, as pairs.
+// Registered returns the registers a row sets, in register order.
 func Registered(row Row) []RegisterValue {
 	return Ordered(row.Registers)
 }
 
-// Ordered is the entries of a map keyed by register, in register order, as
-// pairs: the registers of a row, or the parts of a mapping.
+// Ordered returns the entries of a map from registers, in register order. The
+// map is that of a row or of a mapping.
 func Ordered(values map[Register]int) []RegisterValue {
 	var out []RegisterValue
 	for _, register := range Registers {
@@ -91,36 +85,35 @@ func Ordered(values map[Register]int) []RegisterValue {
 	return out
 }
 
-// IsEmpty is whether the row sets no register and leaves every effect
-// alone.
+// IsEmpty reports whether the row leaves every register and effect as it is.
 func IsEmpty(row Row) bool {
 	return len(row.Registers) == 0 && len(row.Operations) == 0
 }
 
 // -------------------------------------------------------------- a tune
 
-// Rows is the rows of the tune, one a frame.
+// Rows returns the rows of the tune.
 func Rows(tune Tune) []Row {
 	return tune.Table.Rows
 }
 
-// Identity is the number of the identity, the part that writes each value
-// as it is (SPEC.md 3.6.2).
+// Identity is the number of the identity: the transformation that writes each
+// value as it is (SPEC.md 3.6.2).
 const Identity = 0
 
-// Frame is the number of copy from frame, the source of a start whose row is
-// the frame values (SPEC.md 3.8).
+// Frame is the source number of copy from frame, whose values are those of
+// the frame (SPEC.md 3.8).
 const Frame = 0
 
-// Selects is whether number is the number of a source of the tune or of
-// copy from frame: 0 to the sources of the tune (SPEC.md 1.9).
+// Selects reports whether a start can select number: 0 for copy from frame,
+// or the number of a source of the tune (SPEC.md 1.9).
 func Selects(tune Tune, number int) bool {
 	return number >= 0 && number <= len(tune.Sources)
 }
 
-// SourceAt is source number of the tune, 1 upward, with true, and the zero
-// Source with false for copy from frame, source 0 (SPEC.md 1.9). It panics
-// where the number is outside 0 to the sources of the tune.
+// SourceAt returns the source with this number, from 1 on, and true. For 0,
+// copy from frame, it returns false (SPEC.md 1.9). It panics where the tune
+// has no source of this number.
 func SourceAt(tune Tune, number int) (Source, bool) {
 	if !Selects(tune, number) {
 		panic(fmt.Sprintf("no source %d: the tune has %d", number, len(tune.Sources)))
@@ -131,8 +124,8 @@ func SourceAt(tune Tune, number int) (Source, bool) {
 	return tune.Sources[number-1], true
 }
 
-// SizeOf is the rows of source number of the tune: 1 for copy from frame, a
-// source of one row (SPEC.md 3.8.2).
+// SizeOf returns the number of rows of a source of the tune. Copy from frame
+// has 1 (SPEC.md 3.8.2).
 func SizeOf(tune Tune, number int) int {
 	if source, ok := SourceAt(tune, number); ok {
 		return SourceSize(source)
@@ -140,8 +133,8 @@ func SizeOf(tune Tune, number int) int {
 	return 1
 }
 
-// RepeatsOf is whether source number of the tune repeats: copy from frame
-// repeats to row 0 (SPEC.md 3.8.2).
+// RepeatsOf reports whether a source of the tune repeats. Copy from frame
+// does (SPEC.md 3.8.2).
 func RepeatsOf(tune Tune, number int) bool {
 	if source, ok := SourceAt(tune, number); ok {
 		_, repeats := source.Table.Repeat()
@@ -150,10 +143,10 @@ func RepeatsOf(tune Tune, number int) bool {
 	return true
 }
 
-// TimersOf is the timers of the tune (SPEC.md 1.10): every timer a row
-// starts a source on, claims or restores. A player claims the implicit ones
-// before the first row, and a tune that leaves Timer C alone can be hosted
-// from the operating system's 200 Hz clock.
+// TimersOf returns the timers of the tune (SPEC.md 1.10): every timer that a
+// row starts a source on, claims or restores. A program can call the player
+// from the 200 Hz clock of the operating system only where the tune leaves
+// Timer C alone.
 func TimersOf(tune Tune) []Timer {
 	seen := explicit(tune)
 	for _, row := range Rows(tune) {
@@ -166,10 +159,10 @@ func TimersOf(tune Tune) []Timer {
 	return ordered(seen)
 }
 
-// Explicit is the explicit timers of the tune: every timer a row claims or
-// restores (SPEC.md 1.10). The host has each before the first frame, and
-// the claims and the restores of the rows move it between the host and the
-// tune (4.7).
+// Explicit returns the timers that a row claims or restores (SPEC.md 1.10).
+// The host has these before the first frame, and the rows move them between
+// the host and the tune (4.7). The player claims the other timers of a tune
+// before the first row.
 func Explicit(tune Tune) []Timer {
 	return ordered(explicit(tune))
 }
@@ -186,7 +179,7 @@ func explicit(tune Tune) map[Timer]bool {
 	return seen
 }
 
-// ordered is the timers of seen in the order they are declared.
+// ordered returns the timers in seen, in order.
 func ordered(seen map[Timer]bool) []Timer {
 	var out []Timer
 	for _, timer := range Timers {
@@ -199,14 +192,13 @@ func ordered(seen map[Timer]bool) []Timer {
 
 // ------------------------------------------------------------- a multi
 
-// NewMulti is a multi of one tune.
+// NewMulti returns a multi of one tune.
 func NewMulti(tune Tune) Multi {
 	return Multi{Tunes: []Tune{tune}}
 }
 
-// TuneAt is tune number, 1 upward, the number a host selects. It returns
-// an error where the number is outside 1 to the count of the multi's
-// tunes.
+// TuneAt returns the tune with this number, from 1 on, or an error where the
+// multi has no such tune.
 func TuneAt(multi Multi, number int) (Tune, error) {
 	if number < 1 || number > len(multi.Tunes) {
 		return Tune{}, fmt.Errorf("no tune %d: the multi has %d", number, len(multi.Tunes))
@@ -216,13 +208,13 @@ func TuneAt(multi Multi, number int) (Tune, error) {
 
 // ------------------------------------------------------------ a target
 
-// Setting is the target that writes the register.
+// Setting returns the target that writes the register.
 func Setting(register Register) Target {
 	return SetRegister{Register: register}
 }
 
-// TargetRegisters returns the registers this target writes, in
-// mapped-value order. The list length is the target width.
+// TargetRegisters returns the registers of a target, in the order in which
+// its values are written.
 func TargetRegisters(target Target) []Register {
 	switch t := target.(type) {
 	case SetRegister:
@@ -241,12 +233,12 @@ func TargetRegisters(target Target) []Register {
 	panic(fmt.Sprintf("no target %T", target))
 }
 
-// LastTarget is the number of the last target this version defines; a later
-// version numbers further targets up to 127 (SPEC.md 3.1.2).
+// LastTarget is the highest target number of this version. The numbers up to
+// 127 are free for later versions (SPEC.md 3.1.2).
 const LastTarget = 30
 
-// TargetAt is the target numbered, and an error for a number outside 0 to
-// LastTarget.
+// TargetAt returns the target with this number, or an error where this
+// version has no such target.
 func TargetAt(number int) (Target, error) {
 	if number >= 0 && number <= 13 {
 		register, err := RegisterAt(number)
@@ -274,8 +266,7 @@ func TargetAt(number int) (Target, error) {
 	return nil, fmt.Errorf("no target %d: a tune reaches 0 to %d", number, LastTarget)
 }
 
-// TargetNumber is the number of this target, within the 0 to 127 the
-// format reserves.
+// TargetNumber returns the number of a target, 0 to LastTarget.
 func TargetNumber(target Target) int {
 	switch t := target.(type) {
 	case SetRegister:
@@ -300,9 +291,8 @@ func TargetNumber(target Target) int {
 	panic(fmt.Sprintf("no target %T", target))
 }
 
-// TargetName is the name of this target: setR0 to setR13, setToneA to
-// setNoiseC for the targets of several registers, and syncToneA to
-// syncVoiceC for a tone target and a voice target with Sync set.
+// TargetName returns the name of a target, as in setR0, setToneA or, for a
+// target with Sync set, syncToneA.
 func TargetName(target Target) string {
 	switch t := target.(type) {
 	case SetRegister:
@@ -327,13 +317,13 @@ func TargetName(target Target) string {
 	panic(fmt.Sprintf("no target %T", target))
 }
 
-// TargetColumns is the values one row of a source has for this target.
+// TargetColumns returns the number of values in a source row for this target.
 func TargetColumns(target Target) int {
 	return len(TargetRegisters(target))
 }
 
-// TargetMosts returns the maximum mapped value for each target
-// register, in register order. Source lookup keys may be larger.
+// TargetMosts returns the largest value each register of the target accepts,
+// in order. A source can have larger values where a transformation maps them.
 func TargetMosts(target Target) []int {
 	var out []int
 	for _, register := range TargetRegisters(target) {
@@ -342,7 +332,7 @@ func TargetMosts(target Target) []int {
 	return out
 }
 
-// TargetEqual is whether two targets are the same target.
+// TargetEqual reports whether two targets are the same.
 func TargetEqual(a, b Target) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -352,21 +342,17 @@ func TargetEqual(a, b Target) bool {
 
 // ------------------------------------------------------------ a source
 
-// Reported is a name of a source or of a transformation in a reported line
-// (SPEC.md 1.12), or the text in the line of the CSV emitter (csv.md 5.4):
-// the text with each line feed written as the two characters \n and each
-// carriage return as \r, so the line is one line. The check, the readers
-// of both forms and the CSV emitter write every such text through it.
+// Reported returns a name as it is written in a message (SPEC.md 1.12, csv.md
+// 5.4). A line feed in it becomes the two characters \n and a carriage return
+// \r, so that the message stays on one line.
 func Reported(name string) string {
 	return breaks.Replace(name)
 }
 
-// breaks writes a line feed as \n and a carriage return as \r.
 var breaks = strings.NewReplacer("\n", `\n`, "\r", `\r`)
 
-// SourceColumns is the values a row of the source: those of row 0, and 1
-// for a source of no rows, which a form writes as a source of one value a
-// row.
+// SourceColumns returns the number of values in a row of the source. A source
+// without rows counts as 1, since a file then has one empty column for it.
 func SourceColumns(source Source) int {
 	if len(source.Table.Rows) == 0 {
 		return 1
@@ -374,25 +360,24 @@ func SourceColumns(source Source) int {
 	return len(source.Table.Rows[0])
 }
 
-// SourceSize is how many rows the source has.
+// SourceSize returns the number of rows of the source.
 func SourceSize(source Source) int {
 	return Size(source.Table)
 }
 
-// Whole is the cut of the whole table of the source, rows 0 to R - 1 of
-// its R rows (SPEC.md 3.7.1). A reader of a file of version 7 or before
-// reads every start with this cut.
+// Whole returns the cut with every row of the source (SPEC.md 3.7.1). Files
+// up to version 7 have no cuts, and each of their starts reads as this one.
 func Whole(source Source) Cut {
 	return Cut{First: 0, Last: SourceSize(source) - 1}
 }
 
-// CutSize is the rows a cut reads, its last row less its first plus 1,
-// which the reckoning of a source that plays once reads (SPEC.md 6.4).
+// CutSize returns the number of rows of a cut. It is the length of a source
+// that plays once (SPEC.md 6.4).
 func CutSize(cut Cut) int {
 	return cut.Last - cut.First + 1
 }
 
-// single is the rows of one value each, one a value of values.
+// single returns rows with one value each.
 func single(values []int) [][]int {
 	rows := make([][]int, len(values))
 	for at, value := range values {
@@ -401,30 +386,28 @@ func single(values []int) [][]int {
 	return rows
 }
 
-// RepeatingSource is a source of one value a row that repeats to that row.
+// RepeatingSource returns a source with one value a row that repeats to that
+// row.
 func RepeatingSource(name string, values []int, repeat int) Source {
 	return Source{Name: name, Table: Repeating(single(values), repeat)}
 }
 
-// OnceSource is a source of one value a row that plays once and stops its
-// timer.
+// OnceSource returns a source with one value a row that plays once.
 func OnceSource(name string, values []int) Source {
 	return Source{Name: name, Table: Once(single(values))}
 }
 
-// SourceEqual is whether two sources are the same source: the same name
-// over the same rows, repeating at the same row. A reader of a file of
-// version 12 or before lists two equal sources as one (SPEC.md 1.9 of
-// version 12).
+// SourceEqual reports whether two sources have the same name, rows and repeat
+// row. The readers use it for files up to version 12, where equal sources are
+// one source (SPEC.md 1.9 of version 12).
 func SourceEqual(a, b Source) bool {
 	equal, _ := sourceEqual(a, b)
 	return equal
 }
 
-// sourceEqual is SourceEqual, and the count of the rows it reads. Two
-// tables of one length and repeat whose rows begin at one element of one
-// array are equal without a read of the rows, so a source started at many
-// rows compares in constant time.
+// sourceEqual is SourceEqual, and also returns the number of rows it
+// compared. Two tables on the same array are equal without a comparison, so a
+// source that many rows start costs no time for each of them.
 func sourceEqual(a, b Source) (bool, int) {
 	if a.Name != b.Name || len(a.Table.Rows) != len(b.Table.Rows) ||
 		a.Table.repeat != b.Table.repeat || a.Table.repeats != b.Table.repeats {
@@ -443,10 +426,9 @@ func sourceEqual(a, b Source) (bool, int) {
 
 // ----------------------------------------------------------- an effect
 
-// CutOf returns the cut a start or a change has, with true. A stop returns
-// the zero Cut with false, and so does a start without one, which reads the
-// whole table of its source (StartCut), and a change without one, which
-// leaves the cut of the running effect.
+// CutOf returns the cut of a start or a change, or false where it has none. A
+// start without a cut plays the whole source (see StartCut), and a change
+// without one leaves the cut as it is.
 func CutOf(effect Operation) (Cut, bool) {
 	var cut *Cut
 	switch e := effect.(type) {
@@ -461,10 +443,10 @@ func CutOf(effect Operation) (Cut, bool) {
 	return *cut, true
 }
 
-// StartCut is the cut of a start of the tune: the cut it has, or the whole
-// table of its source where it has none, rows 0 to 0 for copy from frame
-// (SPEC.md 1.7, 3.7.1). It panics where the start has no cut and its source
-// is outside the sources of the tune.
+// StartCut returns the cut a start plays: the one it has, or every row of its
+// source where it has none. For copy from frame that is row 0 (SPEC.md 1.7,
+// 3.7.1). It panics where the start has no cut and the tune has no source of
+// its number.
 func StartCut(tune Tune, start Start) Cut {
 	if start.Change.Cut != nil {
 		return *start.Change.Cut
@@ -472,8 +454,8 @@ func StartCut(tune Tune, start Start) Cut {
 	return Cut{First: 0, Last: SizeOf(tune, start.Source) - 1}
 }
 
-// MappingOf is the parts the mapping of an operation lists, in register
-// order: the parts of a start or a change, and none for a stop.
+// MappingOf returns the mapping of a start or a change, in register order.
+// For a stop it is empty.
 func MappingOf(effect Operation) []RegisterValue {
 	switch e := effect.(type) {
 	case Start:
@@ -484,13 +466,14 @@ func MappingOf(effect Operation) []RegisterValue {
 	return nil
 }
 
-// Kept is the values a timer keeps: a target, a prescaler, a count and a
-// part a register (SPEC.md 1.7), a nil target, prescaler or count where the
-// timer keeps none, and the identity for a register absent from Parts.
-// Before the first frame a timer keeps KeptNone. At its frame each start
-// sets the target it has, and each start and each change set the
-// prescaler, the count and each part they have, deferred or not, on a
-// running timer or an idle one; a stop and the wrap leave them as they are.
+// Kept is the values that a timer keeps between operations: a target, a
+// prescaler, a count and the part for each register (SPEC.md 1.7). A nil
+// field has no value yet, and a register that is not in Parts has the
+// identity.
+//
+// A start or a change sets the ones it has in its frame, also where the start
+// is deferred or the timer is idle. A stop and the repeat of the tune leave
+// them as they are.
 type Kept struct {
 	Target    Target
 	Prescaler *Prescaler
@@ -498,11 +481,11 @@ type Kept struct {
 	Parts     map[Register]int
 }
 
-// KeptNone is the values of a timer before the first frame: no target, no
-// prescaler, no count, and the identity for every register.
+// KeptNone is the values of a timer before the first frame: the identity for
+// every register, and the rest nil.
 var KeptNone = Kept{}
 
-// Part is the part this timer keeps for the register.
+// Part returns the number of the transformation for the register.
 func (k Kept) Part(register Register) int {
 	if part, ok := k.Parts[register]; ok {
 		return part
@@ -510,8 +493,8 @@ func (k Kept) Part(register Register) int {
 	return Identity
 }
 
-// PartsOf is the parts this timer keeps for the registers of the target, in
-// the order of the target.
+// PartsOf returns the numbers of the transformations for the registers of the
+// target, in order.
 func (k Kept) PartsOf(target Target) []int {
 	registers := TargetRegisters(target)
 	out := make([]int, len(registers))
@@ -521,7 +504,7 @@ func (k Kept) PartsOf(target Target) []int {
 	return out
 }
 
-// After is the values the timer keeps after the operation on it.
+// After returns the values after the operation.
 func (k Kept) After(operation Operation) Kept {
 	var change Change
 	switch o := operation.(type) {
@@ -554,10 +537,9 @@ func (k Kept) After(operation Operation) Kept {
 	return k
 }
 
-// KeptAfter is the values each timer keeps after each row of the rows, in
-// row order from row 0, the first pass: entry N has the values of every
-// timer after the operations of row N (SPEC.md 1.7). A timer absent from an
-// entry keeps KeptNone.
+// KeptAfter returns the values of every timer after each row, on the first
+// pass through the rows (SPEC.md 1.7). A timer that is not in an entry has
+// KeptNone.
 func KeptAfter(rows []Row) []map[Timer]Kept {
 	out := make([]map[Timer]Kept, len(rows))
 	now := map[Timer]Kept{}
@@ -573,8 +555,7 @@ func KeptAfter(rows []Row) []map[Timer]Kept {
 	return out
 }
 
-// Starting is the start of source source of the tune on the target,
-// through the mapping under the cut, setting every field.
+// Starting returns a start with every field set.
 func Starting(source int, target Target, prescaler Prescaler, count int, timerReset,
 	placeReset, deferred bool, mapping map[Register]int, cut Cut) Start {
 	return Start{Source: source, Target: target, Deferred: deferred, Change: Change{
@@ -582,40 +563,36 @@ func Starting(source int, target Target, prescaler Prescaler, count int, timerRe
 		TimerReset: timerReset, PlaceReset: placeReset}}
 }
 
-// Retune is a change of the prescaler and the count with its two resets, as
-// a retune of a file of version 12 reads.
+// Retune returns a change of the rate: the retune of files up to version 12.
 func Retune(prescaler Prescaler, count int, timerReset, placeReset bool) Change {
 	return Change{Prescaler: &prescaler, Count: &count, TimerReset: timerReset,
 		PlaceReset: placeReset}
 }
 
-// Remap is a change of the parts of the mapping, both resets clear.
+// Remap returns a change of the mapping: the remap of files up to version 12.
 func Remap(mapping map[Register]int) Change {
 	return Change{Mapping: mapping}
 }
 
-// Recut is a change of the cut, both resets clear, as a recut of a file of
-// version 12 reads.
+// Recut returns a change of the cut: the recut of files up to version 12.
 func Recut(cut Cut) Change {
 	return Change{Cut: &cut}
 }
 
-// Bend is a bend: the count changes and both resets stay clear.
+// Bend returns a change of the count, without a reset, to bend a note.
 func Bend(prescaler Prescaler, count int) Change {
 	return Retune(prescaler, count, false, false)
 }
 
-// Lean is the tune with each field of an operation that a timer keeps
-// already left out (SPEC.md 1.7): a target, a prescaler, a count or a part
-// of a start or a change equal to the value the timer keeps before the row,
-// in the first pass and, at the row the tune repeats to and after it, in
-// the loop, which enters the repeat row with the values the last row
-// leaves; and the cut of a start that is the whole table of its source
-// (3.7.1). A change left with no field and no reset is left out, and the
-// row leaves that timer as it is. The prescaler and the count of a change
-// at the repeat row stay, so a running effect meets the operation rule 1(d)
-// reads. The values every timer keeps after each row are those of the
-// tune: a field left out equals the value kept.
+// Lean returns the same tune with fewer fields. An operation leaves out a
+// target, prescaler, count or part that its timer keeps already, and a start
+// leaves out a cut of the whole source (SPEC.md 1.7, 3.7.1). A change with no
+// field and no reset left is dropped.
+//
+// From the repeat row on, the value must be the same both on the first pass
+// and in the loop, where the timer has the values of the last row. A change
+// on the repeat row always has its prescaler and count, since rule 1(d) reads
+// them there.
 func Lean(tune Tune) Tune {
 	rows := tune.Table.Rows
 	repeat, repeats := tune.Table.Repeat()
@@ -664,9 +641,10 @@ func Lean(tune Tune) Tune {
 	return tune
 }
 
-// leanOperation is the operation with the fields once and twice, the
-// values of the timer before the row in each pass, both keep left out, and
-// false for a change left with no field and no reset.
+// leanOperation returns the operation without the fields that the timer keeps
+// in both passes. once has the values before the row on the first pass, and
+// twice in the loop. The result is false for a change without any field or
+// reset left.
 func leanOperation(tune Tune, operation Operation, once, twice Kept,
 	atRepeat bool) (Operation, bool) {
 	switch o := operation.(type) {
@@ -691,9 +669,8 @@ func leanOperation(tune Tune, operation Operation, once, twice Kept,
 	return operation, true
 }
 
-// leanChange is the change with its prescaler, its count and each part that
-// both once and twice keep left out; at the repeat row its prescaler and
-// its count stay.
+// leanChange returns the change without the fields that the timer keeps in
+// both passes. On the repeat row the prescaler and count stay.
 func leanChange(change Change, once, twice Kept, atRepeat bool) Change {
 	if !atRepeat && change.Prescaler != nil && once.Prescaler != nil &&
 		twice.Prescaler != nil && *change.Prescaler == *once.Prescaler &&
@@ -718,25 +695,24 @@ func leanChange(change Change, once, twice Kept, atRepeat bool) Change {
 
 // ---------------------------------------------------------- a mapping
 
-// TransformationEqual compares names and entries, including entry count
-// and order. Equal entries under different names are separate
+// TransformationEqual reports whether two transformations have the same name
+// and the same entries. With different names they are separate
 // transformations (SPEC.md 3.6.2).
 func TransformationEqual(a, b Transformation) bool {
 	return a.Name == b.Name && slices.Equal(a.Entries, b.Entries)
 }
 
-// LastKey returns the entry count minus one, and whether that count is
-// within 1 to MostEntries. A false result prevents dependent key checks
-// after the entry-count error (SPEC.md 1.12).
+// LastKey returns the largest source value the transformation can map, and
+// whether its number of entries is allowed, 1 to MostEntries. With false the
+// check skips the errors that would follow from it (SPEC.md 1.12).
 func LastKey(transformation Transformation) (int, bool) {
 	entries := len(transformation.Entries)
 	return entries - 1, entries >= 1 && entries <= MostEntries
 }
 
-// MostEntries is the most entries of a transformation: a key is a byte, 0 to
-// MostEntry.
+// MostEntries is the most entries of a transformation. A source value is a
+// byte.
 const MostEntries = 256
 
-// MostEntry is the largest entry of a transformation, and the largest last
-// key.
+// MostEntry is the largest value a transformation can write.
 const MostEntry = 255

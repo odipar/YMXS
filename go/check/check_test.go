@@ -9,19 +9,19 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// registry is the sources and the transformations the tests here select by
-// number, one number for equal values. repeating lists those the rows of a
-// tune select and numbers them from 1 in first-use order (SPEC.md 1.9):
-// rows in order, timers A to D, the source of a start, then the parts of a
-// mapping in register order. Copy from frame and the identity are 0
-// throughout.
+// registry has the sources and the transformations that the tests select by
+// number, with one number for equal values. The function repeating makes the
+// lists of a tune from it: those that the rows select, numbered from 1 in the
+// order of first use. That order is by row, then Timers A to D, then the
+// source of a start, then the parts of a mapping in the order of the
+// registers. Copy from frame and the identity are always 0.
 var registry struct {
 	sources         []ymxs.Source
 	transformations []ymxs.Transformation
 }
 
-// number is the number of the value in the list, 1 upward, the value added
-// at its end where the list has none equal to it.
+// number returns the number of the value in the list, from 1 on. A value that
+// is not in the list yet is added at the end.
 func number[T any](list *[]T, value T, equal func(a, b T) bool) int {
 	for at, one := range *list {
 		if equal(one, value) {
@@ -32,22 +32,22 @@ func number[T any](list *[]T, value T, equal func(a, b T) bool) int {
 	return len(*list)
 }
 
-// source is the number a start of a test selects the source by.
+// source returns the number for the source in a start.
 func source(one ymxs.Source) int {
 	return number(&registry.sources, one, ymxs.SourceEqual)
 }
 
-// part is the number a mapping of a test selects the transformation by.
+// part returns the number for the transformation in a mapping.
 func part(transformation ymxs.Transformation) int {
 	return number(&registry.transformations, transformation, ymxs.TransformationEqual)
 }
 
-// through is the part of the register through the transformation.
+// through returns a mapping with this transformation for the register.
 func through(register ymxs.Register, transformation ymxs.Transformation) map[ymxs.Register]int {
 	return map[ymxs.Register]int{register: part(transformation)}
 }
 
-// identity is the identity for every register of the target.
+// identity returns the identity for every register of the target.
 func identity(target ymxs.Target) map[ymxs.Register]int {
 	out := map[ymxs.Register]int{}
 	for _, register := range ymxs.TargetRegisters(target) {
@@ -56,16 +56,15 @@ func identity(target ymxs.Target) map[ymxs.Register]int {
 	return out
 }
 
-// tune is a tune of these rows at the rate, repeating to row 0, its sources
-// and its transformations those the rows select, numbered in first-use
-// order.
+// tune returns a tune with these rows and this rate, which repeats to row 0.
+// Its lists are those of repeating.
 func tune(rows []ymxs.Row, rate int) ymxs.Tune {
 	return repeating(rows, rate, 0)
 }
 
-// repeating is a tune of these rows at the rate, repeating to row at, its
-// sources and its transformations those the rows select, numbered in
-// first-use order.
+// repeating returns a tune with these rows and this rate, which repeats to
+// row at. Its sources and transformations are those that the rows select,
+// numbered in the order of first use.
 func repeating(rows []ymxs.Row, rate, at int) ymxs.Tune {
 	var sources []ymxs.Source
 	var transformations []ymxs.Transformation
@@ -109,24 +108,23 @@ func repeating(rows []ymxs.Row, rate, at int) ymxs.Tune {
 		Transformations: transformations, Table: ymxs.Repeating(out, at)}
 }
 
-// start is a start of the source on the target at the prescaler, the count
-// and the resets of rate, through the mapping, under the whole table of the
-// source.
+// start returns a start of the source on the target, with the prescaler, the
+// count and the resets of rate, the mapping, and a cut of the whole source.
 func start(target ymxs.Target, one ymxs.Source, rate ymxs.Change, deferred bool,
 	mapping map[ymxs.Register]int) ymxs.Start {
 	return ymxs.Starting(source(one), target, *rate.Prescaler, *rate.Count,
 		rate.TimerReset, rate.PlaceReset, deferred, mapping, ymxs.Whole(one))
 }
 
-// struck is a struck note: the source from its first row, the timer from a
-// whole period, at the row, under the whole table, the timer keeping its
-// parts.
+// struck returns a start that plays the source from its first row, with a
+// full first period and a cut of the whole source. The timer keeps its
+// mapping.
 func struck(target ymxs.Target, one ymxs.Source, by ymxs.Prescaler, count int) ymxs.Start {
 	return start(target, one, ymxs.Retune(by, count, true, true), false, nil)
 }
 
-// What is outside the two chips is a fault, and every fault is reported
-// rather than the first alone.
+// What the two chips cannot do is an error, and every error is reported, not
+// only the first.
 func TestAStructureOutsideTheTwoChipsIsAFault(t *testing.T) {
 	square := ymxs.RepeatingSource("square 12", []int{12, 0}, 0)
 	rows := []ymxs.Row{
@@ -157,8 +155,8 @@ func TestAStructureTheChipsAllowIsNoFault(t *testing.T) {
 	}
 }
 
-// Rule 1 of SPEC.md 6: while an effect runs on a register, a row does not
-// set that register.
+// Rule 1 of SPEC.md 6: a row does not set a register while an effect runs on
+// it.
 func TestARowThatSetsARegisterAnEffectRunsOnIsAWarning(t *testing.T) {
 	square := ymxs.RepeatingSource("square 12", []int{12, 0}, 0)
 	rows := []ymxs.Row{
@@ -172,21 +170,22 @@ func TestARowThatSetsARegisterAnEffectRunsOnIsAWarning(t *testing.T) {
 	}
 }
 
-// reckoned is the suffix of a line that rests on the reckoning (SPEC.md 6.4).
+// reckoned is the end of a warning that depends on an estimate of how long a
+// source plays (SPEC.md 6.4).
 const reckoned = ", which rests on how long a source that plays once runs, reckoned" +
 	" from its rate"
 
-// slow is a start of the source on the register on Timer A, at 2 ticks a
-// frame and both resets set: a source of two rows runs out in two frames
-// by the reckoning (SPEC.md 6.4).
+// slow returns a start of the source on the register on Timer A, with 2 ticks
+// a frame and both resets. A source of two rows therefore plays for about two
+// frames (SPEC.md 6.4).
 func slow(register ymxs.Register, one ymxs.Source) ymxs.Row {
 	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
 		ymxs.TimerA: start(ymxs.Setting(register), one,
 			ymxs.Retune(ymxs.By200, 200, true, true), false, nil)}}
 }
 
-// deferring is a deferred start of the source on the register on Timer A,
-// at one frame for every source of fifteen rows or fewer.
+// deferring returns a deferred start of the source on the register on Timer
+// A. A source of up to fifteen rows plays within one frame.
 func deferring(register ymxs.Register, one ymxs.Source) ymxs.Row {
 	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
 		ymxs.TimerA: start(ymxs.Setting(register), one,
@@ -197,10 +196,10 @@ func sets(register ymxs.Register) ymxs.Row {
 	return ymxs.Row{Registers: map[ymxs.Register]int{register: 12}}
 }
 
-// A deferred start waits for the source it follows to play once: the square
-// runs on R8 to row 3 by the reckoning, and the drum on R9 from there
-// (SPEC.md 6.3, 6.4). Every pending start of the Java tree's CheckTest reads
-// the same here.
+// A deferred start waits until the source before it has played once. The
+// square runs on R8 until row 3, by the estimate, and the drum on R9 from
+// there (SPEC.md 6.3, 6.4). The deferred starts of the Java CheckTest are all
+// here too.
 func TestADeferredStartBeginsWhereTheEffectBeforeItRunsOut(t *testing.T) {
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
 	stop := ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}}
@@ -250,8 +249,8 @@ func TestADeferredStartBeginsWhereTheEffectBeforeItRunsOut(t *testing.T) {
 	}
 }
 
-// volume is the transformation Vn of SPEC.md 3.6.5: 16 entries, entry k is
-// k × n divided by 15, for the keys 0 to 15.
+// volume returns the transformation Vn of SPEC.md 3.6.5: 16 entries, where
+// entry k is k × n / 15.
 func volume(n int) ymxs.Transformation {
 	entries := make([]int, 16)
 	for k := range entries {
@@ -260,8 +259,8 @@ func volume(n int) ymxs.Transformation {
 	return ymxs.Transformation{Name: fmt.Sprintf("V%d", n), Entries: entries}
 }
 
-// wide is a transformation of 256 entries under a name, a key for each
-// value of a byte: entry k is k × n divided by 15.
+// wide returns a transformation with this name and 256 entries, so that every
+// byte is a key. Entry k is k × n / 15.
 func wide(named string, n int) ymxs.Transformation {
 	entries := make([]int, 256)
 	for k := range entries {
@@ -270,22 +269,22 @@ func wide(named string, n int) ymxs.Transformation {
 	return ymxs.Transformation{Name: named, Entries: entries}
 }
 
-// first is the transformation cut to its first E entries, keys 0 to E - 1.
+// first returns the transformation with only its first e entries.
 func first(transformation ymxs.Transformation, e int) ymxs.Transformation {
 	transformation.Entries = transformation.Entries[:e]
 	return transformation
 }
 
-// on is a row of one operation on Timer A, and of no register.
+// on returns a row with this operation on Timer A, and no registers.
 func on(effect ymxs.Operation) ymxs.Row {
 	return ymxs.Row{Registers: map[ymxs.Register]int{},
 		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: effect}}
 }
 
-// voiceA is the target of the three registers of voice A.
+// voiceA is the target for the three registers of voice A.
 var voiceA = ymxs.SetVoice{Voice: ymxs.VoiceA}
 
-// voice is a start on setVoiceA of a note of these rows, through the
+// voice returns a start on setVoiceA of a note with these rows and this
 // mapping.
 func voice(rows [][]int, mapping map[ymxs.Register]int) ymxs.Start {
 	return start(voiceA, ymxs.Source{Name: "a note", Table: ymxs.Repeating(rows, 0)},
@@ -300,7 +299,7 @@ func lines(t *testing.T, named string, said, want []string) {
 	}
 }
 
-// prefixed is each line with the prefix before it.
+// prefixed returns the lines, each with the prefix before it.
 func prefixed(prefix string, said ...string) []string {
 	out := make([]string, len(said))
 	for at, line := range said {
@@ -309,10 +308,10 @@ func prefixed(prefix string, said ...string) []string {
 	return out
 }
 
-// The errors of a transformation are reported under its number in the
-// order the rows first map through it and its name (SPEC.md 1.9, 1.12 item
-// 2.3): the number of its entries where it is outside 1 to 256, then each
-// entry outside 0 to 255 in key order, before the lines of the rows.
+// The errors of a transformation come before those of the rows, in the order
+// of the numbers, and each has the number and the name. The first is a wrong
+// number of entries, and then each wrong entry, in the order of the keys
+// (SPEC.md 1.9, 1.12 item 2.3).
 func TestTheErrorsOfATransformationComeBeforeTheRows(t *testing.T) {
 	none := ymxs.Transformation{Name: "none", Entries: []int{}}
 	long := wide("long", 15)
@@ -344,12 +343,11 @@ func TestTheErrorsOfATransformationComeBeforeTheRows(t *testing.T) {
 	}
 }
 
-// A value through a transformation of E entries, E from 1 to 256, is a key,
-// 0 to its last key E - 1 (SPEC.md 3.6.1, 3.6.5): above it, a start reports
-// the line of 1.11 with that last key, and so does a change of the mapping
-// against each start on its timer (1.12 item 2.4.2). A transformation of 0
-// or 257 entries has the line of its count, and a value through it has no
-// key line, since that line rests on the count.
+// With a transformation a source value is a key, from 0 to the last one
+// (SPEC.md 3.6.1, 3.6.5). A larger value is an error of a start, and of a
+// change of the mapping for each start on its timer (1.12 item 2.4.2). A
+// transformation with 0 or 257 entries has an error for that number, and its
+// keys are then not checked.
 func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
 	volumes := volume(15)
 	one := ymxs.Transformation{Name: "one", Entries: []int{7}}
@@ -397,14 +395,14 @@ func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
 	})
 }
 
-// A change of the mapping through tables of 16 entries against the start on
-// its timer, at a row before it and at a row after it: value 1 through up,
-// entry k k + 16, maps above the 15 of R1, and value 2, 16, is above the
-// last key of V10. The lines come in row order and within a row in value
-// order, prefixed with the row of the start (SPEC.md 1.12 item 2.4.2). The
-// start sets the identity for every register of its target, so the parts
-// the change sets before it are left to the change. The lines are those of
-// the Java tree's CheckTest.
+// A change of the mapping is checked against the start on its timer, both
+// from a row before that start and from one after it. Entry k of up is k +
+// 16, so value 1 becomes too large for R1, and value 2, which is 16, is past
+// the last key of V10. The lines are in the order of the rows, then of the
+// values, and begin with the row of the start (SPEC.md 1.12 item 2.4.2.5).
+// The start sets the identity for every register of its target. A change
+// before it therefore has no effect on the start, and the errors are those of
+// the change. The lines are those of the Java CheckTest.
 func TestAKeyAboveTheLastKeyOfATableOf16EntriesIsAnErrorOfAChange(t *testing.T) {
 	up := volume(15)
 	up.Name = "up"
@@ -427,10 +425,10 @@ func TestAKeyAboveTheLastKeyOfATableOf16EntriesIsAnErrorOfAChange(t *testing.T) 
 		prefixed("row 0: Timer A: start of row 1: ", said...))
 }
 
-// Two transformations are one where their names are equal and their entries
-// equal in number and order (SPEC.md 3.6.2): a table of 16 entries and one of
-// 256 under one name are two transformations of the tune, numbered in the
-// order the rows first map through them (1.9).
+// Two transformations are equal where they have the same name and the same
+// entries (SPEC.md 3.6.2). A table of 16 entries and one of 256 with the same
+// name are therefore two transformations, numbered in the order of first use
+// (1.9).
 func TestTablesOf16And256EntriesUnderOneNameAreTwoTransformations(t *testing.T) {
 	short, whole := volume(15), wide("V15", 15)
 	if ymxs.TransformationEqual(short, whole) {
@@ -454,11 +452,11 @@ func TestTablesOf16And256EntriesUnderOneNameAreTwoTransformations(t *testing.T) 
 	lines(t, "two tables of V15", check.Tune(built), nil)
 }
 
-// A start reports identity values above register limits and lookup keys
-// above the last entry, in row and value order. It then reports mapped
-// values above register limits. Missing keys and selected entries
-// outside the byte range skip dependent output checks; other entries
-// remain usable (SPEC.md 1.12).
+// For a start, the values that are too large for their register with the
+// identity, and the keys past the last entry, come first, in the order of the
+// rows and values. The mapped values that are too large come after them. A
+// value without an entry, or with a wrong entry, has no mapped value to
+// check, and the other entries are still used (SPEC.md 1.12).
 func TestTheSourceOfAStartIsReadThroughItsMapping(t *testing.T) {
 	loud := wide("loud", 15)
 	loud.Entries[15], loud.Entries[12] = 40, 33
@@ -501,11 +499,11 @@ func TestTheSourceOfAStartIsReadThroughItsMapping(t *testing.T) {
 			"value 2 of row 2 maps to 33 on setVoiceA, and the target is 0 to 31")...))
 }
 
-// A change of the mapping checks every start on its timer, before or after
-// it, through the part it sets and the parts the timer keeps at each start
-// for the others: key and output errors once a source, target and parts,
-// prefixed with the row of its first start. A timer without starts has none
-// to check (SPEC.md 1.12).
+// A change of the mapping is checked against every start on its timer, before
+// or after it. A register that the change lists has its new part, and any
+// other the part it has at that start. Each source is checked once for the
+// same target and parts, with the row of its first start. On a timer without
+// starts there is no check (SPEC.md 1.12).
 func TestAChangeOfTheMappingIsReadAgainstEachStartOnItsTimer(t *testing.T) {
 	loud := wide("loud", 15)
 	loud.Entries[15] = 40
@@ -535,18 +533,17 @@ func TestAChangeOfTheMappingIsReadAgainstEachStartOnItsTimer(t *testing.T) {
 	lines(t, "a change of no start", check.Tune(tune(idle, 50)), nil)
 }
 
-// level is a start on setR8 on Timer A of a source of these values, one a
-// row, that sets the identity for R8.
+// level returns a start on setR8 on Timer A of a source with these values,
+// one a row. It sets the identity for R8.
 func level(named string, values []int) ymxs.Start {
 	return start(ymxs.Setting(ymxs.R8), ymxs.RepeatingSource(named, values, 0),
 		ymxs.Retune(ymxs.By50, 60, true, true), false, identity(ymxs.Setting(ymxs.R8)))
 }
 
-// Two sources of equal rows under two names are two sources (SPEC.md 1.9),
-// so a change reads its mapping against each, and the lines of each are
-// prefixed with the row of the first start that runs it on that target
-// through those parts (1.12 item 2.4.2). Each is read once, at that first
-// start.
+// Two sources with equal rows and different names are two sources (SPEC.md
+// 1.9). A change of the mapping is checked against each of them once, and the
+// lines begin with the row of the first start of that source with that target
+// and those parts (SPEC.md 1.12 item 2.4.2.5).
 func TestAChangeAgainstTwoSourcesOfEqualRowsPrefixesTheRowOfEachStart(t *testing.T) {
 	rows := []ymxs.Row{
 		on(level("a", []int{16})),
@@ -567,9 +564,8 @@ func TestAChangeAgainstTwoSourcesOfEqualRowsPrefixesTheRowOfEachStart(t *testing
 	}
 }
 
-// The name of a transformation in a reported line has each line feed as the
-// two characters \n and each carriage return as \r, so the line is one line
-// (SPEC.md 1.12): in the prefix of a transformation.
+// A line feed or a carriage return in the name of a transformation is written
+// as \n or \r, so that a message is always one line (SPEC.md 1.12).
 func TestANameInAReportedLineIsOneLine(t *testing.T) {
 	for _, one := range []struct{ name, reported string }{
 		{"a\nb", `a\nb`}, {"a\rb", `a\rb`}, {"\r\n", `\r\n`}, {`a\nb`, `a\nb`},
@@ -590,10 +586,11 @@ func TestANameInAReportedLineIsOneLine(t *testing.T) {
 	}
 }
 
-// An entry outside 0 to 255 leaves the other entries of its transformation
-// read (SPEC.md 1.12): through 16 entries of which entry 1 is 300, key 0
-// reaches entry 0, 40, above the most of R8, by a start and by a change of
-// the mapping; key 1 is left unread, and value 20 is above the last key, 15.
+// A table with 16 entries of which entry 1 is 300. That entry is an error,
+// and the source values are still checked: key 0 has the entry 40, which is
+// too large for R8, key 1 is skipped because its entry is wrong, and 20 is
+// past the last key. A start and a change have the same errors (SPEC.md
+// 1.12).
 func TestAnEntryOutside0To255LeavesTheOtherEntriesRead(t *testing.T) {
 	v := ymxs.Transformation{Name: "v", Entries: []int{40, 300, 0, 1, 2, 3, 4, 5, 6, 7,
 		8, 9, 10, 11, 12, 13}}
@@ -613,13 +610,14 @@ func TestAnEntryOutside0To255LeavesTheOtherEntriesRead(t *testing.T) {
 	})
 }
 
-// Checks report order (SPEC.md 1.12): transformation errors before row
-// errors; within a start the source, its keys and its mapped values, then
-// the numbers of its mapping; a change's numbers before its values against
-// each start, which have the start-row prefix. The invalid entry count of
-// broken suppresses dependent key checks, and a part outside the
-// transformations of the tune suppresses the values through it. The lines
-// are those of the Java tree's CheckTest.
+// The order of the errors (SPEC.md 1.12). Those of the transformations come
+// before those of the rows. A start has first those of its source, its keys
+// and its mapped values, and then those of the numbers in its mapping. A
+// change has those of its numbers first, and then those of the values, for
+// each start, with the row of that start. broken has a wrong number of
+// entries, so its keys are not checked. A part without a transformation in
+// the tune has no check of its values either. The lines are those of the Java
+// CheckTest.
 func TestTheErrorsOfTransformationsAndMappingsComeInTheOrderOfOneTwelve(t *testing.T) {
 	broken := ymxs.Transformation{Name: "broken", Entries: make([]int, 257)}
 	for k := range broken.Entries {
@@ -706,9 +704,9 @@ func TestTheErrorsOfTransformationsAndMappingsComeInTheOrderOfOneTwelve(t *testi
 	})
 }
 
-// A change of the mapping leaves the effect running, its run and a pending
-// start as they were, and at the repeat row it leaves the line of rule 1(d)
-// to be reported (SPEC.md 6.3).
+// A change of the mapping does not affect the run of the effect or a pending
+// start. At the repeat row, the warning of rule 1(d) is still reported
+// (SPEC.md 6.3).
 func TestAChangeOfTheMappingLeavesTheRunAsItWas(t *testing.T) {
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
 	remap := on(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: ymxs.Identity}))
@@ -733,11 +731,11 @@ func TestAChangeOfTheMappingLeavesTheRunAsItWas(t *testing.T) {
 	}
 }
 
-// A change on an idle timer sets the values the timer keeps and leaves it
-// idle, a change of the count, of the mapping or of the cut alike: before the
-// first start, after a stop, and after its source has run out by the
-// reckoning, every rule is satisfied (SPEC.md 1.7). The tunes are those of
-// the Java tree's CheckTest.
+// A change on an idle timer sets the values that the timer keeps, and the
+// timer stays idle. It breaks no rule before the first start, after a stop,
+// or after its source has ended by the estimate. This is the same for a
+// count, a mapping and a cut (SPEC.md 1.7). The tunes are those of the Java
+// CheckTest.
 func TestAChangeOfAnIdleTimerIsWithinEveryRule(t *testing.T) {
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
 	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
@@ -752,10 +750,10 @@ func TestAChangeOfAnIdleTimerIsWithinEveryRule(t *testing.T) {
 	}
 }
 
-// Rule 1(d): a change at the repeat row with no prescaler, no count and the
-// timer's reset clear leaves the effect running from the pass before, so its
-// line is reported, where a change with any of them there writes the timer
-// (SPEC.md 6.3 step 5). The tunes are those of the Java tree's CheckTest.
+// Rule 1(d) at the repeat row. After a change there without a prescaler, a
+// count or a reset of the timer, the effect of the last pass goes on, which
+// is a warning. A change with one of these writes the timer, and has no
+// warning (SPEC.md 6.3 step 5). The tunes are those of the Java CheckTest.
 func TestAChangeAtTheRepeatRowLeavesTheWrapToTheRule(t *testing.T) {
 	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	wraps := []string{"the tune repeats to row 1, and Timer A runs on R8 when its last row" +
@@ -779,12 +777,12 @@ func TestAChangeAtTheRepeatRowLeavesTheWrapToTheRule(t *testing.T) {
 	}
 }
 
-// remapped is a tune of 12 rows with errors in changes of the mapping on
-// Timers A, B and D: several targets and sources on each timer, a source
-// started at two rows, a change before a later start, a change of a register
-// one target writes and another leaves, and equal mappings at several rows.
-// Each start sets the identity for every register of its target. The tune
-// is the one of the Java tree's CheckTest.
+// remapped returns a tune of 12 rows with errors in the changes of the
+// mapping on Timers A, B and D. Each timer has several targets and sources.
+// One source starts at two rows, a change comes before a later start, some
+// rows have equal mappings, and one change is for a register that only one of
+// the targets writes. Each start sets the identity for every register of its
+// target. The Java CheckTest has the same tune.
 func remapped() ymxs.Tune {
 	lo := ymxs.RepeatingSource("lo", []int{3, 20}, 0)
 	hi := ymxs.RepeatingSource("hi", []int{40, 5}, 0)
@@ -836,12 +834,12 @@ func remapped() ymxs.Tune {
 	return tune(rows, 50)
 }
 
-// A change of the mapping is read against every start on its timer at any
-// row: each source on its target through its parts once, under the row of
-// its first start, in source-row and value order, a register the change
-// lists through its part and every other through the part the timer keeps
-// at that start (SPEC.md 1.12). A tune check reads each mapping once a
-// timer. The lines are those of the Java tree's CheckTest and ParityTest.
+// A change of the mapping must fit every start on its timer, at any row
+// (SPEC.md 1.12). Each source is checked once with each target, at the row of
+// its first start, in the order of the source rows and values. A register
+// that the change lists has its new part, and any other the part it has at
+// that start. Equal mappings on one timer are checked once. The lines are
+// those of the Java CheckTest and ParityTest.
 func TestChangesOnThreeTimersReadEveryStartOnTheirTimer(t *testing.T) {
 	twenty := " whose row 1 is 20, and a key is 0 to 15"
 	a := []string{"Timer A: start of row 0: a source on setR8" + twenty,
@@ -879,21 +877,22 @@ func TestChangesOnThreeTimersReadEveryStartOnTheirTimer(t *testing.T) {
 
 // ------------------------------- the lists of a tune, SPEC.md 1.9, 1.11
 
-// listed is a tune of these lists and rows at 50 Hz, repeating to row 0.
+// listed returns a tune with these lists and rows at 50 Hz, which repeats to
+// row 0.
 func listed(sources []ymxs.Source, transformations []ymxs.Transformation,
 	rows ...ymxs.Row) ymxs.Tune {
 	return ymxs.Tune{Rate: 50, Sources: sources, Transformations: transformations,
 		Table: ymxs.Repeating(rows, 0)}
 }
 
-// onTimer is a row of the operation on the timer.
+// onTimer returns a row with this operation on the timer.
 func onTimer(timer ymxs.Timer, operation ymxs.Operation) ymxs.Row {
 	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{timer: operation}}
 }
 
-// numbered is a start of source number on the target, nil for the target the
-// timer keeps, at 4 and 100, both resets set, through the mapping under the
-// cut.
+// numbered returns a start of the source with this number, with the mapping
+// and the cut, at 4 and 100 and with both resets. A nil target is the target
+// that the timer keeps.
 func numbered(number int, target ymxs.Target, mapping map[ymxs.Register]int,
 	cut ymxs.Cut) ymxs.Start {
 	by, count := ymxs.By4, 100
@@ -901,16 +900,16 @@ func numbered(number int, target ymxs.Target, mapping map[ymxs.Register]int,
 		Count: &count, Mapping: mapping, Cut: &cut, TimerReset: true, PlaceReset: true}}
 }
 
-// The sources of the tests of SPEC.md 6, of the Java tree's CheckTest.
+// The sources of the tests for SPEC.md 6, as in the Java CheckTest.
 var (
 	square = ymxs.RepeatingSource("square", []int{15, 0}, 0)
 	other  = ymxs.RepeatingSource("other", []int{12, 0}, 0)
 	longer = ymxs.RepeatingSource("longer", []int{15, 8, 0}, 0)
 )
 
-// A source no row starts and a transformation no part selects are in the
-// tune, and a check reports no line for them; two sources of one name are
-// two (SPEC.md 1.9).
+// A source that no row starts and a transformation that no row uses are part
+// of the tune, and are not reported. Two sources with one name are two
+// sources (SPEC.md 1.9).
 func TestASourceNoRowStartsAndATransformationNoPartSelectsAreInTheTune(t *testing.T) {
 	twin := ymxs.RepeatingSource("square", []int{12, 0}, 0)
 	built := listed([]ymxs.Source{square, other, twin}, []ymxs.Transformation{volume(15)},
@@ -928,9 +927,10 @@ func TestASourceNoRowStartsAndATransformationNoPartSelectsAreInTheTune(t *testin
 	}
 }
 
-// A start of a source outside 0 to the sources of the tune is an error, and
-// the lines of its source, its cut among them, rest on it (SPEC.md 1.11,
-// 1.12). A change of the cut reads no start of a source outside the tune.
+// A start with the number of a source that the tune does not have is an
+// error. What depends on that source, such as its cut, is then not checked
+// (SPEC.md 1.11, 1.12). A change of the cut is not checked against such a
+// start.
 func TestAStartOfASourceOutsideTheTuneIsAnError(t *testing.T) {
 	r8 := ymxs.Setting(ymxs.R8)
 	lines(t, "sources 2 and -1", check.Tune(listed([]ymxs.Source{square}, nil,
@@ -944,10 +944,10 @@ func TestAStartOfASourceOutsideTheTuneIsAnError(t *testing.T) {
 		onTimer(ymxs.TimerB, numbered(1, r8, nil, ymxs.Cut{First: 0, Last: 1})))), nil)
 }
 
-// A start of no target where the timer keeps none after its row is an
-// error, after the line of its source and before those of its prescaler and
-// its count; a start of no target after a start on the timer runs on the
-// target the timer keeps (SPEC.md 1.7, 1.11).
+// A start without a target is an error where the timer does not keep one
+// either. The line comes after that of the source, and before those of the
+// prescaler and the count. After an earlier start on the timer such a start
+// uses the target of that one (SPEC.md 1.7, 1.11).
 func TestAStartOfNoTargetWhereTheTimerKeepsNoneIsAnError(t *testing.T) {
 	none := "a start of no target, and this timer keeps none"
 	lines(t, "the cut rests on a target", check.Tune(listed([]ymxs.Source{square}, nil,
@@ -971,13 +971,13 @@ func TestAStartOfNoTargetWhereTheTimerKeepsNoneIsAnError(t *testing.T) {
 	}
 }
 
-// A row of a source is one, two or three values, the rows of a source are of
-// one width, and a start runs a source on a target that writes as many
-// values a row: each is a line of the source of a start, after its table
-// and before its values below 0, and the values through the parts rest on
-// them. Copy from frame has the values its target writes, and a change reads
-// its mapping against a start of the target's width alone (SPEC.md 1.11,
-// 1.12). The lines are those of the Java tree's CheckTest.
+// The rows of a source have one, two or three values, all the same number,
+// and the target of a start needs that number. Each error is a line for the
+// source of the start. It comes after the errors of its table and before
+// those of a value below 0, and the mapped values are then not checked. Copy
+// from frame always has the number that its target needs. A change of the
+// mapping is only checked against starts whose source and target agree
+// (SPEC.md 1.11, 1.12). The lines are those of the Java CheckTest.
 func TestASourceOfAnotherWidthThanItsTargetIsAnError(t *testing.T) {
 	pair := ymxs.Source{Name: "pair", Table: ymxs.Repeating([][]int{{1, -2}, {300, 4}}, 0)}
 	four := ymxs.Source{Name: "wide", Table: ymxs.Repeating([][]int{{1, 2, 3, 4}}, 0)}
@@ -1009,12 +1009,12 @@ func TestASourceOfAnotherWidthThanItsTargetIsAnError(t *testing.T) {
 		onTimer(ymxs.TimerA, numbered(0, voiceA, nil, ymxs.Cut{First: 0, Last: 0})))), nil)
 }
 
-// A part of a mapping outside 0 to the transformations of the tune is an
-// error of a start and of a change, one line a part in register order, after
-// the lines of the source of a start and before the values of a change
-// against each start; a value through it is left unread. A part of a
-// register the target leaves alone is kept and skipped (SPEC.md 1.11, 1.12).
-// The lines are those of the Java tree's CheckTest.
+// A part that is not a transformation of the tune is an error of a start or a
+// change, with a line for each part, in the order of the registers. For a
+// start it comes after the errors of the source, and for a change before
+// those of the values. The values of such a part are not checked. A part of a
+// register that the target does not write is kept, and not checked (SPEC.md
+// 1.11, 1.12). The lines are those of the Java CheckTest.
 func TestAPartOutsideTheTransformationsOfTheTuneIsAnError(t *testing.T) {
 	keys := ymxs.RepeatingSource("keys", []int{99, 0}, 0)
 	volumes := []ymxs.Transformation{volume(15)}
@@ -1039,10 +1039,10 @@ func TestAPartOutsideTheTransformationsOfTheTuneIsAnError(t *testing.T) {
 	}
 }
 
-// The fade of SPEC.md 3.6.5, a change of the part of the volume of voice A a
-// frame through V15 to V0, and the start that maps the volume of setVoiceA
-// alone keep every condition and every rule. The tunes are those of the Java
-// tree's Fade.
+// Two fades of the volume of voice A have no errors and no warnings: the one
+// of SPEC.md 3.6.5, which goes from V15 to V0 with a change in each frame,
+// and a start of setVoiceA with a transformation for only the volume. The
+// tunes are those of the Java class Fade.
 func TestAFadeKeepsEveryConditionAndEveryRule(t *testing.T) {
 	note := ymxs.Source{Name: "note", Table: ymxs.Repeating([][]int{{28, 1, 15}}, 0)}
 	chord := ymxs.Source{Name: "chord", Table: ymxs.Repeating([][]int{{28, 1, 15},
@@ -1072,19 +1072,18 @@ func TestAFadeKeepsEveryConditionAndEveryRule(t *testing.T) {
 
 // ------------------------------- the values a timer keeps, SPEC.md 1.7
 
-// bare is a start on Timer A of the source on setR8 with the fields of the
-// change.
+// bare returns a start of the source on setR8 on Timer A with the fields of
+// the change.
 func bare(one ymxs.Source, change ymxs.Change) ymxs.Row {
 	return on(ymxs.Start{Source: source(one), Target: ymxs.Setting(ymxs.R8),
 		Change: change})
 }
 
-// A start without a prescaler or a count has the one its timer keeps after
-// its row, and where the timer keeps none it is an error: the prescaler
-// line, then the count line, then the count of the start where it has one.
-// A check reads the values a timer keeps in row order from row 0, so a
-// change after the start is too late (SPEC.md 1.11, 1.12 item 2.4.2.1). The
-// lines are those of the Java tree's CheckTest.
+// A start without a prescaler or a count uses those that its timer keeps. It
+// is an error where the timer does not keep one. The line of the prescaler
+// comes first, then that of the count. The values of a timer are read in row
+// order from row 0, so a change after the start is too late (SPEC.md 1.11,
+// 1.12 item 2.4.2.1). The lines are those of the Java CheckTest.
 func TestAStartOfNoPrescalerOrNoCountWhereTheTimerKeepsNoneIsAnError(t *testing.T) {
 	prescaler := "row 0: Timer A: a start of no prescaler, and this timer keeps none"
 	count := "row 0: Timer A: a start of no count, and this timer keeps none"
@@ -1108,9 +1107,8 @@ func TestAStartOfNoPrescalerOrNoCountWhereTheTimerKeepsNoneIsAnError(t *testing.
 		bare(other, resets)), nil)
 }
 
-// A change sets one field at least or one reset: one of no field and no
-// reset is an error, and one of a reset alone restarts the source (SPEC.md
-// 1.11).
+// A change sets a field or a reset. Without either it is an error, and with
+// only a reset it restarts the source (SPEC.md 1.11).
 func TestAChangeOfNoFieldAndNoResetIsAnError(t *testing.T) {
 	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	of := func(change ymxs.Change) []string {
@@ -1122,12 +1120,11 @@ func TestAChangeOfNoFieldAndNoResetIsAnError(t *testing.T) {
 	lines(t, "the timer's reset", of(ymxs.Change{TimerReset: true}), nil)
 }
 
-// The rate of a change with a prescaler or a count is that of the prescaler
-// and the count its timer keeps after its row: a change of the count alone to
-// 1 at a prescaler of 4 comes to 614,400 ticks a second. A later change of
-// the mapping alone leaves the rate as it was and reports no rate line. A
-// count outside 0 to 255 is the line of the count alone (SPEC.md 1.11, 1.12
-// item 2.4.2).
+// The rate of a change comes from the prescaler and the count that the timer
+// has after it. A change of only the count, to 1 with a prescaler of 4, makes
+// 614,400 ticks a second, which is an error. A later change of only the
+// mapping does not repeat that error. A count outside 0 to 255 is an error of
+// the count only (SPEC.md 1.11, 1.12 item 2.4.2).
 func TestTheRateOfAChangeIsTheRateItsTimerKeeps(t *testing.T) {
 	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	rate := "row 1: Timer A: a rate of 614400 ticks a second: a 68000 at 8 MHz enters an" +
@@ -1147,10 +1144,10 @@ func TestTheRateOfAChangeIsTheRateItsTimerKeeps(t *testing.T) {
 		TimerReset: true, PlaceReset: true})), []string{rate})
 }
 
-// The mapping of a start without one is the mapping its timer keeps after
-// its row: a change of the mapping through V15 on an idle timer, then a start
-// of a source whose row 0 is 16, reports the key at the start and at the
-// change, read against the start (SPEC.md 1.11).
+// A start without a mapping uses the one that its timer keeps. Here a change
+// on an idle timer sets V15, and then a source starts whose first value is
+// 16. The key is an error at the start, and at the change with the row of the
+// start (SPEC.md 1.11).
 func TestTheMappingOfAStartWithoutOneIsTheMappingItsTimerKeeps(t *testing.T) {
 	keys := ymxs.RepeatingSource("keys", []int{16}, 0)
 	key := "a source on setR8 whose row 0 is 16, and a key is 0 to 15"
@@ -1164,9 +1161,9 @@ func TestTheMappingOfAStartWithoutOneIsTheMappingItsTimerKeeps(t *testing.T) {
 			starts}, 50)), []string{"row 0: Timer A: start of row 2: " + key})
 }
 
-// The reckoning of a start reads the prescaler and the count its timer keeps
-// after its row: the drum of four rows at 200 x 200 runs four frames of a 50
-// Hz tune where the start has neither (SPEC.md 6.4).
+// The estimate of how long a source plays uses the prescaler and the count
+// that the timer keeps. The drum of four rows at 200 x 200 plays for four
+// frames at 50 Hz, also where the start sets neither (SPEC.md 6.4).
 func TestTheReckoningReadsTheRateTheTimerKeeps(t *testing.T) {
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
 	lines(t, "a drum after a bend", check.Writing(tune([]ymxs.Row{
@@ -1177,23 +1174,23 @@ func TestTheReckoningReadsTheRateTheTimerKeeps(t *testing.T) {
 
 // ----------------------------------------------------- cuts, SPEC.md 3.7
 
-// cut is a start on Timer A of the source on setR8 under the cut, at the
-// prescaler and the count, both resets set.
+// cut returns a start of the source on setR8 on Timer A with this cut,
+// prescaler and count, and both resets.
 func cut(one ymxs.Source, under ymxs.Cut, by ymxs.Prescaler, count int) ymxs.Row {
 	return on(ymxs.Starting(source(one), ymxs.Setting(ymxs.R8), by, count, true, true,
 		false, nil, under))
 }
 
-// recuts is a change of the cut of Timer A to the rows first to last.
+// recuts returns a row that changes the cut on Timer A to the rows first to
+// last.
 func recuts(first, last int) ymxs.Row {
 	return on(ymxs.Recut(ymxs.Cut{First: first, Last: last}))
 }
 
-// The first row and the last row of a cut are rows of the source of its
-// start, the last at or above the first: each outside is a line, after the
-// lines of the source and its mapping, and a source of no rows has the line
-// of its table alone (SPEC.md 1.11, 1.12). The lines are those of the Java
-// tree's CheckTest.
+// The first and last row of a cut are rows of the source, and the last is not
+// before the first. Each error is a line, after those of the source and its
+// mapping. A source without rows has only the error of its table (SPEC.md
+// 1.11, 1.12). The lines are those of the Java CheckTest.
 func TestACutOutsideItsSourceIsAnErrorOfAStart(t *testing.T) {
 	loud := ymxs.RepeatingSource("loud", []int{40, 0}, 0)
 	none := ymxs.OnceSource("none", nil)
@@ -1223,10 +1220,10 @@ func TestACutOutsideItsSourceIsAnErrorOfAStart(t *testing.T) {
 		[]string{"row 0: Timer A: the source has no rows: a clock reads one"})
 }
 
-// A change of the cut is read against the source of each start on its timer,
-// at any row, each source once in first-start order with the row of its
-// first start; a last row below the first is one line, before them (SPEC.md
-// 1.11, 1.12).
+// A change of the cut must fit the source of every start on its timer, at any
+// row. Each source is checked once, in the order of the first starts, and the
+// line has the row of that start. A last row before the first is one line,
+// before the others (SPEC.md 1.11, 1.12).
 func TestARecutIsReadAgainstTheSourceOfEachStartOnItsTimer(t *testing.T) {
 	squared := cut(square, ymxs.Cut{First: 0, Last: 1}, ymxs.By4, 100)
 	longest := cut(longer, ymxs.Cut{First: 0, Last: 2}, ymxs.By4, 100)
@@ -1250,8 +1247,9 @@ func TestARecutIsReadAgainstTheSourceOfEachStartOnItsTimer(t *testing.T) {
 		"row 1: Timer A: a cut of rows -1 to -2: a cut ends at or after the row it begins at"})
 }
 
-// A change of the cut leaves the run of the effect, a pending start and the
-// wrap of rule 1(d) as a change of the mapping does (SPEC.md 6.3).
+// A change of the cut does not affect the run of the effect or a pending
+// start, and at the repeat row the warning of rule 1(d) is still reported, as
+// with a change of the mapping (SPEC.md 6.3).
 func TestAChangeOfTheCutLeavesTheRunAsItWas(t *testing.T) {
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
 	starts := cut(square, ymxs.Cut{First: 0, Last: 1}, ymxs.By4, 100)
@@ -1269,8 +1267,8 @@ func TestAChangeOfTheCutLeavesTheRunAsItWas(t *testing.T) {
 			" played: the wrap resumes with the timer running from the pass before"})
 }
 
-// The reckoning of a source that plays once reads the rows of the cut of
-// its start, and a change of the cut leaves it as it was (SPEC.md 6.4).
+// The estimate of how long a source plays uses the cut of its start. A later
+// change of the cut does not change the estimate (SPEC.md 6.4).
 func TestTheReckoningReadsTheRowsOfTheCutOfTheStart(t *testing.T) {
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})
 	if frames := ymxs.Frames(ymxs.CutSize(ymxs.Cut{First: 0, Last: 1}), ymxs.By200, 200,
@@ -1288,22 +1286,21 @@ func TestTheReckoningReadsTheRowsOfTheCutOfTheStart(t *testing.T) {
 
 // ------------------------------------------ copy from frame, SPEC.md 3.8
 
-// copies is a start on Timer A of copy from frame on the target through the
-// mapping under the cut, at 4 and 100, both resets set.
+// copies returns a start of copy from frame on the target on Timer A with the
+// mapping and the cut, at 4 and 100 and with both resets.
 func copies(target ymxs.Target, mapping map[ymxs.Register]int, under ymxs.Cut) ymxs.Row {
 	return on(ymxs.Starting(ymxs.Frame, target, ymxs.By4, 100, true, true, false, mapping,
 		under))
 }
 
-// setting is a row that sets the register to the value and leaves every
-// timer alone.
+// setting returns a row that only sets the register to the value.
 func setting(register ymxs.Register, value int) ymxs.Row {
 	return ymxs.Row{Registers: map[ymxs.Register]int{register: value}}
 }
 
-// Copy from frame is a source of one row that repeats to row 0, outside the
-// sources of the tune, and a form writes it as source 0 (SPEC.md 1.9,
-// 3.8.2, 7.4). The lines are those of the Java tree's CheckTest.
+// Copy from frame is a source of one row that repeats to row 0. It is not in
+// the list of the tune, and a file has it as source 0 (SPEC.md 1.9, 3.8.2,
+// 7.4). The lines are those of the Java CheckTest.
 func TestCopyFromFrameIsOutsideTheSourcesOfTheTune(t *testing.T) {
 	built := tune([]ymxs.Row{setting(ymxs.R8, 12), copies(ymxs.Setting(ymxs.R8), nil,
 		ymxs.Cut{}), on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))}, 50)
@@ -1323,8 +1320,8 @@ func TestCopyFromFrameIsOutsideTheSourcesOfTheTune(t *testing.T) {
 	lines(t, "a tune that copies from frame", check.Tune(built), nil)
 }
 
-// The rows set the registers copy from frame runs on, and rule 1 excludes
-// them, at every row and at the wrap (rule 1(e)).
+// With copy from frame the rows set the registers that the effect runs on.
+// Rule 1 allows that, at every row and at the repeat (rule 1(e)).
 func TestTheRowsSetTheRegistersCopyFromFrameRunsOn(t *testing.T) {
 	frame := copies(ymxs.Setting(ymxs.R8), nil, ymxs.Cut{})
 	twelve := setting(ymxs.R8, 12)
@@ -1338,9 +1335,9 @@ func TestTheRowsSetTheRegistersCopyFromFrameRunsOn(t *testing.T) {
 			" the wrap resumes with the timer running from the pass before"})
 }
 
-// Rule 4: a start of copy from frame follows a row that sets each register
-// its target writes, the start row or one before it; the lines come in the
-// order of the target (SPEC.md 6.3 step 2(a)).
+// Rule 4: before copy from frame starts, or in the same row, the rows must
+// set each register of its target. The lines are in the order of the target
+// (SPEC.md 6.3 step 2(a)).
 func TestAStartOfCopyFromFrameBeforeARowSetsItsRegisterIsSaid(t *testing.T) {
 	both := copies(voiceA, nil, ymxs.Cut{})
 	both.Registers = map[ymxs.Register]int{ymxs.R0: 200}
@@ -1356,11 +1353,11 @@ func TestAStartOfCopyFromFrameBeforeARowSetsItsRegisterIsSaid(t *testing.T) {
 		" its frame value is 0"})
 }
 
-// Through a transformation a frame value is a key: a key above the last key
-// and an entry above the most of the register are errors of the start and
-// of a change of the mapping, reported at the row that sets the value, and a
-// value outside its register is the error of its row alone (SPEC.md 1.11,
-// 3.8.4).
+// With a transformation the value that a row sets is a key. A key past the
+// last one, and an entry that is too large for the register, are errors of
+// the start and of a change of the mapping, at the row that sets the value. A
+// value that does not fit its register is only an error of its row (SPEC.md
+// 1.11, 3.8.4).
 func TestAFrameValueThroughATransformationIsAKey(t *testing.T) {
 	half := ymxs.Transformation{Name: "half",
 		Entries: []int{0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 40}}
@@ -1379,8 +1376,8 @@ func TestAFrameValueThroughATransformationIsAKey(t *testing.T) {
 			" setR8 reads, and a key is 0 to 15"})
 }
 
-// Copy from frame is a source of one row: a cut of a start or a recut
-// outside row 0 is an error (SPEC.md 1.11, 3.8.4).
+// Copy from frame has only row 0, so a cut with another row is an error, for
+// a start and for a change (SPEC.md 1.11, 3.8.4).
 func TestTheCutOfCopyFromFrameIsRow0(t *testing.T) {
 	twelve := setting(ymxs.R8, 12)
 	lines(t, "a cut of rows 0 to 1", check.Tune(tune([]ymxs.Row{twelve,
@@ -1394,12 +1391,10 @@ func TestTheCutOfCopyFromFrameIsRow0(t *testing.T) {
 		"row 2: Timer A: start of row 1: the source has 1 rows and the cut ends at row 1"})
 }
 
-// Rule 1(f): a row that syncs a voice while an effect runs on a register of
-// the voice's period at step 4 of its frame, copy from frame included,
-// leaves the sync to the effect; the row that starts the effect is such a
-// row, a sync of another voice is within the rule, and an effect on a tone
-// target or a voice target with Sync set runs on the period (SPEC.md
-// 3.9.3). The lines are those of the Java tree's CheckTest.
+// Rule 1(f): a row should not sync a voice while an effect runs on the period
+// of that voice. This includes copy from frame, a target with Sync set, and
+// the row that starts the effect. A sync of another voice is allowed (SPEC.md
+// 3.9.3). The lines are those of the Java CheckTest.
 func TestASyncOfAVoiceAnEffectRunsOnIsLeftToTheEffect(t *testing.T) {
 	sets := ymxs.Row{Registers: map[ymxs.Register]int{ymxs.R0: 100, ymxs.R1: 1}}
 	tone := copies(ymxs.SetTone{Voice: ymxs.VoiceA}, nil, ymxs.Cut{})
@@ -1432,11 +1427,11 @@ func TestASyncOfAVoiceAnEffectRunsOnIsLeftToTheEffect(t *testing.T) {
 			"row 2: Timer A runs on R0, and this row sets it"})
 }
 
-// A sync length a row sets is 1 to 16 steps, and one outside that is an
-// error of the row that sets it, after the lines of its timers, in voice
-// order; a voice the row leaves keeps its length, so a row after it has no
-// line, and a sync length without a sync is within every rule (SPEC.md 1.6,
-// 1.11, 1.12). The lines are those of the Java tree's CheckTest.
+// A sync length is 1 to 16. Another value is an error of the row that sets
+// it, after the errors of its timers, in the order of the voices. The rows
+// after it keep that length and have no error. A row can set a length without
+// a sync (SPEC.md 1.6, 1.11, 1.12). The lines are those of the Java
+// CheckTest.
 func TestASyncLengthIsOneToSixteenSteps(t *testing.T) {
 	top := ymxs.Row{Syncs: [3]bool{true, false, false}, SyncSteps: map[ymxs.Voice]int{
 		ymxs.VoiceA: 16, ymxs.VoiceB: 1, ymxs.VoiceC: 2}}
@@ -1466,10 +1461,9 @@ func TestASyncLengthIsOneToSixteenSteps(t *testing.T) {
 		[]string{"row 1: a sync length of 17 for voice A: a sync is 1 to 16 steps"})
 }
 
-// A tone target and a voice target with Sync set are the targets of a sync,
-// numbered 25 to 27 and 28 to 30, named syncToneA to syncVoiceC, and each
-// writes the registers of the target with Sync clear (SPEC.md 3.1.1,
-// 3.1.2).
+// The targets with Sync set are syncToneA to syncToneC, 25 to 27, and
+// syncVoiceA to syncVoiceC, 28 to 30. Each writes the same registers as the
+// target with Sync clear (SPEC.md 3.1.1, 3.1.2).
 func TestTheTargetsOfASyncAre25To30(t *testing.T) {
 	for _, voice := range ymxs.Voices {
 		tone, err := ymxs.TargetAt(25 + int(voice))
@@ -1498,7 +1492,7 @@ func TestTheTargetsOfASyncAre25To30(t *testing.T) {
 	}
 }
 
-// claiming is the row with the timers it claims and those it restores.
+// claiming returns the row with these claims and restores.
 func claiming(row ymxs.Row, claims, restores []ymxs.Timer) ymxs.Row {
 	row.Claims, row.Restores = [4]bool{}, [4]bool{}
 	for _, timer := range claims {
@@ -1510,7 +1504,7 @@ func claiming(row ymxs.Row, claims, restores []ymxs.Timer) ymxs.Row {
 	return row
 }
 
-// onTimers is a row of one operation on the timer.
+// onTimers returns a row with this operation on the timer.
 func onTimers(timer ymxs.Timer, operation ymxs.Operation) ymxs.Row {
 	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{timer: operation}}
 }
@@ -1521,9 +1515,9 @@ var (
 	timerD = []ymxs.Timer{ymxs.TimerD}
 )
 
-// The timers of a tune are those of a start and those some row claims or
-// restores, and the second are explicit; a timer of changes alone is
-// outside both (SPEC.md 1.10).
+// The timers of a tune are those with a start and those that a row claims or
+// restores. The latter are the explicit ones. A timer with only changes is
+// neither (SPEC.md 1.10).
 func TestATimerSomeRowClaimsOrRestoresIsExplicit(t *testing.T) {
 	built := tune([]ymxs.Row{{Operations: map[ymxs.Timer]ymxs.Operation{
 		ymxs.TimerA: struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100)}},
@@ -1540,12 +1534,11 @@ func TestATimerSomeRowClaimsOrRestoresIsExplicit(t *testing.T) {
 	lines(t, "the rules", check.Writing(built), nil)
 }
 
-// A start, a change and a stop on an explicit timer the host has are errors
-// of their row; then a claim of a timer the tune has, an operation on a
-// timer the host has and a restore of a timer the host has come after the
-// sync lengths of the row, a timer at a time, and the wrap after the last
-// row (SPEC.md 1.11, 1.12). The lines are those of the Java tree's
-// CheckTest.
+// A start, a change or a stop on an explicit timer is an error while the host
+// has the timer. So is a claim of a timer that the tune has, and a restore of
+// one that the host has. These errors come after those of the sync lengths of
+// the row, for one timer at a time, and those of the repeat after the last
+// row (SPEC.md 1.11, 1.12). The lines are those of the Java CheckTest.
 func TestTheErrorsOfClaimsAreTheLinesOfTheJavaTree(t *testing.T) {
 	struckC := onTimers(ymxs.TimerC, struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	lines(t, "operations on a timer the host has", check.Tune(tune([]ymxs.Row{struckC,
@@ -1570,9 +1563,9 @@ func TestTheErrorsOfClaimsAreTheLinesOfTheJavaTree(t *testing.T) {
 		"the tune has Timer C after the last row, and the host before the repeat row"})
 }
 
-// The one of the two that has a timer after the last row has it before the
-// repeat row, and a tune that plays once ends with it as it is (SPEC.md
-// 1.10, 1.11).
+// At the repeat, the tune or the host must have a timer both after the last
+// row and before the repeat row. A tune that plays once can end with either
+// (SPEC.md 1.10, 1.11).
 func TestTheWrapReadsTheTimersAsTheRepeatRowFindsThem(t *testing.T) {
 	claimed := []ymxs.Row{claiming(ymxs.Row{}, timerC, nil), {}}
 	restored := []ymxs.Row{claiming(ymxs.Row{}, timerC, nil),
@@ -1598,8 +1591,8 @@ func TestTheWrapReadsTheTimersAsTheRepeatRowFindsThem(t *testing.T) {
 	}
 }
 
-// A restore ends the effect after the registers of its row and discards the
-// start pending on it, and a stop after it breaks rule 3 (SPEC.md 4.7, 6.2,
+// A restore ends the effect, after the registers of its row are written, and
+// drops a pending start. A stop after it breaks rule 3 (SPEC.md 4.7, 6.2,
 // 6.3, rule 3(c)).
 func TestARestoreEndsTheEffectAfterTheRegistersOfItsRow(t *testing.T) {
 	drum := ymxs.OnceSource("drum", []int{8, 12, 15, 13})

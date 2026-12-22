@@ -5,58 +5,50 @@ import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 
 /**
- * One of the two effect slots in a dump's frame, read as the sound it
- * produces: a kind, the voice it sounds on, the register its ticks write,
- * the value its source is built from, and the timer's rate.
+ * One of the two effect slots of a frame (doc/ym.md 4).
  *
- * <p>YM6 files each slot's kind in bits 7 and 6 of the register it is
- * filed in. YM5 defines no kind bits: its first slot is a square wave and
- * its second a recording. A slot whose prescaler or count is 0 is one no
- * player runs.
+ * <p>In a YM6 dump bits 7 and 6 of the code have the kind of the effect. In a
+ * YM5 dump the first slot is always a square wave and the second a recording.
  *
  * @param kind {@link #NONE}, {@link #SQUARE}, {@link #RECORDING},
  *     {@link #SINUS} or {@link #BUZZER}
- * @param voice 0, 1 or 2, the voice it sounds on
- * @param target the register its ticks write
- * @param data the value its source is built from: a level, or a sample
- *     number, or a shape
- * @param prescaler the timer's first divisor
- * @param count the timer's second divisor
+ * @param voice the voice, 0 to 2
+ * @param target the register that the ticks write
+ * @param data a level, a sample number or an envelope shape, by kind
+ * @param prescaler the prescaler of the timer
+ * @param count the count of the timer
  */
 public record Slot(int kind, int voice, Register target, int data, Prescaler prescaler,
                    int count) {
 
-    /** A slot no player runs. */
+    /** The slot is off. */
     public static final int NONE = 0;
 
-    /** A square wave on a volume register: a level and a silence at the
-     *  timer's rate, known as a SID voice. */
+    /** A square wave on a volume register, known as a SID voice. */
     public static final int SQUARE = 1;
 
-    /** A recording through a volume register, known as a digidrum. */
+    /** A sample on a volume register, known as a digidrum. */
     public static final int RECORDING = 2;
 
-    /** A shape this reader cannot read: the player it was written for
-     *  runs an empty handler for it. */
+    /** A sinus. This importer drops it: the original player does not play it
+     *  either. */
     public static final int SINUS = 3;
 
-    /** The envelope restarted at the timer's rate, known as a sync
-     *  buzzer. */
+    /** The envelope restarted at every tick, known as a sync buzzer. */
     public static final int BUZZER = 4;
 
-    /** A slot no player runs. */
+    /** A slot that is off. */
     public static final Slot EMPTY = new Slot(NONE, 0, Register.R0, 0, Prescaler.BY_4, 1);
 
-    /** The registers a slot is filed in: its code, its prescaler and its
-     *  count. */
+    /** The registers of each slot: its code, its prescaler and its count. */
     private static final int[][] FILED = {{1, 6, 14}, {3, 8, 15}};
 
-    /** Whether a player runs this slot. */
+    /** Whether the slot has an effect. */
     public boolean on() {
         return kind != NONE;
     }
 
-    /** The two slots of one frame. */
+    /** The two slots of a frame. */
     public static Slot[] of(Dump.Song song, int frame) {
         boolean ym6 = song.format().equals("YM6!");
         byte[][] r = song.registers();

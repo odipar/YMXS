@@ -1,15 +1,11 @@
-// Package ymxsmerge is the tool ymxs-merge: cmd/ymxs-merge runs it as an
-// executable, wasm/ runs it by name, and another module can call Main.
-//
-// The tool reads several tunes on standard input and writes one multi on
-// standard output.
-//
-// Every other tool reads one input and writes one output. A multi contains
-// several tunes, and this tool combines them: JSON puts no count in front
-// of a stream of values, so several such files concatenated read as
-// several multis, and their tunes combine into one in input order.
+// Package ymxsmerge is the tool ymxs-merge: it reads several files on
+// standard input, one after another, and writes one with all their tunes, in
+// the same order (tools.md 6).
 //
 //	cat one.json two.json | ymxs-merge > both.json
+//
+// cmd/ymxs-merge is the program of this package and wasm/ has it by name.
+// Another module can call Main.
 package ymxsmerge
 
 import (
@@ -21,8 +17,8 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Main runs the tool on os.Args and the standard streams, and exits with
-// the code of doc/tools.md 3.6.
+// Main runs the tool on os.Args and the standard streams, and exits with an
+// exit code of doc/tools.md 3.6.
 func Main() {
 	help.Of("ymxs-merge", os.Args[1:])
 	t, _ := tool.Of("ymxs-merge", os.Args[1:])

@@ -12,15 +12,15 @@ import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Tune;
 
 /**
- * A YM3 dump built here, so that its bytes are in the test rather than
- * in a file: the format, fourteen vectors of one register each, and under
- * YM3b a long after them (ym.md 2.6).
+ * Tests a YM3 dump that is built here: the format, the values of each of the
+ * fourteen registers in turn, and for YM3b the loop frame after them (ym.md
+ * 2.6).
  */
 final class Ym3Test {
 
-    /** A dump of {@code frames} frames, register r of frame f being
-     *  {@code r * 16 + f} with the bits outside the register still in it,
-     *  and under YM3b {@code loop} after the vectors. */
+    /** A dump of {@code frames} frames, where register r of frame f is
+     *  {@code r * 16 + f}, also in the bits that the register does not have.
+     *  YM3b has {@code loop} at the end. */
     private static byte[] ym3(String format, int frames, int loop) {
         byte[] data = new byte[4 + 14 * frames + (format.equals("YM3b") ? 4 : 0)];
         System.arraycopy(format.getBytes(StandardCharsets.US_ASCII), 0, data, 0, 4);

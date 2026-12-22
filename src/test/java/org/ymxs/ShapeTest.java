@@ -17,17 +17,14 @@ import org.ymxs.doc.Documents;
 import org.junit.jupiter.api.Test;
 
 /**
- * What every document satisfies, independent of its content: one wrap
- * width, a link that resolves, and a clause cited in another document
- * that the document defines.
+ * Checks every document: the width of its lines, its links, and the clauses
+ * of other documents that it refers to.
  *
- * <p>A figure in a document belongs to the test that owns it. The
- * documents are found rather than listed, so every document present is
- * read.
+ * <p>What a document says about the code is tested elsewhere.
  */
 final class ShapeTest {
 
-    /** The width AGENTS.md requires, past which a line is wide. */
+    /** The widest line that AGENTS.md allows. */
     private static final int WIDTH = 78;
 
     private static List<Path> documents() throws IOException {
@@ -51,8 +48,8 @@ final class ShapeTest {
                 + "\nAGENTS.md sets one wrap width, and a document keeps it.");
     }
 
-    /** The clause numbers a document defines: its numbered headings and
-     *  the bold number that opens a clause. */
+    /** The numbers of the clauses in a document: those of its headings, and
+     *  the bold ones that begin a clause. */
     private static Set<String> clauses(Path at) throws IOException {
         Set<String> out = new TreeSet<>();
         String said = Files.readString(at);
@@ -70,11 +67,9 @@ final class ShapeTest {
     }
 
     /**
-     * Every clause one document cites in another is a clause that
-     * document defines. A citation of a document this repository does not
-     * have is another repository's and is left alone, and RELEASES.md
-     * records what was true at a release, so a clause renumbered after one
-     * leaves its entry as it was.
+     * A clause that a document refers to in another one must exist there.
+     * Documents of other repositories are not checked, and neither is
+     * RELEASES.md, which keeps the numbers of its time.
      */
     @Test
     void everyClauseCitedInAnotherDocumentIsDefined() throws IOException {

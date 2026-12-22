@@ -25,8 +25,8 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
 /**
- * CSV against JSON. Both write the same structure, so a tune written in
- * one form and read from the other is an equal tune.
+ * Tests CSV against JSON: a tune that is written as CSV and read again is the
+ * same tune.
  */
 final class CsvTest {
 
@@ -47,8 +47,8 @@ final class CsvTest {
         }
     }
 
-    /** A byte order mark at the start of a file is skipped (csv.md 1.2),
-     *  one mark alone, and a mark in a name is a character of the name. */
+    /** One byte order mark at the start of a file is skipped (csv.md 1.2). In
+     *  a name it is a character like any other. */
     @Test
     void aByteOrderMarkAtTheStartIsSkipped() throws IOException {
         String said = Files.readString(Path.of("doc/tunes/example.csv"));
@@ -62,15 +62,15 @@ final class CsvTest {
                 .tunes().get(0).title());
     }
 
-    /** The file as a spreadsheet saves it (csv.md 1.2 to 1.4): a byte
-     *  order mark, each line filled with commas to the cells of the
-     *  longest, and a carriage return before each line feed. */
+    /** The file as a spreadsheet saves it: with a byte order mark, with
+     *  commas that make every line as long as the longest, and with a
+     *  carriage return before each line feed (csv.md 1.2 to 1.4). */
     private static String saved(String csv) {
         List<String> lines = csv.lines().toList();
         int most = lines.stream().mapToInt(one -> Csv.cells(one).size()).max().orElse(0);
         StringBuilder out = new StringBuilder("\uFEFF");
         for (String line : lines) {
-            // the quotes of an empty cell are dropped, as a spreadsheet does
+            // a spreadsheet saves an empty cell without its quotes
             out.append(line.equals("\"\"") ? "" : line)
                     .append(",".repeat(most - Csv.cells(line).size())).append("\r\n");
         }
@@ -86,9 +86,9 @@ final class CsvTest {
         }
     }
 
-    /** The row of an unnamed source that plays once and the row of an
-     *  unnamed transformation are commas alone in such a file (csv.md
-     *  2.1). */
+    /** In a file from a spreadsheet the row of a source without a name that
+     *  plays once has only commas, and so has the row of a transformation
+     *  without a name (csv.md 2.1). */
     @Test
     void aRowOfEmptyCellsIsTheRowOfASourceOrATransformation() {
         String unnamed = SEVEN.replace("name,repeat\nsquare,0\n", "name,repeat\n,\n")
@@ -99,8 +99,9 @@ final class CsvTest {
         assertEquals("", tune.transformations().get(0).name());
     }
 
-    /** The commas at the end of a heading line are outside its name, and
-     *  one carriage return at the end of a line is outside the line. */
+    /** The commas after the name of a block are not part of the name, and one
+     *  carriage return at the end of a line is not part of the line (csv.md
+     *  1.4). */
     @Test
     void aHeadingLineEndsBeforeItsCommas() {
         assertEquals("a table with no name: ###,,", wrong("###,,\r\n"));
@@ -133,8 +134,8 @@ final class CsvTest {
                 "a row of a tune is a row here, with a column a register");
     }
 
-    /** The point of the two lines: a column name is over the cells it
-     *  names, so a reader counts the columns of a table by reading down. */
+    /** The name of a block and the names of its columns are on two lines, so
+     *  that in a spreadsheet each name is above its column. */
     @Test
     void aColumnNameStandsOverTheCellsItNames() throws IOException {
         List<String> lines = Files.readString(Path.of("doc/tunes/circus.csv")).lines()
@@ -256,9 +257,8 @@ final class CsvTest {
         assertEquals(Tunes.multi(tune), Csv.read(Csv.write(Tunes.multi(tune))));
     }
 
-    /** A start's deferral is a cell of version 5: a reader of a file of
-     *  version 4 skips the column and reads every start with it clear
-     *  (csv.md 3.10). */
+    /** {@code deferred} came with version 5. In a file of version 4 the
+     *  column is skipped, and no start is deferred (csv.md 3.10). */
     @Test
     void theDeferralIsACellOfThisVersion() {
         String five = """
@@ -294,8 +294,7 @@ final class CsvTest {
         assertFalse(deferred(four, 1), "a start of version 4 reads with its deferral clear");
     }
 
-    /** The deferral of the start on Timer A at row {@code at} of the
-     *  tune. */
+    /** Whether the start on Timer A in row {@code at} is deferred. */
     private static boolean deferred(Tune tune, int at) {
         if (!(tune.table().rows().get(at).operations().get(Timer.A) instanceof Start start)) {
             throw new AssertionError("row " + at + " starts Timer A");
@@ -352,9 +351,8 @@ final class CsvTest {
         assertEquals(tune.title(), Csv.read(csv).tunes().get(0).title());
     }
 
-    /** A cell with a line feed or a carriage return in it is the one line
-     *  of 5.4, each line feed in the text as the two characters {@code \n}
-     *  and each carriage return as {@code \r}. */
+    /** A cell cannot have a line feed or a carriage return. The error is one
+     *  line, with {@code \n} or {@code \r} in their place (csv.md 5.4). */
     @Test
     void aCellWithALineFeedOrACarriageReturnInItIsOneLine() {
         String line = "a value with a line feed or a carriage return in it, which this form"
@@ -375,8 +373,9 @@ final class CsvTest {
                 () -> Csv.read("### multi\nformat,version,tunes\nymxs,9,0\n"));
     }
 
-    /** A file of the form this replaced, where the name and the columns
-     *  were on one line, and a table whose name is its last line. */
+    /** Two errors: a file with the name and the columns on one line, as an
+     *  old version had them, and a file that ends after the name of a block.
+     */
     @Test
     void aHeadingThisDoesNotReadIsNamed() {
         IllegalArgumentException old = assertThrows(IllegalArgumentException.class,
@@ -401,9 +400,8 @@ final class CsvTest {
                 String.valueOf(no.getMessage()));
     }
 
-    /** A source of several values a row: csv.md 3.6 names its value block
-     *  the cells `value2` and `value3`, and a source of one value a row
-     *  has the `value` cell alone. */
+    /** The value block has the columns {@code value1} and up where the rows
+     *  have several values, and otherwise only {@code value} (csv.md 3.6). */
     @Test
     void aValueBlockCarriesTheValuesOfItsRow() {
         String csv = """
@@ -448,8 +446,8 @@ final class CsvTest {
         assertTrue(said.contains("version 3 has one value a row"), said);
     }
 
-    /** A file of version 3 reaches the targets 0 to 13, and a target above
-     *  13 in one is an error of the form (json.md 2.4, csv.md 5.1). */
+    /** The highest target in a file of version 3 is 13 (json.md 2.4, csv.md
+     *  5.1). */
     @Test
     void aFileOfVersion3ReachesTargets0To13() {
         String three = """
@@ -504,11 +502,11 @@ final class CsvTest {
 
     // ----------------------------------------- transformations, version 7
 
-    /** The fade of SPEC.md 3.6.5 in this form: a transformation block and
-     *  an entry block of 16 row lines for each of V15 to V0 in number
-     *  order, after the source and before the registers, and a change of
-     *  the part of R8 a row line of its mapping cell alone, a pair {@code
-     *  r8:k} (csv.md 3.1, 3.9, 6.3). */
+    /** The fade of SPEC.md 3.6.5 in CSV. After the source come V15 to V0 in
+     *  the order of their numbers, each a transformation block and an entry
+     *  block of 16 rows. The registers come after them. A change of the part
+     *  of R8 has only a mapping cell, with the pair {@code r8:k} (csv.md 3.1,
+     *  3.9, 6.3). */
     @Test
     void aFadeOfSixteenRemapsCrossesTheForm() {
         Multi fade = Tunes.multi(Fade.tune());
@@ -546,7 +544,7 @@ final class CsvTest {
         assertEquals(fade, Text.read(Text.write(Csv.read(csv))), "and crosses to JSON");
     }
 
-    /** 256 row lines of an entry block, entry k the key divided by 2. */
+    /** 256 rows of an entry block, where entry k is k / 2. */
     private static String half() {
         StringBuilder out = new StringBuilder();
         for (int key = 0; key < 256; key++) {
@@ -555,8 +553,8 @@ final class CsvTest {
         return out.toString();
     }
 
-    /** A tune of version 7 in this form: a start on setR8 through
-     *  transformation 1 and a remap of the mapping of no parts. */
+    /** A tune of version 7 with a start on setR8 with transformation 1, and a
+     *  remap to the identity. */
     private static final String SEVEN = """
             ### multi
             format,version,tunes
@@ -592,7 +590,7 @@ final class CsvTest {
             1,3,,,,,,,,0
             """.replace("HALF\n", half());
 
-    /** The line {@code text} is turned away with. */
+    /** The error of {@code text}. */
     private static String wrong(String text) {
         return String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Csv.read(text)).getMessage());
@@ -619,8 +617,8 @@ final class CsvTest {
                 "and the tune crosses to JSON");
     }
 
-    /** Each condition of csv.md 5.1 that version 7 adds, as its line, in
-     *  the order of csv.md 4.1 steps 5 and 6. */
+    /** The errors of csv.md 5.1 that came with version 7, in the order of
+     *  csv.md 4.1 steps 5 and 6. */
     @Test
     void eachErrorOfATransformationOrAMappingIsItsLine() {
         assertEquals("tune 1 opens a transformation with 2 rows, and one row opens it",
@@ -665,9 +663,9 @@ final class CsvTest {
                 .tunes().get(0).transformations().get(0).entries().size(), "255 entries is a transformation");
     }
 
-    /** A source value above the last key of a table of 16 entries is an
-     *  error of the structure: the key 16 through entries of keys 0 to 15
-     *  (SPEC.md 3.6.5, csv.md 3.12). */
+    /** With a table of 16 entries the source value 16 is past the last key,
+     *  15, which is an error of the structure (SPEC.md 3.6.5, csv.md 3.12).
+     */
     @Test
     void aKeyAboveTheLastKeyOfATableOf16EntriesIsAnErrorOfTheStructure() {
         StringBuilder sixteen = new StringBuilder();
@@ -681,8 +679,8 @@ final class CsvTest {
                 + " is 0 to 15", wrong(short16.replace("\n0,13\n", "\n0,16\n")));
     }
 
-    /** A transformation no row uses is an error of the form, after the
-     *  line of an unstarted source (csv.md 4.1 step 8, 5.1). */
+    /** A transformation that no row uses is an error of the form, reported
+     *  after a source that no row starts (csv.md 4.1 step 8, 5.1). */
     @Test
     void anUnusedTransformationIsAnErrorAfterTheUnstartedSources() {
         String unused = SEVEN.replace("### registers", """
@@ -709,10 +707,9 @@ final class CsvTest {
     }
 
     /**
-     * A name with a carriage return in it is in a line with it as the two
-     * characters {@code \r}, so the line is one line (csv.md 5.1, 5.3). A
-     * reader reads a line feed as the end of a line (2.6), so a name read
-     * from this form has none, and CheckTest reads a line feed in a name.
+     * A carriage return in a name is written as {@code \r}, so that a message
+     * is always one line (csv.md 5.1, 5.3). A name in CSV cannot have a line
+     * feed, which ends the line (csv.md 2.6). CheckTest has that case.
      */
     @Test
     void aNameWithACarriageReturnIsOneLine() {
@@ -745,10 +742,10 @@ final class CsvTest {
                         .replace("row,value\n0,13\n1,0\n", "row,value,value2\n0,13,\n1,0,1\n")));
     }
 
-    /** A source of 2 values a row on a target that reads 1 is an error of
-     *  the form in a file of version 12 or before, one unprefixed line raised
-     *  as the start is read, and an error of the structure in a file of this
-     *  version (SPEC.md 1.11, csv.md 5.1). */
+    /** A source with two values a row on a target that needs one is an error
+     *  of the form up to version 12, reported when the start is read. In the
+     *  current version it is an error of the structure (SPEC.md 1.11, csv.md
+     *  5.1). */
     @Test
     void aSourceOfAnotherWidthThanItsTargetIsAnError() {
         assertEquals("a source of 2 values a row on setR8, which reads 1",
@@ -759,13 +756,13 @@ final class CsvTest {
                         "row,value1,value2\n0,13,1\n1,0,1\n")));
     }
 
-    /** The blocks of the transformation of {@link #SEVEN}. */
+    /** The transformation of {@link #SEVEN}, in its two blocks. */
     private static final String BLOCKS = "### transformation\nname\nhalf\n\n### entry\n"
             + "key,entry\n" + half();
 
-    /** A file of version 6 reads as before: its mapping cells are skipped,
-     *  every start sets the identity for every register of its target, and
-     *  shape 3 is an error of the form (csv.md 3.10). */
+    /** In a file of version 6 the mapping cells are skipped, and every start
+     *  has the identity for every register of its target. Shape 3 is an error
+     *  of the form (csv.md 3.10). */
     @Test
     void aFileOfVersion6ReadsAsBefore() {
         String six = SEVEN.replace("ymxs,7,1", "ymxs,6,1").replace("1,3,,,,,,,,0\n", "")
@@ -783,9 +780,9 @@ final class CsvTest {
                 wrong(six + "1,4,,,,,,,,0\n"));
     }
 
-    /** In a file of version 6 a transformation or an entry block is a
-     *  block of any other name, an error of the form, as 0.6.0 reported
-     *  it (csv.md 3.10, 4.1 step 5, 5.1). */
+    /** In a file of version 6 a transformation or an entry block is an
+     *  unknown block. The error is the same as that of release 0.6.0 (csv.md
+     *  3.10, 4.1 step 5, 5.1). */
     @Test
     void aTransformationOrAnEntryBlockIsAnErrorOfAFileOfVersion6() {
         String six = SEVEN.replace("ymxs,7,1", "ymxs,6,1").replace("1,3,,,,,,,,0\n", "");
@@ -804,8 +801,8 @@ final class CsvTest {
                 "and in a file of version 5");
     }
 
-    /** A transformation name with a line feed in it is an error of the
-     *  emitter (csv.md 5.4). */
+    /** A transformation whose name has a line feed cannot be written (csv.md
+     *  5.4). */
     @Test
     void aTransformationNameWithALineFeedInItIsAnError() {
         YMXS.Transformation two = new YMXS.Transformation("two\nlines",
@@ -818,9 +815,9 @@ final class CsvTest {
                         () -> Csv.write(Tunes.multi(tune))).getMessage());
     }
 
-    /** A transformation of the empty name is a row line of {@code ""},
-     *  since a reader skips a blank line, and crosses back (csv.md 2.5,
-     *  6.4). */
+    /** A transformation with an empty name is the row {@code ""}, since a
+     *  reader skips an empty line. It reads back as it was (csv.md 2.5, 6.4).
+     */
     @Test
     void aTransformationOfTheEmptyNameCrossesBack() {
         Multi nameless = Csv.read(SEVEN.replace("name\nhalf\n", "name\n\"\"\n"));
@@ -831,8 +828,8 @@ final class CsvTest {
         assertEquals(written, Csv.write(Csv.read(written)), "and is written again as it was");
     }
 
-    /** White space is the Unicode property White_Space (csv.md 1.3), and a
-     *  whole number is of the digits 0 to 9 (1.7). */
+    /** White space is as Unicode defines it, and a number has only the digits
+     *  0 to 9 (csv.md 1.3, 1.7). */
     @Test
     void whiteSpaceIsThePropertyWhiteSpaceAndADigitIs0To9() {
         Multi seven = Csv.read(SEVEN);
@@ -859,7 +856,7 @@ final class CsvTest {
                 .contains("\n\u001csquare,0\n"), "and one that opens with U+001C is not");
     }
 
-    /** The start on Timer A at row {@code at} of the tune. */
+    /** The start on Timer A in row {@code at}. */
     private static Start start(Tune tune, int at) {
         if (!(tune.table().rows().get(at).operations().get(Timer.A) instanceof Start start)) {
             throw new AssertionError("row " + at + " starts Timer A");
@@ -867,8 +864,8 @@ final class CsvTest {
         return start;
     }
 
-    /** Copy from frame is source 0 of a start, and a file of version 8 or
-     *  before has none (3.9, 3.10, 5.1). */
+    /** Copy from frame is source 0 of a start. A file before version 9 cannot
+     *  have it (csv.md 3.9, 3.10, 5.1). */
     @Test
     void copyFromFrameIsSource0() {
         String csv = Csv.write(Tunes.multi(TextTest.copies()));
@@ -907,8 +904,9 @@ final class CsvTest {
         assertEquals("row 0 starts source 0, and the tune runs 1", said);
     }
 
-    /** The cut of a start and of a change are the cells {@code first} and
-     *  {@code last}, empty where the row leaves the cut (3.9). */
+    /** The cut of a start or a change is in the cells {@code first} and
+     *  {@code last}, which are empty where the row leaves the cut as it is
+     *  (csv.md 3.9). */
     @Test
     void aCutAndARecutCrossTheForm() {
         String csv = Csv.write(Tunes.multi(TextTest.cuts()));
@@ -921,9 +919,9 @@ final class CsvTest {
                 "and crosses to JSON");
     }
 
-    /** A file of version 7 has no cut: a reader skips the cells, reads
-     *  every start under the whole table of its source, and a shape of 4 is
-     *  an error of the form (3.10, 5.1). */
+    /** A file of version 7 has no cuts, so the cells are skipped and every
+     *  start plays its whole source. Shape 4 is an error of the form (csv.md
+     *  3.10, 5.1). */
     @Test
     void aFileOfVersion7ReadsEveryStartUnderTheWholeTable() throws IOException {
         String seven = Files.readString(Path.of("doc/tunes/example.csv"))
@@ -955,8 +953,8 @@ final class CsvTest {
         assertEquals("row 1 sets shape 4 of an effect, and a shape is 0, 1, 2 or 3", said);
     }
 
-    /** A tune of version 13 in this form: a start of a square on R8 at row
-     *  0, a change of the count at row 1, and a stop at row 2. */
+    /** A tune of version 13: row 0 starts a square on R8, row 1 changes the
+     *  count, and row 2 stops. */
     private static final String THIRTEEN = """
             ### multi
             format,version,tunes
@@ -986,11 +984,11 @@ final class CsvTest {
             2,,,,,,,,,,,1
             """;
 
-    /** A row line of version 13 starts where {@code source} is filled, stops
-     *  where {@code stop} is 1, changes where another cell is filled, and
-     *  leaves the timer where every cell is empty; an absent column is an
-     *  empty cell in every row line, and a {@code shape} column is one a
-     *  reader skips (3.9, 3.10). */
+    /** In version 13 a line is a start where {@code source} is filled, a stop
+     *  where {@code stop} is 1, a change where any other cell is filled, and
+     *  otherwise leaves the timer as it is. A column that is not in the file
+     *  counts as empty in every line. {@code shape} is an unknown column, and
+     *  is skipped (csv.md 3.9, 3.10). */
     @Test
     void aRowLineOfVersion13StartsChangesStopsOrLeavesTheTimer() {
         Multi read = Csv.read(THIRTEEN);
@@ -1013,8 +1011,9 @@ final class CsvTest {
                 + "2,,,,,,,,,,,1\n"), Csv.write(read));
     }
 
-    /** Each error of the form of a row line of version 13 is its line, the
-     *  cells read in the order of 3.9, then the row line (3.10, 5.1). */
+    /** The errors of a line in version 13. First each cell is checked, in the
+     *  order of csv.md 3.9, and then the line as a whole (csv.md 3.10, 5.1).
+     */
     @Test
     void eachErrorOfARowLineOfVersion13IsItsLine() {
         assertEquals("timerA timerReset at row 0 is 0, and timerReset is 1 or empty",
@@ -1059,10 +1058,9 @@ final class CsvTest {
                 wrong(THIRTEEN.replace("0,1,8,50,60,", "0,1,8,50,,")));
     }
 
-    /** A row's syncs are the cells {@code syncA} to {@code syncC} of the
-     *  registers table, written for each voice some row syncs, 1 or empty;
-     *  in a file of version 9 or before such a cell is an error of the form
-     *  (csv.md 3.8, 2.4). */
+    /** {@code syncA} to {@code syncC} in the registers block are 1 or empty,
+     *  and are there for each voice that some row syncs. They are an error of
+     *  a file before version 10 (csv.md 3.7, 3.10). */
     @Test
     void aSyncCrossesTheForm() {
         String csv = Csv.write(Tunes.multi(TextTest.syncs()));
@@ -1079,12 +1077,11 @@ final class CsvTest {
                 assertThrows(IllegalArgumentException.class, () -> Csv.read(two)).getMessage()));
     }
 
-    /** The sync lengths a row sets are the cells {@code syncStepsA} to
-     *  {@code syncStepsC} of the registers block, after the sync cells: a
-     *  whole number where the row sets the length, 1 among them, and empty
-     *  where it leaves it; in a file of version 11 or before such a column
-     *  is an error of the form, and a length outside 1 to 16 an error of the
-     *  structure (csv.md 3.7, 5.1). */
+    /** {@code syncStepsA} to {@code syncStepsC} in the registers block come
+     *  after the syncs. A cell has the length that the row sets, which can be
+     *  1, or is empty. The columns are an error of a file before version 12,
+     *  and a length outside 1 to 16 is an error of the structure (csv.md 3.7,
+     *  3.10, 5.1). */
     @Test
     void aSyncLengthCrossesTheForm() {
         String csv = Csv.write(Tunes.multi(TextTest.syncSteps()));
@@ -1114,9 +1111,8 @@ final class CsvTest {
                         () -> Csv.read(outside)).getMessage()));
     }
 
-    /** A target of 28 to 30 is a start's target cell in a file of this
-     *  version, and an error of the form in a file of version 12 or before,
-     *  which reaches 0 to 27 (csv.md 3.9, 5.1). */
+    /** The targets 28 to 30 are an error of a file before version 13, where
+     *  the highest one is 27 (csv.md 3.9, 3.10, 5.1). */
     @Test
     void aSyncVoiceTargetCrossesTheForm() {
         String csv = Csv.write(Tunes.multi(TextTest.syncVoice()));
@@ -1146,16 +1142,16 @@ final class CsvTest {
                         "\n1,0,30,")));
     }
 
-    /** Row {@code at} of the first tune of a CSV file. */
+    /** Row {@code at} of the first tune in the file. */
     private static Row row(String csv, int at) {
         return Csv.read(csv).tunes().get(0).table().rows().get(at);
     }
 
-    /** A file of version 12 has the sync length of each voice at each row,
-     *  a cell of 1 or empty a length of 1, and reads as the lengths the rows
-     *  set: a row sets the length of a voice where it differs from its
-     *  length at the row before, row 0 from 1, and the repeat row also where
-     *  it differs from its length at the last row (csv.md 3.7). */
+    /** A file of version 12 has the sync length of every voice in every row,
+     *  and an empty cell is 1. The tune has only the lengths that change:
+     *  where a row differs from the row before, and before row 0 the length
+     *  is 1, and where the repeat row differs from the last row (csv.md 3.8,
+     *  json.md 5.5). */
     @Test
     void aSyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet() {
         String twelve = """
@@ -1178,10 +1174,9 @@ final class CsvTest {
         assertEquals(Text.read(TextTest.TWELVE_STEPS), Csv.read(twelve), "the two forms");
     }
 
-    /** A file of version 11 has a row's even syncs as the cells {@code
-     *  evenSyncA} to {@code evenSyncC}, 1 or empty, each 1 a sync length of
-     *  2 at the row, read as a file of version 12 is; in a file of another
-     *  version such a column is an error of the form (csv.md 3.10, 5.1). */
+    /** A file of version 11 has {@code evenSyncA} to {@code evenSyncC}, 1 or
+     *  empty. A 1 is a sync length of 2 in that row. In another version these
+     *  columns are an error of the form (csv.md 3.10, 5.1). */
     @Test
     void anEvenSyncOfVersionElevenReadsAsTwoSteps() {
         String csv = Csv.write(Tunes.multi(TextTest.syncSteps()))
@@ -1213,12 +1208,12 @@ final class CsvTest {
                 assertThrows(IllegalArgumentException.class, () -> Csv.read(two)).getMessage()));
     }
 
-    /** A row's claims and restores are the cell {@code claimRestore} of a
-     *  timer block, after {@code stop}, 1 for a claim plus 2 for a restore,
-     *  written in the block of a timer some row claims or restores alone; a
-     *  timer that rows claim and restore and that no row acts on has a block
-     *  of those row lines, and a later row line of a row replaces its claim
-     *  and its restore (csv.md 3.9, 3.10). */
+    /** {@code claimRestore} is 1 where a row claims the timer, 2 where it
+     *  restores it, and 3 for both. It comes after {@code stop}, and is
+     *  written only in the block of a timer that some row claims or restores.
+     *  A timer without operations has a block for these lines too. Where a
+     *  row has two lines the last one counts, also for the claim and the
+     *  restore (csv.md 3.9, 3.10). */
     @Test
     void aClaimAndARestoreCrossTheForm() {
         Multi claims = Tunes.multi(TextTest.claims());
@@ -1245,7 +1240,8 @@ final class CsvTest {
         }
     }
 
-    /** The tune of {@link TextTest#claims} with row 1 leaving Timer D. */
+    /** The tune of {@link TextTest#claims}, where row 1 leaves Timer D as it
+     *  is. */
     private static Multi later() {
         Tune tune = TextTest.claims();
         List<Row> rows = tune.table().rows();
@@ -1253,10 +1249,10 @@ final class CsvTest {
                 TextTest.claiming(rows.get(1), Set.of(), Set.of()), rows.get(2))));
     }
 
-    /** A file of version 14 has the claims and the restores of a timer in
-     *  two cells, {@code claim} and {@code restore}, each 1 at a row that
-     *  sets it, and reads as the tune of version 15; either column in a file
-     *  of version 15 or 13 is an error of the form (csv.md 3.9, 3.10). */
+    /** A file of version 14 has two columns, {@code claim} and
+     *  {@code restore}, with a 1 where a row does so. It reads as the same
+     *  tune as in version 15. In versions 13 and 15 these columns are an
+     *  error of the form (csv.md 3.9, 3.10). */
     @Test
     void aFileOfVersion14HasTheClaimsAndTheRestoresInTwoCells() {
         Multi claims = Tunes.multi(TextTest.claims());
@@ -1279,8 +1275,8 @@ final class CsvTest {
                 .replace("stop,claim,restore\n", "stop,other,restore\n")));
     }
 
-    /** doc/tunes/example.json with an author, and comments of four lines:
-     *  a line, an empty line, a line that opens with spaces and has a
+    /** doc/tunes/example.json with an author, and with comments of four
+     *  lines: a line, an empty line, a line that begins with spaces and has a
      *  comma, and an empty last line. */
     private static Multi credited(String comments) throws IOException {
         Tune tune = Text.read(Files.readString(Path.of("doc/tunes/example.json")))
@@ -1290,9 +1286,9 @@ final class CsvTest {
                 comments)));
     }
 
-    /** A tune's author is a column after repeat, and its comments a block
-     *  after its tune block, a row a line; each reads back as written, in
-     *  both forms (csv.md 3.4; json.md 3.1). */
+    /** The author is in a column after {@code repeat}, and the comments are
+     *  in a block after the tune block, with one row for each line. Both read
+     *  back as they were, in JSON and in CSV (csv.md 3.4, json.md 3.1). */
     @Test
     void anAuthorIsAColumnAndCommentsARowALine() throws IOException {
         Multi multi = credited("one\n\n  two, three\n");
@@ -1310,8 +1306,8 @@ final class CsvTest {
         assertEquals(multi, Text.read(json), "the JSON reads back as written");
     }
 
-    /** A carriage return in the comments is the error of csv.md 5.4, as it
-     *  is in a title: a reader strips it at the end of a line. */
+    /** A carriage return in the comments is an error, as it is in a title
+     *  (csv.md 5.4). A reader would drop it at the end of a line. */
     @Test
     void aCarriageReturnInTheCommentsIsAnError() throws IOException {
         Multi multi = credited("one\r\ntwo");

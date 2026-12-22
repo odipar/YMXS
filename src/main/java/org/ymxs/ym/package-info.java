@@ -1,15 +1,10 @@
 /**
- * Imports YM3!/YM3b/YM5!/YM6! register dumps into YMXS tunes.
+ * Imports a YM register dump, YM3!, YM3b, YM5! or YM6!, as a tune. doc/ym.md
+ * defines the conversion.
  *
- * <p>Frame register values become tune rows. Effect slots become
- * starts, changes of the prescaler and the count, and stops; distinct slot
- * sounds become sources, in the order the rows first start them. Each
- * imported start selects its source by number and sets its target and
- * every field but the mapping, so the timer keeps the identity for every
- * register, and the import introduces no transformations.
- *
- * <p>doc/ym.md defines the conversion and archive handling. This
- * package is separate from the tune data structure and provides the
- * dump data used by its measurements and tests.
+ * <p>{@link org.ymxs.ym.Lha} unpacks the archive, {@link org.ymxs.ym.Dump}
+ * reads the dump, {@link org.ymxs.ym.Slot} reads the effects of a frame, and
+ * {@link org.ymxs.ym.Read} makes the tune. {@link org.ymxs.ym.Main} is the
+ * tool.
  */
 package org.ymxs.ym;

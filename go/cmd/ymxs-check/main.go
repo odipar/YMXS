@@ -1,4 +1,4 @@
-// Command ymxs-check is a check of a structure in JSON (cli/ymxscheck, doc/tools.md 2).
+// Command ymxs-check checks a tune in JSON (doc/tools.md 5).
 package main
 
 import "github.com/odipar/ymxs/go/cli/ymxscheck"

@@ -1,5 +1,5 @@
 /**
- * The tools, which operate on a tune from outside it.
- * {@link org.ymxs.YMXS} compiles without this package.
+ * The command line tools (doc/tools.md). The other packages do not depend on
+ * this one.
  */
 package org.ymxs.tool;

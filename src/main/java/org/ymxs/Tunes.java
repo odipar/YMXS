@@ -35,31 +35,26 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
 /**
- * What is read off a structure, read rather than stored. Every function
- * here is pure: it reads a structure and returns a value, leaving its
- * argument unchanged.
+ * Functions that read values from a tune, and that build one. None of them
+ * changes its argument.
  *
- * <p>Each reads a sealed interface by pattern matching over every shape,
- * so a shape added to {@link YMXS} stops this compiling until it is read
- * here. An added shape is therefore a change to the specification rather
- * than a value that appears in a file.
+ * <p>They match on every case of a sealed interface, so a new case in
+ * {@link YMXS} does not compile until it is read here.
  */
 public final class Tunes {
 
-    /** The stop, the same for every timer and every row. */
+    /** The stop. Every stop is the same. */
     public static final Stop STOP = new Stop();
 
-    /** The number of the identity, the part that writes each value as it
-     *  is (SPEC.md 3.6.2). */
+    /** The number of the identity: the transformation that writes each value
+     *  as it is (SPEC.md 3.6.2). */
     public static final int IDENTITY = 0;
 
-    /** The number of copy from frame, the source of a start whose row is
-     *  the frame values (SPEC.md 3.8). */
+    /** The source number of copy from frame, whose values are those of the
+     *  frame (SPEC.md 3.8). */
     public static final int FRAME = 0;
 
-    /** An empty row. A player advancing over it leaves every register as it
-     *  is and
-     *  moves no timer. */
+    /** A row that leaves every register and effect as it is. */
     public static final Row EMPTY = new Row(Map.of(), Map.of(), Set.of(), Map.of(), Set.of(), Set.of());
 
     private Tunes() {
@@ -67,12 +62,12 @@ public final class Tunes {
 
     // ------------------------------------------------------------ a table
 
-    /** How many rows the table has. */
+    /** The number of rows. */
     public static int size(Table<?> table) {
         return table.rows().size();
     }
 
-    /** A table that repeats to {@code repeat}. */
+    /** A table that repeats to row {@code repeat}. */
     public static <T> Table<T> repeating(List<T> rows, int repeat) {
         return new Table<>(rows, OptionalInt.of(repeat));
     }
@@ -82,18 +77,17 @@ public final class Tunes {
         return new Table<>(rows, OptionalInt.empty());
     }
 
-    /** A row that sets these registers and leaves every effect alone. */
+    /** A row that only sets registers. */
     public static Row row(Map<Register, Integer> registers) {
         return new Row(registers, Map.of(), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /**
-     * The operations this row performs, in the order the timers are declared.
+     * The operations of a row, in the order of the timers.
      *
-     * <p>A row is built on a plain map, whose iteration order belongs to
-     * the caller rather than the row. A form that writes one row twice
-     * must write it identically both times, and reads the row through
-     * this.
+     * <p>A row can be built on any map, and some have no fixed order. A
+     * writer reads the row through this function, so that it writes the same
+     * file every time.
      */
     public static Map<Timer, Operation> operations(Row row) {
         Map<Timer, Operation> out = new LinkedHashMap<>();
@@ -106,13 +100,13 @@ public final class Tunes {
         return out;
     }
 
-    /** The registers this row sets, in the order they are declared. */
+    /** The registers a row sets, in register order. */
     public static Map<Register, Integer> registers(Row row) {
         return ordered(row.registers());
     }
 
-    /** The entries of a map keyed by register, in register order: the
-     *  registers of a row, or the parts of a mapping. */
+    /** The entries of a map from registers, in register order. The map is
+     *  that of a row or of a mapping. */
     public static Map<Register, Integer> ordered(Map<Register, Integer> map) {
         Map<Register, Integer> out = new LinkedHashMap<>();
         for (Register register : Register.values()) {
@@ -127,23 +121,21 @@ public final class Tunes {
     /** The most rows of a tune, 5.8 hours at 50 Hz (SPEC.md 1.4, 1.11). */
     public static final int MOST_ROWS = 1 << 20;
 
-    /** The most steps of a sync length, which is 1 to this (SPEC.md 1.6,
-     *  1.11). */
+    /** The longest sync (SPEC.md 1.6, 1.11). */
     public static final int MOST_STEPS = 16;
 
-    /** The sync length a voice keeps before the first row that sets it
-     *  (SPEC.md 1.6). */
+    /** The sync length of a voice before a row sets it (SPEC.md 1.6). */
     public static final int FIRST_STEPS = 1;
 
-    /** The sync length {@code voice} keeps after {@code row}, {@code
-     *  before} the length it keeps before the row: the length the row sets,
-     *  and {@code before} where the row leaves it (SPEC.md 1.6). */
+    /** The sync length of {@code voice} after {@code row}: the length the row
+     *  sets, or otherwise {@code before}, the length before the row (SPEC.md
+     *  1.6). */
     public static int steps(Row row, Voice voice, int before) {
         Integer steps = row.syncSteps().get(voice);
         return steps == null ? before : steps;
     }
 
-    /** Whether the row sets no register and leaves every effect alone. */
+    /** Whether the row leaves every register and effect as it is. */
     public static boolean isEmpty(Row row) {
         return row.registers().isEmpty() && row.operations().isEmpty();
     }
@@ -155,12 +147,11 @@ public final class Tunes {
         return tune.table().rows();
     }
 
-    /** Source {@code number} of the tune, 1 upward, or null for copy from
-     *  frame, source 0 (SPEC.md 1.9).
+    /** The source with this number, from 1 on, or null for 0, copy from frame
+     *  (SPEC.md 1.9).
      *
-     * @throws IllegalArgumentException where the number is outside 0 to the
-     *     sources of the tune
-     */
+     *  @throws IllegalArgumentException where the tune has no source of this
+     *      number */
     public static @Nullable Source source(Tune tune, int number) {
         if (!selects(tune, number)) {
             throw new IllegalArgumentException("no source " + number + ": the tune has "
@@ -169,30 +160,30 @@ public final class Tunes {
         return number == FRAME ? null : tune.sources().get(number - 1);
     }
 
-    /** Whether {@code number} is the number of a source of the tune or of
-     *  copy from frame: 0 to the sources of the tune (SPEC.md 1.9). */
+    /** Whether a start can select {@code number}: 0 for copy from frame, or
+     *  the number of a source of the tune (SPEC.md 1.9). */
     public static boolean selects(Tune tune, int number) {
         return number >= 0 && number <= tune.sources().size();
     }
 
-    /** The rows of source {@code number} of the tune: 1 for copy from
-     *  frame, a source of one row (SPEC.md 3.8.2). */
+    /** The number of rows of source {@code number}. Copy from frame has 1
+     *  (SPEC.md 3.8.2). */
     public static int size(Tune tune, int number) {
         Source source = source(tune, number);
         return source == null ? 1 : size(source);
     }
 
-    /** Whether source {@code number} of the tune repeats: copy from frame
-     *  repeats to row 0 (SPEC.md 3.8.2). */
+    /** Whether source {@code number} repeats. Copy from frame does (SPEC.md
+     *  3.8.2). */
     public static boolean repeats(Tune tune, int number) {
         Source source = source(tune, number);
         return source == null || source.table().repeat().isPresent();
     }
 
-    /** The timers of this tune (SPEC.md 1.10): every timer a row starts a
-     *  source on, claims or restores. A player claims the implicit ones
-     *  before the first row, and a tune that leaves Timer C alone can be
-     *  hosted from the operating system's 200 Hz clock. */
+    /** The timers of the tune (SPEC.md 1.10): every timer that a row starts a
+     *  source on, claims or restores. A program can call the player from the
+     *  200 Hz clock of the operating system only where the tune leaves Timer
+     *  C alone. */
     public static Set<Timer> timers(Tune tune) {
         Set<Timer> timers = explicit(tune);
         for (Row row : rows(tune)) {
@@ -205,10 +196,10 @@ public final class Tunes {
         return timers;
     }
 
-    /** The explicit timers of this tune: every timer a row claims or
-     *  restores (SPEC.md 1.10). The host has each before the first frame,
-     *  and the claims and the restores of the rows move it between the
-     *  host and the tune (4.7). */
+    /** The timers that a row claims or restores (SPEC.md 1.10). The host has
+     *  these before the first frame, and the rows move them between the host
+     *  and the tune (4.7). The player claims the other timers of a tune
+     *  before the first row. */
     public static Set<Timer> explicit(Tune tune) {
         Set<Timer> explicit = EnumSet.noneOf(Timer.class);
         for (Row row : rows(tune)) {
@@ -218,12 +209,12 @@ public final class Tunes {
         return explicit;
     }
 
-    /** The timers {@code row} claims, in the order they are declared. */
+    /** The timers that {@code row} claims, in order. */
     public static Set<Timer> claims(Row row) {
         return ordered(row.claims());
     }
 
-    /** The timers {@code row} restores, in the order they are declared. */
+    /** The timers that {@code row} restores, in order. */
     public static Set<Timer> restores(Row row) {
         return ordered(row.restores());
     }
@@ -241,10 +232,9 @@ public final class Tunes {
         return new Multi(List.of(tune));
     }
 
-    /** Tune {@code number}, 1 upward, the number a host selects.
+    /** The tune with this number, from 1 on.
      *
-     * @throws IllegalArgumentException where the multi has no such tune
-     */
+     *  @throws IllegalArgumentException where the multi has no such tune */
     public static Tune tune(Multi multi, int number) {
         if (number < 1 || number > multi.tunes().size()) {
             throw new IllegalArgumentException("no tune " + number + ": the multi has "
@@ -261,8 +251,8 @@ public final class Tunes {
     }
 
     /**
-     * The registers this target writes, in mapped-value order. The list
-     * length is the target width.
+     * The registers of a target, in the order in which its values are
+     * written.
      */
     public static List<Register> registers(Target target) {
         return switch (target) {
@@ -276,13 +266,13 @@ public final class Tunes {
         };
     }
 
-    /** The number of the last target this version defines; a later version
-     *  numbers further targets up to 127 (SPEC.md 3.1.2). */
+    /** The highest target number of this version. The numbers up to 127 are
+     *  free for later versions (SPEC.md 3.1.2). */
     public static final int LAST_TARGET = 30;
 
-    /** The target numbered {@code number}.
+    /** The target with this number.
      *
-     * @throws IllegalArgumentException where this version defines none
+     *  @throws IllegalArgumentException where this version has no such target
      */
     public static Target target(int number) {
         if (number >= 0 && number <= 13) {
@@ -305,8 +295,7 @@ public final class Tunes {
         return Voice.values()[at];
     }
 
-    /** The number of this target, within the 0 to 127 the format
-     *  reserves. */
+    /** The number of a target, 0 to {@link #LAST_TARGET}. */
     public static int number(Target target) {
         return switch (target) {
             case SetRegister set -> Chip.number(set.register());
@@ -318,10 +307,8 @@ public final class Tunes {
         };
     }
 
-    /** The name of this target: {@code setR0} to {@code setR13},
-     *  {@code setToneA} to {@code setNoiseC} for the targets of several
-     *  registers, and {@code syncToneA} to {@code syncVoiceC} for a tone
-     *  target and a voice target with {@code sync} set. */
+    /** The name of a target, as in {@code setR0}, {@code setToneA} or, for a
+     *  target with {@code sync} set, {@code syncToneA}. */
     public static String name(Target target) {
         return switch (target) {
             case SetRegister set -> "set" + set.register();
@@ -333,14 +320,14 @@ public final class Tunes {
         };
     }
 
-    /** The values one row of a source has for this target. */
+    /** The number of values in a source row for this target. */
     public static int columns(Target target) {
         return registers(target).size();
     }
 
     /**
-     * The maximum mapped value for each target register, in register
-     * order. Source lookup keys may be larger.
+     * The largest value each register of the target accepts, in order. A
+     * source can have larger values where a transformation maps them.
      */
     public static List<Integer> mosts(Target target) {
         return registers(target).stream().map(Chip::most).toList();
@@ -348,51 +335,50 @@ public final class Tunes {
 
     // ----------------------------------------------------------- a source
 
-    /** The values a row of the source: those of row 0, and 1 for a source
-     *  of no rows, which a form writes as a source of one value a row. */
+    /** The number of values in a row of the source. A source without rows
+     *  counts as 1, since a file then has one empty column for it. */
     public static int columns(Source source) {
         List<List<Integer>> rows = source.table().rows();
         return rows.isEmpty() ? 1 : rows.get(0).size();
     }
 
-    /** How many rows the source has. */
+    /** The number of rows of the source. */
     public static int size(Source source) {
         return size(source.table());
     }
 
-    /** The cut of the whole table of {@code source}, rows 0 to R - 1 of its
-     *  R rows (SPEC.md 3.7.1). A reader of a file of version 7 or before
-     *  reads every start with this cut. */
+    /** The cut with every row of the source (SPEC.md 3.7.1). Files up to
+     *  version 7 have no cuts, and each of their starts reads as this one. */
     public static Cut whole(Source source) {
         return new Cut(0, size(source) - 1);
     }
 
-    /** The rows a cut reads, its last row less its first plus 1, which
-     *  the reckoning of a source that plays once reads (SPEC.md 6.4). */
+    /** The number of rows of a cut. It is the length of a source that plays
+     *  once (SPEC.md 6.4). */
     public static int size(Cut cut) {
         return cut.last() - cut.first() + 1;
     }
 
-    /** The rows of one value each, one a value of {@code values}. */
+    /** Rows with one value each. */
     private static List<List<Integer>> single(List<Integer> values) {
         return values.stream().map(List::of).toList();
     }
 
-    /** A source of one value a row that repeats to {@code repeat}. */
+    /** A source with one value a row that repeats to row {@code repeat}. */
     public static Source repeating(String name, List<Integer> values, int repeat) {
         return new Source(name, repeating(single(values), repeat));
     }
 
-    /** A source of one value a row that plays once and stops its timer. */
+    /** A source with one value a row that plays once. */
     public static Source once(String name, List<Integer> values) {
         return new Source(name, once(single(values)));
     }
 
     // ----------------------------------------------------------- an effect
 
-    /** The cut a start or a change has, or null where it has none: a stop
-     *  has none, a start without one reads the whole table of its source,
-     *  and a change without one leaves the cut of the running effect. */
+    /** The cut of a start or a change, or null where it has none. A start
+     *  without a cut plays the whole source, and a change without one leaves
+     *  the cut as it is. */
     public static @Nullable Cut cut(Operation effect) {
         return switch (effect) {
             case Start start -> start.change().cut().orElse(null);
@@ -401,20 +387,19 @@ public final class Tunes {
         };
     }
 
-    /** The cut of a start of the tune: the cut it has, or the whole table
-     *  of its source where it has none, rows 0 to 0 for copy from frame
-     *  (SPEC.md 1.7, 3.7.1).
+    /** The cut a start plays: the one it has, or every row of its source
+     *  where it has none. For copy from frame that is row 0 (SPEC.md 1.7,
+     *  3.7.1).
      *
-     * @throws IllegalArgumentException where the start has no cut and its
-     *     source is outside the sources of the tune
-     */
+     *  @throws IllegalArgumentException where the start has no cut and the
+     *      tune has no source of its number */
     public static Cut cut(Tune tune, Start start) {
         return start.change().cut().orElseGet(() -> new Cut(0,
                 size(tune, start.source()) - 1));
     }
 
-    /** The parts the mapping of an operation lists, in register order: the
-     *  parts of a start or a change, and none for a stop. */
+    /** The mapping of a start or a change, in register order. For a stop it
+     *  is empty. */
     public static Map<Register, Integer> mapping(Operation effect) {
         return switch (effect) {
             case Start start -> ordered(start.change().mapping());
@@ -424,18 +409,17 @@ public final class Tunes {
     }
 
     /**
-     * The values a timer keeps: a target, a prescaler, a count and a part
-     * a register (SPEC.md 1.7). Before the first frame a timer keeps
-     * {@link #NONE}. At its frame each start sets the target it has, and
-     * each start and each change set the prescaler, the count and each
-     * part they have, deferred or not, on a running timer or an idle one;
-     * a stop and the wrap leave them as they are.
+     * The values that a timer keeps between operations: a target, a
+     * prescaler, a count and the part for each register (SPEC.md 1.7). A
+     * start or a change sets the ones it has in its frame, also where the
+     * start is deferred or the timer is idle. A stop and the repeat of the
+     * tune leave them as they are.
      */
     public record Kept(Optional<Target> target, Optional<Prescaler> prescaler,
                        OptionalInt count, Map<Register, Integer> parts) {
 
-        /** The values of a timer before the first frame: no target, no
-         *  prescaler, no count, and the identity for every register. */
+        /** The values of a timer before the first frame: the identity for
+         *  every register, and the rest empty. */
         public static final Kept NONE = new Kept(Optional.empty(), Optional.empty(),
                 OptionalInt.empty(), identity());
 
@@ -447,19 +431,19 @@ public final class Tunes {
             return Collections.unmodifiableMap(out);
         }
 
-        /** The part this timer keeps for {@code register}. */
+        /** The number of the transformation for {@code register}. */
         public int part(Register register) {
             Integer part = parts.get(register);
             return part == null ? IDENTITY : part;
         }
 
-        /** The parts this timer keeps for the registers of {@code target}, in
-         *  the order of the target. */
+        /** The numbers of the transformations for the registers of
+         *  {@code target}, in order. */
         public List<Integer> parts(Target target) {
             return registers(target).stream().map(this::part).toList();
         }
 
-        /** The values the timer keeps after {@code operation} on it. */
+        /** The values after {@code operation}. */
         public Kept after(Operation operation) {
             return switch (operation) {
                 case Start start -> new Kept(start.target().isPresent() ? start.target()
@@ -481,9 +465,8 @@ public final class Tunes {
         }
     }
 
-    /** The values each timer keeps after each row of {@code rows}, in row
-     *  order from row 0, the first pass: entry N has the values of every
-     *  timer after the operations of row N (SPEC.md 1.7). */
+    /** The values of every timer after each row, on the first pass through
+     *  the rows (SPEC.md 1.7). */
     public static List<Map<Timer, Kept>> kept(List<Row> rows) {
         List<Map<Timer, Kept>> out = new ArrayList<>();
         Map<Timer, Kept> now = new EnumMap<>(Timer.class);
@@ -501,18 +484,15 @@ public final class Tunes {
     }
 
     /**
-     * {@code tune} with each field of an operation that a timer keeps
-     * already left out (SPEC.md 1.7): a target, a prescaler, a count or a
-     * part of a start or a change equal to the value the timer keeps before
-     * the row, in the first pass and, at the row the tune repeats to and
-     * after it, in the loop, which enters the repeat row with the values the
-     * last row leaves; and the cut of a start that is the whole table of
-     * its source (3.7.1). A change left with no field and no reset is left
-     * out, and the row leaves that timer as it is. The prescaler and the
-     * count of a change at the repeat row stay, so a running effect meets
-     * the operation rule 1(d) reads. The values every timer keeps after
-     * each row are those of {@code tune}: a field left out equals the value
-     * kept.
+     * The same tune with fewer fields. An operation leaves out a target,
+     * prescaler, count or part that its timer keeps already, and a start
+     * leaves out a cut of the whole source (SPEC.md 1.7, 3.7.1). A change
+     * with no field and no reset left is dropped.
+     *
+     * <p>From the repeat row on, the value must be the same both on the first
+     * pass and in the loop, where the timer has the values of the last row. A
+     * change on the repeat row always has its prescaler and count, since rule
+     * 1(d) reads them there.
      */
     public static Tune lean(Tune tune) {
         List<Row> rows = tune.table().rows();
@@ -549,15 +529,16 @@ public final class Tunes {
                 tune.author(), tune.comments());
     }
 
-    /** {@code tune} with {@code author} and {@code comments} (SPEC.md 1.3). */
+    /** The tune with another author and other comments (SPEC.md 1.3). */
     static Tune credited(Tune tune, String author, String comments) {
         return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
                 tune.sources(), tune.transformations(), tune.table(), author, comments);
     }
 
-    /** {@code operation} with the fields {@code once} and {@code twice},
-     *  the values of the timer before the row in each pass, both keep left
-     *  out, or null for a change left with no field and no reset. */
+    /** {@code operation} without the fields that the timer keeps in both
+     *  passes. {@code once} has the values before the row on the first pass,
+     *  and {@code twice} in the loop. The result is null for a change without
+     *  any field or reset left. */
     private static @Nullable Operation lean(Tune tune, Operation operation, Kept once,
             Kept twice, boolean atRepeat) {
         return switch (operation) {
@@ -585,9 +566,8 @@ public final class Tunes {
         };
     }
 
-    /** {@code change} with its prescaler, its count and each part that both
-     *  {@code once} and {@code twice} keep left out; at the repeat row its
-     *  prescaler and its count stay. */
+    /** {@code change} without the fields that the timer keeps in both passes.
+     *  On the repeat row the prescaler and count stay. */
     private static Change lean(Change change, Kept once, Kept twice, boolean atRepeat) {
         Optional<Prescaler> prescaler = !atRepeat && change.prescaler().equals(once.prescaler())
                 && change.prescaler().equals(twice.prescaler())
@@ -607,23 +587,20 @@ public final class Tunes {
 
     // ---------------------------------------------------------- a mapping
 
-    /** Whether every part of {@code parts} is the identity, a list of none
-     *  included. */
+    /** Whether every part is the identity. An empty list is too. */
     public static boolean isIdentity(List<Integer> parts) {
         return parts.stream().allMatch(part -> part == IDENTITY);
     }
 
-    /** The entry of {@code transformation} at key {@code value}.
+    /** The value that {@code transformation} writes for {@code value}.
      *
-     * @throws IndexOutOfBoundsException if the transformation lacks that
-     *     key
-     */
+     *  @throws IndexOutOfBoundsException where the transformation is too
+     *      short for it */
     public static int written(Transformation transformation, int value) {
         return transformation.entries().get(value);
     }
 
-    /** The start of source {@code source} of the tune on {@code target},
-     *  through {@code mapping} under {@code cut}, setting every field. */
+    /** A start with every field set. */
     public static Start starting(int source, Target target, Prescaler prescaler, int count,
             boolean timerReset, boolean placeReset, boolean deferred,
             Map<Register, Integer> mapping, Cut cut) {
@@ -632,28 +609,26 @@ public final class Tunes {
                 timerReset, placeReset));
     }
 
-    /** A change of the prescaler and the count with its two resets, as a
-     *  retune of a file of version 12 reads. */
+    /** A change of the rate: the {@code retune} of files up to version 12. */
     public static Change retune(Prescaler prescaler, int count, boolean timerReset,
             boolean placeReset) {
         return new Change(Optional.of(prescaler), OptionalInt.of(count), Map.of(),
                 Optional.empty(), timerReset, placeReset);
     }
 
-    /** A change of the parts of {@code mapping}, both resets clear. */
+    /** A change of the mapping: the {@code remap} of files up to version 12. */
     public static Change remap(Map<Register, Integer> mapping) {
         return new Change(Optional.empty(), OptionalInt.empty(), mapping, Optional.empty(),
                 false, false);
     }
 
-    /** A change of the cut, both resets clear, as a recut of a file of
-     *  version 12 reads. */
+    /** A change of the cut: the {@code recut} of files up to version 12. */
     public static Change recut(Cut cut) {
         return new Change(Optional.empty(), OptionalInt.empty(), Map.of(),
                 Optional.of(cut), false, false);
     }
 
-    /** A bend: the count changes and both resets stay clear. */
+    /** A change of the count, without a reset, to bend a note. */
     public static Change bend(Prescaler prescaler, int count) {
         return retune(prescaler, count, false, false);
     }

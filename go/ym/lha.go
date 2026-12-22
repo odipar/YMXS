@@ -5,20 +5,16 @@ import (
 	"fmt"
 )
 
-// Unpacks the LHA archives that distributed .ym files come wrapped in,
-// entirely in memory.
+// This file unpacks an LHA archive in memory, since most .ym files are packed
+// (doc/ym.md 2.5).
 //
-// A port of the ST-Sound library's LZH depacker by Arnaud Carré, which is
-// based on LZH code by Haruhiko Okumura (1991) and Kerwin F. Medina
-// (1996). It reads a level-0 header, the kind in every distributed YM
-// archive, verifies its checksum, and inflates the -lh5- method; an -lh0-
-// member is stored uncompressed and copied out.
+// It is a port of the LZH depacker of the ST-Sound library by Arnaud Carré.
+// That is based on LZH code by Haruhiko Okumura (1991) and Kerwin F. Medina
+// (1996).
 //
-// This is plumbing and no part of the format. It is here so that a .ym
-// reads as distributed, without a separate unpacking step.
-//
-// YM archives contain exactly one member, so Unpack returns the first
-// member's data and ignores anything after it.
+// It reads a header of level 0 and checks its checksum. It supports the
+// methods -lh5-, and -lh0- for a file that is not compressed. Only the first
+// file in the archive is unpacked.
 
 const (
 	bufsize   = 4096
@@ -46,7 +42,7 @@ type lha struct {
 	bitcount  int
 	pending   int
 	pendingAt int
-	dry       int // the bytes read past the end of the member
+	dry       int // the bytes read past the end
 	window    [bufsize]byte
 
 	left      [2*nc - 1]int
@@ -61,23 +57,21 @@ type lha struct {
 	matchAt   int
 }
 
-// IsArchive is whether this is an LHA archive: any -lh?- method at offset
-// 2.
+// IsArchive reports whether this is an LHA archive, of any method.
 func IsArchive(data []byte) bool {
 	return len(data) >= 22 && data[0] != 0 &&
 		data[2] == '-' && data[3] == 'l' && data[4] == 'h' && data[6] == '-'
 }
 
-// errTruncated is a member that ends before its unpacked size, and errTable
-// a code table no packer writes (ym.md 3.1).
+// errTruncated is the error of a file that ends before its unpacked size, and
+// errTable that of a code table that is not valid (ym.md 3.1).
 var (
 	errTruncated = errors.New("LHA member is truncated")
 	errTable     = errors.New("LHA code table is damaged")
 )
 
-// Unpack unpacks the archive's first member. The error names the reason
-// where the header or the member is damaged or the method is one no YM
-// archive uses.
+// Unpack returns the first file of the archive, unpacked. The error has the
+// reason where the archive is damaged or has another method.
 func Unpack(archive []byte) ([]byte, error) {
 	if !IsArchive(archive) {
 		return nil, errors.New("not an LHA archive")
@@ -109,9 +103,9 @@ func Unpack(archive []byte) ([]byte, error) {
 	}
 
 	method := string(archive[2:7])
-	if method == "-lh0-" { // stored, not compressed
-		// the unpacked size is copied from the bytes after the header, so a
-		// larger one is a truncated member (ym.md 2.5)
+	if method == "-lh0-" { // not compressed
+		// the bytes are copied, so a size above the rest of the archive means
+		// that a part is missing (ym.md 2.5)
 		if originalSize > len(archive)-dataAt {
 			return nil, errTruncated
 		}
@@ -133,8 +127,8 @@ func little32(data []byte, at int) int {
 
 // -------------------------------------------------------------- inflate
 
-// inflate is the unpacked member. The result grows a slice at a time: the
-// size is a field of the archive, and a damaged one can be 2 GB.
+// inflate unpacks the file. The result grows in steps, since the size is a
+// field of the archive, and in a damaged one it can be 2 GB.
 func (l *lha) inflate(originalSize int) ([]byte, error) {
 	var result []byte
 	slice := make([]byte, dicsiz)
@@ -148,8 +142,8 @@ func (l *lha) inflate(originalSize int) ([]byte, error) {
 		if err := l.decode(n, slice); err != nil {
 			return nil, err
 		}
-		// The bit buffer is two bytes ahead of the last code, so a third
-		// byte past the end is one a code read.
+		// The bit buffer reads two bytes ahead, so only a third byte past the
+		// end is a byte that a code needed.
 		if l.dry > bitbufsiz/8 {
 			return nil, errTruncated
 		}
@@ -182,7 +176,7 @@ func (l *lha) fillbuf(n int) {
 			l.subbitbuf = int(l.window[l.pendingAt])
 			l.pendingAt++
 		} else {
-			l.subbitbuf = 0 // past the end: inflate reads the count
+			l.subbitbuf = 0 // inflate checks this
 			l.dry++
 		}
 		l.bitcount = 8
@@ -207,9 +201,10 @@ func (l *lha) initGetbits() {
 
 // ----------------------------------------------- Huffman table build
 
-// makeTable builds the table of a code from the lengths of its characters.
-// The lengths of a packer fill the 16-bit code space exactly, or all of them
-// are 0. Any other sum is a damaged member, and its codes run past the table.
+// makeTable builds the table for a code from the lengths of its symbols. In a
+// valid archive the codes fill the 16-bit code space exactly, or all lengths
+// are 0. Any other lengths are an error, as they would write outside the
+// table.
 func (l *lha) makeTable(nchar int, bitlen []byte, tablebits int, table []int) error {
 	var count [17]int
 	var weight [17]int
@@ -255,9 +250,8 @@ func (l *lha) makeTable(nchar int, bitlen []byte, tablebits int, table []int) er
 				table[i] = ch
 			}
 		} else {
-			// The code is longer than the table indexes: the tail bits
-			// walk a tree spliced into left/right. Which array a node
-			// lives in is part of the walk, so track it explicitly.
+			// A code longer than the index of the table continues in a tree,
+			// in left and right. array is the array of the current node.
 			code := start[length]
 			array := 0 // 0 table, 1 left, 2 right
 			index := code >> jutbits
@@ -475,7 +469,8 @@ func (l *lha) decodeP() int {
 	return j
 }
 
-// decode is one dictionary-sized slice of output; matches may carry over.
+// decode unpacks at most one dictionary of bytes. A match can continue in the
+// next call.
 func (l *lha) decode(count int, buffer []byte) error {
 	at := 0
 	for l.matchLeft > 0 {

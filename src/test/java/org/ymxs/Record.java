@@ -20,25 +20,22 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
 /**
- * The record of SPEC.md 7: the figures of a tune once, then one line a
- * frame. A recorder here reads the structure rather than the chip, since
- * the registers of a frame's line are those the row sets (7.4).
+ * Makes the record of SPEC.md 7: a header for the tune, and then a line for
+ * each frame. It reads the tune and does not need a chip, because a line has
+ * the registers that the row sets (7.4).
  *
- * <p>The recorder performs the frames and keeps the values each timer
- * keeps and the sync length of each voice through every pass, so a start
- * records the target, the prescaler, the count and the parts its timer
- * keeps after its row, and a frame the length of each voice after its row
- * (SPEC.md 1.6, 1.7, 7.4).
+ * <p>From frame to frame it remembers the values that each timer keeps and
+ * the sync length of each voice, also when the tune repeats (SPEC.md 1.6,
+ * 1.7).
  *
- * <p>{@link RecordTest} reads the example of 7.6 against it and the
- * conformance kit is written by it, so the clause, the example and the kit
- * move together.
+ * <p>{@link RecordTest} compares it with the example of 7.6, and the records
+ * of the conformance kit are written with it.
  */
 final class Record {
 
     private Record() {}
 
-    /** The first line of the record (7.3). */
+    /** The header (7.3). */
     static String first(Tune tune) {
         StringJoiner timers = new StringJoiner(",", "[", "]");
         for (Timer timer : Tunes.timers(tune)) {
@@ -46,8 +43,8 @@ final class Record {
         }
         StringJoiner sources = new StringJoiner(",", "[", "]");
         for (Source source : tune.sources()) {
-            // one list, the values of row 0 then those of row 1 and so on,
-            // which a source of one value a row reads as a value a row (7.3)
+            // one list with the values of row 0, then those of row 1, and so
+            // on (7.3)
             StringJoiner values = new StringJoiner(",", "[", "]");
             for (List<Integer> row : source.table().rows()) {
                 for (int value : row) {
@@ -59,7 +56,7 @@ final class Record {
                     + (repeat.isPresent() ? String.valueOf(repeat.getAsInt()) : "null")
                     + "}");
         }
-        // each transformation the list of its entries in key order (7.3)
+        // each transformation is the list of its entries (7.3)
         StringJoiner transformations = new StringJoiner(",", "[", "]");
         for (Transformation transformation : tune.transformations()) {
             StringJoiner entries = new StringJoiner(",", "[", "]");
@@ -73,18 +70,17 @@ final class Record {
                 + "}";
     }
 
-    /** The line of a frame that reads {@code row} (7.4), {@code kept} the
-     *  values each timer keeps before it and {@code steps} the sync length
-     *  of each voice before it, which the frame sets. */
+    /** The line of a frame (7.4). {@code kept} has the values that each timer
+     *  keeps before the row, and {@code steps} the sync length of each voice.
+     *  The frame updates both. */
     private static String frame(Tune tune, Row row, Map<Timer, Kept> kept,
                                 Map<Voice, Integer> steps) {
         StringJoiner writes = new StringJoiner(",", "{", "}");
         for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
             writes.add("\"" + Chip.number(one.getKey()) + "\":" + one.getValue());
         }
-        // the voices the row syncs in voice order, where it syncs one, and
-        // the voices whose sync length after the row is other than 1, with
-        // the length, where there is one (7.4)
+        // the voices that the row syncs, and those with a sync length other
+        // than 1 after the row; each is left out where there are none (7.4)
         StringJoiner syncs = new StringJoiner(",", "[", "]");
         StringJoiner lengths = new StringJoiner(",", "{", "}");
         for (Voice voice : Voice.values()) {
@@ -113,8 +109,7 @@ final class Record {
                 + ",\"e\":" + operations + "}";
     }
 
-    /** The timers of a claim or a restore, each its letter, in timer order
-     *  (7.4). */
+    /** The timers of a claim or a restore, each as its letter (7.4). */
     private static String letters(Set<Timer> timers) {
         StringJoiner out = new StringJoiner(",", "[", "]");
         for (Timer timer : timers) {
@@ -123,10 +118,9 @@ final class Record {
         return out.toString();
     }
 
-    /** The object of an operation, as the table of 7.4 lists it, {@code
-     *  after} the values its timer keeps after it: a start records every
-     *  field, the target, the prescaler, the count and the parts those its
-     *  timer keeps, and a change the fields it has and its two resets. */
+    /** An operation (7.4). {@code after} has the values that its timer keeps
+     *  after it. A start has all of them in the record, and a change only the
+     *  fields that it sets, with its two resets. */
     private static String operation(Tune tune, Operation effect, Kept after) {
         return switch (effect) {
             case Start start -> "{\"start\":{\"target\":\""
@@ -161,10 +155,8 @@ final class Record {
     }
 
     /**
-     * The mapping of a start: 0 where the part of every register of its
-     * target is the identity, and otherwise an array of those parts in the
-     * register order of the target, 0 the identity and n transformation n
-     * (7.4).
+     * The mapping of a start: 0 where every part is the identity, and
+     * otherwise an array with the part of each register of its target (7.4).
      */
     private static String parts(List<Integer> parts) {
         if (Tunes.isIdentity(parts)) {
@@ -177,9 +169,8 @@ final class Record {
         return out.toString();
     }
 
-    /** The mapping of a change: an object of the parts it lists, keyed by
-     *  register number as text in ascending order, each with its
-     *  transformation number (7.4). */
+    /** The mapping of a change: an object with the part of each register that
+     *  it lists, by the number of the register (7.4). */
     private static String mapping(Map<Register, Integer> mapping) {
         StringJoiner out = new StringJoiner(",", "{", "}");
         for (Map.Entry<Register, Integer> one : Tunes.ordered(mapping).entrySet()) {
@@ -188,17 +179,15 @@ final class Record {
         return out.toString();
     }
 
-    /** One pass of the tune: the first line, then a frame a row (4.2). */
+    /** The header and one pass of the tune, a line for each row (4.2). */
     static List<String> record(Tune tune) {
         return record(tune, 1 + Tunes.size(tune.table()));
     }
 
     /**
-     * The first line and {@code lines} minus one frames (7.5): the rows in
-     * order, then the rows from the repeat row again for a tune that
-     * repeats, and the line of the frame after the end for one that plays
-     * once, where the record ends. The values each timer keeps and the
-     * sync length of each voice run on through the wrap.
+     * The first {@code lines} lines of the record (7.5). A tune that repeats
+     * goes on from its repeat row. One that plays once has a line for the
+     * frame after its end, and the record ends there.
      */
     static List<String> record(Tune tune, int lines) {
         List<Row> rows = new ArrayList<>();

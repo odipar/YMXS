@@ -12,9 +12,8 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// The packed dump of the test resources is the tune doc/tunes/circus.json
-// records: the archive unpacks, the dump reads, and the reading is the
-// tune the documents carry.
+// The packed dump of the test resources converts to the tune in
+// doc/tunes/circus.json.
 func TestAPackedDumpReadsToTheTuneTheDocumentsRecord(t *testing.T) {
 	packed, err := os.ReadFile("../../src/test/resources/packed.ym")
 	if err != nil {
@@ -49,12 +48,11 @@ func TestWhatIsNotADumpIsRefused(t *testing.T) {
 	}
 }
 
-// ym5 is a YM5! dump of these frames, a record of sixteen registers a
-// frame.
+// ym5 returns a YM5! dump with these frames, stored by frame.
 func ym5(frames [][16]byte) []byte {
 	out := []byte("YM5!LeOnArD!")
 	out = binary.BigEndian.AppendUint32(out, uint32(len(frames)))
-	out = binary.BigEndian.AppendUint32(out, 0) // records, not vectors
+	out = binary.BigEndian.AppendUint32(out, 0) // stored by frame
 	out = binary.BigEndian.AppendUint16(out, 0) // no sample
 	out = binary.BigEndian.AppendUint32(out, 2000000)
 	out = binary.BigEndian.AppendUint16(out, 50)
@@ -67,10 +65,10 @@ func ym5(frames [][16]byte) []byte {
 	return append(out, "End!"...)
 }
 
-// ym-to-ymxs writes this version, every start leaving the parts its timer
-// keeps, the identity for every register (tools.md 9.1, ym.md 7.4): a
-// square wave of a YM5! dump is a start that selects its source by number,
-// the tune has no transformations, and its timers have no mapping.
+// The tune of a dump has no transformations. Every start leaves the mapping
+// as it is, which is the identity for every register, so no timer has a
+// mapping (tools.md 9.1, ym.md 7.4). Here a YM5! dump has a square wave,
+// whose start selects its source by number.
 func TestEveryStartOfADumpLeavesTheIdentity(t *testing.T) {
 	var square [16]byte
 	square[1] = 0x10 // the first slot on voice A
@@ -108,9 +106,9 @@ func TestEveryStartOfADumpLeavesTheIdentity(t *testing.T) {
 	}
 }
 
-// A tune repeats to the loop frame of the dump, the last row included, and
-// to row 0 where that is past the last row; a caller fixes a row of the
-// dump, or none for a tune that plays once (ym.md 8.2, 8.3).
+// A tune repeats to the loop frame of the dump, which can be the last row,
+// and to row 0 where that is past the last row. A caller can select another
+// row, or none for a tune that plays once (ym.md 8.2, 8.3).
 func TestTheRowATuneRepeatsToIsARowOfTheDump(t *testing.T) {
 	data := ym5(make([][16]byte, 8))
 	for _, one := range []struct {
@@ -148,8 +146,9 @@ func TestTheRowATuneRepeatsToIsARowOfTheDump(t *testing.T) {
 	}
 }
 
-// The slots of a sinus and those of a sample outside the dump are two
-// counts, and their sum is the slots not read (ym.md 9).
+// The slots with a sinus and those with a sample that the dump does not have
+// are counted separately, and their sum is the number of dropped slots (ym.md
+// 9).
 func TestASinusAndAMissingSampleAreTwoCounts(t *testing.T) {
 	var sinus, sample [16]byte
 	sinus[1], sinus[6], sinus[14] = 2<<6|1<<4, 1<<5, 100

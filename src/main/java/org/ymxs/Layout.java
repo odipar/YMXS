@@ -6,38 +6,34 @@ import com.fasterxml.jackson.core.util.Instantiatable;
 import java.io.IOException;
 
 /**
- * Where the JSON form breaks a line. The library writes the JSON; this
- * class fixes the whitespace alone.
+ * Decides where a line of the JSON file ends (json.md 9). The library writes
+ * the rest.
  *
- * <p>Its purpose is reading. A tune's fixed figures are at the top of
- * the tune, and each column is on one line, so a register's values are
- * read across a line and the columns are compared down the file. A long
- * column wraps at {@link #WRAP} values, within the width of a screen.
- *
- * <p>The rule is depth. The outer structures break their lines: the file,
- * a tune, its `rows`, its timers. What is inside those is one item a
- * line: a column, a source. An object a member of a timer, its mapping,
- * is a column a register, and breaks its lines as a timer does.
+ * <p>The aim is a file that is easy to read. The file, a tune, its
+ * {@code rows} and its timers have each field on a separate line. A column is
+ * on one line, or on several of {@link #WRAP} values, so that the values of a
+ * register are next to each other and the columns are below each other. The
+ * mapping of a timer has a line for each column too.
  */
 final class Layout implements PrettyPrinter, Instantiatable<Layout> {
 
-    /** Arrays this deep and shallower put each value on a separate line:
-     *  the tunes, the sources. */
+    /** The arrays up to this depth have each value on a separate line: the
+     *  tunes and the sources. */
     private static final int ARRAYS = 4;
 
-    /** Objects this deep and shallower put each field on a separate
-     *  line: the file, a tune, and a tune's columns. */
+    /** The objects up to this depth have each field on a separate line: the
+     *  file, a tune, and the columns of a tune. */
     private static final int OBJECTS = 4;
 
-    /** Values on one line of a column before it wraps. */
+    /** The number of values on a line of a column. */
     private static final int WRAP = 20;
 
     private static final String INDENT = "  ";
 
     private int depth;
     private final int[] written = new int[128];
-    // whether the value open at each depth is an object, and whether that
-    // object breaks its lines
+    // for each depth, whether the open value is an object, and whether that
+    // object has each field on a separate line
     private final boolean[] object = new boolean[128];
     private final boolean[] breaks = new boolean[128];
 

@@ -2,56 +2,48 @@ package ym
 
 import "github.com/odipar/ymxs/go/ymxs"
 
-// Slot is one of the two effect slots in a dump's frame, read as the sound
-// it produces: a kind, the voice it sounds on, the register its ticks
-// write, the value its source is built from, and the timer's rate.
+// Slot is one of the two effect slots of a frame (doc/ym.md 4).
 //
-// YM6 files each slot's kind in bits 7 and 6 of the register it is filed
-// in. YM5 defines no kind bits: its first slot is a square wave and its
-// second a recording. A slot whose prescaler or count is 0 is one no
-// player runs.
+// In a YM6 dump bits 7 and 6 of the code have the kind of the effect. In a
+// YM5 dump the first slot is always a square wave and the second a recording.
 type Slot struct {
 	Kind      int            // None, Square, Recording, Sinus or Buzzer
-	Voice     int            // 0, 1 or 2, the voice it sounds on
-	Target    ymxs.Register  // the register its ticks write
-	Data      int            // a level, or a sample number, or a shape
-	Prescaler ymxs.Prescaler // the timer's first divisor
-	Count     int            // the timer's second divisor
+	Voice     int            // the voice, 0 to 2
+	Target    ymxs.Register  // the register that the ticks write
+	Data      int            // a level, a sample or an envelope shape
+	Prescaler ymxs.Prescaler // the prescaler of the timer
+	Count     int            // the count of the timer
 }
 
-// None is a slot no player runs.
+// None is a slot that is off.
 const None = 0
 
-// Square is a square wave on a volume register: a level and a silence at
-// the timer's rate, known as a SID voice.
+// Square is a square wave on a volume register, known as a SID voice.
 const Square = 1
 
-// Recording is a recording through a volume register, known as a
-// digidrum.
+// Recording is a sample on a volume register, known as a digidrum.
 const Recording = 2
 
-// Sinus is a shape this reader cannot read: the player it was written for
-// runs an empty handler for it.
+// Sinus is a sinus. This importer drops it: the original player does not play
+// it either.
 const Sinus = 3
 
-// Buzzer is the envelope restarted at the timer's rate, known as a sync
-// buzzer.
+// Buzzer is the envelope restarted at every tick, known as a sync buzzer.
 const Buzzer = 4
 
-// Empty is a slot no player runs.
+// Empty is a slot that is off.
 var Empty = Slot{Kind: None, Voice: 0, Target: ymxs.R0, Data: 0,
 	Prescaler: ymxs.By4, Count: 1}
 
-// On is whether a player runs this slot.
+// On reports whether the slot has an effect.
 func (s Slot) On() bool {
 	return s.Kind != None
 }
 
-// filed is the registers a slot is filed in: its code, its prescaler and
-// its count.
+// filed is the registers of each slot: its code, its prescaler and its count.
 var filed = [2][3]int{{1, 6, 14}, {3, 8, 15}}
 
-// Slots is the two slots of one frame.
+// Slots returns the two slots of a frame.
 func Slots(song Song, frame int) [2]Slot {
 	ym6 := song.Format == "YM6!"
 	r := song.Values

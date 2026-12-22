@@ -18,8 +18,8 @@ import (
 
 var tunes = []string{"circus", "digidrum", "example", "retrigger", "turrican-2", "two-tunes"}
 
-// The two forms write the same tune, so a tune that crosses to the tables
-// and back is the JSON it was.
+// A tune that is written as CSV and read again is the same tune, as its JSON
+// shows.
 func TestATuneCrossesToTheTablesAndBack(t *testing.T) {
 	for _, named := range tunes {
 		said, err := os.ReadFile("../../doc/tunes/" + named + ".json")
@@ -45,9 +45,9 @@ func TestATuneCrossesToTheTablesAndBack(t *testing.T) {
 	}
 }
 
-// saved is the file as a spreadsheet saves it (csv.md 1.2 to 1.4): a byte
-// order mark, each line filled with commas to the cells of the longest, and
-// a carriage return before each line feed.
+// saved returns the file as a spreadsheet saves it: with a byte order mark,
+// with commas that make every line as long as the longest, and with a
+// carriage return before each line feed (csv.md 1.2 to 1.4).
 func saved(said string) string {
 	lines := strings.Split(strings.TrimSuffix(said, "\n"), "\n")
 	most := 0
@@ -65,9 +65,9 @@ func saved(said string) string {
 	return out
 }
 
-// Each tune reads as it was from the file a spreadsheet saved, and an
-// unnamed transformation and an unnamed source that plays once, each a row
-// of empty cells, are rows of it (csv.md 2.1).
+// A file that a spreadsheet saved reads as the same tune. A transformation
+// without a name, and a source without a name that plays once, are rows with
+// only commas there (csv.md 2.1).
 func TestAFileASpreadsheetSavedReadsAsTheFileItOpened(t *testing.T) {
 	unnamed := fade()
 	unnamed.Tunes[0].Transformations[0].Name = ""
@@ -102,8 +102,7 @@ func TestAFileASpreadsheetSavedReadsAsTheFileItOpened(t *testing.T) {
 	}
 }
 
-// A byte order mark at the start of a file is skipped (csv.md 1.2), one
-// mark alone.
+// One byte order mark at the start of a file is skipped (csv.md 1.2).
 func TestAByteOrderMarkAtTheStartIsSkipped(t *testing.T) {
 	said, err := csv.Write(fade())
 	if err != nil {
@@ -121,7 +120,7 @@ func TestAByteOrderMarkAtTheStartIsSkipped(t *testing.T) {
 	}
 }
 
-// The tables of doc/tunes/circus.csv are the tables this writes.
+// doc/tunes/circus.csv is written exactly as it is in the repository.
 func TestTheDocumentsTablesAreTheTablesThisWrites(t *testing.T) {
 	said, err := os.ReadFile("../../doc/tunes/circus.json")
 	if err != nil {
@@ -169,8 +168,8 @@ func TestALineOfCellsReadsBackTheCellsItHasInIt(t *testing.T) {
 	}
 }
 
-// A heading line names the table alone, and the line after it names the
-// columns, so a column name is over the cells it names.
+// The name of a block and the names of its columns are on two lines, so that
+// in a spreadsheet each name is above its column.
 func TestAHeadingNamesTheTableAndTheLineAfterItTheColumns(t *testing.T) {
 	tables, err := os.ReadFile("../../doc/tunes/circus.csv")
 	if err != nil {
@@ -202,8 +201,8 @@ func TestAHeadingNamesTheTableAndTheLineAfterItTheColumns(t *testing.T) {
 	}
 }
 
-// A file of the form this replaced, and a table whose name is its last
-// line, are both named rather than read as something else.
+// Two errors: a file with the name and the columns on one line, as an old
+// version had them, and a file that ends after the name of a block.
 func TestAHeadingThisDoesNotReadIsNamed(t *testing.T) {
 	for _, one := range []struct {
 		said string
@@ -225,9 +224,8 @@ func TestAHeadingThisDoesNotReadIsNamed(t *testing.T) {
 	}
 }
 
-// TestASourceOfSeveralValuesCrossesTheForms is a tune with a source of
-// three values a row: it crosses to the tables and back, and the value
-// block names value1, value2 and value3 (csv.md 3.6).
+// A tune with a source of three values a row reads back as it was, and its
+// value block has the columns value1, value2 and value3 (csv.md 3.6).
 func TestASourceOfSeveralValuesCrossesTheForms(t *testing.T) {
 	said := `{"format":"ymxs","version":4,"tunes":[{"title":"","composer":"",
 		"writer":"t","rate":50,"rows":2,"repeat":0,
@@ -259,9 +257,8 @@ func TestASourceOfSeveralValuesCrossesTheForms(t *testing.T) {
 	}
 }
 
-// A file of version 3 has one value a row in every source and a target of
-// 0 to 13 (json.md 2.4): such a file reads, and a row of several values or
-// a target above 13 in one is an error of the form, one line of csv.md 5.1.
+// A file of version 3 can only have sources with one value a row and targets
+// 0 to 13. Anything else is an error of the form (json.md 2.4, csv.md 5.1).
 func TestAFileOfTheVersionBeforeThisOneReadsItsShapes(t *testing.T) {
 	three := `### multi
 format,version,tunes
@@ -302,9 +299,8 @@ row,shape,source,target,prescaler,count,timerReset,placeReset
 	}
 }
 
-// A text with a line feed or a carriage return in it is an error of the
-// writing, and the error is the one line of tools.md 7.4: the text with
-// each line feed as the two characters \n and each carriage return as \r.
+// A text with a line feed or a carriage return cannot be written. The error
+// is one line, with \n or \r in their place (tools.md 7.4).
 func TestATextWithALineFeedIsAnErrorOfTheWriting(t *testing.T) {
 	said, err := os.ReadFile("../../doc/tunes/example.json")
 	if err != nil {
@@ -328,8 +324,8 @@ func TestATextWithALineFeedIsAnErrorOfTheWriting(t *testing.T) {
 	}
 }
 
-// example is a block of a document under its clause, after the fence that
-// opens it.
+// example returns the block of a document that comes after this clause and
+// this opening fence.
 func example(t *testing.T, named, clause, fence string) string {
 	t.Helper()
 	said, err := os.ReadFile("../../doc/" + named)
@@ -344,8 +340,8 @@ func example(t *testing.T, named, clause, fence string) string {
 	return found[1]
 }
 
-// The example of csv.md 8 is the tables this writes for the example of
-// json.md 10, of version 15, and they read back to that JSON.
+// The example of json.md 10, written as CSV, is the example of csv.md 8. It
+// reads back as that JSON.
 func TestTheExampleOfTheDocumentIsTheTablesThisWrites(t *testing.T) {
 	json := example(t, "json.md", "10.1", "```json")
 	tables := example(t, "csv.md", "8.1", "```")
@@ -374,8 +370,8 @@ func TestTheExampleOfTheDocumentIsTheTablesThisWrites(t *testing.T) {
 	}
 }
 
-// volume is the transformation Vn of SPEC.md 3.6.5: 16 entries, entry k is
-// k × n divided by 15, for the keys 0 to 15.
+// volume returns the transformation Vn of SPEC.md 3.6.5: 16 entries, where
+// entry k is k × n / 15.
 func volume(n int) ymxs.Transformation {
 	entries := make([]int, 16)
 	for k := range entries {
@@ -384,9 +380,10 @@ func volume(n int) ymxs.Transformation {
 	return ymxs.Transformation{Name: fmt.Sprintf("V%02d", n), Entries: entries}
 }
 
-// fade is a deferred start of a note on setVoiceA, its volume R8 through
-// V15, then a bend, two changes of the part of its volume, V05 then the
-// identity, then a stop. The tune lists the note, V15 and V05.
+// fade returns a tune with a deferred start of a note on setVoiceA with V15
+// for its volume, R8, a change of the count, two changes of the part of its
+// volume, to V05 and to the identity, and a stop. The lists of the tune have
+// the note, V15 and V05.
 func fade() ymxs.Multi {
 	note := ymxs.Source{Name: "a note", Table: ymxs.Repeating([][]int{{163, 2, 15},
 		{142, 12, 12}}, 0)}
@@ -407,11 +404,11 @@ func fade() ymxs.Multi {
 			volume(5)}, Table: ymxs.Repeating(rows, 0)})
 }
 
-// A tune through transformations crosses to the tables and back: a
-// transformation block and an entry block of a row line an entry for each
-// transformation, 16 for each volume here, in number order after the
-// sources; the mapping cell a pair rN:k for each part the row sets, and
-// empty at a change of the count and a stop (csv.md 3.1, 3.9, 6.3).
+// A tune with transformations reads back as it was. After the sources each
+// transformation has a transformation block and an entry block, here of 16
+// rows, in the order of the numbers. A mapping cell has a pair rN:k for each
+// part that the row sets, and is empty for a change of the count and for a
+// stop (csv.md 3.1, 3.9, 6.3).
 func TestATuneThroughTransformationsCrossesToTheTablesAndBack(t *testing.T) {
 	multi := fade()
 	written, err := csv.Write(multi)
@@ -444,11 +441,9 @@ func TestATuneThroughTransformationsCrossesToTheTablesAndBack(t *testing.T) {
 	}
 }
 
-// A reader reads a transformation of any number of entries, 0 included:
-// an entry block of E row lines is E entries, and a count outside 1 to 256
-// is an error of the structure, the line the check reports after the
-// reading, under the number of the transformation (csv.md 3.12, SPEC.md
-// 1.11, 1.12 item 2.3).
+// A reader accepts any number of entries, also 0. One outside 1 to 256 is an
+// error of the structure, which the check reports with the number of the
+// transformation (csv.md 3.12, SPEC.md 1.11, 1.12 item 2.3).
 func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	for _, e := range []int{0, 16, 256, 257} {
 		multi := fade()
@@ -482,11 +477,10 @@ func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	}
 }
 
-// In a file of version 6 or before a reader skips a mapping column and
-// reads every start with the identity for every register of its target; a
-// transformation or an
-// entry block there is a block of any other name, its cells unread, and
-// shape 3 is an error of the form (csv.md 3.10, 4.1 step 5, 5.1).
+// Up to version 6 the mapping column is skipped, and every start has the
+// identity for every register of its target. A transformation or an entry
+// block is an unknown block there, and its cells are not read. Shape 3 is an
+// error of the form (csv.md 3.10, 4.1 step 5, 5.1).
 func TestAFileOfVersion6SkipsTheMappingAndHasNoTransformationBlock(t *testing.T) {
 	written, err := csv.Write(fade())
 	if err != nil {
@@ -498,7 +492,8 @@ func TestAFileOfVersion6SkipsTheMappingAndHasNoTransformationBlock(t *testing.T)
 	if from < 0 || to < from {
 		t.Fatal("the tables have transformation blocks before the registers")
 	}
-	// the blocks of the transformations cut, then an entry block in their place
+	// without the transformation blocks, and then with an entry block in
+	// their place
 	cut := six[:from] + six[to:]
 	entry := six[:from] + "### entry\nkey,entry\n0,x\n\n" + six[to:]
 	remapless := strings.Replace(cut, "2,3,,,,,,,,0 0 2,,\n3,3,,,,,,,,0,,\n", "", 1)
@@ -532,12 +527,12 @@ func TestAFileOfVersion6SkipsTheMappingAndHasNoTransformationBlock(t *testing.T)
 	}
 }
 
-// Each error of the form of a transformation and a mapping is its line of
-// csv.md 5.1: a mapping cell verified as whole numbers, one or more, then
-// of several a number other than 0 among them, then each 0 to M; CELL the
-// cell as read; then, after the cells, the first mapping of another number
-// of parts than a target of its timer reads, before the unused
-// transformations. The tables are of version 12, where a remap is shape 3.
+// The errors of a transformation and a mapping in version 12, where a remap
+// is shape 3 (csv.md 5.1). A mapping cell must have whole numbers, one of
+// several must not be 0, and each must be 0 to M. The message has the cell as
+// it is in the file. After the cells comes the first mapping with another
+// number of parts than a target on its timer needs, and then the
+// transformations that no row uses.
 func TestAnErrorOfTheFormOfAMappingIsItsLine(t *testing.T) {
 	tables, err := csv.Write(fade())
 	if err != nil {
@@ -602,8 +597,8 @@ func TestAnErrorOfTheFormOfAMappingIsItsLine(t *testing.T) {
 	}
 }
 
-// A transformation name with a line feed in it is an error of the
-// writing, as a source name is (tools.md 7.4).
+// A transformation whose name has a line feed cannot be written, and neither
+// can such a source (tools.md 7.4).
 func TestATransformationNameWithALineFeedIsAnErrorOfTheWriting(t *testing.T) {
 	multi := fade()
 	multi.Tunes[0].Transformations[0].Name = "V\n15"
@@ -614,8 +609,8 @@ func TestATransformationNameWithALineFeedIsAnErrorOfTheWriting(t *testing.T) {
 	}
 }
 
-// A transformation of the empty name is a row line of "", since a reader
-// skips a blank line, and crosses back (csv.md 2.5, 6.4).
+// A transformation with an empty name is the row "", since a reader skips an
+// empty line. It reads back as it was (csv.md 2.5, 6.4).
 func TestATransformationOfTheEmptyNameCrossesBack(t *testing.T) {
 	multi := fade()
 	multi.Tunes[0].Transformations[0].Name = ""
@@ -635,12 +630,11 @@ func TestATransformationOfTheEmptyNameCrossesBack(t *testing.T) {
 	}
 }
 
-// The name of a source or of a transformation in a reported line has each
-// carriage return as the two characters \r, so the line is one line
-// (SPEC.md 1.12, csv.md 5.1): in the prefix of a transformation, in the
-// lines of an unstarted source and an unused transformation of a file of
-// version 12, and in the line of a source of two shapes. A line feed ends a
-// line of this form (csv.md 1.2), so a name read from one has none in it.
+// A carriage return in the name of a source or a transformation is written as
+// \r, so that a message is always one line (SPEC.md 1.12, csv.md 5.1). The
+// cases are an error of a transformation, a source and a transformation that
+// no row uses in version 12, and a source with rows of different lengths. A
+// name in CSV cannot have a line feed, which ends the line (csv.md 2.6).
 func TestANameInAReportedLineIsOneLine(t *testing.T) {
 	written, err := csv.Write(fade())
 	if err != nil {
@@ -673,8 +667,8 @@ func TestANameInAReportedLineIsOneLine(t *testing.T) {
 	}
 }
 
-// White space is the Unicode property White_Space (csv.md 1.3), and a
-// whole number is of the digits 0 to 9 (1.7).
+// White space is as Unicode defines it, and a number has only the digits 0 to
+// 9 (csv.md 1.3, 1.7).
 func TestWhiteSpaceIsThePropertyWhiteSpaceAndADigitIs0To9(t *testing.T) {
 	written, err := csv.Write(fade())
 	if err != nil {
@@ -700,9 +694,9 @@ func TestWhiteSpaceIsThePropertyWhiteSpaceAndADigitIs0To9(t *testing.T) {
 	}
 }
 
-// cuts is a tune of a start of a wave of six rows under the cut of rows 1
-// to 3, a change of the cut to rows 2 to 5, and a stop: the tune of the Java
-// tree's TextTest.cuts.
+// cuts returns a tune that starts a wave of six rows with a cut of rows 1 to
+// 3, changes the cut to rows 2 to 5, and stops. It is the tune of the Java
+// TextTest.cuts.
 func cuts() ymxs.Multi {
 	wave := ymxs.RepeatingSource("wave", []int{0, 5, 10, 15, 10, 5}, 0)
 	rows := []ymxs.Row{
@@ -717,11 +711,10 @@ func cuts() ymxs.Multi {
 		Sources: []ymxs.Source{wave}, Table: ymxs.Once(rows)})
 }
 
-// The cut of a start and of a change are the cells first and last, empty
-// where the row leaves the cut (csv.md 3.9); a file of version 7 has no cut,
-// and a reader reads every start under the whole table of its source and a
-// shape of 4 as an error of the form, where a file of version 8 reads the
-// cells (csv.md 3.10, 5.1).
+// The cut of a start or a change is in the cells first and last, which are
+// empty where the row leaves the cut as it is (csv.md 3.9). A file of version
+// 7 has no cuts, so every start plays its whole source, and shape 4 is an
+// error of the form. Version 8 has them (csv.md 3.10, 5.1).
 func TestACutAndARecutCrossTheTables(t *testing.T) {
 	written, err := csv.Write(cuts())
 	if err != nil {
@@ -777,9 +770,8 @@ func TestACutAndARecutCrossTheTables(t *testing.T) {
 	}
 }
 
-// thirteen is a tune of version 13 in this form: a start of a square on R8 at
-// row 0, a change of the count at row 1, and a stop at row 2, the tune of the
-// Java tree's CsvTest.
+// thirteen is a tune of version 13: row 0 starts a square on R8, row 1
+// changes the count, and row 2 stops. The Java CsvTest has the same tune.
 const thirteen = `### multi
 format,version,tunes
 ymxs,13,1
@@ -808,11 +800,11 @@ row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,l
 2,,,,,,,,,,,1
 `
 
-// A row line of version 13 starts where source is filled, stops where stop is
-// 1, changes where another cell is filled, and leaves the timer where every
-// cell is empty, replacing an earlier row line of that row; an absent column
-// is an empty cell in every row line, and a shape column is one a reader
-// skips (csv.md 3.9, 3.10). A timer block has every column.
+// In version 13 a line is a start where source is filled, a stop where stop
+// is 1, a change where any other cell is filled, and otherwise leaves the
+// timer as it is. A column that is not in the file counts as empty in every
+// line. shape is an unknown column, and is skipped (csv.md 3.9, 3.10). Where
+// a row has two lines the last one counts. Here the block has every column.
 func TestARowLineOfVersion13StartsChangesStopsOrLeavesTheTimer(t *testing.T) {
 	read, err := csv.Read(thirteen)
 	if err != nil {
@@ -860,12 +852,11 @@ func TestARowLineOfVersion13StartsChangesStopsOrLeavesTheTimer(t *testing.T) {
 	}
 }
 
-// Each error of the form of a row line of version 13 is its line, the cells
-// read in the order of csv.md 3.9, then the row line (csv.md 3.10, 5.1). A
-// start of an empty target cell runs on the target its timer keeps, and a
-// source and a part are read into the structure as they are, so one outside
-// the lists of the tune is an error of the structure (SPEC.md 1.11). The
-// lines are those of the Java tree's CsvTest.
+// The errors of a line in version 13. First each cell is checked, in the
+// order of csv.md 3.9, and then the line as a whole (csv.md 3.10, 5.1). A
+// start with an empty target uses the one that its timer keeps. The number of
+// a source or a transformation that the tune does not have is an error of the
+// structure (SPEC.md 1.11). The lines are those of the Java CsvTest.
 func TestEachErrorOfARowLineOfVersion13IsItsLine(t *testing.T) {
 	pairs := ", and this form requires pairs rN:k"
 	cases := []struct{ from, to, line string }{
@@ -917,10 +908,10 @@ func TestEachErrorOfARowLineOfVersion13IsItsLine(t *testing.T) {
 	}
 }
 
-// A start of version 13 with an empty target cell runs on the target its
-// timer keeps, and leaves the cell empty where it is written; a source no
-// row starts and a transformation no row maps through are in the tune, in
-// block order, and cross back (csv.md 3.9, SPEC.md 1.9).
+// A start with an empty target cell uses the one that its timer keeps, and is
+// written with an empty cell too. A source that no row starts and a
+// transformation that no row uses are part of the tune, and read back as they
+// were (csv.md 3.9, SPEC.md 1.9).
 func TestAStartOfNoTargetAndAnUnstartedSourceCrossTheTables(t *testing.T) {
 	again := strings.Replace(thirteen, "2,,,,,,,,,,,1", "2,1,,,,,,,,,,", 1)
 	read, err := csv.Read(again)
@@ -957,12 +948,12 @@ func TestAStartOfNoTargetAndAnUnstartedSourceCrossTheTables(t *testing.T) {
 	}
 }
 
-// twelve is a tune of version 12 in this form: a rest, a note and a second
-// note equal to the first, V05 then V15, a start of the note on setVoiceA
-// through V15 on its volume at row 0 on Timer B and a remap through V05 at
-// row 2, a start of the second note on setVoiceC at row 1 on Timer C, a
-// start of the rest on setVoiceB at row 3 on Timer A, and a remap at row 2 on
-// Timer D, where no row starts a source.
+// twelve returns a tune of version 12. Its sources are a rest, a note, and a
+// second note equal to the first, and its transformations V05 and V15. Row 0
+// starts the note on setVoiceA on Timer B, with V15 for its volume, and row 2
+// has a remap to V05. Row 1 starts the second note on setVoiceC on Timer C,
+// and row 3 the rest on setVoiceB on Timer A. Row 2 also has a remap on Timer
+// D, which has no starts.
 func twelve() string {
 	entries := func(n int) string {
 		var lines []string
@@ -989,13 +980,11 @@ func twelve() string {
 		"### timerD\n" + columns + "2,3,,,,,,,,1,,\n"
 }
 
-// A file of version 12 reads into the lists of SPEC.md 1.9 of version 12:
-// the sources in first-start order, two equal sources one, and the
-// transformations in first-use order. A start sets the part of every
-// register of its target, part i of its mapping for register i, and a
-// remap the part of each register of the target of each start on its
-// timer; a remap on a timer no row starts a source on sets no part, and the
-// row leaves that timer (json.md 2.4).
+// From a file of version 12 the lists of the tune are made as SPEC.md 1.9 of
+// version 12 defines: in the order in which the rows first use them, with
+// equal ones once. In a start, part i of the mapping is for register i of its
+// target. In a remap it is for register i of the target of every start on its
+// timer, and a remap on a timer without starts is dropped (json.md 2.4).
 func TestAFileOfVersion12ReadsIntoTheListsOfTheTune(t *testing.T) {
 	multi, err := csv.Read(twelve())
 	if err != nil {
@@ -1055,20 +1044,18 @@ func TestAFileOfVersion12ReadsIntoTheListsOfTheTune(t *testing.T) {
 	}
 }
 
-// shaped is the columns of a timer block of version 12 and before, in the
-// order an emitter of version 12 wrote them (csv.md 3.10).
+// shaped has the columns of a timer block up to version 12, in the order in
+// which version 12 wrote them (csv.md 3.10).
 var shaped = []string{"shape", "target", "source", "prescaler", "count", "timerReset",
 	"placeReset", "deferred", "mapping", "first", "last"}
 
-// shapes is tables of this version as tables of the version, each timer block
-// in the shape layout of version 12 and before, every column of shaped in it:
-// a row line that stops as shape 2, one that starts as shape 0 with every
-// cell, one of a prescaler or a count as shape 1 with the two and the resets,
-// one of a mapping as shape 3 with it alone, and one of a cut as shape 4
-// with its two rows (json.md 2.4). A reset or a deferral the shape selects
-// is 1 or 0. A mapping cell of pairs is the parts of the target of the start
-// of its row, or of the first start of its timer, in the order of that
-// target, 0 where the cell lists no part of a register (parted).
+// shapes converts a CSV file from the current version to one up to version
+// 12, where each line of a timer has a shape and every column of shaped is
+// there (json.md 2.4). A stop is shape 2, a start 0, a change of the
+// prescaler or the count 1, of the mapping 3, and of the cut 4. A cell that
+// the shape does not use is empty, and a flag is 1 or 0. The parts of a
+// mapping are in the order of the target that the row starts, or of the first
+// start on its timer (parted).
 func shapes(tables string, version int) string {
 	this := fmt.Sprintf("ymxs,%d,", text.Version)
 	var out []string
@@ -1083,7 +1070,7 @@ func shapes(tables string, version int) string {
 		case naming:
 			header, naming = csv.Cells(line), false
 			line = "row," + strings.Join(shaped, ",")
-			// the target of the first start of the timer
+			// the target of the first start on the timer
 			first = ""
 			column := slices.Index(header, "target")
 			for next := at + 1; next < len(lines) && lines[next] != "" && first == "" &&
@@ -1111,10 +1098,10 @@ func shapes(tables string, version int) string {
 	return strings.Join(out, "\n")
 }
 
-// parted is a mapping cell of pairs rN:k as a mapping cell of version 12 on
-// the target numbered target: the part of each register of the target in
-// its order, one space between two, 0 where the pairs list none, and 0 alone
-// where every part is 0.
+// parted converts a mapping cell from pairs rN:k to version 12: the parts of
+// the registers of this target, in its order, with a space between them. A
+// register without a pair has 0, and a mapping with only zeros is written as
+// one 0.
 func parted(pairs, target string) string {
 	number, err := strconv.Atoi(target)
 	if err != nil {
@@ -1145,8 +1132,8 @@ func parted(pairs, target string) string {
 	return strings.Join(out, " ")
 }
 
-// shapedCells is the cells of shaped of a row line of version 13, cells by
-// column name.
+// shapedCells returns the cells of shaped for a line of version 13. cells has
+// them by the name of their column.
 func shapedCells(cells map[string]string) []string {
 	has := func(column string) bool {
 		return cells[column] != ""
@@ -1182,12 +1169,11 @@ func shapedCells(cells map[string]string) []string {
 	return out
 }
 
-// The sync lengths a row sets are the cells syncStepsA to syncStepsC of the
-// registers block, after the sync cells: a whole number where the row sets
-// the length, 1 among them, and empty where it leaves it; in a file of
-// version 11 or before such a column is an error of the form, and a length
-// outside 1 to 16 an error of the structure (csv.md 3.7, 5.1). The kit's tune
-// of them crosses to the tables and back.
+// syncStepsA to syncStepsC in the registers block come after the syncs. A
+// cell has the length that the row sets, which can be 1, or is empty. The
+// columns are an error of a file before version 12, and a length outside 1 to
+// 16 is an error of the structure (csv.md 3.7, 3.10, 5.1). The tune of the
+// conformance kit reads back as it was.
 func TestASyncLengthCrossesTheTables(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/sync-steps.json")
 	if err != nil {
@@ -1244,11 +1230,10 @@ func TestASyncLengthCrossesTheTables(t *testing.T) {
 	}
 }
 
-// A file of version 12 has the sync length of each voice at each row, a cell
-// of 1 or empty a length of 1, and reads as the lengths the rows set: a row
-// sets the length of a voice where it differs from its length at the row
-// before, row 0 from 1, and the repeat row also where it differs from its
-// length at the last row (csv.md 3.7).
+// A file of version 12 has the sync length of every voice in every row, and
+// an empty cell is 1. The tune has only the lengths that change: where a row
+// differs from the row before, and before row 0 the length is 1, and where
+// the repeat row differs from the last row (csv.md 3.8, json.md 5.5).
 func TestASyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet(t *testing.T) {
 	twelve := `### multi
 format,version,tunes
@@ -1286,9 +1271,9 @@ row,r7,syncStepsA,syncStepsC
 	}
 }
 
-// syncVoice is a start of a whole period on syncVoiceA at the length 4 row 0
-// sets, a change of the count on row 1, which leaves the length, and a stop on
-// row 2, which sets it to 1 (SPEC.md 3.9.5).
+// syncVoice returns a tune that starts a source on syncVoiceA in row 0, with
+// timerReset set and a sync length of 4. Row 1 changes the count, and row 2
+// sets the length to 1 and stops the timer (SPEC.md 3.9.5).
 func syncVoice() ymxs.Multi {
 	notes := ymxs.Source{Name: "notes", Table: ymxs.Repeating([][]int{{100, 1, 15},
 		{90, 1, 12}}, 0)}
@@ -1306,9 +1291,8 @@ func syncVoice() ymxs.Multi {
 		Sources: []ymxs.Source{notes}, Table: ymxs.Repeating(rows, 0)})
 }
 
-// A target of 28 to 30 is a start's target cell in a file of this version,
-// and an error of the form in a file of version 12 or before, which reaches 0
-// to 27 (csv.md 3.9, 5.1).
+// The targets 28 to 30 are an error of a file before version 13, where the
+// highest one is 27 (csv.md 3.9, 3.10, 5.1).
 func TestASyncVoiceTargetCrossesTheTables(t *testing.T) {
 	written, err := csv.Write(syncVoice())
 	if err != nil {
@@ -1362,9 +1346,8 @@ func TestASyncVoiceTargetCrossesTheTables(t *testing.T) {
 	}
 }
 
-// A file of version 11 has a row's even syncs as the cells evenSyncA to
-// evenSyncC, 1 or empty, each 1 a sync length of 2 at the row, read as a file
-// of version 12 is; in a file of another version such a column is an error of
+// A file of version 11 has evenSyncA to evenSyncC, 1 or empty. A 1 is a sync
+// length of 2 in that row. In another version these columns are an error of
 // the form (csv.md 3.10, 5.1).
 func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	said, err := os.ReadFile("../../doc/conformance/tunes/even-syncs.json")
@@ -1384,8 +1367,8 @@ func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 		!strings.Contains(written, four) {
 		t.Fatalf("the tables are\n%s", written)
 	}
-	// the lines of the registers block of version 11 end in the three even
-	// sync cells, 1 where the voice's sync length at the row is 2
+	// in version 11 the lines of the registers block end with the three even
+	// syncs, 1 where the sync length of the voice is 2
 	eleven := strings.Replace(shapes(written, 11), "syncStepsA,syncStepsB,syncStepsC",
 		"evenSyncA,evenSyncB,evenSyncC", 1)
 	for _, pair := range [][2]string{
@@ -1422,10 +1405,9 @@ func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
 	}
 }
 
-// fourteen is thirteen at version 14 with the claims and the restores of the
-// Java tree's TextTest.claims: a claim of Timer A at row 0 and its restore at
-// row 2, and a claim and a restore of Timer D at row 1, a block of the two
-// columns alone.
+// fourteen is thirteen in version 14, with the claims and restores of the
+// Java TextTest.claims. Row 0 claims Timer A and row 2 restores it. Row 1
+// claims and restores Timer D, whose block has only these two columns.
 const fourteen = `### multi
 format,version,tunes
 ymxs,14,1
@@ -1458,20 +1440,20 @@ row,claim,restore
 1,1,1
 `
 
-// fifteen is the tune of fourteen at version 15, its claims and its restores
-// in one cell a row line.
+// fifteen is the same tune in version 15, where each timer has one column for
+// claims and restores.
 var fifteen = strings.NewReplacer("ymxs,14,1", "ymxs,15,1",
 	"stop,claim,restore\n", "stop,claimRestore\n",
 	"0,1,8,50,60,1,1,,,,,,1,\n1,,,,61,,,,,,,,,\n2,,,,,,,,,,,1,,1\n",
 	"0,1,8,50,60,1,1,,,,,,1\n1,,,,61,,,,,,,,\n2,,,,,,,,,,,1,2\n",
 	"row,claim,restore\n1,1,1\n", "row,claimRestore\n1,3\n").Replace(fourteen)
 
-// A row's claims and restores are the cell claimRestore of a timer block,
-// after stop, 1 for a claim plus 2 for a restore, written in the block of a
-// timer some row claims or restores alone, and in a file of version 14 the
-// cells claim and restore; a later row line of a row replaces its claim and
-// its restore (csv.md 3.9, 3.10). The lines are those of the Java tree's
-// CsvTest.
+// claimRestore is 1 where a row claims the timer, 2 where it restores it, and
+// 3 for both. It comes after stop, and is written only in the block of a
+// timer that some row claims or restores. A timer without operations has a
+// block for these lines too. Where a row has two lines the last one counts,
+// also for the claim and the restore (csv.md 3.9, 3.10). A file of version 14
+// has the columns claim and restore. The lines are those of the Java CsvTest.
 func TestAClaimAndARestoreCrossTheTables(t *testing.T) {
 	var said []string
 	for _, form := range []string{fourteen, fifteen} {
@@ -1552,9 +1534,9 @@ func TestAClaimAndARestoreCrossTheTables(t *testing.T) {
 	}
 }
 
-// credited is doc/tunes/example.json with an author, and comments of four
-// lines: a line, an empty line, a line that opens with spaces and has a
-// comma, and an empty last line.
+// credited returns doc/tunes/example.json with an author, and with comments
+// of four lines: a line, an empty line, a line that begins with spaces and
+// has a comma, and an empty last line.
 func credited(t *testing.T) ymxs.Multi {
 	t.Helper()
 	said, err := os.ReadFile("../../doc/tunes/example.json")
@@ -1570,9 +1552,9 @@ func credited(t *testing.T) ymxs.Multi {
 	return multi
 }
 
-// A tune's author is a column after repeat, and its comments a block
-// after its tune block, a row a line; each reads back as written, in both
-// forms (csv.md 3.4; json.md 3.1).
+// The author is in a column after repeat, and the comments are in a block
+// after the tune block, with one row for each line. Both read back as they
+// were, in JSON and in CSV (csv.md 3.4, json.md 3.1).
 func TestAnAuthorIsAColumnAndCommentsARowALine(t *testing.T) {
 	multi := credited(t)
 	said, err := csv.Write(multi)
@@ -1603,8 +1585,8 @@ func TestAnAuthorIsAColumnAndCommentsARowALine(t *testing.T) {
 	}
 }
 
-// A carriage return in the comments is the error of csv.md 5.4, as it is
-// in a title: a reader strips it at the end of a line.
+// A carriage return in the comments is an error, as it is in a title (csv.md
+// 5.4). A reader would drop it at the end of a line.
 func TestACarriageReturnInTheCommentsIsAnError(t *testing.T) {
 	multi := credited(t)
 	multi.Tunes[0].Comments = "one\r\ntwo"

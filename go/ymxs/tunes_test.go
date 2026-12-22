@@ -6,9 +6,9 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// A start selects source n of the tune's list from 1 and copy from frame by
-// 0; copy from frame is a source of one row that repeats (SPEC.md 1.9,
-// 3.8.2), and a number outside 0 to the sources of the tune selects none.
+// A start selects a source by its number, from 1 on, and copy from frame by
+// 0, which is a source of one row that repeats (SPEC.md 1.9, 3.8.2). Another
+// number selects none.
 func TestAStartSelectsASourceByItsNumber(t *testing.T) {
 	once := ymxs.OnceSource("once", []int{1, 2, 3})
 	tune := ymxs.Tune{Sources: []ymxs.Source{once}}
@@ -34,9 +34,9 @@ func TestAStartSelectsASourceByItsNumber(t *testing.T) {
 	ymxs.SourceAt(tune, 2)
 }
 
-// A start sets the target it has and a start without one leaves the target
-// the timer keeps; a change sets the part of each register its mapping
-// lists, and every other register keeps its part, the identity before the
+// A start sets the target that it has, and otherwise leaves the one that the
+// timer keeps. A change sets the part of each register that its mapping
+// lists. Any other register keeps its part, which is the identity before the
 // first frame (SPEC.md 1.7).
 func TestATimerKeepsATargetAndAPartARegister(t *testing.T) {
 	voice := ymxs.SetVoice{Voice: ymxs.VoiceA}

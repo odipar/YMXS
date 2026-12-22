@@ -24,9 +24,9 @@ import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Tune;
 
 /**
- * {@link Tunes#lean}: a field an operation sets to the value its timer keeps
- * in every pass is left out, and the values every timer keeps after each row
- * are those of the tune before (SPEC.md 1.7).
+ * Tests {@link Tunes#lean}, which leaves out a field that its timer has
+ * already in every pass. After each row the timers must keep the same values
+ * as before (SPEC.md 1.7).
  */
 final class LeanTest {
 
@@ -57,7 +57,7 @@ final class LeanTest {
                 Tunes.rows(tune).get(row).operations().get(Timer.A));
     }
 
-    /** The rows of the first pass, then those of the loop. */
+    /** The rows of the first pass, and then those of the loop. */
     private static List<Row> passes(Tune tune) {
         List<Row> rows = new ArrayList<>(Tunes.rows(tune));
         rows.addAll(Tunes.rows(tune).subList(tune.table().repeat().orElseThrow(),

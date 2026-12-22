@@ -1,7 +1,7 @@
-// The Web Worker ymxs.js runs a tool in (doc/tools.md 13), so the thread of
-// the page is free during a run. It compiles ymxs.wasm at the first message
-// and runs one tool a message. Each line of standard error is a message as
-// the tool writes it, and the last message is the result or the error.
+// The Web Worker in which ymxs.js runs the tools, so that the page still
+// responds during a run (doc/tools.md 13). Each message to it is a run. It
+// answers with a message for each line of standard error, and at the end one
+// with the result or the error.
 
 import { runLines } from "./ymxs-wasi.js";
 

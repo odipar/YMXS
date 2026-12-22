@@ -2,22 +2,21 @@ package ymxs
 
 import "fmt"
 
-// The figures of the two chips. Every value here is the YM2149's or the
-// MC68901's, and none of it belongs to a form.
+// The figures of the YM2149 and the MC68901.
 
-// Clock is the MC68901's clock, in ticks a second.
+// Clock is the clock of the MC68901 timers, in Hz.
 const Clock = 2457600
 
-// MostCount is the largest value a timer's data register reads. The
-// register is a byte and every value of it is a count, 0 among them.
+// MostCount is the largest count of a timer. Its data register is a byte, and
+// 0 is a count too.
 const MostCount = 255
 
-// ZeroCounts is the ticks a count of 0 counts. A timer counts the
-// register's value down through zero, so 0 counts a whole byte round.
+// ZeroCounts is the clock steps of a count of 0: 256, since a timer counts
+// down through zero.
 const ZeroCounts = 256
 
-// Ticks is the ticks count counts: the value itself, and ZeroCounts where
-// it is 0.
+// Ticks returns the clock steps of a count: ZeroCounts for 0, and otherwise
+// the count itself.
 func Ticks(count int) int {
 	if count == 0 {
 		return ZeroCounts
@@ -25,28 +24,26 @@ func Ticks(count int) int {
 	return count
 }
 
-// CpuClock is a 68000 on an Atari ST, in cycles a second.
+// CpuClock is the clock of the 68000 in an Atari ST, in Hz, rounded.
 const CpuClock = 8_000_000
 
-// TickCycles is the cycles a 68000 spends entering an interrupt and
-// leaving it: 44 and 20 from the manual, with no cycle of a handler
-// between them.
+// TickCycles is the cycles to enter an interrupt and to leave it, 44 and 20
+// in the manual. The code of the handler comes on top.
 const TickCycles = 64
 
-// MostTicks is the ticks a second past which a 68000 spends every cycle it
-// has entering interrupts and leaving them, with none for a handler and
-// none for the frame. A tune below this may still be more than a machine
-// plays, which a player measures of itself.
+// MostTicks is the number of ticks a second at which the 68000 only enters
+// and leaves interrupts, and has no cycle left for a handler or the frame.
+// The real limit of a player is lower, and is measured with that player.
 const MostTicks = CpuClock / TickCycles
 
-// Most is the largest value that fits the register. The smallest is 0.
+// Most returns the largest value of the register. The smallest is 0.
 //
-// A voice's tone period and the envelope period each run over two
-// registers, one the divider's low bits and one its high, because a row
-// may set one and not the other. A volume is five bits: four a level, and
-// one that reads the level from the envelope generator instead. In R7,
-// bits 7 and 6 are the host's I/O port directions, which no tune moves, so
-// a row sets six bits.
+//   - A tone period and the envelope period are in two registers, one with the
+//     low bits and one with the high bits.
+//   - A volume has 5 bits: 4 for the level, and 1 that selects the envelope
+//     generator.
+//   - R7 has 6 bits. Its bits 7 and 6 are the directions of the I/O ports,
+//     which belong to the host.
 func Most(register Register) int {
 	switch register {
 	case R0, R2, R4, R11, R12:
@@ -61,7 +58,7 @@ func Most(register Register) int {
 	panic(fmt.Sprintf("no register %d", int(register)))
 }
 
-// Reaches is the register's range, as text.
+// Reaches returns the range of the register, as text for a message.
 func Reaches(register Register) string {
 	switch register {
 	case R0, R1:
@@ -88,28 +85,29 @@ func Reaches(register Register) string {
 	panic(fmt.Sprintf("no register %d", int(register)))
 }
 
-// Fine is the fine byte of a voice's tone period: R0, R2 or R4.
+// Fine returns the register with the low bits of a tone period: R0, R2 or R4.
 func Fine(voice Voice) Register {
 	return Register(2 * int(voice))
 }
 
-// Coarse is the coarse nibble of a voice's tone period: R1, R3 or R5.
+// Coarse returns the register with the high bits of a tone period: R1, R3 or
+// R5.
 func Coarse(voice Voice) Register {
 	return Register(2*int(voice) + 1)
 }
 
-// Volume is the volume of a voice: R8, R9 or R10.
+// Volume returns the volume register of a voice: R8, R9 or R10.
 func Volume(voice Voice) Register {
 	return Register(8 + int(voice))
 }
 
-// Number is the register number, 0 to 13, as the chip numbers them.
+// Number returns the number of a register, 0 to 13.
 func Number(register Register) int {
 	return int(register)
 }
 
-// RegisterAt is the register numbered at. The error names what a tune
-// reaches where the chip defines no such register.
+// RegisterAt returns the register with number at, or an error where a tune
+// has no such register.
 func RegisterAt(at int) (Register, error) {
 	if at < 0 || at >= len(Registers) {
 		return 0, fmt.Errorf("no register %d: a tune reaches R0 to R13", at)
@@ -117,7 +115,7 @@ func RegisterAt(at int) (Register, error) {
 	return Registers[at], nil
 }
 
-// Divides is the number the prescaler divides the clock by.
+// Divides returns the number that the prescaler divides the clock by.
 func Divides(prescaler Prescaler) int {
 	switch prescaler {
 	case By4:
@@ -138,7 +136,8 @@ func Divides(prescaler Prescaler) int {
 	panic(fmt.Sprintf("no prescaler %d", int(prescaler)))
 }
 
-// PrescalerBy is the prescaler that divides by that number.
+// PrescalerBy returns the prescaler that divides by that number, or an error
+// where the chip has none.
 func PrescalerBy(by int) (Prescaler, error) {
 	for _, one := range Prescalers {
 		if Divides(one) == by {
@@ -149,21 +148,19 @@ func PrescalerBy(by int) (Prescaler, error) {
 		" 64, 100 and 200", by)
 }
 
-// Rate is the rate a timer runs at with this prescaler and this count, in
-// ticks a second.
+// Rate returns the rate of a timer, in ticks a second.
 func Rate(prescaler Prescaler, count int) int {
 	return Clock / (Divides(prescaler) * Ticks(count))
 }
 
-// Frames is the frames a source of that many rows runs for at this rate,
-// where the player is called that many times a second: rounded up, with a
-// sixteenth of a frame for a start that falls inside the frame it begins
-// in.
+// Frames returns the number of frames that a source of that many rows plays,
+// in a tune of called frames a second. It is rounded up, with a sixteenth of
+// a frame added because the start comes some time after the beginning of its
+// frame.
 //
-// This is a reckoning and not a reading. A tune marks the row a source
-// starts on and no row for its end, so the duration of one that plays once
-// follows from its rate, and any reading resting on that is reported as
-// such.
+// This is an estimate. A tune has the row on which a source starts, but not
+// the one on which it ends, so a warning that depends on this figure is
+// reported as an estimate too.
 func Frames(rows int, prescaler Prescaler, count, called int) int {
 	divisor := int64(Divides(prescaler)) * int64(Ticks(count))
 	scaled := int64(rows)*divisor*int64(called) + Clock/16

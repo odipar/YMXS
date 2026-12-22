@@ -18,20 +18,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The WebAssembly module against the executables (doc/tools.md 13.4): each
- * tool of ymxs.wasm, run under Node by {@code wasm/ymxs-node.mjs}, writes
- * the bytes, the report and the exit code of the Go executable for the same
- * call, and {@code src/test/js/ymxs.test.mjs} runs the library.
+ * Compares the tools in ymxs.wasm, run under Node, with the Go tools
+ * (doc/tools.md 13.4). For the same call both must have the same output,
+ * report and exit code. {@code src/test/js/ymxs.test.mjs} tests the library.
  *
- * <p>Skipped where go or node is off the path; bin/suite requires both.
+ * <p>The test is skipped without go or node. bin/suite requires both.
  */
 final class WasmTest {
 
     private static final List<String> TOOLS = List.of("ym-to-ymxs", "ymxs-check",
             "ymxs-csv-to-json", "ymxs-json-to-csv", "ymxs-merge");
 
-    /** The Go executables, the scripts of wasm/ and the module, built once
-     *  for every test here. */
+    /** The directory of the Go tools, the scripts of wasm/ and the module,
+     *  which are built once for all tests here. */
     private static Path built;
 
     @BeforeAll
@@ -71,7 +70,7 @@ final class WasmTest {
         assertEquals(0, ran.waitFor(), String.join(" ", command) + ": " + said);
     }
 
-    /** What one run came to. */
+    /** The result of one run. */
     private record Ran(int exit, byte[] out, String said) { }
 
     private static Ran ran(byte[] in, List<String> command)
@@ -86,8 +85,8 @@ final class WasmTest {
         return new Ran(exit, out, Files.readString(said));
     }
 
-    /** The same call of the executable and of the module, which must come
-     *  to the same bytes. */
+    /** Runs the same call with the Go tool and with the module, and checks
+     *  that the results are equal. */
     private static Ran both(String tool, byte[] in, String... flags) throws Exception {
         List<String> native_ = new ArrayList<>(List.of(built.resolve(tool).toString()));
         native_.addAll(List.of(flags));
@@ -132,7 +131,7 @@ final class WasmTest {
         both("ym-to-ymxs", org.ymxs.ym.Dumps.lean().bytes(), "-r8");
     }
 
-    /** The shared cases of ym-to-ymxs pass in the module (tools.md 11.4). */
+    /** The module passes the shared cases of ym-to-ymxs (tools.md 11.4). */
     @Test
     void theSharedCasesPassInTheModule() throws Exception {
         build(Map.of(), "-o", built + "/", "./cases/check");
@@ -155,8 +154,8 @@ final class WasmTest {
         }
     }
 
-    /** A first argument that is no tool is one line with the names of the
-     *  five, in the words of tools.md 13.1. */
+    /** A first argument that is not the name of a tool is an error, and the
+     *  line has the five names (tools.md 13.1). */
     @Test
     void aCallOfAnUnknownToolListsTheTools() throws Exception {
         String line = Files.readString(Path.of("doc/tools.md")).lines()
@@ -172,7 +171,7 @@ final class WasmTest {
         }
     }
 
-    /** The library as Node and as a page load it (ymxs.test.mjs). */
+    /** The library under Node and in a page (ymxs.test.mjs). */
     @Test
     void theLibraryRunsTheTools() throws Exception {
         ProcessBuilder call = new ProcessBuilder("node", "--test",

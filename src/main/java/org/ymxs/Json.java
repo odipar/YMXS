@@ -38,105 +38,81 @@ import org.ymxs.Version12.Shape;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The structure to a JSON tree and back. {@link Text} writes that tree
- * and reads it, and the escaping, the parsing and the layout are the
- * JSON library's; this class performs the mapping alone.
+ * Converts a tune to a JSON tree and back (doc/json.md). {@link Text}
+ * converts that tree to text and back, with a JSON library.
  *
- * <p>A tune is written column by column. A register's column is one
- * cell a row, and a timer's columns one cell a row of the operation on
- * that effect, {@link #NONE} where a row leaves it alone. Every column is
- * R cells, a run of n cells of {@link #NONE} the one element -n (1.9), so
- * a row is one cell across every column.
+ * <p>A tune is written in columns. A register has one column, and a timer has
+ * one for each field. A column has a value for each row, or {@link #NONE}
+ * where the row leaves the field alone. In the file a run of n such cells is
+ * the one number -n (1.9).
  *
- * <p>Each timer is a separate object, {@code timerA} to {@code timerD},
- * since one row may act on all four. A timer object appears when some
- * row acts on it, with a column for each field some row sets on it. Its
- * mapping is an object of a column a register some row sets a part of,
- * as {@code registers} is, and its first and last columns are the rows of
- * a cut.
+ * <p>Each timer has an object, {@code timerA} to {@code timerD}, if a row
+ * uses it. Within it only the columns that a row sets are written.
+ * {@code mapping} is an object with a column for each register.
  *
- * <p>The source of a start is its number, 1 upward into the sources of
- * the tune and 0 for copy from frame. The name beside a source appears in
- * the tools' reports alone. A part of a mapping is a number the same way,
- * 0 for the identity and 1 upward into the transformations of the tune.
+ * <p>Sources and transformations have numbers from 1, in the order of the
+ * file. Source 0 is copy from frame, and transformation 0 the identity. Names
+ * are for the reports of the tools.
  */
 public final class Json {
 
-    /** What the tree calls itself. */
+    /** The value of the {@code format} key. */
     public static final String FORMAT = "ymxs";
 
-    /** The version of the structure this maps, and the version a writer
-     *  writes. */
+    /** The version that is written. */
     public static final int VERSION = 15;
 
-    /** The first version with a row's claims and restores in one column of
-     *  a timer object, {@code claimRestore} (6.1): in a file of a version
-     *  before it that column is an error of the form, as {@code claim} and
-     *  {@code restore} are in a file of this version (2.4). */
+    /** From this version a timer has one column {@code claimRestore} (6.1).
+     *  Each constant from here to {@link #SEVERAL} is the version in which
+     *  something changed. Reading a file of another version is described in
+     *  2.4. */
     public static final int ONE_COLUMN = 15;
 
-    /** The first version with a row's claims and restores, and the one
-     *  version with the columns {@code claim} and {@code restore} of a timer
-     *  object (6.1): in a file of a version before it either column is an
-     *  error of the form (2.4). */
+    /** The only version with the columns {@code claim} and {@code restore}.
+     *  Earlier versions cannot claim a timer (6.1). */
     public static final int CLAIMS = 14;
 
-    /** The first version with a start, a change and a stop, a timer object
-     *  with a column for each field (6.1), sources and transformations a
-     *  start and a mapping select by number, sync lengths a voice keeps
-     *  (5.5) and the targets {@code syncVoiceA} to {@code syncVoiceC}: a
-     *  file of a version before it has a {@code shape} column, and a start,
-     *  a retune, a stop, a remap or a recut at a row, a sync length of each
-     *  voice at each row, and a target of 28 to 30 is an error of the form
-     *  there (2.4). */
+    /** From this version an operation is a start, a change or a stop, with a
+     *  column for each field. An earlier file has a {@code shape} column and
+     *  five kinds of operation, which {@link Version12} converts. Also from
+     *  this version a voice keeps its sync length (5.5), and there are the
+     *  targets {@code syncVoiceA} to {@code syncVoiceC}, 28 to 30. */
     public static final int CHANGE = 13;
 
-    /** The first version with a row's sync lengths: in a file of a version
-     *  before it {@code syncSteps} is an error of the form (2.4). */
+    /** From this version a row can set sync lengths, in {@code syncSteps}. */
     public static final int STEPS = 12;
 
-    /** The one version with a row's even syncs, each a sync length of 2:
-     *  in a file of another version {@code evenSyncs} is an error of the
-     *  form (2.4). */
+    /** The only version with {@code evenSyncs}, where a voice has a sync
+     *  length of 1 or 2. */
     public static final int EVEN = 11;
 
-    /** The first version with a row's syncs and the targets {@code
-     *  syncToneA} to {@code syncToneC}: in a file of a version before it
-     *  {@code syncs} and a target of 25 to 27 are errors of the form
-     *  (2.4). */
+    /** From this version a row can sync a voice, and there are the targets
+     *  {@code syncToneA} to {@code syncToneC}, 25 to 27. */
     public static final int SYNC = 10;
 
-    /** The first version with copy from frame, a start of {@code source}
-     *  0: in a file of a version before it a source of 0 is an error of the
-     *  form (2.4). */
+    /** From this version a start can select source 0, copy from frame. */
     public static final int FRAME = 9;
 
-    /** The first version with a start's cut and a recut: in a file of a
-     *  version before it every start reads with the cut of the whole table
-     *  of its source, and a shape of 4 is an error of the form (2.4). */
+    /** From this version a start can have a cut. In an earlier file every
+     *  start plays its whole source. */
     public static final int CUT = 8;
 
-    /** The first version with transformations, mappings and a remap: in
-     *  a file of a version before it every start reads with the identity
-     *  for every register of its target, and a shape of 3 is an error of
-     *  the form (2.4). */
+    /** From this version there are transformations. In an earlier file every
+     *  value is written as it is. */
     public static final int MAPPED = 7;
 
-    /** The first version with a start's {@code deferred}: in a file of a
-     *  version before it every start reads with it clear (2.4). */
+    /** From this version a start can be deferred. */
     public static final int DEFERRED = 5;
 
-    /** The first version with sources of several values a row and targets
-     *  of several registers: a file of a version before it has one value a
-     *  row in every source and a target of 0 to 13 (2.4). */
+    /** From this version a source can have two or three values a row, and a
+     *  target as many registers. Earlier files have only the targets 0 to 13.
+     */
     public static final int SEVERAL = 4;
 
-    /** The oldest version a reader reads; it reads every version from this
-     *  one to {@link #VERSION} (2.4). */
+    /** The oldest version that can be read (2.4). */
     public static final int OLDEST = 3;
 
-    /** The versions a reader reads, as its report lists them: 3, 4, 5, 6,
-     *  7, 8, 9, 10, 11, 12, 13, 14 or 15. */
+    /** The versions that can be read, as text for a message. */
     static final String READS = reads();
 
     private static String reads() {
@@ -167,12 +143,11 @@ public final class Json {
         return out;
     }
 
-    /** What marks a column where the row left that value alone. It
-     *  is free for this, since it fits neither a register nor a part of
-     *  an effect. */
+    /** The value of a cell where the row leaves the field alone. No register
+     *  and no field of an effect has this value. */
     public static final int NONE = -1;
 
-    /** The value of each shape in a file of version 3 to 12. */
+    /** The values of the {@code shape} column, up to version 12. */
     public static final int START = 0;
     public static final int RETUNE = 1;
     public static final int STOP = 2;
@@ -199,8 +174,7 @@ public final class Json {
             ObjectNode one = written.addObject();
             one.put("name", source.name());
             put(one, "repeat", source.table().repeat());
-            // 4.1: a row is a number where the source has one value a row,
-            // and an array of its values where it has more
+            // 4.1: a row of one value is a number, and a row of more an array
             ArrayNode values = one.putArray("values");
             for (List<Integer> row : source.table().rows()) {
                 if (row.size() == 1) {
@@ -213,8 +187,7 @@ public final class Json {
                 }
             }
         }
-        // 3.7: a transformation is its name and its entries, in the
-        // number order of the tune's list (SPEC.md 1.9)
+        // in the order of their numbers (3.7, SPEC.md 1.9)
         ArrayNode mapped = out.putArray("transformations");
         for (Transformation transformation : tune.transformations()) {
             ObjectNode one = mapped.addObject();
@@ -247,8 +220,9 @@ public final class Json {
         return out;
     }
 
-    /** One voice's column of syncs: 1 at a row that syncs the voice and 0
-     *  at another. A voice has a column where some row syncs it (5.4). */
+    /** Writes the syncs of one voice: 1 for a row that syncs it, and
+     *  otherwise 0. The column is left out where no row syncs the voice
+     *  (5.4). */
     private static void voices(ObjectNode out, Voice voice, List<Row> rows) {
         ArrayNode values = MAKE.arrayNode();
         boolean any = false;
@@ -262,23 +236,21 @@ public final class Json {
         }
     }
 
-    /** The key of a voice's column of syncs: {@code a}, {@code b} or
-     *  {@code c} (5.4). */
+    /** The key of a voice: {@code a}, {@code b} or {@code c} (5.4). */
     public static String name(Voice voice) {
         return voice.name().toLowerCase(Locale.ROOT);
     }
 
-    /** What a reader does with one value of a voice's column. */
+    /** Reads one value of the column of a voice. */
     private interface Cell {
         void read(Voice voice, int at, int value);
     }
 
-    /** The object {@code key} of a voice's column each, syncs, sync lengths
-     *  or even syncs (2.4, 5.4, 5.5): each cell of each column present, in
-     *  voice order and row order, to {@code cell}, which verifies it as it
-     *  is read. {@code has} is whether the file's version has the object,
-     *  {@code noun} the plural in the line of another version, and {@code
-     *  runs} whether its columns have runs (1.9). */
+    /** Reads the object {@code key}, with a column for each voice: syncs,
+     *  sync lengths or even syncs (2.4, 5.4, 5.5). Each cell goes to
+     *  {@code cell}, which checks it. {@code has} is whether this version of
+     *  the file can have the object, {@code noun} its contents as text for a
+     *  message, and {@code runs} whether a negative number is a run (1.9). */
     private static void voices(JsonNode tree, String key, int count, int version,
             boolean has, String noun, boolean runs, Cell cell) {
         JsonNode object = tree.get(key);
@@ -306,9 +278,8 @@ public final class Json {
         }
     }
 
-    /** A value of a column of syncs or of even syncs, 0 or 1 (5.4): whether
-     *  it is 1. {@code one} is the singular of the error of another
-     *  value. */
+    /** Reads a 0 or 1, and returns whether it is 1 (5.4). {@code one} is the
+     *  name of the value in the error. */
     private static boolean binary(String key, Voice voice, int at, int value, String one) {
         if (value != 0 && value != 1) {
             throw new IllegalArgumentException(key + " " + name(voice) + " at row " + at
@@ -317,16 +288,14 @@ public final class Json {
         return value == 1;
     }
 
-    /** What a column reads of one row: its value, or null where the row
-     *  leaves it. */
+    /** Reads the value of a column from a row, or null where the row does not
+     *  set it. */
     private interface Valued {
         @Nullable Integer of(Row row);
     }
 
-    /** One column of a register, of a part of a mapping or of a voice's
-     *  sync length: its value on every row, and {@link #NONE} where the row
-     *  leaves it, each run of {@link #NONE} one element (1.9). A column is
-     *  written where some row has a value for it (5.2, 5.5, 6.7). */
+    /** Writes one column, unless no row has a value for it (1.9, 5.2, 5.5,
+     *  6.7). */
     private static void column(ObjectNode out, String named, List<Row> rows,
                                Valued valued) {
         List<Integer> cells = new ArrayList<>();
@@ -341,10 +310,9 @@ public final class Json {
         }
     }
 
-    /** The elements of a column of {@code cells}: each run of n cells of
-     *  {@link #NONE}, between two other cells or between a cell and an end
-     *  of the column, the one element -n, and every other cell one element,
-     *  so a column has one encoding (1.9). */
+    /** The numbers in the file for a column of cells: a run of n cells
+     *  {@link #NONE} is the one number -n. A run is always written as long as
+     *  it can be, so a column has only one encoding (1.9). */
     private static ArrayNode runs(List<Integer> cells) {
         ArrayNode out = MAKE.arrayNode();
         int run = 0;
@@ -365,24 +333,21 @@ public final class Json {
         return out;
     }
 
-    /** The columns of a timer object of this version, in the order an
-     *  emitter writes them and a reader reads them (6.1). */
+    /** The columns of a timer object, in the order in which they are written
+     *  and read (6.1). */
     static final List<String> COLUMNS = List.of("source", "target", "prescaler", "count",
             "timerReset", "placeReset", "deferred", "mapping", "first", "last", "stop",
             "claimRestore");
 
-    /** The place of the claim and the restore among {@link #COLUMNS}. */
+    /** The index of {@code claimRestore} in {@link #COLUMNS}. */
     static final int CLAIM_RESTORE = COLUMNS.indexOf("claimRestore");
 
-    /** The place of the mapping among {@link #COLUMNS}. */
+    /** The index of {@code mapping} in {@link #COLUMNS}. */
     private static final int MAPPING = COLUMNS.indexOf("mapping");
 
-    /** One timer's columns: the operation on that effect at every row, and
-     *  {@link #NONE} where the row leaves a field, each run of {@link #NONE}
-     *  one element (1.9). Only a timer some row acts on, claims or restores
-     *  has an object, with a column for each field some row sets (6.1).
-     *  Its mapping is an object of a column a register some row sets a part
-     *  of (6.7). */
+    /** Writes the object of one timer, unless no row uses the timer. Only the
+     *  columns that some row sets are written (6.1), and {@code mapping} only
+     *  has the registers that some row sets (6.7). */
     private static void timer(ObjectNode out, Timer timer, List<Row> rows) {
         boolean any = false;
         for (Row row : rows) {
@@ -428,8 +393,7 @@ public final class Json {
         }
     }
 
-    /** The cells of a row that leaves the timer alone, {@link #NONE} in
-     *  every column. */
+    /** The cells of a row that leaves the timer alone. */
     private static List<Integer> cells() {
         List<Integer> out = new ArrayList<>();
         for (int column = 0; column < COLUMNS.size(); column++) {
@@ -438,11 +402,8 @@ public final class Json {
         return out;
     }
 
-    /** The cells of one operation, in the order of {@link #COLUMNS}, the
-     *  mapping left to its object: a start sets its source, its target
-     *  where it has one and its deferral, and the fields of its change; a
-     *  change sets the fields it has and its two resets; a stop sets {@code
-     *  stop} (6.2). */
+    /** The cells of one operation, in the order of {@link #COLUMNS} (6.2).
+     *  The mapping is written elsewhere, as an object. */
     private static List<Integer> cells(Operation effect) {
         List<Integer> out = cells();
         Change change;
@@ -470,26 +431,22 @@ public final class Json {
         return out;
     }
 
-    /** The cell of a field that is set or clear: 1 or {@link #NONE}. */
+    /** 1 for a flag that is set, and otherwise {@link #NONE}. */
     private static int flag(boolean set) {
         return set ? 1 : NONE;
     }
 
-    /** The cell of the claim and the restore of {@code timer} at {@code
-     *  row}: 1 for a claim plus 2 for a restore, and {@link #NONE} for
-     *  neither (6.1). The CSV writer calls it too. */
+    /** 1 where the row claims the timer, 2 where it restores it, 3 for both,
+     *  and {@link #NONE} for neither (6.1). The CSV writer uses it too. */
     static int claimRestore(Row row, Timer timer) {
         int cell = (row.claims().contains(timer) ? 1 : 0)
                 + (row.restores().contains(timer) ? 2 : 0);
         return cell == 0 ? NONE : cell;
     }
 
-    /** The error of a claim or a restore column that a file of {@code
-     *  version} does not have, or null (2.4): {@code claim}, then {@code
-     *  restore}, in a file of a version other than {@link #CLAIMS}, then
-     *  {@code claimRestore} in a file of a version before {@link
-     *  #ONE_COLUMN}. {@code has} is whether the timer has a column of a
-     *  name. The CSV reader calls it too. */
+    /** The error of a claim or restore column that this version of the file
+     *  cannot have, or null (2.4). {@code has} tells whether the timer has a
+     *  column. The CSV reader uses it too. */
     static @Nullable String claimError(Predicate<String> has, Timer timer, int version) {
         for (String column : List.of("claim", "restore")) {
             if (version != CLAIMS && has.test(column)) {
@@ -508,9 +465,8 @@ public final class Json {
 
     /** The multi in {@code tree}.
      *
-     * @throws IllegalArgumentException where the tree is not this form, or
-     *     is a structure no player plays
-     */
+     *  @throws IllegalArgumentException where the tree does not follow
+     *      json.md, or a tune in it has an error */
     public static Multi multi(JsonNode tree) {
         String format = text(tree, "format");
         if (!format.equals(FORMAT)) {
@@ -529,12 +485,10 @@ public final class Json {
         return Check.must(new Multi(tunes));
     }
 
-    /** One source out of its object: the rows of {@code values}, a number
-     *  each where the source has one value a row and an array each where
-     *  it has two or three, one shape through the source (4.1, 4.2).
-     *  {@code values} is read before {@code name}, as 7.1 step 6 orders
-     *  them, and the size of a row before its values. A line of an error
-     *  has the name through {@link Check#named} (8.1). */
+    /** Reads one source. Its rows are numbers where it has one value a row,
+     *  and arrays where it has more (4.1, 4.2). {@code values} is read before
+     *  {@code name}, so that the first error is the one that 7.1 step 6
+     *  prescribes. */
     private static Source source(JsonNode one, int version) {
         JsonNode written = array(one, "values");
         String name = text(one, "name");
@@ -573,17 +527,15 @@ public final class Json {
         return new Source(name, new Table<>(List.copyOf(rows), repeat(one)));
     }
 
-    /** One tune out of a JSON tree, read as the version this form
-     *  writes. */
+    /** One tune in a tree of the current version. */
     public static Tune tune(JsonNode tree) {
         return tune(tree, VERSION);
     }
 
     /**
-     * Reads entries, name, then each entry in key order (json.md 7.1
-     * step 7). Parsing checks whole numbers; the structure check later
-     * validates entry count and byte range. Error reports escape the
-     * name through {@link Check#named}.
+     * Reads one transformation, in the order of 7.1 step 7. This checks only
+     * that the entries are whole numbers. Their number and size are checked
+     * later, with the tune.
      */
     private static Transformation transformation(JsonNode one) {
         JsonNode written = array(one, "entries");
@@ -596,21 +548,11 @@ public final class Json {
         return new Transformation(name, entries);
     }
 
-    /** One tune out of a JSON tree of {@code version}: a file of version 3
-     *  has one value a row and a target of 0 to 13, and another shape in it
-     *  is an error of the form; a file of version 4 or 3 has every start
-     *  with {@code deferred} clear; a file of version 6 or before has every
-     *  start with the identity for every register of its target, and its
-     *  {@code transformations} and {@code mapping} are skipped; a file of
-     *  version 7 or before has every start under the whole table of its
-     *  source, and its {@code first} and {@code last} are skipped; a file of
-     *  version 11 has each voice of a row's even syncs at a sync length of
-     *  2; a file of version 12 or before has a timer object of a {@code
-     *  shape} column and a sync length of each voice at each row, and the
-     *  lists and the sync lengths of its tune are built as {@link
-     *  Version12} builds them (2.4, 5.5); in a file of version 13 to 15 a
-     *  column of {@code registers}, of {@code syncSteps}, of a timer object
-     *  and of its mapping is read with its runs (1.9). */
+    /** Reads one tune in a tree of {@code version}. An older file is
+     *  converted to the current structure while it is read: fields that it
+     *  cannot have get the value that means the same, and are skipped or an
+     *  error where the file has them anyway (2.4, 5.5). The operations up to
+     *  version 12 are converted by {@link Version12}. */
     public static Tune tune(JsonNode tree, int version) {
         int count = number(tree, "rows");
         if (count > Tunes.MOST_ROWS) {
@@ -664,10 +606,10 @@ public final class Json {
                         syncs.get(at).add(voice);
                     }
                 });
-        // 5.5: -1 is the length the row leaves, and every other whole number
-        // the length it sets, so one outside 1 to 16 is an error of the
-        // structure; in a file of version 12, 1 is the voice left out and
-        // every other whole number its sync length at the row
+        // 5.5: from version 13 a -1 leaves the length as it is; in version 12
+        // every row has the length of each voice, and 1 is the default. A
+        // length outside 1 to 16 is an error of the structure, and is found
+        // later
         int left = version >= CHANGE ? NONE : 1;
         voices(tree, "syncSteps", count, version, version >= STEPS, "sync lengths",
                 version >= CHANGE, (voice, at, value) -> {
@@ -675,8 +617,7 @@ public final class Json {
                         steps.get(at).put(voice, value);
                     }
                 });
-        // 2.4: a voice among the even syncs of a row of version 11 has a
-        // sync length of 2
+        // 2.4: a voice with an even sync has a sync length of 2
         voices(tree, "evenSyncs", count, version, version == EVEN, "even syncs", false,
                 (voice, at, value) -> {
                     if (binary("evenSyncs", voice, at, value, "an even sync")) {
@@ -703,7 +644,8 @@ public final class Json {
                         + kind(columns) + ", and this form requires a column a part of an"
                         + " effect");
             }
-            // 2.4: a claim or a restore column of another version
+            // 2.4: only version 14 has claim and restore, and only later ones
+            // claimRestore
             String wrong = claimError(columns::has, timer, version);
             if (wrong != null) {
                 throw new IllegalArgumentException(wrong);
@@ -747,8 +689,8 @@ public final class Json {
                 new Table<>(built, repeat), author, comments);
     }
 
-    /** A value of a column, which fits an int: a number past it is no
-     *  value of this form, as one that is not whole is no value of it. */
+    /** Reads a whole number that fits an int. Any other value is an error of
+     *  the form. */
     private static int whole(JsonNode value, String named) {
         if (!value.isIntegralNumber() || !value.canConvertToInt()) {
             throw new IllegalArgumentException(named
@@ -757,14 +699,14 @@ public final class Json {
         return value.intValue();
     }
 
-    /** A column is one value a row, so its length is the tune's. */
+    /** Checks that a column has one value for each row. */
     private static void sized(JsonNode column, int rows, String named) {
         sized(column, rows, named, false);
     }
 
-    /** A column is R cells, R the rows of the tune (1.5): the line of a
-     *  value other than an array, and of another number of cells, L the
-     *  cells once the runs are read where {@code runs} is set (1.9). */
+    /** Checks that a column is an array with a cell for each row (1.5). With
+     *  {@code runs} a run counts as its number of cells, also in the message
+     *  (1.9). */
     private static void sized(JsonNode column, int rows, String named, boolean runs) {
         if (!column.isArray()) {
             throw new IllegalArgumentException(named + " is " + column
@@ -783,13 +725,11 @@ public final class Json {
         }
     }
 
-    /** A cell of a run, {@link #NONE} (1.9). */
+    /** A cell where the row leaves the field alone (1.9). */
     private static final JsonNode LEFT = MAKE.numberNode(NONE);
 
-    /** The R cells of a column, verified to be a column of R cells: with
-     *  {@code runs}, an element -n below -1 is n cells of {@link #NONE} and
-     *  every other element one cell (1.9); without, each element is one
-     *  cell. */
+    /** The cells of a column, one for each row. With {@code runs} a number -n
+     *  is n cells of {@link #NONE} (1.9). */
     private static List<JsonNode> cells(JsonNode column, int rows, String named,
                                         boolean runs) {
         sized(column, rows, named, runs);
@@ -807,16 +747,15 @@ public final class Json {
         return out;
     }
 
-    /** The number of cells of an element of a column of runs (1.9): n for a
-     *  whole number -n below -1, and 1 for every other element. */
+    /** The number of cells in an element: n for a run -n, and otherwise 1
+     *  (1.9). */
     private static long run(JsonNode element) {
         return isWhole(element) && element.intValue() < NONE ? -(long) element.intValue() : 1;
     }
 
-    /** The columns of an object of a file of this version, a timer object or
-     *  its mapping: a column is read into its R cells, the runs expanded
-     *  (1.9), and verified at the first read of a cell of it, in the order
-     *  of 7.1 step 8. */
+    /** The columns of a timer object or of its mapping, from version 13. A
+     *  column is converted and checked when its first cell is read, so that
+     *  errors come in the order of 7.1 step 8. */
     private static final class Columns {
 
         private final JsonNode object;
@@ -829,13 +768,13 @@ public final class Json {
             this.rows = rows;
         }
 
-        /** The member {@code key}, or null where it is absent. */
+        /** The value of {@code key}, or null where it is absent. */
         @Nullable JsonNode get(String key) {
             return object.get(key);
         }
 
-        /** Cell {@code at} of the column {@code key}, which is present: {@code
-         *  named} is the column in its lines. */
+        /** The cell of row {@code at} in the column {@code key}.
+         *  {@code named} is the column in a message. */
         JsonNode cell(String key, int at, String named) {
             List<JsonNode> cells = read.get(key);
             if (cells == null) {
@@ -845,7 +784,7 @@ public final class Json {
             return cells.get(at);
         }
 
-        /** The columns of the mapping, which is present and an object. */
+        /** The columns of the mapping. */
         Columns mapping() {
             Columns out = mapping;
             if (out == null) {
@@ -856,9 +795,8 @@ public final class Json {
         }
     }
 
-    /** The target of a number, read against the version: a file of
-     *  version 3 reaches 0 to 13, of version 4 to 9 0 to 24, and of version
-     *  10 to 12 0 to 27 (2.4). The CSV reader calls it too. */
+    /** The target with this number, or an error where {@code version} does
+     *  not have it (2.4). The CSV reader uses it too. */
     static Target target(int number, int version) {
         if (version < SEVERAL && number > 13) {
             throw new IllegalArgumentException("target " + number + ", and version "
@@ -875,9 +813,9 @@ public final class Json {
         return Tunes.target(number);
     }
 
-    /** The line of a start of a file of version 3 to 12 whose source has
-     *  other values a row than its target reads (8.1). The CSV reader calls
-     *  it too. */
+    /** Throws where the source of a start does not have the number of values
+     *  that its target writes, up to version 12 (8.1). The CSV reader uses it
+     *  too. */
     static void fits(Source source, Target target) {
         if (Tunes.columns(source) != Tunes.columns(target)) {
             throw new IllegalArgumentException("a source of " + Tunes.columns(source)
@@ -886,14 +824,10 @@ public final class Json {
         }
     }
 
-    /** One row's operation on the effect of one timer in a file of version
-     *  3 to 12, or null where the row leaves it alone. The columns are read
-     *  in the order the shape selects them, each verified as it is read,
-     *  and a start's source is verified to have the values a row its target
-     *  reads as the start is built (8.1). A start sets every field, a
-     *  retune is a change of the prescaler and the count with its resets,
-     *  and a remap and a recut are a change of the mapping and of the cut,
-     *  both resets clear (2.4). */
+    /** Reads the operation of one row on a timer in a file up to version 12,
+     *  or null where there is none. The value of {@code shape} decides which
+     *  columns are read, and in which order. {@link Version12} makes the
+     *  current operation of it (2.4). */
     private static @Nullable Shape effect(JsonNode columns, int at, List<Source> sources,
                                           List<Transformation> transformations,
                                           Timer timer, int rows, int version) {
@@ -904,7 +838,8 @@ public final class Json {
         return switch (shape) {
             case START -> {
                 int source = column(columns, "source", at, timer, rows);
-                // source 0 is copy from frame, from version 9 (2.4, SPEC.md 3.8)
+                // from version 9 a source of 0 is copy from frame (2.4,
+                // SPEC.md 3.8)
                 boolean copy = source == 0 && version >= FRAME;
                 if (!copy && (source < 1 || source > sources.size())) {
                     throw new IllegalArgumentException("row " + at + " starts source "
@@ -955,17 +890,19 @@ public final class Json {
     }
 
     /**
-     * One row's operation on the effect of one timer in a file of version
-     * 13 to 15, or null where the row leaves it alone (6.2). The cells of
-     * the row are read in the order of {@link #COLUMNS}, each verified as it
-     * is read, an absent column a column of {@link #NONE}, the mapping a
-     * column a register in register order, the claim and the restore into
-     * {@code claims} and {@code restores}, from {@code claim} and {@code
-     * restore} in a file of version 14; then the row: a stop sets no
-     * column of an operation, a start alone sets a target or a deferral,
-     * and a cut is its first row and its last row together. A source and a
-     * part are read into the structure as they are, and one outside the
-     * lists of the tune is an error of the structure (SPEC.md 1.11).
+     * Reads the operation of one row on a timer in a file from version 13, or
+     * null where there is none (6.2). The cells are read and checked first,
+     * in the order of {@link #COLUMNS}, and then the row as a whole:
+     *
+     * <ul>
+     * <li>a stop has no other field of an operation;
+     * <li>a target or a deferral needs a source;
+     * <li>a cut has a first and a last row.
+     * </ul>
+     *
+     * <p>A claim or a restore goes to {@code claims} and {@code restores}. A
+     * source or transformation that the tune does not have is found later,
+     * with the tune (SPEC.md 1.11).
      */
     private static @Nullable Operation operation(Columns columns, int at, Timer timer,
                                                  int version, Set<Timer> claims,
@@ -1041,10 +978,8 @@ public final class Json {
         return new Start(source, Optional.ofNullable(targets), deferred != NONE, change);
     }
 
-    /** The parts the mapping of a timer object of this version sets at row
-     *  {@code at}: the object of a column a register, each present column
-     *  read in register order, a value other than {@link #NONE} the number
-     *  of the part of that register (6.7). */
+    /** The mapping that row {@code at} sets: the number of a transformation
+     *  for each register it lists (6.7). */
     private static Map<Register, Integer> parts(Columns columns, int at, Timer timer) {
         Map<Register, Integer> out = new EnumMap<>(Register.class);
         JsonNode mapping = columns.get("mapping");
@@ -1071,9 +1006,8 @@ public final class Json {
         return out;
     }
 
-    /** The line of a cut of a first row alone or of a last row alone at row
-     *  {@code at}, {@code first} where it is the first (6.2). The CSV reader
-     *  calls it too. */
+    /** The message for a cut with only a first row, or with only a last one
+     *  (6.2). The CSV reader uses it too. */
     static String half(int at, Timer timer, boolean first) {
         String set = first ? "first" : "last";
         String other = first ? "last" : "first";
@@ -1081,8 +1015,8 @@ public final class Json {
                 + ", and a cut is the two together";
     }
 
-    /** A cell of a column of a whole number of a timer object of this
-     *  version: {@link #NONE} where the column is absent. */
+    /** Reads a whole number, or {@link #NONE} where the timer has no such
+     *  column. */
     private static int cell(Columns columns, String named, int at, Timer timer) {
         if (columns.get(named) == null) {
             return NONE;
@@ -1092,8 +1026,7 @@ public final class Json {
         return whole(value, column + " at row " + at + " is " + value);
     }
 
-    /** A cell of a column of a field that is set or clear, 1 or {@link
-     *  #NONE} (6.1). */
+    /** Reads a flag, 1 or {@link #NONE} (6.1). */
     private static int flag(Columns columns, String named, int at, Timer timer) {
         int value = cell(columns, named, at, timer);
         if (value != 1 && value != NONE) {
@@ -1103,18 +1036,16 @@ public final class Json {
         return value;
     }
 
-    /** The cut of a start or a recut: {@code first}, then {@code last}, each
-     *  a whole number. Its range against the source is an error of the
-     *  structure (6.6). */
+    /** Reads the first and last row of a cut, up to version 12. Rows outside
+     *  the source are found later, with the tune (6.6). */
     private static Cut cut(JsonNode columns, int at, Timer timer, int rows) {
         int first = column(columns, "first", at, timer, rows);
         return new Cut(first, column(columns, "last", at, timer, rows));
     }
 
-    /** The shapes of a version after the stop, as the line of a shape
-     *  outside them lists them: none before {@link #MAPPED}, the remap
-     *  before {@link #CUT}, and the remap and the recut from it. The CSV
-     *  reader calls it too. */
+    /** The values of {@code shape} that {@code version} has after the stop,
+     *  as text for a message. Version 7 added the remap and version 8 the
+     *  recut. The CSV reader uses it too. */
     static String shapes(int version) {
         if (version >= CUT) {
             return ", " + STOP + ", " + REMAP + " or " + RECUT;
@@ -1125,7 +1056,7 @@ public final class Json {
         return " or " + STOP;
     }
 
-    /** The error of a shape outside the shapes of {@code version}. */
+    /** The error of a {@code shape} that this version does not have. */
     private static IllegalArgumentException shape(int at, int shape, Timer timer,
                                                   int version) {
         return new IllegalArgumentException("row " + at + " sets shape " + shape
@@ -1134,12 +1065,10 @@ public final class Json {
     }
 
     /**
-     * Reads the mapping of a start or a remap of a file of version 7 to 12
-     * (6.8). Verify the column exists and has the tune's row count, then
-     * accept scalar 0 or an array of whole numbers. Reject arrays of only
-     * identity parts, including an empty array, before verifying each
-     * number against the transformations of the file (json.md 6.7). The
-     * mapping 0 is the list of no parts.
+     * Reads the mapping of a start or a remap in a file of version 7 to 12
+     * (6.7, 6.8). It is 0 for the identity in every part, or an array with a
+     * part for each register. An array with only identities is an error, as
+     * it must be written as 0.
      */
     private static List<Integer> mapping(JsonNode columns, int at, Timer timer, int rows,
                                          List<Transformation> transformations) {
@@ -1174,12 +1103,11 @@ public final class Json {
     }
 
     /**
-     * Verifies a part number of a file of version 7 to 12: 0 is identity,
-     * otherwise the number selects a transformation from 1 upward in file
-     * order. The CSV reader uses the same verification.
+     * Checks the number of a transformation in a file of version 7 to 12, and
+     * returns it. The CSV reader uses it too.
      *
-     * @throws IllegalArgumentException if the number is outside the
-     * transformation list
+     * @throws IllegalArgumentException where the file has no such
+     *     transformation
      */
     static int part(int number, int at, List<Transformation> transformations) {
         if (number < 0 || number > transformations.size()) {
@@ -1189,12 +1117,12 @@ public final class Json {
         return number;
     }
 
-    /** Whether a node is a whole number of this form (1.4). */
+    /** Whether a value is a whole number (1.4). */
     private static boolean isWhole(JsonNode value) {
         return value.isIntegralNumber() && value.canConvertToInt();
     }
 
-    /** The kind of a node, for a fault message. */
+    /** The kind of a value, as text for a message. */
     private static String kind(JsonNode node) {
         if (node.isArray()) {
             return "an array";
@@ -1215,8 +1143,8 @@ public final class Json {
                 + " at row " + at + " is " + column.get(at));
     }
 
-    /** The value at row {@code at} of the column {@code named}, which is
-     *  present, verified to be a column as long as the tune. */
+    /** The value of row {@code at} in the column {@code named}. The column
+     *  must have one value for each row. */
     private static JsonNode node(JsonNode columns, String named, int at, Timer timer,
                                  int rows) {
         JsonNode column = columns.get(named);
@@ -1226,12 +1154,12 @@ public final class Json {
 
     // -------------------------------------------------------------- both
 
-    /** The name of a register in a form: {@code r0} to {@code r13}. */
+    /** The key of a register: {@code r0} to {@code r13}. */
     public static String name(Register register) {
         return "r" + Chip.number(register);
     }
 
-    /** The target of a written name, {@code setR0} upward. */
+    /** The target with this name, as in {@code setR0}. */
     public static YMXS.Target target(String said) {
         for (Register register : Register.values()) {
             YMXS.Target target = Tunes.setting(register);
@@ -1255,7 +1183,7 @@ public final class Json {
         if (value == null || value.isNull()) {
             return OptionalInt.empty();
         }
-        // a whole number fits 32 bits (1.4), and a larger one is no row number
+        // a number of more than 32 bits is an error (1.4)
         if (!value.isIntegralNumber() || !value.canConvertToInt()) {
             throw new IllegalArgumentException("repeat is " + value
                     + ", and this form requires a row number or null");

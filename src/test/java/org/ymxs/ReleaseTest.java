@@ -13,20 +13,14 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * The release the documents name against the release the build is.
+ * Compares the release in the documents with the version in {@code pom.xml}.
+ * The documents have it for {@code go get} and for the tag of the Go module.
+ * While the pom has X-SNAPSHOT, for the next release X, the documents have
+ * the newest release that is published.
  *
- * <p>{@code pom.xml} has the version, {@code release/publish.sh} reads
- * it out of there, and three documents list it: what a reader runs
- * {@code go get} with, and the tag a version of the Go module has. They
- * were once a release apart: README.md fetched 0.3.3 of a module the pom
- * had at 0.3.4. A pom of X-SNAPSHOT builds a branch toward release X, and
- * the documents list the newest release published, below X.
- *
- * <p>RELEASES.md also lists the version of the structure a writer writes
- * and the versions a reader reads, those of the newest release published,
- * which the release commit updates. SPEC.md, json.md and csv.md list the
- * version a writer of this tree writes and the versions it reads, which
- * the Java tree defines in {@link Json}.
+ * <p>RELEASES.md also has the versions of the format that the published
+ * release writes and reads. SPEC.md, json.md and csv.md have those of the
+ * code here, as {@link Json} defines them.
  */
 final class ReleaseTest {
 
@@ -38,17 +32,17 @@ final class ReleaseTest {
         return Files.readString(at);
     }
 
-    /** The version of this repository, the first one the pom names. */
+    /** The version in the pom, which is the first one in it. */
     private static String version() throws IOException {
         Matcher said = Pattern.compile("<version>([^<]+)</version>").matcher(read(POM));
         assertTrue(said.find(), "pom.xml names no version");
         return said.group(1);
     }
 
-    /** The suffix of a pom's version that builds toward a release. */
+    /** The end of the version in the pom while it is for the next release. */
     private static final String SNAPSHOT = "-SNAPSHOT";
 
-    /** The newest release RELEASES.md lists. */
+    /** The newest release in RELEASES.md. */
     private static String newest() throws IOException {
         Matcher listed = Pattern.compile("^### (\\d+\\.\\d+\\.\\d+), ",
                 Pattern.MULTILINE).matcher(read(RELEASES));
@@ -56,8 +50,9 @@ final class ReleaseTest {
         return listed.group(1);
     }
 
-    /** The release the documents list: the pom's version, and the newest
-     *  release listed where the pom builds toward the next one. */
+    /** The release that the documents must have: the version in the pom, or
+     *  the newest release in RELEASES.md while the pom is for the next one.
+     */
     private static String released() throws IOException {
         return version().endsWith(SNAPSHOT) ? newest() : version();
     }
@@ -79,7 +74,7 @@ final class ReleaseTest {
                 + ", which is no release after the newest listed, " + newest());
     }
 
-    /** The figures of a list such as {@code 7, 6, 5, 4 and 3}, in order. */
+    /** The numbers of a list such as {@code 7, 6, 5, 4 and 3}, in order. */
     private static List<Integer> figures(String list) {
         List<Integer> out = new ArrayList<>();
         Matcher figure = Pattern.compile("\\d+").matcher(list);

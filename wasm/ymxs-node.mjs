@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// A tool of ymxs.wasm on the command line, under Node (doc/tools.md 13):
+// Runs a tool of ymxs.wasm from the command line, under Node (doc/tools.md
+// 13):
 //
 //   node ymxs-node.mjs ymxs-json-to-csv -silent < tune.ymxs > tune.csv
 //
-// Standard input, standard output, standard error and the exit code are
-// those of the process. ymxs.wasm is read from the directory of this file.
+// ymxs.wasm must be in the directory of this file.
 
 import { readFileSync } from "node:fs";
 import { run } from "./ymxs-wasi.js";

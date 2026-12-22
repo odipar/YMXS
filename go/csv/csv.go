@@ -1,15 +1,16 @@
-// Package csv reads and writes the CSV encoding of YMXS (doc/csv.md).
+// Package csv reads and writes a tune as CSV, for a spreadsheet (doc/csv.md).
+// The package text does the same for JSON, and both have the same content.
 //
-// A heading beginning "### " opens a block. The next nonblank line
-// lists columns, followed by row lines up to the next heading. Blank
-// cells leave registers unchanged.
+// A file consists of blocks. A line that begins with "### " is the name of a
+// block, the next line has the names of its columns, and each line after that
+// is a row.
 //
-// Blocks after a tune block belong to that tune. Value blocks append
-// rows to the preceding source; entry blocks append lookup entries to
-// the preceding transformation. Position determines these
-// relationships. A mapping cell is the parts a row sets, a pair rN:k each,
-// register N through part k, separated by white space. The first and last
-// cells are the rows of a cut.
+// The place of a block decides what it belongs to. The blocks after a tune
+// block are part of that tune, a value block has the rows of the source
+// before it, and an entry block the entries of the transformation before it.
+//
+// An empty cell leaves its register or field as it is. A mapping is written
+// as pairs rN:k, transformation k for register N, with spaces between them.
 package csv
 
 import (
@@ -25,13 +26,13 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Table opens a line that begins a table.
+// Table is the beginning of a line with the name of a block.
 const Table = "### "
 
 // --------------------------------------------------------------- out
 
-// Write is the multi as tables, or the error of the first text with a line
-// feed or a carriage return in it, in write order (tools.md 7.4).
+// Write returns the text of the multi. It returns an error where a text in it
+// has a line feed or a carriage return, for the first one (tools.md 7.4).
 func Write(multi ymxs.Multi) (said string, err error) {
 	defer func() {
 		if wrong := recover(); wrong != nil {
@@ -51,12 +52,10 @@ func Write(multi ymxs.Multi) (said string, err error) {
 	return out.String(), nil
 }
 
-// unwritable is the line of a text this form cannot write. cell raises it,
-// and Write returns it as an error.
+// unwritable is that error. cell panics with it, and Write returns it.
 type unwritable string
 
-// written puts one tune down: its tune table, then the tables that belong
-// to it.
+// written writes the blocks of one tune.
 func written(out *strings.Builder, tune ymxs.Tune) {
 	if tune.Author == "" {
 		table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat")
@@ -78,8 +77,8 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	for _, source := range tune.Sources {
 		table(out, "source", "name", "repeat")
 		row(out, source.Name, repeatOf(source.Table.Repeat))
-		// the cell is value where the source has one value a row, and
-		// value1 to valueU where it has more (csv.md 3.6)
+		// the column is value where the source has one value a row, and
+		// otherwise value1 and up (csv.md 3.6)
 		named := []any{"value", "row"}
 		if ymxs.SourceColumns(source) == 1 {
 			named = append(named, "value")
@@ -98,8 +97,8 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 		}
 	}
 
-	// each transformation in number order, a transformation block then an
-	// entry block (csv.md 3.1)
+	// a transformation block and then its entry block, in the order of the
+	// numbers (csv.md 3.1)
 	for _, transformation := range tune.Transformations {
 		table(out, "transformation", "name")
 		row(out, transformation.Name)
@@ -110,8 +109,8 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	}
 
 	rows := ymxs.Rows(tune)
-	// a voice's sync cell where some row syncs that voice, and its sync
-	// length cell where some row sets its sync length (csv.md 3.8)
+	// a voice has a sync column where some row syncs it, and a length column
+	// where some row sets its length (csv.md 3.7)
 	var synced, stepped []ymxs.Voice
 	for _, voice := range ymxs.Voices {
 		for _, one := range rows {
@@ -172,11 +171,9 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	}
 }
 
-// acts writes one timer's block, where some row acts on that timer, claims
-// it or restores it, with every column of text.Columns after row,
-// claimRestore where some row claims or restores the timer. The values are the
-// ones the JSON form writes, and a cell is empty where that form writes -1
-// (csv.md 6.2, 6.3).
+// acts writes the block of one timer, unless no row uses it. It has the
+// columns of text.Columns, with claimRestore only where some row claims or
+// restores the timer. A cell is empty where JSON has -1 (csv.md 6.2, 6.3).
 func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row) {
 	acted, explicit := false, false
 	for _, row := range rows {
@@ -244,9 +241,8 @@ func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row) {
 	}
 }
 
-// mappingCell is the cell of a mapping: a pair rN:k for each part it sets,
-// in register order, one space between two, and empty where it sets none
-// (csv.md 3.9).
+// mappingCell returns the cell of a mapping: rN:k for each register it lists,
+// with a space between them (csv.md 3.10).
 func mappingCell(mapping map[ymxs.Register]int) string {
 	var pairs []string
 	for _, one := range ymxs.Ordered(mapping) {
@@ -255,7 +251,8 @@ func mappingCell(mapping map[ymxs.Register]int) string {
 	return strings.Join(pairs, " ")
 }
 
-// table opens a table and names its columns, after a blank line.
+// table writes an empty line, the name of a block and the names of its
+// columns.
 func table(out *strings.Builder, named ...any) {
 	if out.Len() > 0 {
 		out.WriteByte('\n')
@@ -267,9 +264,9 @@ func table(out *strings.Builder, named ...any) {
 	row(out, named[1:]...)
 }
 
-// row puts one row down, each cell quoted where it has a comma, a quote or
-// a leading or trailing white space, and a row of one empty cell as "": a
-// reader skips a blank line (2.1, 2.5).
+// row writes one row. A cell is quoted where it has a comma, a quote, or
+// white space at its beginning or end. A row with one empty cell is written
+// as "", since a reader skips an empty line (csv.md 2.1, 2.5).
 func row(out *strings.Builder, cells ...any) {
 	for at, one := range cells {
 		if at > 0 {
@@ -313,8 +310,8 @@ func repeatOf(repeat func() (int, bool)) string {
 	return ""
 }
 
-// flagOf is the cell of a field that is set or clear: 1, or empty (csv.md
-// 6.3).
+// flagOf returns 1 for a flag that is set, and otherwise an empty cell
+// (csv.md 6.3).
 func flagOf(set bool) string {
 	if set {
 		return "1"
@@ -324,15 +321,15 @@ func flagOf(set bool) string {
 
 // ---------------------------------------------------------------- in
 
-// block is one table: its name, its column names, and its rows.
+// block is a block: its name, the names of its columns, and its rows.
 type block struct {
 	name    string
 	columns []string
 	rows    [][]string
 }
 
-// of is the cell named of a row, or empty text where the table defines no
-// such column.
+// of returns the cell of a row in the column named, or an empty text where
+// the block has no such column.
 func (b *block) of(row []string, named string) string {
 	at := -1
 	for i, one := range b.columns {
@@ -347,7 +344,7 @@ func (b *block) of(row []string, named string) string {
 	return row[at]
 }
 
-// Read is the multi in the text.
+// Read returns the multi in the text.
 func Read(said string) (ymxs.Multi, error) {
 	sections, err := sections(text.Unmarked(said))
 	if err != nil {
@@ -397,9 +394,8 @@ func Read(said string) (ymxs.Multi, error) {
 	return check.MustMulti(ymxs.Multi{Tunes: tunes})
 }
 
-// tuneOf is one tune, from the table that opens it and the tables after
-// it. A source opens a source table, and the values after it belong to
-// that source.
+// tuneOf returns one tune: told is its tune block, and mine the blocks after
+// it.
 func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, error) {
 	if len(told.rows) != 1 {
 		return ymxs.Tune{}, fmt.Errorf("tune %d is opened by %d rows, and one row opens it",
@@ -418,8 +414,8 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	var repeating []bool
 	var values [][][]int
 	var transformations []ymxs.Transformation
-	// A count below 1 is a tune of no rows, an error of the structure
-	// (SPEC.md 1.11), and a line of the form reports the count as read.
+	// A count below 1 is an error of the structure, and is found later
+	// (SPEC.md 1.11).
 	registers := make([]map[ymxs.Register]int, max(count, 0))
 	operations := make([]map[ymxs.Timer]ymxs.Operation, max(count, 0))
 	shapes := make([]map[ymxs.Timer]text.Shape, max(count, 0))
@@ -445,7 +441,8 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 					" one row opens it", number, len(one.rows))
 			}
 			names = append(names, one.of(one.rows[0], "name"))
-			// the repeat cell is read at its source block (csv.md 4.1 step 5)
+			// the repeat cell is read with its source block (csv.md 4.1 step
+			// 5)
 			repeat, set := 0, false
 			if said := one.of(one.rows[0], "repeat"); said != "" {
 				read, err := whole(said, "repeat")
@@ -463,9 +460,8 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 					number)
 			}
 			for _, line := range one.rows {
-				// the first value is the value cell where it is filled, and
-				// the value1 cell otherwise (csv.md 3.6), read as a whole
-				// number whether filled or empty (csv.md 5.2)
+				// the first value is in the column value, or in value1 where
+				// value is empty (csv.md 3.6)
 				cell, named := one.of(line, "value"), "value"
 				if cell == "" {
 					cell, named = one.of(line, "value1"), "value1"
@@ -490,7 +486,7 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 				values[len(values)-1] = append(values[len(values)-1], made)
 			}
 		case "transformation", "entry":
-			// in a file of version 6 or before each is a block of any other
+			// up to version 6 a block of this name is unknown, as any other
 			// name (csv.md 3.10, 4.1 step 5)
 			if version < text.Mapped {
 				return ymxs.Tune{}, foreign(number, one.name)
@@ -556,9 +552,9 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 						return ymxs.Tune{}, fmt.Errorf("%s at row %d is %s, and a sync is 1"+
 							" or empty", SyncName(voice), at, said)
 					}
-					// csv.md 3.8: a whole number is the sync length the row
-					// sets; in a file of version 12, 1 is the voice left out
-					// and every other whole number its sync length at the row
+					// csv.md 3.8: a number is the length the row sets; in
+					// version 12 every row has the length of each voice, and
+					// 1 is the default
 					if said := one.of(line, StepsName(voice)); said != "" {
 						length, err := whole(said, StepsName(voice))
 						if err != nil {
@@ -570,7 +566,7 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 							lengths[at][voice] = length
 						}
 					}
-					// csv.md 3.10: an even sync of version 11 is a sync
+					// csv.md 3.10: an even sync, in version 11, is a sync
 					// length of 2
 					even := one.of(line, EvenName(voice))
 					if even == "1" {
@@ -606,7 +602,8 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 		if err != nil {
 			return ymxs.Tune{}, err
 		}
-		// a claim or a restore column of another version (csv.md 3.10)
+		// csv.md 3.10: only version 14 has claim and restore, and only later
+		// ones claimRestore
 		if err := text.ClaimError(one.columns, timer, version); err != nil {
 			return ymxs.Tune{}, err
 		}
@@ -616,8 +613,7 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
-			// a file of version 12 or before has a timer block of a shape
-			// column (json.md 2.4)
+			// up to version 12 a timer has a shape column (json.md 2.4)
 			if version < text.Change {
 				shape, err := shapedOf(one, line, sources, transformations, at, version)
 				if err != nil {
@@ -631,8 +627,8 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
-			// a row line of empty cells leaves the timer, and replaces an
-			// earlier row line of that row (csv.md 3.9)
+			// a line without an operation leaves the timer as it is, and
+			// replaces an earlier line of the same row (csv.md 3.9)
 			if effect == nil {
 				delete(operations[at], timer)
 			} else {
@@ -671,34 +667,33 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 		Table: table}, nil
 }
 
-// SyncName is the name of a voice's sync cell in the registers table:
-// syncA, syncB or syncC (csv.md 3.8).
+// SyncName returns the name of the column with the syncs of a voice, syncA to
+// syncC (csv.md 3.7).
 func SyncName(voice ymxs.Voice) string {
 	return "sync" + voice.String()
 }
 
-// StepsName is the cell of a voice's sync length in the registers block,
-// syncStepsA to syncStepsC (csv.md 3.8).
+// StepsName returns the name of the column with the sync lengths of a voice,
+// syncStepsA to syncStepsC (csv.md 3.7).
 func StepsName(voice ymxs.Voice) string {
 	return "syncSteps" + voice.String()
 }
 
-// EvenName is the cell of a voice's even sync in the registers block of a
-// file of version 11, evenSyncA to evenSyncC (csv.md 3.10).
+// EvenName returns the name of the column with the even syncs of a voice in
+// version 11, evenSyncA to evenSyncC (csv.md 3.10).
 func EvenName(voice ymxs.Voice) string {
 	return "evenSync" + voice.String()
 }
 
-// foreign is the error of a block of tune number, its name outside those
-// csv.md 4.1 step 5 reads in a file of that version (5.1).
+// foreign returns the error of a block with an unknown name in this tune
+// (csv.md 4.1 step 5, 5.1).
 func foreign(number int, name string) error {
 	return fmt.Errorf("tune %d opens a \"%s\" table, which this form does not have",
 		number, Table+name)
 }
 
-// shaped reads the rows of a source against one another and against the
-// version: every row has as many values as the first, and a file of
-// version 3 has one value a row (json.md 2.4).
+// shaped checks that every row of a source has as many values as the first,
+// and only one in version 3 (json.md 2.4).
 func shaped(name string, rows [][]int, version int) error {
 	for _, row := range rows {
 		if len(row) != len(rows[0]) {
@@ -713,7 +708,7 @@ func shaped(name string, rows [][]int, version int) error {
 	return nil
 }
 
-// timerOf is the timer a table of that name is for.
+// timerOf returns the timer of a block with this name.
 func timerOf(table string, tune int) (ymxs.Timer, error) {
 	said := strings.TrimPrefix(table, "timer")
 	for _, timer := range ymxs.Timers {
@@ -725,13 +720,9 @@ func timerOf(table string, tune int) (ymxs.Timer, error) {
 		tune, Table+table, ymxs.Timers[len(ymxs.Timers)-1])
 }
 
-// shapedOf is one row's operation on the effect of one timer in a file of
-// version 3 to 12, its target, its deferral, its mapping and its cut read
-// against the version (json.md 2.4), in the order of csv.md 4.1 step 6, and
-// a start's source verified to have the values a row its target reads
-// (text.Fits), an error of the form. A retune is a change of the prescaler
-// and the count with its resets, and a recut a change of the cut, both
-// resets clear.
+// shapedOf returns the operation of one row on a timer in a file up to
+// version 12, read in the order of csv.md 4.1 step 6. text.Version12 makes
+// the current operation of it (json.md 2.4).
 func shapedOf(acts *block, one []string, sources []ymxs.Source,
 	transformations []ymxs.Transformation, at int, version int) (text.Shape, error) {
 	shape, err := whole(acts.of(one, "shape"), "shape")
@@ -744,7 +735,8 @@ func shapedOf(acts *block, one []string, sources []ymxs.Source,
 		if err != nil {
 			return nil, err
 		}
-		// source 0 is copy from frame, from version 9 (csv.md 3.10, SPEC.md 3.8)
+		// from version 9 a source of 0 is copy from frame (csv.md 3.10,
+		// SPEC.md 3.8)
 		copies := number == 0 && version >= text.Frame
 		if !copies && (number < 1 || number > len(sources)) {
 			return nil, fmt.Errorf("row %d starts source %d, and the tune runs %d",
@@ -821,15 +813,12 @@ func shapedOf(acts *block, one []string, sources []ymxs.Source,
 		at, shape, text.Start, text.Retune, text.Shapes(version))
 }
 
-// operationOf is one row's operation on the effect of one timer in a file of
-// version 13 to 15, or nil where every cell of an operation in the row line
-// is empty (csv.md 3.9). The cells are read in the order of text.Columns,
-// each verified as it is read, an empty cell a field the row leaves, the
-// claim and the restore into claims and restores, from claim and restore in a
-// file of version 14, a later row line of the row replacing them; then the
-// row line, as json.md 6.2 reads a row (text.RowError). A source and a part
-// are read into the structure as they are, and one outside the lists of the
-// tune is an error of the structure (SPEC.md 1.11).
+// operationOf returns the operation of one row on a timer in a file from
+// version 13, or nil where the line has none (csv.md 3.9). The cells are read
+// and checked first, in the order of text.Columns, and then the row as a
+// whole, in text.RowError. A claim or a restore goes to claims and restores.
+// Where a row has two lines the last one counts. A source or transformation
+// that the tune does not have is found later, with the tune (SPEC.md 1.11).
 func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version int, claims,
 	restores *[4]bool) (ymxs.Operation, error) {
 	said := acts.of(one, "source")
@@ -927,11 +916,10 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 	return ymxs.Start{Source: source, Target: run, Deferred: flags[2], Change: change}, nil
 }
 
-// pairs is the parts of a mapping cell of a file of version 13 to 15: a pair
-// rN:k each, N 0 to 13 and k a whole number, separated by white space (csv.md
-// 3.9). A pair of another form, and a register of two pairs, are errors of
-// the form (csv.md 5.1); a part outside the transformations of the tune is an
-// error of the structure.
+// pairs returns the mapping in a cell, from version 13: pairs rN:k with white
+// space between them, N from 0 to 13 (csv.md 3.10). Another text, or a
+// register with two pairs, is an error (csv.md 5.1). A transformation that
+// the tune does not have is found later, with the tune.
 func pairs(cell string) (map[ymxs.Register]int, error) {
 	out := map[ymxs.Register]int{}
 	split := strings.Fields(cell)
@@ -958,8 +946,8 @@ func pairs(cell string) (map[ymxs.Register]int, error) {
 	return out, nil
 }
 
-// registerOf is the register a form calls named, r0 to r13, with true, and
-// false for another text.
+// registerOf returns the register with this name, r0 to r13, or false for
+// another text.
 func registerOf(named string) (ymxs.Register, bool) {
 	for _, register := range ymxs.Registers {
 		if text.Name(register) == named {
@@ -969,8 +957,8 @@ func registerOf(named string) (ymxs.Register, bool) {
 	return 0, false
 }
 
-// setOf is a cell of a field that is set or clear in a file of version 13 to
-// 15: 1 where it is set, and empty where it is clear (csv.md 3.9).
+// setOf returns whether a flag is set, from version 13: 1, or an empty cell
+// (csv.md 3.10).
 func setOf(acts *block, one []string, named string, at int, timer ymxs.Timer) (bool, error) {
 	cell := acts.of(one, named)
 	if cell == "1" {
@@ -983,9 +971,8 @@ func setOf(acts *block, one []string, named string, at int, timer ymxs.Timer) (b
 	return false, nil
 }
 
-// owned is whether the row line claims the timer and whether it restores it:
-// the claimRestore cell 1 for a claim, 2 for a restore and 3 for both, and in
-// a file of version 14 the cells claim and restore (csv.md 3.9).
+// owned returns whether the line claims the timer, and whether it restores it
+// (csv.md 3.9).
 func owned(acts *block, one []string, at int, timer ymxs.Timer, version int) (bool, bool,
 	error) {
 	if version < text.OneColumn {
@@ -1011,9 +998,8 @@ func owned(acts *block, one []string, at int, timer ymxs.Timer, version int) (bo
 	}
 }
 
-// cutOf is the cut of a start or a recut: the first cell, then the last
-// cell, each a whole number. Its range against the source is an error of
-// the structure (csv.md 5.3).
+// cutOf returns the first and last row of a cut, up to version 12. Rows
+// outside the source are found later, with the tune (csv.md 5.3).
 func cutOf(acts *block, one []string) (ymxs.Cut, error) {
 	first, err := whole(acts.of(one, "first"), "first")
 	if err != nil {
@@ -1026,10 +1012,9 @@ func cutOf(acts *block, one []string) (ymxs.Cut, error) {
 	return ymxs.Cut{First: first, Last: last}, nil
 }
 
-// mappingOf reads a mapping cell of a file of version 7 to 12 by splitting
-// at white space and requiring whole numbers. A single 0 is the mapping of
-// no parts, the identity for every value. Otherwise, reject all-zero lists,
-// then verify each part number against the transformations of the file
+// mappingOf returns the mapping in a cell of a file of version 7 to 12:
+// numbers with white space between them, or a single 0 for the identity in
+// every part. A list with only zeros is an error, as it must be written as 0
 // (csv.md 3.10).
 func mappingOf(cell string, transformations []ymxs.Transformation, at int) ([]int, error) {
 	parts := strings.Fields(cell)
@@ -1081,9 +1066,8 @@ func rowAt(rows int, said, what string) (int, error) {
 	return at, nil
 }
 
-// whole reads a whole number as csv.md 1.7 defines it: an optional sign and
-// the digits 0 to 9, -2,147,483,648 to 2,147,483,647, with the white space
-// around it removed, white space the Unicode property White_Space (1.3).
+// whole returns a whole number of 32 bits, with an optional sign. White space
+// around it, as Unicode defines it, is ignored (csv.md 1.3, 1.7).
 func whole(said, what string) (int, error) {
 	at, err := strconv.ParseInt(strings.TrimSpace(said), 10, 32)
 	if err != nil {
@@ -1096,16 +1080,14 @@ func number(said, what string) (int, error) {
 	return whole(said, what)
 }
 
-// flag reads a cell of 1 or 0, as the JSON form writes one: a whole number
-// (csv.md 5.2), set where it is 1.
+// flag returns whether a flag is set, up to version 12: 1 or 0 (csv.md 5.2).
 func flag(said string) (bool, error) {
 	at, err := whole(said, "true or false")
 	return at == 1, err
 }
 
-// retuneOf is the change of the prescaler and the count of a start or a
-// retune of a file of version 3 to 12: the divisor and the count read, then
-// timerReset and placeReset in that order.
+// retuneOf returns the prescaler, count and resets of a start or a retune, up
+// to version 12, read in that order.
 func retuneOf(acts *block, one []string) (ymxs.Change, error) {
 	by, err := prescaler(acts, one)
 	if err != nil {
@@ -1126,12 +1108,11 @@ func retuneOf(acts *block, one []string) (ymxs.Change, error) {
 	return ymxs.Retune(by, count, timerReset, placeReset), nil
 }
 
-// sections is the tables in the text, in file order.
+// sections returns the blocks of the text, in order.
 func sections(said string) ([]*block, error) {
 	var out []*block
 	var here *block
-	// The table whose column names the next line is, empty where the line
-	// is a row of the table open.
+	// The name of a block whose column names are still to come.
 	naming := ""
 	for _, line := range strings.Split(said, "\n") {
 		line = strings.TrimSuffix(line, "\r")
@@ -1172,31 +1153,31 @@ func sections(said string) ([]*block, error) {
 	return out, nil
 }
 
-// unfilled is the text without the commas and the white space at its end:
-// a spreadsheet fills each line with commas to the length of the longest
-// (csv.md 1.3, 1.4).
+// unfilled returns the line without the commas and white space at its end. A
+// spreadsheet adds commas to make every line as long as the longest (csv.md
+// 1.3, 1.4).
 func unfilled(said string) string {
 	return strings.TrimRightFunc(said, func(one rune) bool {
 		return one == ',' || unicode.IsSpace(one)
 	})
 }
 
-// rowOfEmptyCells is whether the line, of commas and white space alone, is
-// the row of the table open: the one row of a source or of a
-// transformation, whose every cell may be empty (csv.md 2.1).
+// rowOfEmptyCells reports whether a line of only commas and white space is a
+// row. It is the first row of a source or a transformation, since every cell
+// of such a row can be empty (csv.md 2.1). Elsewhere the line is skipped.
 func rowOfEmptyCells(here *block, line string) bool {
 	return here != nil && len(here.rows) == 0 && strings.Contains(line, ",") &&
 		(here.name == "source" || here.name == "transformation")
 }
 
-// unnamed is a table whose name is the last line of it.
+// unnamed returns the error of a block that ends after its name.
 func unnamed(name string) error {
 	return fmt.Errorf("the \"%s\" table names no columns: the line after the name is the"+
 		" column names", strings.TrimSpace(Table)+" "+name)
 }
 
-// Cells is one line's cells; a quoted cell is its content, and two quotes
-// inside one encode a single quote.
+// Cells returns the cells of a line. Within a quoted cell, two quotes are one
+// quote.
 func Cells(line string) []string {
 	var out []string
 	var one strings.Builder

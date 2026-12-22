@@ -2,8 +2,8 @@ package org.ymxs;
 
 import java.util.List;
 
-/** A whole number as the word for it in prose, for a test that reads a
- *  figure written as a word against the figure it counts. */
+/** A number as a word, for a test that compares a number written as a word
+ *  with the real one. */
 final class Words {
 
     private static final List<String> WORDS = List.of("zero", "one", "two", "three",
@@ -14,7 +14,7 @@ final class Words {
     private Words() {
     }
 
-    /** {@code number} as a word, zero to twenty. */
+    /** {@code number} as a word, from zero to twenty. */
     static String of(int number) {
         if (number < 0 || number >= WORDS.size()) {
             throw new IllegalArgumentException("the words here are zero to twenty, and "

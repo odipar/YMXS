@@ -10,7 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Read one data row by the first cell of its header and its row label. */
+/** Reads a row of a table in a document, by the first cell of its header and
+ *  that of the row. */
 final class Figures {
     private Figures() {}
 
@@ -20,7 +21,7 @@ final class Figures {
         return line.substring(1, line.length() - 1).split("(?<!\\\\)\\|", -1);
     }
 
-    /** Check pipe tables outside fenced examples, including tables with repeated labels. */
+    /** Checks the tables of a document, apart from those in fenced blocks. */
     static void checkTables(String text, String file) {
         String[] lines = text.split("\\R");
         boolean fenced = false;

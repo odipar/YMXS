@@ -24,54 +24,53 @@ import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Tune;
 
 /**
- * A dump read into a {@link Tune}: one row a frame, and a source for each
- * distinct sound the dump's effect slots produce.
+ * Converts a YM dump to a {@link Tune}, one row for each frame (doc/ym.md).
  *
- * <p>A dump contains every register of every frame, so a row here sets a
- * register where the dump's value changed. A register an effect is running
- * on belongs to that effect, and no row sets it before the row that stops
- * it, as rule 1 of SPEC.md 6 requires.
+ * <p>A dump has the value of every register in every frame. A row sets only
+ * the registers whose value changed, and leaves out a register that an effect
+ * runs on (SPEC.md 6, rule 1).
  *
- * <p>The two slots run on Timers A and D. A slot sounding a square wave
- * becomes a source of a level and a silence; one restarting the envelope,
- * a source of the shape; one playing a recording, a source of the sample's
- * levels and a closing row at mid-scale. A recording owns the voice's
- * volume for its duration at its rate, and silences that voice's tone and
- * noise meanwhile.
+ * <p>Each frame has two effect slots, for Timers A and D. A slot becomes a
+ * start, a change or a stop of its timer, with one of these sources.
  *
- * <p>A recording on a voice excludes a square wave on it: the dump's
- * player runs one effect a voice, and the recording is that effect.
+ * <ul>
+ * <li>A square wave: its level, and then 0.
+ * <li>A buzzer: the envelope shape, which restarts the envelope at each tick.
+ * <li>A recording: the levels of a sample, and then a level in the middle.
+ *     The tone and noise of its voice are muted while it plays. A square wave
+ *     on the same voice is left out meanwhile.
+ * </ul>
  *
- * <p>The row a tune repeats to sets every register except those an effect
- * is running on, and sets every effect that ran up to it or runs into the
- * wrap, so the wrap resumes from the chip as the rows left it.
+ * <p>The repeat row sets every register that no effect runs on, and starts or
+ * stops the effects again, so that the loop sounds the same each time.
  */
 public final class Read {
 
-    /** The bits that fit each register. A dump uses the rest for its
-     *  flags. */
+    /** The bits that fit each register. In a dump the other bits are for the
+     *  effects. */
     private static final int[] FITS = {0xFF, 0x0F, 0xFF, 0x0F, 0xFF, 0x0F, 0x1F, 0x3F,
                                        0x1F, 0x1F, 0x1F, 0xFF, 0xFF, 0x0F};
 
-    /** The level a recording's last row leaves its register at: mid-scale,
-     *  so the frame's write that sets the register back does not click. */
+    /** The last level of a recording. It is near the middle of the range, so
+     *  that the next write of the volume does not click. */
     private static final int PARK = 13;
 
-    /** The timer each of the dump's two slots runs on. */
+    /** The timer of each slot. */
     private static final Timer[] TIMER_OF = {Timer.A, Timer.D};
 
     /**
-     * The counts a reading produces, beside the tune (ym.md 9).
+     * The counts for the report of the tool (ym.md 9).
      *
-     * @param unsupported the slots of a sinus, a kind this does not read
-     * @param missing the slots of a sample outside the dump
-     * @param preempted the frames a recording kept a square wave off its
-     *        voice
-     * @param cutAtRepeat the recordings cut at the row the tune repeats to
+     * @param unsupported the slots with a sinus, which this importer does not
+     *     support
+     * @param missing the slots with a sample that the dump does not have
+     * @param preempted the frames in which a recording kept a square wave off
+     *     its voice
+     * @param cutAtRepeat the recordings that stop at the repeat row
      */
     public record Said(int unsupported, int missing, int preempted, int cutAtRepeat) {
 
-        /** The slots this does not read, of either count. */
+        /** The dropped slots of both kinds. */
         public int dropped() {
             return unsupported + missing;
         }
@@ -79,8 +78,8 @@ public final class Read {
 
     private final Dump.Song song;
     private final int repeat;
-    // the sources of the tune in first-start order, a start selecting one
-    // by its place in this list plus 1 (SPEC.md 1.9)
+    // the sources in the order of their first start; the number of a source
+    // is its place here plus 1 (SPEC.md 1.9)
     private final List<Source> started = new ArrayList<>();
     private final Map<Integer, Source> known = new LinkedHashMap<>();
     private final byte[][] samples;
@@ -103,26 +102,25 @@ public final class Read {
         }
     }
 
-    /** The tune in {@code song}, repeating to the frame the dump marks.
-     *  {@code writer} becomes the tune's writer field. */
+    /** The tune of {@code song}, which repeats to the loop frame of the dump.
+     *  {@code writer} is for the writer field. */
     public static Tune of(Dump.Song song, String writer) {
         return of(song, writer, OptionalInt.of(row(song))).tune();
     }
 
-    /** The row a dump repeats to: its loop frame, or 0 where that is past
-     *  the last row (ym.md 8.3). */
+    /** The repeat row of a dump: its loop frame, or 0 where that is past the
+     *  last row (ym.md 8.3). */
     public static int row(Dump.Song song) {
         long loop = song.loopFrame();
         return loop >= 0 && loop < song.frames() ? (int) loop : 0;
     }
 
     /**
-     * The same, for a caller that fixes the row to repeat to, with the
-     * counts of the reading beside the tune. A tune that repeats to no row
-     * plays once.
+     * The tune and its counts, with the repeat row that the caller selects.
+     * An empty {@code repeat} is a tune that plays once.
      *
      * @throws IllegalArgumentException where the row is outside the dump
-     *         (ym.md 8.2)
+     *     (ym.md 8.2)
      */
     public static Reading of(Dump.Song song, String writer, OptionalInt repeat) {
         if (repeat.isPresent()
@@ -138,8 +136,8 @@ public final class Read {
         for (int f = 0; f < song.frames(); f++) {
             rows.add(new Row(registers.get(f), operations.get(f), Set.of(), Map.of(), Set.of(), Set.of()));
         }
-        // Each operation sets only the fields its timer keeps otherwise
-        // (SPEC.md 1.7).
+        // An operation leaves out the fields that its timer keeps (SPEC.md
+        // 1.7).
         Tune tune = Tunes.lean(new Tune(song.name(), song.author(), writer, song.playerHz(),
                 List.copyOf(read.started), List.of(), new Table<>(rows, repeat), "",
                 song.comment()));
@@ -175,7 +173,7 @@ public final class Read {
             int[] reg = registers(f);
             Slot[] slot = Slot.of(song, f).clone();
             @Nullable Source[] source = new Source[2];
-            // The recordings first: one keeps a square wave off its voice.
+            // Recordings first: one keeps a square wave off its voice.
             for (int i = 0; i < 2; i++) {
                 if (slot[i].on() && slot[i].kind() == Slot.RECORDING) {
                     source[i] = source(slot[i]);
@@ -214,7 +212,8 @@ public final class Read {
                         cutAtRepeat++;
                     }
                     if (drum && f < drumEnd[i] && !keyframe) {
-                        // the recording plays on: the dump marks only its start
+                        // the recording plays on, since a dump marks only its
+                        // start
                     } else if (running[i].on() || keyframe) {
                         here.put(TIMER_OF[i], Tunes.STOP);
                         running[i] = Slot.EMPTY;
@@ -227,13 +226,13 @@ public final class Read {
                             || running[i].target() != slot[i].target()
                             || runs[i] != sounds;
                     if (starting) {
-                        // A stopped timer begins a whole period either way,
-                        // and a running one loads the new count at its next
-                        // zero, so the timer's reset is set where the
-                        // timer is stopped. A square wave replacing a square
-                        // wave on the same register has the row count of the
-                        // one before it, so the place remains and the wave
-                        // keeps its phase.
+                        // A stopped timer has to begin a full period, so its
+                        // start sets timerReset. A running timer reads the
+                        // new count at the end of its period.
+                        //
+                        // A square wave that replaces another on the same
+                        // register goes on at the same source row, so that
+                        // the wave has no jump.
                         boolean stopped = keyframe || !running[i].on()
                                 || running[i].kind() == Slot.RECORDING && f >= drumEnd[i];
                         boolean unmoved = !keyframe && slot[i].kind() == Slot.SQUARE
@@ -273,20 +272,21 @@ public final class Read {
             Map<Register, Integer> sets = new EnumMap<>(Register.class);
             for (int c = 0; c < 13; c++) {
                 if ((owned & 1 << c) != 0) {
-                    wrote[c] = -1;                   // the effect's register, and no row's
+                    wrote[c] = -1;                   // the effect owns the register
                 } else if (reg[c] != wrote[c]) {
                     sets.put(Chip.register(c), reg[c]);
                     wrote[c] = reg[c];
                 }
             }
             if (reg[13] >= 0) {
-                sets.put(Register.R13, reg[13]);    // a write to it restarts the envelope
+                sets.put(Register.R13, reg[13]);    // restarts the envelope
             }
             registers.add(sets);
             operations.add(here);
         }
-        // The row the tune repeats to stops an effect that ran up to it
-        // or runs into the wrap. One that did neither is left alone.
+        // The repeat row has a stop for each slot that is off. It is removed
+        // again where the slot was off both before that row and at the end of
+        // the tune.
         if (repeat < frames) {
             for (int i = 0; i < 2; i++) {
                 if (operations.get(repeat).get(TIMER_OF[i]) instanceof Stop
@@ -297,8 +297,8 @@ public final class Read {
         }
     }
 
-    /** R0 to R13 of one frame with the dump's flag bits off, and -1 for
-     *  R13 where the dump does not write it. */
+    /** The registers R0 to R13 of one frame without the bits of the effects.
+     *  R13 is -1 where the frame does not write it. */
     private int[] registers(int frame) {
         byte[][] r = song.registers();
         int[] out = new int[14];
@@ -311,8 +311,8 @@ public final class Read {
         return out;
     }
 
-    /** The source a slot sounds, built on first use, or null where the
-     *  dump marks a sound this does not read. */
+    /** The source of a slot, or null for a slot that is dropped. A new source
+     *  is added to the list. */
     private @Nullable Source source(Slot slot) {
         int data = slot.kind() == Slot.RECORDING ? slot.data() & 31 : slot.data() & 15;
         if (slot.kind() == Slot.SINUS) {
@@ -336,10 +336,9 @@ public final class Read {
     private Source build(int kind, int data) {
         switch (kind) {
             case Slot.SQUARE:
-                // The level then the silence. The row that starts the
-                // wave sets no level, so the voice keeps the value the
-                // last row set for one timer period, and the first tick
-                // opens the loud half.
+                // The level comes first. The row that starts the wave leaves
+                // the volume as it is, so for one period the voice has its
+                // old level, and then the first tick writes this one.
                 return Tunes.repeating("square " + data, List.of(data, 0), 0);
             case Slot.BUZZER:
                 return Tunes.repeating("buzzer " + data, List.of(data), 0);

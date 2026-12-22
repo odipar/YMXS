@@ -8,40 +8,38 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// A tune of a file of version 3 to 12, whose starts and remaps select a
-// source and transformations by their number in the file, built into the
-// structure (json.md 2.4). Both readers read a timer of such a file into
-// Shapes, and Version12 builds the lists of the tune and the operations that
-// select by number from them.
+// This file converts a tune of a file up to version 12 to the current
+// structure (json.md 2.4). The readers of JSON and CSV read each operation of
+// such a file as a Shape, and Version12 makes the operations and lists of the
+// tune from them.
 //
-// The lists are those SPEC.md 1.9 of version 12 defined: the sources in
-// first-start order, copy from frame excluded, two equal sources one, and
-// the transformations in first-use order, rows, then timers A to D, then
-// parts from part 0 within each start and remap, two equal transformations
-// one. A start sets its target and the part of every register of its
-// target, part i of its mapping for register i, the identity where the
-// mapping has no parts. A remap sets, for each target a start on its timer
-// runs on, part i for register i of that target.
-//
-// A row of such a file has a sync length of each voice, 1 where the row
-// leaves the voice out, and Version12 builds the lengths the rows set, so
-// that every frame has the length of its row (json.md 5.5).
+// - Lists. In the file a start and a mapping select from the lists of the
+//   file. The tune has the sources and transformations in the order in which
+//   the rows first use them, and equal ones once, as SPEC.md 1.9 of version
+//   12 defines. Rows are read in order, in each row timers A to D, and in
+//   each mapping from part 0.
+// - Mapping. In the file part i of a mapping is for value i of a source row.
+//   In the tune it is for a register: the one that the target writes value i
+//   to. A remap applies to the registers of every target that is started on
+//   its timer.
+// - Sync lengths. In the file each row has the length of every voice, and 1
+//   where it has none. The tune sets a length only where it changes (json.md
+//   5.5).
 
-// Shape is one row's operation on one timer as a file of version 3 to 12
-// has it, before the lists of the tune are built: an Other, a Begin or a
-// Remapping.
+// Shape is the operation of one row on one timer, as the file has it: an
+// Other, a Begin or a Remapping.
 type Shape interface {
 	shape()
 }
 
-// Other is a retune, a stop or a recut, read as the operation it is.
+// Other is a retune, a stop or a recut. It does not depend on the lists.
 type Other struct {
 	Operation ymxs.Operation
 }
 
-// Begin is a start: its source as the file numbers it, 0 for copy from
-// frame, and its mapping as the part numbers of the file, part i for value
-// i, none for the mapping 0 and for a file of version 6 or before.
+// Begin is a start. Its source is the number in the file, 0 for copy from
+// frame. Its parts have the number in the file of the transformation for each
+// value, and are empty where every part is the identity.
 type Begin struct {
 	Source     int
 	Target     ymxs.Target
@@ -54,8 +52,7 @@ type Begin struct {
 	Cut        ymxs.Cut
 }
 
-// Remapping is a remap: its mapping as the part numbers of the file, none
-// for the mapping 0.
+// Remapping is a remap, with parts as in Begin.
 type Remapping struct {
 	Parts []int
 }
@@ -64,13 +61,14 @@ func (Other) shape()     {}
 func (Begin) shape()     {}
 func (Remapping) shape() {}
 
-// Version12 is the tune of a file of version 3 to 12: table the rows as read,
-// each without its operations and with the sync lengths of the row as read, a
-// voice absent at a length of 1, shapes the operations of each row as read,
-// sources and transformations the lists of the file. The error is the line of
-// the first mapping of another number of parts than a target of its timer
-// reads, or a line for each source of the file no row starts and each
-// transformation no row maps through (json.md 8.1, csv.md 5.1).
+// Version12 builds the tune. table has the rows with their sync lengths but
+// without operations, shapes the operations of each row, and sources and
+// transformations the lists, all as the file has them. A voice without a sync
+// length has length 1.
+//
+// It returns an error where a mapping does not have a part for each value of
+// its target, or where no row uses a source or transformation of the file
+// (json.md 8.1, csv.md 5.1).
 func Version12(title, composer, writer string, rate int, table ymxs.Table[ymxs.Row],
 	shapes []map[ymxs.Timer]Shape, sources []ymxs.Source,
 	transformations []ymxs.Transformation) (ymxs.Tune, error) {
@@ -78,8 +76,8 @@ func Version12(title, composer, writer string, rate int, table ymxs.Table[ymxs.R
 	if err := fit(shapes, targets); err != nil {
 		return ymxs.Tune{}, err
 	}
-	// the number of each source of the file in the tune's list, and of each
-	// transformation, 0 where no row selects it
+	// the number in the tune of each source and transformation of the file, 0
+	// where no row has used it yet
 	var started []ymxs.Source
 	var used []ymxs.Transformation
 	sourced := make([]int, len(sources))
@@ -141,8 +139,8 @@ func Version12(title, composer, writer string, rate int, table ymxs.Table[ymxs.R
 				for _, target := range targets[timer] {
 					put(mapping, target, s.Parts, parted)
 				}
-				// a remap on a timer no row starts a source on sets no part,
-				// and the row leaves that timer
+				// no row starts a source on this timer, so the remap has no
+				// registers and is dropped
 				if len(mapping) != 0 {
 					operations[timer] = ymxs.Remap(mapping)
 				}
@@ -160,13 +158,10 @@ func Version12(title, composer, writer string, rate int, table ymxs.Table[ymxs.R
 		Sources: started, Transformations: used, Table: out}, nil
 }
 
-// lengthsOf is the sync lengths the rows set, out of the sync length of each
-// voice at each row of a file of version 12 or before, a voice absent at a
-// length of 1. A row sets the length of a voice where it differs from the
-// voice's length at the row before, row 0 where it differs from 1, and the
-// repeat row also where it differs from the length at the last row, so the
-// length a voice keeps after each row in every pass is its length at the row
-// (json.md 5.5).
+// lengthsOf returns the sync lengths that the rows set, from the length of
+// every voice at every row (json.md 5.5). A row sets a length that differs
+// from the row before; before row 0 the length is 1. The repeat row also sets
+// one that differs from the last row, since the loop comes from there.
 func lengthsOf(rows []ymxs.Row, repeat int, repeats bool) []map[ymxs.Voice]int {
 	out := make([]map[ymxs.Voice]int, len(rows))
 	for at, row := range rows {
@@ -188,8 +183,8 @@ func lengthsOf(rows []ymxs.Row, repeat int, repeats bool) []map[ymxs.Voice]int {
 	return out
 }
 
-// numberOf is the number of the value in the list, 1 upward, the value
-// added at its end where the list has none equal to it.
+// numberOf returns the number of the value in the list, from 1 on. A value
+// that is not in the list yet is added at the end.
 func numberOf[T any](list *[]T, value T, equal func(a, b T) bool) int {
 	for at, one := range *list {
 		if equal(one, value) {

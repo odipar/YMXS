@@ -33,16 +33,15 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
 /**
- * JSON against the structure: every tune under {@code doc/tunes} read and
- * written back, and a tune built here containing all three shapes of
- * effect.
+ * Tests JSON: every tune in {@code doc/tunes} is read and written back, and
+ * so is a tune built here with a start, a change and a stop.
  */
 final class TextTest {
 
-    /** What the tunes under {@code doc/tunes} come to, read back so that
-     *  a tune added or a form changed fails here: the starts, the changes
-     *  of the prescaler and the count, of the mapping and of the cut, and
-     *  the stops. */
+    /** How many operations the tunes in {@code doc/tunes} have: starts,
+     *  changes of the prescaler and the count, of the mapping and of the cut,
+     *  and stops. A new tune or a change of the format changes these figures.
+     */
     private static final int STARTS = 185;
     private static final int RETUNES = 77;
     private static final int STOPS = 170;
@@ -55,8 +54,8 @@ final class TextTest {
         }
     }
 
-    /** A byte order mark at the start of a file is skipped (json.md 1.3),
-     *  one mark alone, and a mark in a name is a character of the name. */
+    /** One byte order mark at the start of a file is skipped (json.md 1.3).
+     *  In a name it is a character like any other. */
     @Test
     void aByteOrderMarkAtTheStartIsSkipped() throws IOException {
         String said = Files.readString(Path.of("doc/tunes/example.json"));
@@ -118,7 +117,7 @@ final class TextTest {
         assertEquals(RECUTS, recuts, "their changes of the cut");
     }
 
-    /** A tune with all three shapes in it, written and read back. */
+    /** A tune with a start, a change and a stop, written and read back. */
     @Test
     void everyShapeSurvivesTheRoundTrip() {
         Source square = Tunes.repeating("square 15", List.of(15, 0), 0);
@@ -126,13 +125,13 @@ final class TextTest {
         Source buzzer = Tunes.repeating("buzzer", List.of(10), 0);
         List<Row> rows = new ArrayList<>();
         rows.add(Tunes.EMPTY);
-        // every register a row sets, at the largest value that fits it
+        // the largest value for every register
         Map<Register, Integer> all = new java.util.EnumMap<>(Register.class);
         for (Register register : Register.values()) {
             all.put(register, Chip.most(register));
         }
         rows.add(Tunes.row(all));
-        // and at 0, which is a value like any other
+        // 0, which is not the same as leaving the register out
         Map<Register, Integer> none = new java.util.EnumMap<>(Register.class);
         for (Register register : Register.values()) {
             none.put(register, 0);
@@ -167,10 +166,9 @@ final class TextTest {
                 () -> Text.read("{\"format\":\"ymxs\",\"version\":99,\"tunes\":[]}"));
     }
 
-    /** A source of several values a row, the shape json.md 4.1 defines
-     *  for a target that writes several registers: the rows are arrays
-     *  where the source has two or three values, a bare number where it
-     *  has one, and the two read back as the records they were. */
+    /** The rows of a source are arrays where they have two or three values,
+     *  and numbers where they have one (json.md 4.1). Both read back as they
+     *  were. */
     @Test
     void aSourceOfSeveralValuesARowCrossesTheForm() {
         String text = """
@@ -201,10 +199,9 @@ final class TextTest {
                 "a row of one value writes as a number: " + written);
     }
 
-    /** A file of the version before this one, which a reader reads
-     *  beside it: the shapes of version 3 alone, and a row of several
-     *  values or a target above 13 in one is an error of the form
-     *  (json.md 2.4). */
+    /** A file of version 3 can only have sources with one value a row and
+     *  targets 0 to 13. Anything else is an error of the form (json.md 2.4).
+     */
     @Test
     void theVersionBeforeThisOneIsRead() {
         String three = """
@@ -236,9 +233,9 @@ final class TextTest {
                 other);
     }
 
-    /** A start's deferral is a column of version 5: a reader of a file of
-     *  version 4 skips the column and reads every start with it clear, and
-     *  in a file of version 5 a start requires it (json.md 2.4, 6.2). */
+    /** {@code deferred} came with version 5. In a file of version 4 the
+     *  column is skipped, and no start is deferred. In a file of version 5 a
+     *  start needs it (json.md 2.4, 6.8). */
     @Test
     void theDeferralIsAColumnOfThisVersion() {
         String four = """
@@ -261,13 +258,12 @@ final class TextTest {
         assertTrue(said.contains("Timer A has no \"deferred\" column"), said);
     }
 
-    /** The deferral of the start on Timer A at row {@code at} of the
-     *  tune. */
+    /** Whether the start on Timer A in row {@code at} is deferred. */
     private static boolean deferred(Tune tune, int at) {
         return start(tune, at).deferred();
     }
 
-    /** The start on Timer A at row {@code at} of the tune. */
+    /** The start on Timer A in row {@code at}. */
     private static Start start(Tune tune, int at) {
         if (!(tune.table().rows().get(at).operations().get(Timer.A) instanceof Start start)) {
             throw new AssertionError("row " + at + " starts Timer A");
@@ -275,10 +271,9 @@ final class TextTest {
         return start;
     }
 
-    /** A source whose rows differ in width is an error of the form, and in
-     *  a file of version 12 or before so is one whose width differs from
-     *  its target's registers (json.md 4.2, 8.1): the second is one
-     *  unprefixed line, raised as the start is read. In a file of this
+    /** A source with rows of different lengths is an error of the form. So is
+     *  a source with another number of values than its target, up to version
+     *  12, reported when the start is read (json.md 8.1). In the current
      *  version the second is an error of the structure (SPEC.md 1.11). */
     @Test
     void aSourceOfTwoShapesIsTurnedAway() {
@@ -369,13 +364,12 @@ final class TextTest {
 
     // ----------------------------------------- transformations, version 7
 
-    /** The transformations of a tune built here in the order of SPEC.md
-     *  1.9 of version 12: the rows from row 0, the timers A to D within a
-     *  row, the parts of a mapping in register order, each new one
-     *  appended; equal entries under another name are another
-     *  transformation, and JSON lists them in the order of the tune's list
-     *  and writes a part of each register some row sets a column of the
-     *  mapping object (json.md 3.8, 6.7). */
+    /** The transformations of a tune that a test builds are in the order in
+     *  which the rows first use them: by row, then Timers A to D, then the
+     *  registers of a mapping. The same entries under another name are
+     *  another transformation. JSON has them in the order of the tune, and
+     *  {@code mapping} has a column for each register whose part some row
+     *  sets (json.md 3.4, 6.7). */
     @Test
     void theTransformationsAreWrittenInTheOrderOfTheList() {
         Transformation ten = new Transformation("ten", Fade.volumes(10).entries());
@@ -410,9 +404,9 @@ final class TextTest {
         assertEquals(Tunes.multi(tune), Text.read(text), "the form crosses both ways");
     }
 
-    /** A table of 16 entries and one of 256 under one name are two
-     *  transformations, and JSON lists both, 1 and 2 (SPEC.md 3.6.2,
-     *  json.md 3.8). */
+    /** A table of 16 entries and one of 256 with the same name are two
+     *  transformations, and the file has both (SPEC.md 3.6.2, json.md 3.8).
+     */
     @Test
     void aTableOf16EntriesAndOneOf256OfOneNameAreTwoTransformations() {
         List<Integer> entries = new ArrayList<>();
@@ -435,9 +429,9 @@ final class TextTest {
         assertEquals(Tunes.multi(tune), Text.read(text), "the two cross both ways");
     }
 
-    /** The fade of SPEC.md 3.6.5: sixteen changes of the part of R8
-     *  through V15 to V0, the mapping an object of one key a line and its
-     *  column 20 values a line (json.md 9.2). */
+    /** The fade of SPEC.md 3.6.5: sixteen changes of the part of R8, from V15
+     *  to V0. The mapping has one key on each line, and its column 20 values
+     *  on each line (json.md 9.3, 9.6). */
     @Test
     void aFadeOfSixteenRemapsCrossesTheForm() {
         Tune fade = Fade.tune();
@@ -459,9 +453,8 @@ final class TextTest {
         assertTrue(text.contains("{\"name\": \"V15\", \"entries\": [0,1,2,3,"), text);
     }
 
-    /** A start of setVoiceA that maps its volume alone: R8 through V5,
-     *  and the parts of R0 and R1 the identity the timer keeps (SPEC.md
-     *  3.6.5). */
+    /** A start of setVoiceA with a transformation for only the volume: R8 has
+     *  V5, and R0 and R1 keep the identity (SPEC.md 3.6.5). */
     @Test
     void aStartMapsTheVolumeOfAVoiceAlone() {
         Tune wide = Fade.wide();
@@ -472,11 +465,11 @@ final class TextTest {
         assertEquals(Tunes.multi(wide), Text.read(Text.write(Tunes.multi(wide))));
     }
 
-    /** The layout of json.md 9 for a tune with a transformation, a start
-     *  through it and a change of the mapping: the entries 20 a line at the
-     *  indent of depth 6, the transformation one line, the mapping an
-     *  object of one key a line, a column a register some row sets a part
-     *  of, and a column a field some row sets. */
+    /** The layout of a tune with a transformation, a start that uses it and a
+     *  change of the mapping (json.md 9). A transformation is on one line,
+     *  except that its entries continue on a new line after every 20. The
+     *  mapping has one key on each line. Only the columns that some row sets
+     *  are there. */
     @Test
     void theEmitterLaysATransformationOutTwentyEntriesALine() {
         List<Integer> entries = new ArrayList<>();
@@ -542,8 +535,8 @@ final class TextTest {
         assertEquals(Tunes.multi(tune), Text.read(expected), "the text reads back");
     }
 
-    /** A part of the identity is a part a row sets, written 0 in the
-     *  column of its register and read back as 0 (json.md 6.7). */
+    /** A row can set a part to the identity. The file has it as 0 (json.md
+     *  6.7). */
     @Test
     void aPartOfTheIdentityIsWritten0() {
         Source square = Tunes.repeating("square", List.of(15, 0), 0);
@@ -558,7 +551,7 @@ final class TextTest {
                 start(Text.read(text).tunes().get(0), 0).change().mapping());
     }
 
-    /** 256 entries of key divided by 2, as a JSON array. */
+    /** 256 entries as a JSON array, where entry k is k / 2. */
     private static String half() {
         List<String> entries = new ArrayList<>();
         for (int key = 0; key < 256; key++) {
@@ -567,8 +560,8 @@ final class TextTest {
         return "[" + String.join(",", entries) + "]";
     }
 
-    /** A tune of version 7: a start on setR8 through transformation 1 and
-     *  a remap of the mapping of no parts. */
+    /** A tune of version 7 with a start on setR8 with transformation 1, and a
+     *  remap to the identity. */
     private static final String SEVEN = """
             {"format":"ymxs","version":7,"tunes":[{"title":"","composer":"",
             "writer":"t","rate":50,"rows":2,"repeat":0,
@@ -580,18 +573,16 @@ final class TextTest {
             "placeReset":[1,-1],"deferred":[0,-1],"mapping":[[1],0]}}]}"""
             .replace("HALF", half());
 
-    /** The line {@code text} is turned away with. */
+    /** The error of {@code text}. */
     private static String wrong(String text) {
         return String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(text)).getMessage());
     }
 
-    /** A start of a file of version 7 sets the part of every register of
-     *  its target, part i of its mapping for register i, the identity
-     *  where its mapping is 0; a remap sets part i for register i of the
-     *  target of each start on its timer, and a remap on a timer no row
-     *  starts a source on sets no part, and the row leaves that timer
-     *  (json.md 2.4). */
+    /** The mappings of version 7 (json.md 2.4). In a start, part i is for
+     *  register i of its target, and a mapping of 0 is the identity for all
+     *  of them. In a remap, part i is for register i of the target of every
+     *  start on its timer. A remap on a timer without starts is dropped. */
     @Test
     void aTuneOfVersion7ReadsItsMappings() {
         Tune tune = Text.read(SEVEN).tunes().get(0);
@@ -620,8 +611,8 @@ final class TextTest {
                 "the start before the remap");
     }
 
-    /** Each condition of json.md 8.1 that version 7 adds, as its line, in
-     *  the order of json.md 7.1 steps 6 and 8. */
+    /** The errors of json.md 8.1 that came with version 7, in the order of
+     *  json.md 7.1 steps 6 and 8. */
     @Test
     void eachErrorOfATransformationOrAMappingIsItsLine() {
         assertEquals("transformations is null, and this form requires an array",
@@ -676,8 +667,8 @@ final class TextTest {
                 wrong(SEVEN.replace("\"shape\":[0,3]", "\"shape\":[0,4]")));
     }
 
-    /** A transformation the mapping of no row uses is an error of the
-     *  form, after the line of an unstarted source (json.md 6.9, 8.1). */
+    /** A transformation that no row uses is an error of the form, reported
+     *  after a source that no row starts (json.md 6.9, 8.1). */
     @Test
     void anUnusedTransformationIsAnErrorAfterTheUnstartedSources() {
         String unused = SEVEN.replace("{\"name\":\"half\",\"entries\":" + half() + "}",
@@ -695,11 +686,10 @@ final class TextTest {
     }
 
     /**
-     * A name with a line feed or a carriage return in it is in a line with
-     * each as the two characters {@code \n} or {@code \r}, so the line is
-     * one line (json.md 8.1, 8.3). The file has the name with the same two
-     * characters, the escape of JSON, so {@code name} below is the name in
-     * the file and in the line.
+     * A line feed or a carriage return in a name is written as {@code \n} or
+     * {@code \r}, so that a message is always one line (json.md 8.1, 8.3).
+     * JSON writes them in the same way, so {@code name} below is the name
+     * both in the file and in the message.
      */
     @Test
     void aNameWithALineFeedOrACarriageReturnIsOneLine() {
@@ -735,11 +725,11 @@ final class TextTest {
         }
     }
 
-    /** X of a line is the value as JSON text, each number in it as
-     *  written in the file (json.md 8.1): the parser's node writes
-     *  {@code 1e1} as {@code 10.0}, {@code 1.50} as {@code 1.5} and
-     *  {@code -0} as {@code 0}. An object's members are in file order, the
-     *  last of two of one name at the place of the first. */
+    /** A message has a value as it is in the file (json.md 8.1). The library
+     *  alone would write {@code 1e1} as {@code 10.0}, {@code 1.50} as
+     *  {@code 1.5} and {@code -0} as {@code 0}. The keys of an object are in
+     *  the order of the file. Where a key comes twice, the last value is at
+     *  the place of the first. */
     @Test
     void aValueInALineIsWrittenAsTheFileWritesIt() {
         String requires = ", and this form requires 0 or an array of whole numbers";
@@ -757,9 +747,9 @@ final class TextTest {
                 "\"repeat\":-0,")), "-0 is the whole number 0 (json.md 1.4)");
     }
 
-    /** An error of a transformation is an error of the structure, under
-     *  the number of the transformation, and a reader reads any number of
-     *  entries, 0 included (SPEC.md 1.12, json.md 3.7, 8.3). */
+    /** A reader accepts any number of entries, also 0. A wrong number is an
+     *  error of the structure, with the number of the transformation (SPEC.md
+     *  1.12, json.md 3.7, 8.3). */
     @Test
     void aTransformationOf0Or257EntriesIsAnErrorOfTheStructure() {
         assertEquals("tune 1: transformation 1, half: the transformation has 257 entries, and a"
@@ -773,9 +763,8 @@ final class TextTest {
                 "255 entries is a transformation");
     }
 
-    /** A source value above the last key of a table of 16 entries is an
-     *  error of the structure: the key 16 through entries of keys 0 to 15
-     *  (SPEC.md 3.6.5). */
+    /** With a table of 16 entries the source value 16 is past the last key,
+     *  15, which is an error of the structure (SPEC.md 3.6.5). */
     @Test
     void aKeyAboveTheLastKeyOfATableOf16EntriesIsAnErrorOfTheStructure() {
         String sixteen = SEVEN.replace("\"entries\":" + half(),
@@ -786,10 +775,9 @@ final class TextTest {
                 + " is 0 to 15", wrong(sixteen.replace("[13,0]", "[16,0]")));
     }
 
-    /** A file of version 6 reads as before: its transformations and its
-     *  mapping column are skipped, every start sets the identity for every
-     *  register of its target, and shape 3 is an error of the form (json.md
-     *  2.4). */
+    /** In a file of version 6 the transformations and the mapping column are
+     *  skipped, and every start has the identity for every register of its
+     *  target. Shape 3 is an error of the form (json.md 2.4). */
     @Test
     void aFileOfVersion6ReadsAsBefore() {
         String six = SEVEN.replace("\"version\":7", "\"version\":6")
@@ -809,8 +797,8 @@ final class TextTest {
                 wrong(six.replace("\"shape\":[0,-1]", "\"shape\":[0,4]")));
     }
 
-    /** A tune of a start of a wave of six rows under the cut of rows 1 to
-     *  3, a recut to rows 2 to 5, and a stop. */
+    /** A tune that starts a wave of six rows with a cut of rows 1 to 3,
+     *  changes the cut to rows 2 to 5, and stops. */
     static Tune cuts() {
         Source wave = Tunes.repeating("wave", List.of(0, 5, 10, 15, 10, 5), 0);
         return Lists.tune("cut", "", "a test", 50, Tunes.once(List.of(
@@ -819,10 +807,10 @@ final class TextTest {
                 new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()))));
     }
 
-    /** A tune of three rows that plays once: copy from frame on setVoiceB
-     *  on Timer A, through a mapping of the volume, and a square on Timer B,
-     *  source 1 of the tune, each start setting the part of every register
-     *  of its target as a start of version 9 does. */
+    /** A tune of three rows that plays once. Timer A starts copy from frame
+     *  on setVoiceB with a transformation for the volume, and Timer B a
+     *  square, source 1. Each start sets the part of every register of its
+     *  target, as a start in version 9 does. */
     static Tune copies() {
         Transformation half = new Transformation("half",
                 List.of(0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7));
@@ -840,8 +828,7 @@ final class TextTest {
                 new Row(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.B, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of()))));
     }
 
-    /** {@link #copies} in a file of version 9, the shape layout: the
-     *  first version with copy from frame. */
+    /** {@link #copies} in version 9, the first one with copy from frame. */
     private static final String NINE = """
             {"format":"ymxs","version":9,"tunes":[{"title":"copy","composer":"",
             "writer":"a test","rate":50,"rows":3,"repeat":null,
@@ -858,8 +845,8 @@ final class TextTest {
             "placeReset":[1,-1,-1],"deferred":[0,-1,-1],"mapping":[0,-1,-1],
             "first":[0,-1,-1],"last":[1,-1,-1]}}]}""";
 
-    /** Copy from frame is source 0 of a start, and a file of version 8 or
-     *  before has none (json.md 2.4, 6.1, 8.1). */
+    /** Copy from frame is source 0 of a start. A file before version 9 cannot
+     *  have it (json.md 2.4, 6.1, 8.1). */
     @Test
     void copyFromFrameIsSource0() {
         String text = Text.write(Tunes.multi(copies()));
@@ -874,9 +861,9 @@ final class TextTest {
         assertEquals("row 0 starts source 0, and the tune runs 1", said);
     }
 
-    /** The cut of a start and of a change are the columns {@code first}
-     *  and {@code last}, -1 where the row leaves the cut, and a cut is the
-     *  two together (json.md 6.1, 6.2). */
+    /** The cut of a start or a change is in the columns {@code first} and
+     *  {@code last}. Both are -1 where the row leaves the cut as it is, and a
+     *  row cannot set only one of them (json.md 6.1, 6.2, 6.4). */
     @Test
     void aCutAndARecutCrossTheForm() {
         String text = Text.write(Tunes.multi(cuts()));
@@ -894,8 +881,8 @@ final class TextTest {
                         () -> Text.read(half)).getMessage()));
     }
 
-    /** {@code doc/tunes/example.json} in a file of version 7, the shape
-     *  layout without a cut: a start, a retune and a stop. */
+    /** {@code doc/tunes/example.json} in version 7, which has shapes and no
+     *  cuts: a start, a retune and a stop. */
     private static final String EXAMPLE_SEVEN = """
             {"format":"ymxs","version":7,"tunes":[{"title":"Four rows, one square",
             "composer":"","writer":"by hand","rate":50,"rows":4,"repeat":0,
@@ -907,10 +894,9 @@ final class TextTest {
             "placeReset":[1,0,-1,-1],"deferred":[0,-1,-1,-1],
             "mapping":[0,-1,-1,-1]}}]}""";
 
-    /** A file of version 7 has no cut: a reader reads every start under the
-     *  whole table of its source, a start sets every field, a retune is a
-     *  change of the prescaler and the count, and a shape of 4 is an error
-     *  of the form (json.md 2.4, 8.1). */
+    /** A file of version 7 has no cuts, so every start plays its whole
+     *  source. A start sets every field, and a retune changes the prescaler
+     *  and the count. Shape 4 is an error of the form (json.md 2.4, 8.1). */
     @Test
     void aFileOfVersion7ReadsEveryStartUnderTheWholeTable() throws IOException {
         Tune tune = Text.read(EXAMPLE_SEVEN).tunes().get(0);
@@ -937,8 +923,8 @@ final class TextTest {
 
     // ------------------------- a start, a change and a stop, version 13
 
-    /** A tune of version 13: a start of a square on R8 at row 0, a change of
-     *  the count at row 1, and a stop at row 2, each timer column a field. */
+    /** A tune of version 13: row 0 starts a square on R8, row 1 changes the
+     *  count, and row 2 stops. */
     private static final String THIRTEEN = """
             {"format":"ymxs","version":13,"tunes":[{"title":"","composer":"",
             "writer":"t","rate":50,"rows":3,"repeat":0,
@@ -948,8 +934,8 @@ final class TextTest {
             "count":[60,61,-1],"timerReset":[1,-1,-1],"placeReset":[1,-1,-1],
             "stop":[-1,-1,1]}}]}""";
 
-    /** The tune of {@link #THIRTEEN}, with {@code change} at row 1, or a
-     *  row that leaves the timer where it is null. */
+    /** The tune of {@link #THIRTEEN} with {@code change} in row 1, or without
+     *  an operation there where it is null. */
     private static Tune thirteen(@Nullable Operation change) {
         return Lists.tune("", "", "t", 50, Tunes.repeating(List.of(
                 new Row(Map.of(Register.R7, 56), Map.of(Timer.A, new Start(
@@ -963,11 +949,11 @@ final class TextTest {
                 new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of(), Set.of(), Set.of())), 0));
     }
 
-    /** A row of version 13 starts where {@code source} is other than -1,
-     *  stops where {@code stop} is 1, changes where another column is other
-     *  than -1, and leaves the timer where every column is -1; an absent
-     *  column is -1 at every row, and {@code shape} is a key a reader skips
-     *  (json.md 2.2, 6.1, 6.2). */
+    /** In version 13 a row is a start where {@code source} is set, a stop
+     *  where {@code stop} is 1, a change where any other column is set, and
+     *  otherwise leaves the timer as it is. A column that is not in the file
+     *  counts as -1 in every row. {@code shape} is an unknown key, and is
+     *  skipped (json.md 2.2, 6.1, 6.2). */
     @Test
     void aRowOfVersion13StartsChangesStopsOrLeavesTheTimer() {
         Change count = new Change(Optional.empty(), OptionalInt.of(61), Map.of(),
@@ -995,9 +981,9 @@ final class TextTest {
                 "a column no row sets is absent");
     }
 
-    /** Each error of the form of a timer object of version 13 is its line,
-     *  the columns read in the order of json.md 6.1, then the row (json.md
-     *  6.2, 8.1). */
+    /** The errors of a timer in version 13. First each column is checked, in
+     *  the order of json.md 6.1, and then the row as a whole (json.md 6.4,
+     *  8.1). */
     @Test
     void eachErrorOfARowOfVersion13IsItsLine() {
         assertEquals("timerA timerReset at row 1 is 0, and timerReset is 1 or -1",
@@ -1043,11 +1029,9 @@ final class TextTest {
                 + " number", wrong(THIRTEEN.replace("[-1,-1,1]", "[-1,-1,\"x\"]")));
     }
 
-    /** A file of this version lists its sources and its transformations as
-     *  the tune does, in file order: a source no row starts and a
-     *  transformation no part selects are read into the tune and written
-     *  back, and a start and a part select them by number (SPEC.md 1.9,
-     *  json.md 3.4). */
+    /** The sources and transformations of the file are those of the tune, in
+     *  the same order, also where no row uses them. A start and a mapping
+     *  select them by number (SPEC.md 1.9, json.md 3.4, 3.5). */
     @Test
     void theListsOfAFileOfVersion13AreTheListsOfTheTune() {
         String listed = THIRTEEN.replace("\"sources\":[", "\"sources\":[{\"name\":\"idle\","
@@ -1072,10 +1056,9 @@ final class TextTest {
                 "-2 is two cells of -1 (json.md 1.9)");
     }
 
-    /** A start whose target is -1 runs on the target its timer keeps, and
-     *  where the timer keeps none it is an error of the structure; an
-     *  emitter writes -1 for a start of no target (SPEC.md 1.7, json.md
-     *  6.2). */
+    /** A start with a target of -1 uses the target that its timer keeps.
+     *  Where the timer does not keep one, that is an error of the structure
+     *  (SPEC.md 1.7, json.md 6.5). */
     @Test
     void aStartOfTarget1RunsOnTheTargetItsTimerKeeps() {
         String again = THIRTEEN.replace("\"source\":[1,-1,-1]", "\"source\":[1,1,-1]")
@@ -1089,12 +1072,13 @@ final class TextTest {
                 wrong(THIRTEEN.replace("[8,-1,-1]", "[-1,-1,-1]")));
     }
 
-    /** The mapping of a timer object of this version is an object of a
-     *  column a register, {@code r0} to {@code r13}, each the number of the
-     *  part a row sets and -1 where it leaves it, read in register order
-     *  between {@code deferred} and {@code first}; a key other than those
-     *  is skipped, and a part outside the transformations of the tune is an
-     *  error of the structure (json.md 6.7, 8.1). */
+    /** In the current version {@code mapping} is an object with a column for
+     *  each register, {@code r0} to {@code r13}. A cell has the number of a
+     *  transformation, 0 for the identity, or -1 where the row leaves the
+     *  part as it is. The columns are read after {@code deferred} and before
+     *  {@code first}, and another key is skipped. The number of a
+     *  transformation that the tune does not have is an error of the
+     *  structure (json.md 6.7, 8.1). */
     @Test
     void theMappingIsAnObjectOfAColumnARegister() {
         String mapped = THIRTEEN.replace("\"transformations\":[]",
@@ -1137,9 +1121,10 @@ final class TextTest {
                 wrong(mapped.replace("[-1,1,-1]", "[-1,1,0]")));
     }
 
-    /** A start of no prescaler or no count reads the one its timer keeps,
-     *  and where it keeps none the start is an error of the structure, as is
-     *  a change of no field and no reset (SPEC.md 1.11, json.md 8.3). */
+    /** A start without a prescaler or a count uses those that its timer
+     *  keeps. Where the timer does not keep one, that is an error of the
+     *  structure. So is a change without a field or a reset (SPEC.md 1.11,
+     *  json.md 8.3). */
     @Test
     void aStartOfNoCountAndAChangeOfNoFieldAreErrorsOfTheStructure() {
         assertEquals("tune 1: row 0: Timer A: a start of no count, and this timer keeps none",
@@ -1160,8 +1145,8 @@ final class TextTest {
 
     // ------------------------------------------- runs of -1, json.md 1.9
 
-    /** {@code text} with each element -n below -1 of an array written as n
-     *  elements of -1, the cells of its runs (json.md 1.9). */
+    /** The text with every run in an array written out: an element -n below
+     *  -1 as n elements of -1 (json.md 1.9). */
     static String expanded(String text) {
         java.util.regex.Matcher run = java.util.regex.Pattern
                 .compile("([\\[,]\\s*)-(\\d+)(?=\\s*[\\],])").matcher(text);
@@ -1175,12 +1160,12 @@ final class TextTest {
         return out.toString();
     }
 
-    /** A tune of version 15 of six rows with a run in every kind of column
-     *  of runs: a register, a sync length, each column of a timer object and
-     *  a column of its mapping. Timer A starts at row 0, changes its
-     *  prescaler and its count at row 2 and its mapping at row 3, starts
-     *  again, deferred, at row 4 and stops at row 5; the column of syncs is
-     *  0 and 1 without runs. */
+    /** A tune of six rows in version 15 that has a run in every kind of
+     *  column: a register, a sync length, and each column of a timer and of
+     *  its mapping. Timer A starts in row 0, changes the prescaler and the
+     *  count in row 2 and the mapping in row 3, has a deferred start in row
+     *  4, and stops in row 5. The column of syncs has only 0 and 1, and so no
+     *  runs. */
     private static final String RUNS = """
             {"format":"ymxs","version":15,"tunes":[{"title":"runs","composer":"",
             "writer":"TextTest","rate":50,"rows":6,"repeat":0,
@@ -1194,10 +1179,10 @@ final class TextTest {
             "deferred":[-4,1,-1],"mapping":{"r8":[1,-2,0,-2]},"first":[0,-5],
             "last":[1,-5],"stop":[-5,1]}}]}""";
 
-    /** An element -n of a column of {@code registers}, of {@code syncSteps},
-     *  of a timer object and of its mapping is n cells of -1, and an emitter
-     *  emits each run of cells of -1 as one element, so the tune read from
-     *  its runs or from its cells writes the one text (json.md 1.9). */
+    /** In the columns of the registers, the sync lengths, a timer and its
+     *  mapping, a number -n is n cells of -1. Every run is written as one
+     *  number. The tune is therefore written in the same way, whether its
+     *  file had runs or cells (json.md 1.9). */
     @Test
     void aRunIsReadAndWrittenInEveryColumnOfRuns() {
         Multi read = Text.read(RUNS);
@@ -1225,8 +1210,8 @@ final class TextTest {
         assertEquals(Tunes.EMPTY, Tunes.rows(tune).get(1), "row 1 leaves every column");
     }
 
-    /** A column of runs alone is a column of -1, as an absent column is,
-     *  and an emitter leaves it out (json.md 1.9, 5.2, 5.5, 6.1). */
+    /** A column with only runs is the same as a column that is not there, and
+     *  is not written (json.md 1.9, 5.2, 5.5, 6.1). */
     @Test
     void aColumnOfRunsAloneIsAnAbsentColumn() {
         String alone = RUNS.replace("\"r8\":[-5,12]", "\"r8\":[-5,12],\"r9\":[-6]")
@@ -1238,10 +1223,10 @@ final class TextTest {
         assertEquals(Text.write(Text.read(RUNS)), Text.write(Text.read(alone)));
     }
 
-    /** The cells of a column, its runs read, are R in number: a run past the
-     *  last row, or a column of fewer cells, is the line of its length, L the
-     *  cells once its runs are read, and an element that is not a whole
-     *  number is the line of the row of its cell (json.md 1.9, 8.1). */
+    /** A column has a cell for each row of the tune, after its runs are
+     *  written out. The message for another length counts these cells, and
+     *  that for a wrong element has the row of its cell (json.md 1.9, 8.1).
+     */
     @Test
     void aRunPastTheLastRowIsTheLineOfItsLength() {
         assertEquals("r7 is 7 values long, and the tune has 6 rows",
@@ -1273,9 +1258,9 @@ final class TextTest {
                 wrong(RUNS.replace("[56,-4,62]", "[56,-4,-3000000000]")));
     }
 
-    /** A column of syncs is 0 and 1 without runs, and a column of a file of
-     *  version 12 or before has an element a cell: there a value below -1 is
-     *  read as that version reads it (json.md 1.9, 5.3, 5.4). */
+    /** A column of syncs has no runs, and neither has a file up to version
+     *  12. A value below -1 is there read as any other wrong value (json.md
+     *  1.9, 5.3, 5.4). */
     @Test
     void aRunIsOfAColumnOfRunsOfVersion13Alone() {
         assertEquals("syncs a at row 2 is -2, and a sync is 0 or 1",
@@ -1289,8 +1274,8 @@ final class TextTest {
                 wrong(TWELVE_STEPS.replace("[56,-1,-1,-1]", "[56,-3]")));
     }
 
-    /** A run is one element of the layout of json.md 9.6: a column wraps
-     *  after every twentieth element. */
+    /** A run counts as one element for the layout: a column continues on a
+     *  new line after every 20 elements (json.md 9.6). */
     @Test
     void aRunIsOneElementOfALine() {
         List<Row> rows = new ArrayList<>();
@@ -1306,9 +1291,10 @@ final class TextTest {
 
     // ---------------------------------------------- a sync, SPEC.md 3.9
 
-    /** A tune that syncs: voice A at row 0, voices B and C at row 2, and
-     *  copy from frame on {@code syncToneA} on Timer A from row 1, which
-     *  sets the identity for R0 and R1 as a start of version 10 does. */
+    /** A tune with syncs: of voice A in row 0, and of voices B and C in row
+     *  2. Timer A has copy from frame on {@code syncToneA} from row 1 on, and
+     *  that start sets the identity for R0 and R1, as a start in version 10
+     *  does. */
     static Tune syncs() {
         Start start = Lists.copying(Tunes.target(25), Prescaler.BY_4, 100, true, true, false,
                 Lists.identity(Tunes.target(25)), new Cut(0, 0));
@@ -1319,10 +1305,10 @@ final class TextTest {
                 new Row(Map.of(Register.R2, 50), Map.of(), Set.of(Voice.B, Voice.C), Map.of(), Set.of(), Set.of())), 0));
     }
 
-    /** A row's syncs are {@code syncs}, a column of 0 and 1 for each voice
-     *  some row syncs, and the targets {@code syncToneA} to {@code
-     *  syncToneC} are 25 to 27; in a file of version 9 or before each is an
-     *  error of the form (json.md 2.4, 5.4, 6.2). */
+    /** {@code syncs} has a column of 0 and 1 for each voice that some row
+     *  syncs, and the targets {@code syncToneA} to {@code syncToneC} are 25
+     *  to 27. Both are an error of a file before version 10 (json.md 2.4,
+     *  5.4, 6.6). */
     @Test
     void aSyncCrossesTheForm() {
         String text = Text.write(Tunes.multi(syncs()));
@@ -1352,10 +1338,9 @@ final class TextTest {
                         .getMessage()));
     }
 
-    /** {@link #syncs} with the sync lengths its rows set: 2 steps of voice
-     *  A on row 1, where copy from frame on syncToneA starts, which voice A
-     *  keeps after it, and 3 of voice B and 8 of voice C on row 2, which
-     *  syncs them at its frame. */
+    /** {@link #syncs} with sync lengths. Row 1, which starts copy from frame
+     *  on syncToneA, sets 2 for voice A, which the voice keeps. Row 2 sets 3
+     *  for voice B and 8 for voice C, and syncs both. */
     static Tune syncSteps() {
         List<Row> rows = syncs().table().rows();
         return Lists.tune("sync lengths", "", "TextTest", 50, Tunes.repeating(List.of(
@@ -1366,11 +1351,10 @@ final class TextTest {
                         Map.of(Voice.B, 3, Voice.C, 8), Set.of(), Set.of())), 0));
     }
 
-    /** The sync lengths a row sets are {@code syncSteps}, a column for each
-     *  voice some row sets a length of, -1 where the row leaves it; a row
-     *  that sets a length of 1 has 1. In a file of version 11 or before it is
-     *  an error of the form, and a value outside 1 to 16 an error of the
-     *  structure (json.md 2.4, 5.5). */
+    /** {@code syncSteps} has a column for each voice whose length some row
+     *  sets, with -1 where a row leaves it as it is. A row can also set 1.
+     *  The object is an error of a file before version 12, and a length
+     *  outside 1 to 16 is an error of the structure (json.md 2.4, 5.5). */
     @Test
     void aSyncLengthCrossesTheForm() {
         String text = Text.write(Tunes.multi(syncSteps()));
@@ -1409,19 +1393,19 @@ final class TextTest {
                         () -> Text.read(flat)).getMessage()));
     }
 
-    /** A tune of version 12 of four rows repeating to row 1, with the sync
-     *  lengths of voice A at its rows 2, 2, 2 and 3 and of voice C 1, 1, 1
-     *  and 5 (json.md 5.5). */
+    /** A tune of version 12 with four rows, which repeats to row 1. The sync
+     *  lengths of voice A are 2, 2, 2 and 3, and those of voice C 1, 1, 1 and
+     *  5 (json.md 5.5). */
     static final String TWELVE_STEPS = """
             {"format":"ymxs","version":12,"tunes":[{"title":"t","composer":"",
             "writer":"TextTest","rate":50,"rows":4,"repeat":1,"sources":[],
             "transformations":[],"registers":{"r7":[56,-1,-1,-1]},
             "syncSteps":{"a":[2,2,2,3],"c":[1,1,1,5]}}]}""";
 
-    /** The tune of {@link #TWELVE_STEPS}: each row sets the length of a voice
-     *  where it differs from its length at the row before, row 0 from 1, and
-     *  the repeat row also where it differs from its length at the last row,
-     *  voice C's 1 there. */
+    /** The tune of {@link #TWELVE_STEPS}. A row sets a length where it
+     *  differs from the row before, and before row 0 the length is 1. The
+     *  repeat row also sets one that differs from the last row, which is the
+     *  1 of voice C. */
     static Tune twelveSteps() {
         return new Tune("t", "", "TextTest", 50, List.of(), List.of(), Tunes.repeating(List.of(
                 new Row(Map.of(Register.R7, 56), Map.of(), Set.of(), Map.of(Voice.A, 2), Set.of(), Set.of()),
@@ -1430,10 +1414,9 @@ final class TextTest {
                 new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 3, Voice.C, 5), Set.of(), Set.of())), 1));
     }
 
-    /** A file of version 12 has the sync length of each voice at each row,
-     *  and reads as the lengths the rows set, so each frame has the length of
-     *  its row in every pass; the repeat row sets the length of a voice that
-     *  differs at the last row (json.md 5.5). */
+    /** A file of version 12 has the length of every voice in every row. The
+     *  tune has only the lengths that change, so that each row has the same
+     *  length as in the file, also when the tune repeats (json.md 5.5). */
     @Test
     void aSyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet() {
         assertEquals(Tunes.multi(twelveSteps()), Text.read(TWELVE_STEPS));
@@ -1447,10 +1430,9 @@ final class TextTest {
                         + " the repeat row");
     }
 
-    /** A file of version 11 has a row's even syncs as {@code evenSyncs}, a
-     *  column of 0 and 1 for each voice, each 1 a sync length of 2 at the
-     *  row, read as a file of version 12 is; in a file of another version
-     *  it is an error of the form (json.md 2.4, 5.5). */
+    /** A file of version 11 has {@code evenSyncs}, with a column of 0 and 1
+     *  for each voice. A 1 is a sync length of 2 in that row. In another
+     *  version the object is an error of the form (json.md 2.4, 5.5). */
     @Test
     void anEvenSyncOfVersionElevenReadsAsTwoSteps() {
         String eleven = """
@@ -1484,11 +1466,11 @@ final class TextTest {
                         .getMessage()));
     }
 
-    /** A start of a whole period on {@code syncVoiceA}: a source of three
-     *  values a row on Timer A from row 0 with {@code timerReset} set, so
-     *  step 3 starts a whole period and step 5 syncs voice A, at the length 4
-     *  row 0 sets (SPEC.md 3.9.5, 4.3); row 1 changes the count and leaves
-     *  the length, and row 2 sets it to 1 and stops the timer. */
+    /** A tune with a source of three values a row on {@code syncVoiceA}. Row
+     *  0 starts it on Timer A with {@code timerReset} set and a sync length
+     *  of 4, so that the start itself syncs voice A (SPEC.md 3.9.5, 4.3). Row
+     *  1 changes the count, and row 2 sets the length to 1 and stops the
+     *  timer. */
     static Tune syncVoice() {
         Source notes = new Source("notes", Tunes.repeating(List.of(List.of(100, 1, 15),
                 List.of(90, 1, 12)), 0));
@@ -1502,9 +1484,8 @@ final class TextTest {
                 0));
     }
 
-    /** The targets of a voice's period and its volume after a sync are 28
-     *  to 30, and a file of version 12 or before reaches 0 to 27 (json.md
-     *  2.4, 6.6). */
+    /** The targets {@code syncVoiceA} to {@code syncVoiceC} are 28 to 30.
+     *  Before version 13 the highest target is 27 (json.md 2.4, 6.6). */
     @Test
     void aSyncVoiceTargetCrossesTheForm() {
         String text = Text.write(Tunes.multi(syncVoice()));
@@ -1532,8 +1513,8 @@ final class TextTest {
                 "a target of 27 in a file of version 12");
     }
 
-    /** A sync target reads the row of a tone target: a source of one value
-     *  a row on {@code syncToneA} is the error of a width (json.md 8.1). */
+    /** {@code syncToneA} needs two values a row, as {@code setToneA} does. A
+     *  source with one value a row is an error. */
     @Test
     void aSyncTargetReadsTwoValuesARow() {
         String one = """
@@ -1551,9 +1532,9 @@ final class TextTest {
 
     // --------------------- claims and restores, versions 14 and 15
 
-    /** {@link #THIRTEEN} at version 14, with a claim of Timer A at row 0
-     *  and its restore at row 2, and a claim and a restore of Timer D at
-     *  row 1, a timer of no operation. */
+    /** {@link #THIRTEEN} in version 14, with claims and restores. Row 0
+     *  claims Timer A and row 2 restores it. Row 1 claims and restores Timer
+     *  D, which has no operations. */
     private static final String FOURTEEN = """
             {"format":"ymxs","version":14,"tunes":[{"title":"","composer":"",
             "writer":"t","rate":50,"rows":3,"repeat":0,
@@ -1564,8 +1545,8 @@ final class TextTest {
             "stop":[-1,-1,1],"claim":[1,-1,-1],"restore":[-1,-1,1]},
             "timerD":{"claim":[-1,1,-1],"restore":[-1,1,-1]}}]}""";
 
-    /** The tune of {@link #FOURTEEN} at version 15, its claims and its
-     *  restores in one column a timer. */
+    /** The same tune in version 15, where each timer has one column for
+     *  claims and restores. */
     private static final String FIFTEEN = FOURTEEN
             .replace("\"version\":14", "\"version\":15")
             .replace("\"claim\":[1,-1,-1],\"restore\":[-1,-1,1]",
@@ -1573,7 +1554,7 @@ final class TextTest {
             .replace("\"claim\":[-1,1,-1],\"restore\":[-1,1,-1]",
                     "\"claimRestore\":[-1,3,-1]");
 
-    /** The tune of {@link #FOURTEEN} and of {@link #FIFTEEN}. */
+    /** The tune of {@link #FOURTEEN} and {@link #FIFTEEN}. */
     static Tune claims() {
         Tune tune = thirteen(new Change(Optional.empty(), OptionalInt.of(61), Map.of(),
                 Optional.empty(), false, false));
@@ -1584,16 +1565,16 @@ final class TextTest {
                 claiming(rows.get(2), Set.of(), Set.of(Timer.A))));
     }
 
-    /** {@code row} with these claims and these restores. */
+    /** {@code row} with these claims and restores. */
     static Row claiming(Row row, Set<Timer> claims, Set<Timer> restores) {
         return new Row(row.registers(), row.operations(), row.syncs(), row.syncSteps(),
                 claims, restores);
     }
 
-    /** A row's claims and restores are the column {@code claimRestore} of a
-     *  timer object, after {@code stop}, 1 for a claim plus 2 for a restore,
-     *  emitted where some row claims or restores the timer; such a timer has
-     *  a timer object whether or not a row acts on it (json.md 6.1, 6.3). */
+    /** {@code claimRestore} is 1 where a row claims the timer, 2 where it
+     *  restores it, and 3 for both. It comes after {@code stop}, and is
+     *  written only where some row has one. Such a timer is in the file also
+     *  without operations (json.md 6.1, 6.3). */
     @Test
     void aClaimAndARestoreCrossTheForm() {
         assertEquals(Tunes.multi(claims()), Text.read(FIFTEEN));
@@ -1612,9 +1593,9 @@ final class TextTest {
                 "a row that claims a timer, stops it and restores it");
     }
 
-    /** A file of version 14 has the claims and the restores of a timer in
-     *  two columns, {@code claim} and {@code restore}, each 1 at a row that
-     *  sets it, and reads as the tune of version 15 (json.md 2.4, 6.1). */
+    /** A file of version 14 has two columns, {@code claim} and
+     *  {@code restore}, with a 1 where a row does so. It reads as the same
+     *  tune as in version 15 (json.md 2.4, 6.1). */
     @Test
     void aFileOfVersion14HasTheClaimsAndTheRestoresInTwoColumns() {
         assertEquals(Text.read(FIFTEEN), Text.read(FOURTEEN));
@@ -1632,9 +1613,9 @@ final class TextTest {
                 "an error of the structure");
     }
 
-    /** A claim or a restore column of another version is an error of the
-     *  form, {@code claim}, then {@code restore}, then {@code claimRestore}
-     *  (json.md 2.4, 7.1, 8.1). */
+    /** A column of another version is an error of the form. The columns are
+     *  checked in the order {@code claim}, {@code restore},
+     *  {@code claimRestore} (json.md 2.4, 7.1, 8.1). */
     @Test
     void aClaimColumnOfAnotherVersionIsAnError() {
         String thirteen = FOURTEEN.replace("\"version\":14", "\"version\":13");
@@ -1662,9 +1643,9 @@ final class TextTest {
                 wrong(FIFTEEN.replace("\"claimRestore\":[1,-1,2]", both)));
     }
 
-    /** A cell of {@code claimRestore} is 1, 2, 3 or -1, verified after the
-     *  stop of its row, and the column has runs as every column of a timer
-     *  object has (json.md 1.9, 6.4, 8.1). */
+    /** A cell of {@code claimRestore} is 1, 2, 3 or -1, and is checked after
+     *  the {@code stop} of its row. The column can have runs (json.md 1.9,
+     *  6.4, 8.1). */
     @Test
     void aCellOfClaimRestoreIsOneToThree() {
         for (int cell : List.of(0, 4, 5)) {
@@ -1686,9 +1667,9 @@ final class TextTest {
                 "an error of the structure");
     }
 
-    /** An author and comments are optional texts: a file without them reads
-     *  them empty, a file of any version reads them, and a value other than
-     *  a text is an error of the form (json.md 3.1, 3.2, 8.1). */
+    /** {@code author} and {@code comments} are optional in every version, and
+     *  empty where the file does not have them. A value that is not a text is
+     *  an error of the form (json.md 3.1, 3.2, 8.1). */
     @Test
     void anAuthorAndCommentsAreOptionalTexts() {
         Tune tune = Text.read(SEVEN.replace("\"composer\":\"\"",

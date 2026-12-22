@@ -12,17 +12,12 @@ import java.util.HexFormat;
 import org.ymxs.YMXS.Multi;
 
 /**
- * Reads and writes YMXS JSON (doc/json.md). {@link Json} converts
- * between records and JSON trees; {@link Layout} sets line breaks;
- * {@link Written.Reader} preserves numeric tokens for error reports.
+ * Reads and writes tunes as JSON text (doc/json.md). {@link Json} converts a
+ * tune to a JSON tree and back, {@link Layout} decides where a line ends, and
+ * {@link Written} keeps a number as it is in the file, for messages.
  *
- * <p>Transformation lookups are optional. A mapping is written as the
- * part of each register a row sets, 0 for the identity, and reads back as
- * the same parts; the sources and the transformations of a tune are
- * written and read in list order.
- *
- * <p>Reading text emitted by this class and writing it again returns
- * identical text.
+ * <p>A file that this class wrote is the same, byte for byte, after it is
+ * read and written again.
  */
 public final class Text {
 
@@ -34,7 +29,7 @@ public final class Text {
     private Text() {
     }
 
-    /** {@code multi} as JSON text. */
+    /** The JSON text of {@code multi}. */
     public static String write(Multi multi) {
         try {
             return WRITER.writeValueAsString(Json.of(multi)) + "\n";
@@ -43,25 +38,22 @@ public final class Text {
         }
     }
 
-    /** {@code text} without the byte order mark, U+FEFF, at its start
-     *  (json.md 1.3, csv.md 1.2), which some editors write in a UTF-8
-     *  file. */
+    /** The text without the byte order mark, U+FEFF, that some editors write
+     *  at the start of a UTF-8 file (json.md 1.3, csv.md 1.2). */
     static String unmarked(String text) {
         return text.startsWith("\uFEFF") ? text.substring(1) : text;
     }
 
     /**
-     * The text of a file.
+     * The text of a file in UTF-8.
      *
-     * @throws IllegalArgumentException where the file is not UTF-8. The
-     *     message names the line, from 1, and the first byte outside UTF-8
-     *     (json.md 1.3, csv.md 1.2)
+     * @throws IllegalArgumentException where the file is not UTF-8, with the
+     *     line, from 1, and the first wrong byte (json.md 1.3, csv.md 1.2)
      */
     public static String decoded(byte[] file) {
         ByteBuffer in = ByteBuffer.wrap(file);
         CharBuffer out = CharBuffer.allocate(file.length);
-        // a decoder of newDecoder reports a malformed byte, and its input is
-        // then at the first byte of the malformed sequence
+        // after an error the position of the input is at the first wrong byte
         if (!StandardCharsets.UTF_8.newDecoder().decode(in, out, true).isError()) {
             return out.flip().toString();
         }
@@ -76,12 +68,11 @@ public final class Text {
     }
 
     /**
-     * Every multi in {@code text}, one after another. JSON puts no
-     * count in front of a stream of values, so a reader reads this
-     * where several files are handed to it as one.
+     * Every multi in the text. Several files can come one after another in
+     * one stream.
      *
-     * @throws IllegalArgumentException where the text is not JSON, not this
-     *     form, or is a structure no player plays
+     * @throws IllegalArgumentException where the text is not JSON, does not
+     *     follow json.md, or a tune in it has an error
      */
     public static java.util.List<Multi> readAll(String text) {
         java.util.List<Multi> out = new java.util.ArrayList<>();
@@ -89,8 +80,8 @@ public final class Text {
                 .JsonNode> trees = MAPPER.readerFor(
                         com.fasterxml.jackson.databind.JsonNode.class)
                         .readValues(unmarked(text))) {
-            // hasNextValue and nextValue throw a parse error as it is;
-            // hasNext and next wrap it in an unchecked exception
+            // hasNextValue and nextValue throw the error of the parser
+            // itself, and hasNext and next wrap it in another
             while (trees.hasNextValue()) {
                 out.add(Json.multi(trees.nextValue()));
             }
@@ -101,18 +92,17 @@ public final class Text {
         return out;
     }
 
-    /** The multi in {@code text}.
+    /** The first multi in the text.
      *
-     * @throws IllegalArgumentException where the text is not JSON, not this
-     *     form, or is a structure no player plays
-     */
+     *  @throws IllegalArgumentException where the text is not JSON, does not
+     *      follow json.md, or a tune in it has an error */
     public static Multi read(String text) {
         try {
             com.fasterxml.jackson.databind.JsonNode tree = MAPPER.readTree(unmarked(text));
-            // A text with no JSON value in it parses to a missing node rather
-            // than a fault, so the reader reports the first condition of
-            // json.md 8.1 here rather than the second: an empty text is not
-            // JSON, and a reader that read on would report the absent format.
+            // For an empty text the parser returns a missing node without an
+            // error. It is reported here as text that is not JSON, the first
+            // error of json.md 8.1. Otherwise the message would be about a
+            // missing format key.
             if (tree == null || tree.isMissingNode()) {
                 throw new IllegalArgumentException("this is not JSON: EOF");
             }

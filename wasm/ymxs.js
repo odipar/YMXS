@@ -1,13 +1,11 @@
-// The five YMXS tools as a library, for a web page and for Node
-// (doc/tools.md 13). A call runs a tool once, as its executable does: flags
-// and standard input in, standard output, standard error and the exit code
-// out.
+// The five YMXS tools as a library, for a web page and for Node (doc/tools.md
+// 13).
 //
 //   import { run } from "./ymxs/ymxs.js";
 //   const { exitCode, output, report } = await run("ymxs-json-to-csv", [], json);
 //
-// ymxs.wasm is read from the directory of this file. In a page the tools run
-// in a Web Worker, and under Node in the thread of the caller.
+// ymxs.wasm must be in the directory of this file. In a page the tools run in
+// a Web Worker, and under Node in the thread of the caller.
 
 import { runLines } from "./ymxs-wasi.js";
 
@@ -37,7 +35,7 @@ function runInWorker(tool, flags, input, onReport, signal) {
       signal?.removeEventListener("abort", stop);
       settle(value);
     };
-    // The next run starts another worker.
+    // Drops a worker that failed. The next run starts another one.
     const drop = (error) => {
       at.terminate();
       worker = undefined;
@@ -60,20 +58,20 @@ function runInWorker(tool, flags, input, onReport, signal) {
 }
 
 /**
- * Runs a tool once. Calls run one at a time, in the order they are made.
+ * Runs a tool. Runs come one at a time, in the order of the calls.
  *
  * @param tool ym-to-ymxs, ymxs-check, ymxs-json-to-csv, ymxs-csv-to-json or
  *     ymxs-merge
- * @param flags the arguments of the tool, as its executable reads them
+ * @param flags the arguments of the tool
  * @param input standard input: a string, a Uint8Array, an ArrayBuffer or an
  *     array of byte values
- * @param options onReport, called with each line of standard error as the
- *     tool writes it; signal, an AbortSignal. In a page it stops the run in
- *     progress, and under Node it stops a run that has not started. The
- *     Promise then rejects with an AbortError.
- * @returns a Promise of { exitCode, output, report }: exitCode is 0 for an
- *     output, 1 for an error in the input and 2 for a wrong call, output is
- *     the bytes of standard output and report the text of standard error
+ * @param options onReport is called with each line of standard error as the
+ *     tool writes it. signal is an AbortSignal: the Promise rejects with an
+ *     AbortError. In a page it stops the run in progress, and under Node only
+ *     a run that has not started.
+ * @returns a Promise of { exitCode, output, report }. exitCode is 0 for an
+ *     output, 1 for an error in the input and 2 for a wrong call. output is
+ *     the bytes of standard output, and report the text of standard error.
  */
 export function run(tool, flags = [], input = "", { onReport, signal } = {}) {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input)

@@ -9,19 +9,17 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Tune;
 
 /**
- * {@code ymxs-check}: a tune on standard input, the same text on standard
- * output, and the faults on standard error. It runs in a pipe and leaves
- * what passes through it unchanged.
+ * The tool {@code ymxs-check}: checks the tunes on standard input, and copies
+ * the same text to standard output, so that it can be part of a pipe
+ * (tools.md 5).
  *
- * <p>It separates two kinds of fault.
+ * <p>With an error, in the file or in a tune, a player cannot play the tune.
+ * The output is then empty and the exit code 1, so that the rest of the pipe
+ * does not go on with it.
  *
- * <p><b>An error</b> is a tune no player plays: text outside this form, or
- * a structure outside the two chips. Standard output stays empty and the
- * exit is 1, so the pipe stops rather than passing broken data on.
- *
- * <p><b>A warning</b> is a tune that plays, but not as written: it breaks
- * a rule of doc/SPEC.md 6. The tune passes through and the exit is 0,
- * since a player plays it and only the writer can judge the result.
+ * <p>With a warning a tune breaks a rule of SPEC.md 6. It plays, but may
+ * sound different from what its writer meant. Only the writer can judge that,
+ * so the text is copied and the exit code is 0.
  */
 public final class Checking {
 

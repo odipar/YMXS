@@ -22,58 +22,56 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
 /**
- * A tune of a file of version 3 to 12, whose starts and remaps select a
- * source and transformations by their number in the file, built into the
- * structure (json.md 2.4). Both readers read a timer of such a file into
- * {@link Shape}s, and this builds the lists of the tune and the operations
- * that select by number from them.
+ * Converts a tune of a file up to version 12 to the current structure
+ * (json.md 2.4). The readers of JSON and CSV read each operation of such a
+ * file as a {@link Shape}, and this class makes the operations and lists of
+ * the tune from them.
  *
- * <p>The lists are those SPEC.md 1.9 of version 12 defined: the sources
- * in first-start order, copy from frame excluded, two equal sources one,
- * and the transformations in first-use order, rows, then timers A to D,
- * then parts from part 0 within each start and remap, two equal
- * transformations one. A start sets its target and the part of every
- * register of its target, part i of its mapping for register i, the
- * identity where the mapping has no parts. A remap sets, for each target a
- * start on its timer runs on, part i for register i of that target.
- *
- * <p>A row of such a file has a sync length of each voice, 1 where the row
- * leaves the voice out, and this builds the lengths the rows set, so that
- * every frame has the length of its row (json.md 5.5).
+ * <ul>
+ * <li>Lists. In the file a start and a mapping select from the lists of the
+ *     file. The tune has the sources and transformations in the order in
+ *     which the rows first use them, and equal ones once, as SPEC.md 1.9 of
+ *     version 12 defines. Rows are read in order, in each row timers A to D,
+ *     and in each mapping from part 0.
+ * <li>Mapping. In the file part i of a mapping is for value i of a source
+ *     row. In the tune it is for a register: the one that the target writes
+ *     value i to. A remap applies to the registers of every target that is
+ *     started on its timer.
+ * <li>Sync lengths. In the file each row has the length of every voice, and 1
+ *     where it has none. The tune sets a length only where it changes
+ *     (json.md 5.5).
+ * </ul>
  */
 final class Version12 {
 
     private Version12() {
     }
 
-    /** One row's operation on one timer as a file of version 3 to 12 has
-     *  it, before the lists of the tune are built. */
+    /** The operation of one row on one timer, as the file has it. */
     sealed interface Shape permits Other, Begin, Remap { }
 
-    /** A retune, a stop or a recut, read as the operation it is. */
+    /** A retune, a stop or a recut. It does not depend on the lists. */
     record Other(Operation operation) implements Shape { }
 
-    /** A start: its source as the file numbers it, 0 for copy from frame,
-     *  and its mapping as the part numbers of the file, part i for value i,
-     *  none for the mapping 0 and for a file of version 6 or before. */
+    /** A start. {@code source} is the number in the file, 0 for copy from
+     *  frame. {@code parts} has the number in the file of the transformation
+     *  for each value, and is empty where every part is the identity. */
     record Begin(int source, Target target, Prescaler prescaler, int count,
                  boolean timerReset, boolean placeReset, boolean deferred,
                  List<Integer> parts, Cut cut) implements Shape { }
 
-    /** A remap: its mapping as the part numbers of the file, none for the
-     *  mapping 0. */
+    /** A remap, with {@code parts} as in {@link Begin}. */
     record Remap(List<Integer> parts) implements Shape { }
 
     /**
-     * The tune of a file of version 3 to 12: {@code shapes} the operations
-     * of each row as read, {@code steps} the sync lengths of each row as
-     * read, a voice absent at a length of 1, {@code sources} and {@code
-     * transformations} the lists of the file.
+     * Builds the tune. {@code shapes} and {@code steps} are the operations
+     * and sync lengths of each row, and {@code sources} and
+     * {@code transformations} the lists, all as the file has them. A voice
+     * that is not in {@code steps} has length 1.
      *
-     * @throws IllegalArgumentException with the line of the first mapping
-     *     of another number of parts than a target of its timer reads, or
-     *     with a line for each source of the file no row starts and each
-     *     transformation no row maps through (json.md 8.1, csv.md 5.1)
+     * @throws IllegalArgumentException where a mapping does not have a part
+     *     for each value of its target, or where no row uses a source or
+     *     transformation of the file (json.md 8.1, csv.md 5.1)
      */
     static Tune tune(String title, String composer, String writer, int rate,
                      List<Map<Register, Integer>> registers, List<Map<Timer, Shape>> shapes,
@@ -138,8 +136,8 @@ final class Version12 {
                         for (Target target : targets.getOrDefault(one.getKey(), Set.of())) {
                             put(mapping, target, remap.parts(), transformations, used);
                         }
-                        // a remap on a timer no row starts a source on sets no
-                        // part, and the row leaves that timer
+                        // no row starts a source on this timer, so the remap
+                        // has no registers and is dropped
                         yield mapping.isEmpty() ? null : Tunes.remap(mapping);
                     }
                 };
@@ -154,13 +152,10 @@ final class Version12 {
     }
 
     /**
-     * The sync lengths the rows set, out of the sync length of each voice
-     * at each row of a file of version 12 or before, {@code steps}, a voice
-     * absent at a length of 1. A row sets the length of a voice where it
-     * differs from the voice's length at the row before, row 0 where it
-     * differs from 1, and the repeat row also where it differs from the
-     * length at the last row, so the length a voice keeps after each row in
-     * every pass is its length at the row (json.md 5.5).
+     * The sync lengths that the rows set, from the length of every voice at
+     * every row (json.md 5.5). A row sets a length that differs from the row
+     * before; before row 0 the length is 1. The repeat row also sets one that
+     * differs from the last row, since the loop comes from there.
      */
     private static List<Map<Voice, Integer>> lengths(List<Map<Voice, Integer>> steps,
                                                      OptionalInt repeat) {
@@ -181,16 +176,14 @@ final class Version12 {
         return out;
     }
 
-    /** The sync length of {@code voice} at row {@code at} of a file of
-     *  version 12 or before: its entry, and 1 where the row leaves the voice
-     *  out. */
+    /** The sync length of {@code voice} at row {@code at} of the file: 1
+     *  where the file has none. */
     private static int length(List<Map<Voice, Integer>> steps, int at, Voice voice) {
         Integer length = steps.get(at).get(voice);
         return length == null ? Tunes.FIRST_STEPS : length;
     }
 
-    /** The part numbers of the file that a shape maps through: those of a
-     *  start or a remap. */
+    /** The parts of a start or a remap, as the file has them. */
     private static List<Integer> parts(@Nullable Shape shape) {
         return switch (shape) {
             case Begin begin -> begin.parts();
@@ -200,10 +193,9 @@ final class Version12 {
         };
     }
 
-    /** The part of each register of {@code target}: part i of {@code parts}
-     *  for register i, a transformation of the file numbered by the list
-     *  of the tune, and the identity for every register where the mapping
-     *  has no parts. */
+    /** Adds the part of each register of {@code target} to {@code mapping},
+     *  with the numbers of the tune. Without parts every register has the
+     *  identity. */
     private static void put(Map<Register, Integer> mapping, Target target, List<Integer> parts,
                             List<Transformation> file, List<Transformation> used) {
         List<Register> registers = Tunes.registers(target);
@@ -214,7 +206,8 @@ final class Version12 {
         }
     }
 
-    /** The targets of the starts on each timer, in first-start order. */
+    /** The targets that are started on each timer, in the order of their
+     *  first start. */
     private static Map<Timer, Set<Target>> targets(List<Map<Timer, Shape>> shapes) {
         Map<Timer, Set<Target>> out = new EnumMap<>(Timer.class);
         for (Map<Timer, Shape> row : shapes) {
@@ -229,15 +222,11 @@ final class Version12 {
     }
 
     /**
-     * Verifies that each mapping of parts has a part for each value a
-     * target of its timer reads: a start's against its target, a remap's
-     * against the target of each start on its timer, in first-start order.
-     * Version 12 defined such a mapping as an error of the structure, and
-     * the parts of this version map a register each, so a reader reports
-     * it as an error of the form.
+     * Checks that each mapping has a part for each value of its target. For a
+     * remap this is every target that is started on its timer.
      *
-     * @throws IllegalArgumentException with the line of the first, in row
-     *     order and timer order
+     * @throws IllegalArgumentException for the first mapping where that is
+     *     not so
      */
     private static void fit(List<Map<Timer, Shape>> shapes) {
         Map<Timer, Set<Target>> targets = targets(shapes);

@@ -17,26 +17,23 @@ import java.math.BigInteger;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A JSON number as written in the text. json.md 8.1 defines a value read
- * as JSON text, each number in it as written in the file; the library's
- * nodes write a number as its value: {@code 10.0} for {@code 1e1},
- * {@code 1.5} for {@code 1.50}, {@code 0} for {@code -0}. {@link Reader}
- * reads a number with a fraction or an exponent, and {@code -0}, into one
- * of these, and every other number into the library's node, whose text is
- * its digits.
+ * A JSON number that keeps its text. A message has a number as it is in the
+ * file (json.md 8.1), and the nodes of the library would write {@code 10.0}
+ * for {@code 1e1}, and {@code 0} for {@code -0}. {@link Reader} uses this
+ * class for numbers with a fraction or an exponent, and for {@code -0}. For
+ * any other number the node of the library has the same text.
  *
- * <p>A whole number (json.md 1.4) is an optional {@code -} and digits:
- * {@code -0} is the whole number 0, and a number with a fraction or an
- * exponent is outside the whole numbers.
+ * <p>{@code -0} is a whole number, and a number with a fraction or an
+ * exponent is not (json.md 1.4).
  */
 final class Written extends NumericNode {
 
     private static final long serialVersionUID = 1L;
 
-    /** The number as written in the text. */
+    /** The number as it is in the file. */
     private final String text;
 
-    /** Whether the text is an optional {@code -} and digits. */
+    /** Whether it has only digits, with an optional {@code -}. */
     private final boolean whole;
 
     private Written(String text, boolean whole) {
@@ -129,9 +126,9 @@ final class Written extends NumericNode {
     }
 
     /**
-     * Reads a JSON value into a tree, each number in it as written. The
-     * members of an object are in text order, and the last of two members
-     * of one name is at the place of the first (json.md 9.1).
+     * Reads a JSON value into a tree with such numbers. Where a key comes
+     * twice in an object the last value counts, at the place of the first
+     * (json.md 9.1).
      */
     static final class Reader extends StdDeserializer<JsonNode> {
 

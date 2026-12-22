@@ -7,55 +7,50 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// A dump read into a tune: one row a frame, and a source for each distinct
-// sound the dump's effect slots produce.
+// This file converts a YM dump to a tune, one row for each frame (doc/ym.md).
 //
-// A dump contains every register of every frame, so a row here sets a
-// register where the dump's value changed. A register an effect is running
-// on belongs to that effect, and no row sets it before the row that stops
-// it, as rule 1 of SPEC.md 6 requires.
+// A dump has the value of every register in every frame. A row sets only the
+// registers whose value changed, and leaves out a register that an effect
+// runs on (SPEC.md 6, rule 1).
 //
-// The two slots run on Timers A and D. A slot sounding a square wave
-// becomes a source of a level and a silence; one restarting the envelope,
-// a source of the shape; one playing a recording, a source of the sample's
-// levels and a closing row at mid-scale. A recording owns the voice's
-// volume for its duration at its rate, and silences that voice's tone and
-// noise meanwhile.
+// Each frame has two effect slots, for Timers A and D. A slot becomes a
+// start, a change or a stop of its timer, with one of these sources.
 //
-// A recording on a voice excludes a square wave on it: the dump's player
-// runs one effect a voice, and the recording is that effect.
+// - A square wave: its level, and then 0.
+// - A buzzer: the envelope shape, which restarts the envelope at each tick.
+// - A recording: the levels of a sample, and then a level in the middle. The
+//   tone and noise of its voice are muted while it plays. A square wave on
+//   the same voice is left out meanwhile.
 //
-// The row a tune repeats to sets every register except those an effect is
-// running on, and sets every effect that ran up to it or runs into the
-// wrap, so the wrap resumes from the chip as the rows left it.
+// The repeat row sets every register that no effect runs on, and starts or
+// stops the effects again, so that the loop sounds the same each time.
 
-// fits is the bits that fit each register. A dump uses the rest for its
-// flags.
+// fits is the bits that fit each register. In a dump the other bits are for
+// the effects.
 var fits = [14]int{0xFF, 0x0F, 0xFF, 0x0F, 0xFF, 0x0F, 0x1F, 0x3F,
 	0x1F, 0x1F, 0x1F, 0xFF, 0xFF, 0x0F}
 
-// park is the level a recording's last row leaves its register at:
-// mid-scale, so the frame's write that sets the register back does not
-// click.
+// park is the last level of a recording. It is near the middle of the range,
+// so that the next write of the volume does not click.
 const park = 13
 
-// timerOf is the timer each of the dump's two slots runs on.
+// timerOf is the timer of each slot.
 var timerOf = [2]ymxs.Timer{ymxs.TimerA, ymxs.TimerD}
 
-// Said is the counts a reading produces, beside the tune (ym.md 9).
+// Said is the counts for the report of the tool (ym.md 9).
 type Said struct {
-	Unsupported int // the slots of a sinus, a kind this does not read
-	Missing     int // the slots of a sample outside the dump
+	Unsupported int // the slots with a sinus, which is not supported
+	Missing     int // the slots with a sample that the dump does not have
 	Preempted   int
 	CutAtRepeat int
 }
 
-// Dropped is the slots this does not read, of either count.
+// Dropped returns the dropped slots of both kinds.
 func (s Said) Dropped() int {
 	return s.Unsupported + s.Missing
 }
 
-// Reading is a tune, and the counts of the reading.
+// Reading is a tune and its counts.
 type Reading struct {
 	Tune ymxs.Tune
 	Said Said
@@ -64,8 +59,8 @@ type Reading struct {
 type reader struct {
 	song   Song
 	repeat int
-	// the sources of the tune in first-start order, a start selecting one
-	// by its place in this list plus 1 (SPEC.md 1.9)
+	// the sources in the order of their first start; the number of a source
+	// is its place here plus 1 (SPEC.md 1.9)
 	started     []ymxs.Source
 	known       map[int]*ymxs.Source
 	samples     [][]byte
@@ -75,14 +70,14 @@ type reader struct {
 	cutAtRepeat int
 }
 
-// Of is the tune in the song, repeating to the frame the dump marks.
-// writer becomes the tune's writer field.
+// Of returns the tune of the song, which repeats to the loop frame of the
+// dump. writer is for the writer field.
 func Of(song Song, writer string) ymxs.Tune {
 	return reading(song, writer, Row(song), true).Tune
 }
 
-// Row is the row a dump repeats to: its loop frame, or 0 where that is past
-// the last row (ym.md 8.3).
+// Row returns the repeat row of a dump: its loop frame, or 0 where that is
+// past the last row (ym.md 8.3).
 func Row(song Song) int {
 	loop := song.LoopFrame
 	if loop >= 0 && loop < int64(song.Frames) {
@@ -91,9 +86,9 @@ func Row(song Song) int {
 	return 0
 }
 
-// AtRow is the same as Of, for a caller that fixes the row to repeat to,
-// with the counts of the reading beside the tune. A tune that repeats to
-// no row plays once. A row outside the dump is an error (ym.md 8.2).
+// AtRow returns the tune and its counts, with the repeat row that the caller
+// selects. Without repeats the tune plays once. A row outside the dump is an
+// error (ym.md 8.2).
 func AtRow(song Song, writer string, repeat int, repeats bool) (Reading, error) {
 	if repeats && (repeat < 0 || repeat >= song.Frames) {
 		return Reading{}, fmt.Errorf("row %d is outside the dump, whose rows are 0 to %d",
@@ -129,8 +124,7 @@ func reading(song Song, writer string, repeat int, repeats bool) Reading {
 	if repeats {
 		table = ymxs.Repeating(rows, repeat)
 	}
-	// Each operation sets only the fields its timer keeps otherwise
-	// (SPEC.md 1.7).
+	// An operation leaves out the fields that its timer keeps (SPEC.md 1.7).
 	tune := ymxs.Lean(ymxs.Tune{Title: song.Name, Composer: song.Author, Writer: writer,
 		Comments: song.Comment, Rate: song.PlayerHz, Sources: r.started, Table: table})
 	return Reading{Tune: tune,
@@ -170,7 +164,7 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 		reg := r.registers(f)
 		slot := Slots(r.song, f)
 		var source [2]*ymxs.Source
-		// The recordings first: one keeps a square wave off its voice.
+		// Recordings first: one keeps a square wave off its voice.
 		for i := 0; i < 2; i++ {
 			if slot[i].On() && slot[i].Kind == Recording {
 				source[i] = r.source(slot[i])
@@ -209,7 +203,8 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 					r.cutAtRepeat++
 				}
 				if drum && f < drumEnd[i] && !keyframe {
-					// the recording plays on: the dump marks only its start
+					// the recording plays on, since a dump marks only its
+					// start
 				} else if running[i].On() || keyframe {
 					here[timerOf[i]] = ymxs.Stop{}
 					running[i] = Empty
@@ -222,21 +217,20 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 					running[i].Target != slot[i].Target ||
 					runs[i] == nil || !ymxs.SourceEqual(*runs[i], *sounds)
 				if starting {
-					// A stopped timer begins a whole period either way,
-					// and a running one loads the new count at its next
-					// zero, so the timer's reset is set where the timer
-					// is stopped. A square wave replacing a square wave
-					// on the same register has the row count of the one
-					// before it, so the place remains and the wave keeps
-					// its phase.
+					// A stopped timer has to begin a full period, so its
+					// start sets TimerReset. A running timer reads the new
+					// count at the end of its period.
+					//
+					// A square wave that replaces another on the same
+					// register goes on at the same source row, so that the
+					// wave has no jump.
 					stopped := keyframe || !running[i].On() ||
 						running[i].Kind == Recording && f >= drumEnd[i]
 					unmoved := !keyframe && slot[i].Kind == Square &&
 						lastKind[i] == Square && lastRan[i] &&
 						lastTarget[i] == slot[i].Target
-					// Each start sets every field and selects its source by
-					// number, and imported source values use the identity
-					// (ym.md 7.4 step 4).
+					// A start sets every field, and has the identity for
+					// every register (ym.md 7.4 step 4).
 					number := 0
 					for at, one := range r.started {
 						if ymxs.SourceEqual(one, *sounds) {
@@ -278,20 +272,21 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 		sets := map[ymxs.Register]int{}
 		for c := 0; c < 13; c++ {
 			if owned&(1<<c) != 0 {
-				wrote[c] = -1 // the effect's register, and no row's
+				wrote[c] = -1 // the effect owns the register
 			} else if reg[c] != wrote[c] {
 				sets[ymxs.Registers[c]] = reg[c]
 				wrote[c] = reg[c]
 			}
 		}
 		if reg[13] >= 0 {
-			sets[ymxs.R13] = reg[13] // a write to it restarts the envelope
+			sets[ymxs.R13] = reg[13] // restarts the envelope
 		}
 		registers = append(registers, sets)
 		operations = append(operations, here)
 	}
-	// The row the tune repeats to stops an effect that ran up to it or
-	// runs into the wrap. One that did neither is left alone.
+	// The repeat row has a stop for each slot that is off. It is removed
+	// again where the slot was off both before that row and at the end of the
+	// tune.
 	if r.repeat < frames {
 		for i := 0; i < 2; i++ {
 			if _, stops := operations[r.repeat][timerOf[i]].(ymxs.Stop); stops &&
@@ -303,8 +298,8 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 	return registers, operations
 }
 
-// registers is R0 to R13 of one frame with the dump's flag bits off, and
-// -1 for R13 where the dump does not write it.
+// registers returns the registers R0 to R13 of one frame without the bits of
+// the effects. R13 is -1 where the frame does not write it.
 func (r *reader) registers(frame int) [14]int {
 	values := r.song.Values
 	var out [14]int
@@ -317,8 +312,8 @@ func (r *reader) registers(frame int) [14]int {
 	return out
 }
 
-// source is the source a slot sounds, built on first use, or nil where the
-// dump marks a sound this does not read.
+// source returns the source of a slot, or nil for a slot that is dropped. A
+// new source is added to the list.
 func (r *reader) source(slot Slot) *ymxs.Source {
 	data := slot.Data & 15
 	if slot.Kind == Recording {
@@ -344,9 +339,9 @@ func (r *reader) source(slot Slot) *ymxs.Source {
 func (r *reader) build(kind, data int) ymxs.Source {
 	switch kind {
 	case Square:
-		// The level then the silence. The row that starts the wave sets
-		// no level, so the voice keeps the value the last row set for
-		// one timer period, and the first tick opens the loud half.
+		// The level comes first. The row that starts the wave leaves the
+		// volume as it is, so for one period the voice has its old level, and
+		// then the first tick writes this one.
 		return ymxs.RepeatingSource("square "+strconv.Itoa(data), []int{data, 0}, 0)
 	case Buzzer:
 		return ymxs.RepeatingSource("buzzer "+strconv.Itoa(data), []int{data}, 0)

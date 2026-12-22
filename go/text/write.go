@@ -1,20 +1,16 @@
-// Package text reads and writes YMXS JSON (doc/json.md).
+// Package text reads and writes tunes as JSON (doc/json.md).
 //
-// Tune data is encoded as columns: cell i across the columns is tune row i,
-// a run of n cells of None the one element -n (json.md 1.9). A timer object
-// has a column for each field some row sets on that timer, and a row starts,
-// changes, stops or leaves the timer. A timer's mapping is an object of a
-// column a register some row sets a part of, 0 for the identity and n for
-// transformation n.
+// A tune is written in columns. A register has one column, and a timer has
+// one for each field. A column has a value for each row, or None where the
+// row leaves the field alone. In the file a run of n such cells is the one
+// number -n (json.md 1.9). The mapping of a timer is an object with a column
+// for each register.
 //
-// The source of a start is its number, 1 upward into the sources of the
-// tune and 0 for copy from frame, and a part is a number the same way into
-// the transformations of the tune. A writer writes the sources and the
-// transformations of a tune in list order, and a reader reads them in file
-// order.
+// Sources and transformations have numbers from 1, in the order of the file.
+// Source 0 is copy from frame, and transformation 0 the identity.
 //
-// Layout follows json.md 9: outer objects use one field per line, while
-// long numeric arrays wrap at Wrap values.
+// json.md 9 defines the layout: each field of an outer object is on a
+// separate line, and a long column has Wrap values on a line.
 package text
 
 import (
@@ -25,79 +21,64 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Format is the name the tree calls itself by.
+// Format is the value of the format key.
 const Format = "ymxs"
 
-// Version is the version of the structure this maps, and the version a
-// writer writes.
+// Version is the version that is written.
 const Version = 15
 
-// OneColumn is the first version with a row's claims and restores in one
-// column of a timer object, claimRestore (json.md 6.1): in a file of a
-// version before it that column is an error of the form, as claim and
-// restore are in a file of this version (json.md 2.4).
+// OneColumn is the version from which a timer has one column claimRestore
+// (json.md 6.1). Each constant from here to Several is the version in which
+// something changed. Reading a file of another version is described in
+// json.md 2.4.
 const OneColumn = 15
 
-// Claims is the first version with a row's claims and restores, and the one
-// version with the columns claim and restore of a timer object (json.md
-// 6.1): in a file of a version before it either column is an error of the
-// form (json.md 2.4).
+// Claims is the only version with the columns claim and restore. Earlier
+// versions cannot claim a timer (json.md 6.1).
 const Claims = 14
 
-// Change is the first version with a start, a change and a stop, a timer
-// object with a column for each field (json.md 6.1), sources and
-// transformations a start and a mapping select by number, sync lengths a
-// voice keeps (json.md 5.5) and the targets syncVoiceA to syncVoiceC: a file
-// of a version before it has a shape column, and a start, a retune, a stop,
-// a remap or a recut at a row, a sync length of each voice at each row, and
-// a target of 28 to 30 is an error of the form there (json.md 2.4).
+// Change is the version from which an operation is a start, a change or a
+// stop, with a column for each field. An earlier file has a shape column and
+// five kinds of operation, which Version12 converts. Also from this version a
+// voice keeps its sync length (json.md 5.5), and there are the targets
+// syncVoiceA to syncVoiceC, 28 to 30.
 const Change = 13
 
-// Steps is the first version with a row's sync lengths: in a file of a
-// version before it syncSteps is an error of the form (json.md 2.4).
+// Steps is the version from which a row can set sync lengths, in syncSteps.
 const Steps = 12
 
-// Even is the one version with a row's even syncs, each a sync length of 2:
-// in a file of another version evenSyncs is an error of the form (json.md
-// 2.4).
+// Even is the only version with evenSyncs, where a voice has a sync length of
+// 1 or 2.
 const Even = 11
 
-// Sync is the first version with a row's syncs and the targets syncToneA to
-// syncToneC: in a file of a version before it syncs and a target of 25 to 27
-// are errors of the form (json.md 2.4).
+// Sync is the version from which a row can sync a voice, and there are the
+// targets syncToneA to syncToneC, 25 to 27.
 const Sync = 10
 
-// Frame is the first version with copy from frame, a start of source 0: in
-// a file of a version before it a source of 0 is an error of the form
-// (json.md 2.4).
+// Frame is the version from which a start can select source 0, copy from
+// frame.
 const Frame = 9
 
-// Cut is the first version with a start's cut and a recut: in a file of a
-// version before it every start reads with the cut of the whole table of
-// its source, and shape 4 is an error of the form (json.md 2.4).
+// Cut is the version from which a start can have a cut. In an earlier file
+// every start plays its whole source.
 const Cut = 8
 
-// Mapped is the first version with transformations, mappings and a remap:
-// in a file of a version before it every start reads with the identity for
-// every register of its target, and shape 3 is an error of the form
-// (json.md 2.4).
+// Mapped is the version from which there are transformations. In an earlier
+// file every value is written as it is.
 const Mapped = 7
 
-// Deferred is the first version with a start's deferred: in a file of a
-// version before it every start reads with it clear (json.md 2.4).
+// Deferred is the version from which a start can be deferred.
 const Deferred = 5
 
-// Several is the first version with sources of several values a row and
-// targets of several registers: a file of a version before it has one value
-// a row in every source and a target of 0 to 13 (json.md 2.4).
+// Several is the version from which a source can have two or three values a
+// row, and a target as many registers. Earlier files have only the targets 0
+// to 13.
 const Several = 4
 
-// Oldest is the oldest version a reader reads; it reads every version from
-// this one to Version (json.md 2.4).
+// Oldest is the oldest version that can be read (json.md 2.4).
 const Oldest = 3
 
-// Reads is the versions a reader reads, as its report lists them: Oldest
-// to Version, "3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15".
+// Reads is the versions that can be read, as text for a message.
 var Reads = func() string {
 	var said []string
 	for version := Oldest; version < Version; version++ {
@@ -106,12 +87,11 @@ var Reads = func() string {
 	return strings.Join(said, ", ") + " or " + strconv.Itoa(Version)
 }()
 
-// None marks a column where the row left that value alone. It
-// is free for this, since it fits neither a register nor a part of an
-// effect.
+// None is the value of a cell where the row leaves the field alone. No
+// register and no field of an effect has this value.
 const None = -1
 
-// The value of each shape in a file of version 3 to 12.
+// The values of the shape column, up to version 12.
 const (
 	Start  = 0
 	Retune = 1
@@ -120,9 +100,9 @@ const (
 	Recut  = 4
 )
 
-// Shapes is the shapes of a version after the stop, as the line of a shape
-// outside them lists them: none before Mapped, the remap before Cut, and
-// the remap and the recut from it. The CSV reader calls it too.
+// Shapes returns the values of shape that the version has after the stop, as
+// text for a message. Version 7 added the remap and version 8 the recut. The
+// CSV reader uses it too.
 func Shapes(version int) string {
 	if version >= Cut {
 		return ", " + strconv.Itoa(Stop) + ", " + strconv.Itoa(Remap) + " or " +
@@ -134,20 +114,20 @@ func Shapes(version int) string {
 	return " or " + strconv.Itoa(Stop)
 }
 
-// Arrays this deep and shallower put each value on a separate line: the
-// tunes, the sources, the transformations.
+// The arrays up to this depth have each value on a separate line: the tunes,
+// the sources and the transformations.
 const arrays = 4
 
-// Objects this deep and shallower put each field on a separate line: the
-// file, a tune, and a tune's columns.
+// The objects up to this depth have each field on a separate line: the file,
+// a tune, and the columns of a tune.
 const objects = 4
 
-// Wrap is the values on one line of a column before it wraps.
+// Wrap is the number of values on a line of a column.
 const Wrap = 20
 
 const indent = "  "
 
-// Write is the multi as JSON text, ending in a newline.
+// Write returns the multi as JSON text, with a line feed at the end.
 func Write(multi ymxs.Multi) string {
 	var w writer
 	w.object(1, func(o *entries) {
@@ -163,7 +143,7 @@ func Write(multi ymxs.Multi) string {
 	return w.b.String()
 }
 
-// tune writes one tune, its object at that depth.
+// tune writes one tune as an object at that depth.
 func (w *writer) tune(tune ymxs.Tune, depth int) {
 	rows := ymxs.Rows(tune)
 	sources := tune.Sources
@@ -193,8 +173,7 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 				})
 			})
 		})
-		// json.md 3.7: name, then entries, 20 a line, in the number order of
-		// the tune's list (SPEC.md 1.9)
+		// json.md 3.7: in the order of their numbers (SPEC.md 1.9)
 		o.field("transformations", func() {
 			w.array(depth+1, len(transformations), func(at int) {
 				transformation := transformations[at]
@@ -250,23 +229,20 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 	})
 }
 
-// Columns is the columns of a timer object of this version, in the order an
-// emitter writes them and a reader reads them (json.md 6.1). The CSV form
-// writes them too.
+// Columns is the columns of a timer object, in the order in which they are
+// written and read (json.md 6.1). CSV has the same columns.
 var Columns = []string{"source", "target", "prescaler", "count", "timerReset",
 	"placeReset", "deferred", "mapping", "first", "last", "stop", "claimRestore"}
 
-// mapping is the place of the mapping among Columns.
+// mapping is the index of "mapping" in Columns.
 var mapping = slices.Index(Columns, "mapping")
 
-// ClaimRestore is the place of the claim and the restore among Columns.
+// ClaimRestore is the index of "claimRestore" in Columns.
 var ClaimRestore = slices.Index(Columns, "claimRestore")
 
-// timer writes one timer's object: the operation on that effect at every
-// row, and None where the row leaves a field, each run of None one element
-// (json.md 1.9), with a column for each field some row sets (json.md 6.1).
-// Its mapping is an object of a column a register some row sets a part of
-// (json.md 6.7).
+// timer writes the object of one timer. Only the columns that some row sets
+// are written (json.md 6.1), and mapping only has the registers that some row
+// sets (json.md 6.7).
 func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 	columns := make([][]int, len(Columns))
 	for column := range columns {
@@ -312,8 +288,8 @@ func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 	})
 }
 
-// partColumn is the part of the register each row's operation on the timer
-// sets, and None where the row sets none, with whether some row sets one.
+// partColumn returns the part of the register that each row sets, or None,
+// and whether some row sets one.
 func partColumn(rows []ymxs.Row, timer ymxs.Timer, register ymxs.Register) ([]int, bool) {
 	column := make([]int, len(rows))
 	any := false
@@ -333,11 +309,9 @@ func partColumn(rows []ymxs.Row, timer ymxs.Timer, register ymxs.Register) ([]in
 	return column, any
 }
 
-// cellsOf is the cells of one operation, in the order of Columns, the
-// mapping left to its object, None in every cell of the nil operation, a
-// row that leaves the timer: a start sets its source, its target where it
-// has one and its deferral, and the fields of its change; a change sets the
-// fields it has and its two resets; a stop sets stop (json.md 6.2).
+// cellsOf returns the cells of one operation, in the order of Columns
+// (json.md 6.2). For nil every cell is None. The mapping is written
+// elsewhere, as an object.
 func cellsOf(effect ymxs.Operation) []int {
 	out := make([]int, len(Columns))
 	for column := range out {
@@ -374,10 +348,9 @@ func cellsOf(effect ymxs.Operation) []int {
 	return out
 }
 
-// runs is the elements of a column of cells: each run of n cells of None,
-// between two other cells or between a cell and an end of the column, the
-// one element -n, and every other cell one element, so a column has one
-// encoding (json.md 1.9).
+// runs returns the numbers in the file for a column of cells: a run of n
+// cells None is the one number -n. A run is always written as long as it can
+// be, so a column has only one encoding (json.md 1.9).
 func runs(cells []int) []int {
 	var out []int
 	run := 0
@@ -398,7 +371,7 @@ func runs(cells []int) []int {
 	return out
 }
 
-// flagged is the cell of a field that is set or clear: 1 or None.
+// flagged returns 1 for a flag that is set, and otherwise None.
 func flagged(set bool) int {
 	if set {
 		return 1
@@ -406,9 +379,9 @@ func flagged(set bool) int {
 	return None
 }
 
-// ClaimRestoreOf is the cell of the claim and the restore of the timer at
-// the row: 1 for a claim plus 2 for a restore, and None for neither (json.md
-// 6.1). The CSV writer calls it too.
+// ClaimRestoreOf returns 1 where the row claims the timer, 2 where it
+// restores it, 3 for both, and None for neither (json.md 6.1). The CSV writer
+// uses it too.
 func ClaimRestoreOf(row ymxs.Row, timer ymxs.Timer) int {
 	cell := flag(row.Claims[timer]) + 2*flag(row.Restores[timer])
 	if cell == 0 {
@@ -417,13 +390,13 @@ func ClaimRestoreOf(row ymxs.Row, timer ymxs.Timer) int {
 	return cell
 }
 
-// Name is the name of a register in a form: r0 to r13.
+// Name returns the key of a register: r0 to r13.
 func Name(register ymxs.Register) string {
 	return "r" + strconv.Itoa(ymxs.Number(register))
 }
 
-// registerColumn is one register's value on every row, and None where the
-// row does not set it, with whether any row sets it at all.
+// registerColumn returns the value that each row sets the register to, or
+// None, and whether some row sets it.
 func registerColumn(rows []ymxs.Row, register ymxs.Register) ([]int, bool) {
 	column := make([]int, len(rows))
 	any := false
@@ -439,16 +412,14 @@ func registerColumn(rows []ymxs.Row, register ymxs.Register) ([]int, bool) {
 	return column, any
 }
 
-// SyncName is the key of a voice's column of syncs: a, b or c (json.md
-// 5.4).
+// SyncName returns the key of a voice: a, b or c (json.md 5.4).
 func SyncName(voice ymxs.Voice) string {
 	return strings.ToLower(voice.String())
 }
 
-// voicesOf is the value of a voice at a row the object key writes, with
-// whether the row syncs the voice or sets its length: a sync, 1 or 0, for
-// syncs, and the sync length the row sets, None where the row leaves it, for
-// syncSteps (json.md 5.4, 5.5).
+// voicesOf returns the function that reads the object key from a row: for
+// syncs 1 or 0, and for syncSteps the length, or None (json.md 5.4, 5.5). It
+// also returns whether the row syncs the voice or sets its length.
 func voicesOf(key string) func(ymxs.Row, ymxs.Voice) (int, bool) {
 	if key == "syncSteps" {
 		return func(row ymxs.Row, voice ymxs.Voice) (int, bool) {
@@ -463,7 +434,7 @@ func voicesOf(key string) func(ymxs.Row, ymxs.Voice) (int, bool) {
 	}
 }
 
-// listed is whether some row syncs some voice or sets its length.
+// listed reports whether some row syncs a voice or sets a length.
 func listed(rows []ymxs.Row, of func(ymxs.Row, ymxs.Voice) (int, bool)) bool {
 	for _, voice := range ymxs.Voices {
 		if _, any := voiceColumn(rows, voice, of); any {
@@ -473,9 +444,9 @@ func listed(rows []ymxs.Row, of func(ymxs.Row, ymxs.Voice) (int, bool)) bool {
 	return false
 }
 
-// voiceColumn is one voice's column of syncs or of sync lengths: its value
-// of at each row, with whether some row syncs the voice or sets its length.
-// A voice has a column where some row does (json.md 5.4, 5.5).
+// voiceColumn returns the column of one voice, and whether some row syncs the
+// voice or sets its length. Otherwise the column is left out (json.md 5.4,
+// 5.5).
 func voiceColumn(rows []ymxs.Row, voice ymxs.Voice,
 	of func(ymxs.Row, ymxs.Voice) (int, bool)) ([]int, bool) {
 	column := make([]int, len(rows))
@@ -497,8 +468,8 @@ func acts(rows []ymxs.Row, timer ymxs.Timer) bool {
 	return false
 }
 
-// Acts is whether the row acts on the timer, claims it or restores it, so
-// that the timer has an object in the form, and a row line in CSV.
+// Acts reports whether the row has an operation, a claim or a restore on the
+// timer. The timer then has an object in JSON, and the row a line in CSV.
 func Acts(row ymxs.Row, timer ymxs.Timer) bool {
 	_, on := row.Operations[timer]
 	return on || row.Claims[timer] || row.Restores[timer]
@@ -517,8 +488,7 @@ type writer struct {
 	b strings.Builder
 }
 
-// entries writes an object's fields, breaking the lines where the depth
-// asks for it.
+// entries writes the fields of an object.
 type entries struct {
 	w      *writer
 	depth  int
@@ -526,20 +496,19 @@ type entries struct {
 	at     int
 }
 
-// object writes an object at that depth, its fields from write.
+// object writes an object at that depth, with the fields of write.
 func (w *writer) object(depth int, write func(*entries)) {
 	w.fields(depth, depth <= objects, write)
 }
 
-// broken writes an object a member of a timer at that depth, its fields
-// from write, each on a separate line as a timer's are: the mapping
-// (json.md 9.3).
+// broken writes an object with each field on a separate line, at any depth.
+// The mapping of a timer is written so (json.md 9.3).
 func (w *writer) broken(depth int, write func(*entries)) {
 	w.fields(depth, true, write)
 }
 
-// fields writes an object at that depth, its fields from write, each on a
-// separate line where breaks is set.
+// fields writes an object at that depth, with each field on a separate line
+// where breaks is set.
 func (w *writer) fields(depth int, breaks bool, write func(*entries)) {
 	w.b.WriteByte('{')
 	o := &entries{w: w, depth: depth, breaks: breaks}
@@ -550,8 +519,7 @@ func (w *writer) fields(depth int, breaks bool, write func(*entries)) {
 	w.b.WriteByte('}')
 }
 
-// array writes an array of that many values at that depth, each from
-// write.
+// array writes an array of that many values, each with write.
 func (w *writer) array(depth, values int, write func(int)) {
 	w.b.WriteByte('[')
 	for at := 0; at < values; at++ {
@@ -573,8 +541,8 @@ func (w *writer) array(depth, values int, write func(int)) {
 	w.b.WriteByte(']')
 }
 
-// rows writes a source's rows: a number where the source has one value a
-// row, and an array of its values where it has more (json.md 4.1).
+// rows writes the rows of a source: a row of one value as a number, and a row
+// of more as an array (json.md 4.1).
 func (w *writer) rows(depth int, rows [][]int) {
 	w.array(depth, len(rows), func(at int) {
 		if depth > arrays && at > 0 && at%Wrap == 0 {
@@ -590,7 +558,7 @@ func (w *writer) rows(depth int, rows [][]int) {
 	})
 }
 
-// values writes a column at that depth: one line, wrapping at Wrap.
+// values writes a column, with Wrap values on a line.
 func (w *writer) values(depth int, column []int) {
 	w.array(depth, len(column), func(at int) {
 		if depth > arrays && at > 0 && at%Wrap == 0 {
@@ -607,8 +575,8 @@ func (w *writer) newline(at int) {
 	}
 }
 
-// before opens a field: the separator, the line break the depth asks for,
-// and the name.
+// before writes what comes before the value of a field: the comma, the line
+// break and the key.
 func (o *entries) before(named string) {
 	if o.at == 0 {
 		if o.breaks {
@@ -627,7 +595,7 @@ func (o *entries) before(named string) {
 	o.w.b.WriteString(": ")
 }
 
-// field writes one field whose value write emits.
+// field writes one field, with write for its value.
 func (o *entries) field(named string, write func()) {
 	o.before(named)
 	write()
@@ -643,7 +611,7 @@ func (o *entries) number(named string, value int) {
 	o.w.b.WriteString(strconv.Itoa(value))
 }
 
-// repeat writes the row a table repeats to, null where it plays once.
+// repeat writes the repeat row of a table, or null where it plays once.
 func (o *entries) repeat(named string, table any) {
 	o.before(named)
 	at, repeats := tableRepeat(table)
@@ -654,7 +622,7 @@ func (o *entries) repeat(named string, table any) {
 	}
 }
 
-// tableRepeat is the row a table repeats to, and whether it repeats.
+// tableRepeat returns the repeat row of a table, and whether it repeats.
 func tableRepeat(table any) (int, bool) {
 	switch t := table.(type) {
 	case ymxs.Table[ymxs.Row]:
@@ -665,8 +633,8 @@ func tableRepeat(table any) (int, bool) {
 	return 0, false
 }
 
-// quoted is a string as JSON: the quote, the backslash and the control
-// characters escaped, and every other byte as it is.
+// quoted returns the text as JSON. The quote, the backslash and the control
+// characters are escaped, and the rest stays as it is.
 func quoted(said string) string {
 	var b strings.Builder
 	b.WriteByte('"')

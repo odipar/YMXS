@@ -7,8 +7,9 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// note is a note of rows rows on a voice: tone fine step a row modulo 256,
-// then tone coarse and volume the row modulo 16.
+// note returns a note for a voice, with this number of rows. The fine tone
+// goes up by step each row, modulo 256. The coarse tone and the volume are
+// the row modulo 16.
 func note(named string, rows, step int) ymxs.Source {
 	values := make([][]int, rows)
 	for at := range values {
@@ -17,7 +18,7 @@ func note(named string, rows, step int) ymxs.Source {
 	return ymxs.Source{Name: named, Table: ymxs.Repeating(values, 0)}
 }
 
-// identity is the identity for every register of the target.
+// identity returns the identity for every register of the target.
 func identity(target ymxs.Target) map[ymxs.Register]int {
 	out := map[ymxs.Register]int{}
 	for _, register := range ymxs.TargetRegisters(target) {
@@ -26,12 +27,12 @@ func identity(target ymxs.Target) map[ymxs.Register]int {
 	return out
 }
 
-// song is a tune of 16,384 rows, 128 patterns of 128 rows. Timers A, B and
-// D start a source every 8 rows, A and B on a voice and D on R10, each start
-// setting the identity for every register of its target, and each changes
-// the part of its volume three times in each 8 rows through one of four
-// transformations, 18,432 changes. The tune has no fault. Its sources are
-// lead, pad, bass and drum, and its transformations V15, V11, V7 and V3.
+// song returns a large tune without errors: 16,384 rows, in 128 patterns of
+// 128. Timers A, B and D start a source every 8 rows, A and B on a voice and
+// D on R10, each with the identity for every register of its target. In each
+// 8 rows each timer changes the part of its volume three times, to one of
+// four transformations. That makes 18,432 changes. The sources are lead, pad,
+// bass and drum, and the transformations V15, V11, V7 and V3.
 func song() ymxs.Tune {
 	lead, pad, bass := note("lead", 512, 3), note("pad", 384, 5), note("bass", 640, 7)
 	levels := make([]int, 256)
@@ -80,14 +81,13 @@ func song() ymxs.Tune {
 		Table: ymxs.Repeating(rows, 0)}
 }
 
-// A tune check reads the rows of the tune for starts once a timer with a
-// change of the mapping, and each start on it once. It reads each mapping of
-// the changes on a timer once against the starts of the timer: four
-// mappings, each over lead and pad on Timer A, 896 rows, over bass and lead
-// on Timer B, 1,152 rows, and over drum on Timer D, 256 rows. A check that
-// read the starts at every change would read 18,432 × 2,048 starts and
-// 6,144 × 2,304 source rows. The figures are those of the Java tree's
-// CheckTest.
+// Counts the work of the check for that tune. For each timer with a change of
+// the mapping it goes through the rows once to find the starts, and reads
+// each start once. It then checks each of the four mappings once against
+// those starts: 896 source rows on Timer A (lead and pad), 1,152 on Timer B
+// (bass and lead) and 256 on Timer D (drum). A check of every change against
+// every start would read 18,432 x 2,048 starts and 6,144 x 2,304 source rows.
+// The figures are those of the Java CheckTest.
 func TestATuneCheckReadsEachStartOnceAndEachMappingOnceATimer(t *testing.T) {
 	w := &work{}
 	if said := tuneOf(song(), w); len(said) != 0 {
@@ -100,9 +100,9 @@ func TestATuneCheckReadsEachStartOnceAndEachMappingOnceATimer(t *testing.T) {
 	}
 }
 
-// distinct is a tune of 4,096 starts on Timer A of 64-row sources on R8, all
-// named s and each of other rows, and a change of the part of R8 to the
-// identity after every 64th start where remaps is set.
+// distinct returns a tune with 4,096 starts on Timer A, each of another
+// source with 64 rows on R8. All sources have the name s. With remaps a
+// change sets the part of R8 to the identity after every 64th start.
 func distinct(remaps bool) ymxs.Tune {
 	rows := make([]ymxs.Row, 2*4096)
 	for at := range rows {
@@ -124,9 +124,9 @@ func distinct(remaps bool) ymxs.Tune {
 	return ymxs.Tune{Rate: 50, Sources: sources, Table: ymxs.Repeating(rows, 0)}
 }
 
-// Without a change of the mapping a tune check leaves the starts on a timer
-// unread. With one, it reads each of 4,096 starts once, and the mapping once
-// over the 4,096 sources.
+// The check reads the starts on a timer only where the timer has a change of
+// the mapping. It then reads each of the 4,096 starts once, and checks the
+// mapping once against the 4,096 sources.
 func TestDistinctSourcesOfOneNameAndRowCountAreReadOnce(t *testing.T) {
 	w := &work{}
 	tuneOf(distinct(false), w)

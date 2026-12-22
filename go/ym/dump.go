@@ -1,18 +1,12 @@
-// Package ym reads a YM3!/YM3b/YM5!/YM6! register dump into the tune data
-// structure: one row a frame, and a source for each distinct sound the
-// dump's effect slots produce.
+// Package ym converts a register dump, YM3!, YM3b, YM5! or YM6!, to a tune
+// (doc/ym.md). This file reads the dump as it is in the file.
 //
-// The YM5 layout is a fixed header, extra data, the digidrum samples, three
-// strings ended by a zero, and then the frames: either sixteen vectors of
-// one register each, or one record of sixteen bytes a frame. Both come out
-// as sixteen register vectors.
+// A YM5 or YM6 dump has a header, extra data, digidrum samples, three strings
+// and then the frames. The frames are stored by register or by frame, and in
+// both cases the result is by register. A YM3 dump has only the frames, by
+// register. In YM3b the loop frame follows them.
 //
-// A YM3 dump opens with the frames: fourteen vectors of one register each
-// follow the four bytes of the format, and under YM3b a long after them is
-// the frame the dump repeats to. See ym3.
-//
-// A distributed .ym is usually an archive containing the dump, and Unpack
-// unpacks one, so both forms read here.
+// Most dumps come in an archive, which Unpack unpacks first.
 package ym
 
 import (
@@ -24,40 +18,36 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Registers is the registers in the file, R0 to R15.
+// Registers is the number of registers of a frame, R0 to R15.
 const Registers = 16
 
-// ym3Registers is the registers a YM3 dump has, R0 to R13. R14 and R15,
-// where this format files an effect's count, are outside YM3, and ym3Hz
-// is the rate it leaves unsaid.
+// ym3Registers is the number of registers in a frame of a YM3 dump, R0 to
+// R13. ym3Hz is its rate, which is not in the file.
 const (
 	ym3Registers = 14
 	ym3Hz        = 50
 )
 
-// DrumsAre4Bit is attribute bit 2: the samples are one four-bit value a
-// byte.
+// DrumsAre4Bit is attribute bit 2: a sample has its level in the low four
+// bits of a byte.
 const DrumsAre4Bit = 4
 
-// Song is the header fields, the frames as read, and the samples as
-// stored.
-//
-// Values[r][frame] is R(r) as the file has it, all sixteen: the two I/O
-// ports are where this format files an effect's timer count.
+// Song is a dump. Values[r][frame] is register r, all 16 of them: the two I/O
+// ports have the timer counts of the effects.
 type Song struct {
 	Format    string   // YM3!, YM3b, YM5! or YM6!
-	Frames    int      // how many frames the dump runs
-	PlayerHz  int      // how often the dump's player was called
-	LoopFrame int64    // the frame the dump repeats to
-	Attribute int64    // the header's flag bits
-	Drums     [][]byte // the digidrum samples as stored
-	Name      string   // what the dump calls the tune
-	Author    string   // the author the dump records
-	Comment   string   // the comment the dump records, its line breaks line feeds
-	Values    [][]byte // the frames, a vector a register
+	Frames    int      // the number of frames
+	PlayerHz  int      // the frames a second
+	LoopFrame int64    // the frame to repeat to
+	Attribute int64    // the flags of the header
+	Drums     [][]byte // the digidrum samples, as stored
+	Name      string   // the name of the tune
+	Author    string   // the author of the tune
+	Comment   string   // the comment, with a line feed at the end of each line
+	Values    [][]byte // the values of each register, one a frame
 }
 
-// Unreadable names what this reader cannot read.
+// Unreadable is the error of a dump that cannot be read.
 type Unreadable struct {
 	Said string
 }
@@ -75,8 +65,8 @@ type dump struct {
 	at   int
 }
 
-// Read is the song in the data. The error is an Unreadable where it is not
-// a YM3!, YM3b, YM5! or YM6! dump.
+// Read returns the dump in the data. The error is an Unreadable where it is
+// not a dump of these four formats, or is damaged.
 func Read(data []byte) (Song, error) {
 	if IsArchive(data) {
 		out, err := Unpack(data)
@@ -121,7 +111,7 @@ func (d *dump) run() (Song, error) {
 	if err != nil {
 		return Song{}, err
 	}
-	if _, err := d.u32(); err != nil { // the master clock, which no one reads
+	if _, err := d.u32(); err != nil { // the master clock, which is not used
 		return Song{}, err
 	}
 	playerHz, err := d.u16()
@@ -187,11 +177,8 @@ func (d *dump) run() (Song, error) {
 		Values: values}, nil
 }
 
-// ym3 reads a YM3 dump: the four bytes of the format, then fourteen vectors
-// of one register each, R0 to R13, and under YM3b a long after them, the
-// frame the dump repeats to. The frame count is the vectors' length, the
-// name and the author are empty, the sample count is 0, and R14 and R15 are
-// zero, so every slot of every frame is off (4.2).
+// ym3 reads a YM3 dump (ym.md 2.6). Its effect slots are off in every frame,
+// because R14 and R15 are 0. The name and author are empty.
 func (d *dump) ym3(format string) (Song, error) {
 	trailing := 0
 	if format == "YM3b" {
@@ -223,10 +210,10 @@ func (d *dump) ym3(format string) (Song, error) {
 		loopFrame = one
 	}
 	return Song{Format: format, Frames: frames, PlayerHz: ym3Hz, LoopFrame: loopFrame,
-		Attribute: 1, Drums: [][]byte{}, Values: values}, nil // bit 0: the frames are vectors
+		Attribute: 1, Drums: [][]byte{}, Values: values}, nil // bit 0: stored by register
 }
 
-// vectors reads sixteen vectors of one register each.
+// vectors reads frames that are stored by register.
 func (d *dump) vectors(frames int) ([][]byte, error) {
 	if err := d.need(int64(frames)*Registers, "the frames"); err != nil {
 		return nil, err
@@ -240,7 +227,7 @@ func (d *dump) vectors(frames int) ([][]byte, error) {
 	return values, nil
 }
 
-// records reads one record of sixteen bytes a frame.
+// records reads frames that are stored by frame, 16 bytes each.
 func (d *dump) records(frames int) ([][]byte, error) {
 	if err := d.need(int64(frames)*Registers, "the frames"); err != nil {
 		return nil, err
@@ -281,7 +268,7 @@ func (d *dump) ascii(bytes int) (string, error) {
 	if err := d.need(int64(bytes), "a header field"); err != nil {
 		return "", err
 	}
-	// decoded as ASCII, a byte above 127 read as U+FFFD
+	// a byte above 127 is written as U+FFFD (ym.md 3)
 	runes := make([]rune, bytes)
 	for i, b := range d.data[d.at : d.at+bytes] {
 		runes[i] = rune(b)
@@ -293,8 +280,8 @@ func (d *dump) ascii(bytes int) (string, error) {
 	return string(runes), nil
 }
 
-// string reads a header string, which a zero byte ends. Its bytes are one
-// character each, as the dumps have them.
+// string reads a text of the header, which ends with a zero byte. A byte is
+// one character.
 func (d *dump) string() (string, error) {
 	end := d.at
 	for end < len(d.data) && d.data[end] != 0 {

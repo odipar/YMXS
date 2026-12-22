@@ -1,11 +1,10 @@
-// Package cases is the shared cases of ym-to-ymxs: a dump and the
-// arguments of a run, and the exit code, the output and the report of that
-// run (README.md). A distribution of the tool runs its command through
-// Check, which has the import rules in files rather than in code:
+// Package cases has the test cases for any build of ym-to-ymxs: an input and
+// arguments, with the exit code, the output and the report that belong to
+// them (README.md).
 //
 //	differences, err := cases.Check("path/to/ym-to-ymxs")
 //
-// check/ is the same as a command, for a tool of another language.
+// check/ does the same from the command line.
 package cases
 
 import (
@@ -24,18 +23,18 @@ import (
 //go:embed cases.json input output
 var files embed.FS
 
-// Case is one run of the tool and what it comes to.
+// Case is one run of the tool, with the expected result.
 type Case struct {
 	Name   string
 	Args   []string
 	Input  []byte
 	Exit   int
-	Output []byte // standard output, empty where the run is an error
+	Output []byte // standard output, empty for an error
 	Report string // standard error, without its last line feed
 }
 
-// entry is a case as cases.json has it: Input is a file of input/, and
-// Output one of output/, the name of a help text, or empty.
+// entry is a case in cases.json. Input is a file in input/. Output is a file
+// in output/, the name of a help text, or empty.
 type entry struct {
 	Name   string   `json:"name"`
 	Input  string   `json:"input"`
@@ -45,7 +44,7 @@ type entry struct {
 	Report string   `json:"report"`
 }
 
-// entries is the list of cases.json.
+// entries returns the cases in cases.json.
 func entries() []entry {
 	list, err := files.ReadFile("cases.json")
 	if err != nil {
@@ -58,7 +57,7 @@ func entries() []entry {
 	return out
 }
 
-// All is every case, in the order of cases.json.
+// All returns every case, in the order of cases.json.
 func All() []Case {
 	var out []Case
 	for _, one := range entries() {
@@ -80,15 +79,16 @@ func All() []Case {
 	return out
 }
 
-// Result is the exit code, the output and the report of a run.
+// Result is the exit code, output and report of a run.
 type Result struct {
 	Exit   int
 	Output []byte
 	Report []byte
 }
 
-// Run runs command, a program and its first arguments, with the arguments
-// and the input of the case. The error is a program that does not start.
+// Run runs the command with the arguments and the input of the case. The
+// command is a program and its first arguments. It returns an error where the
+// program does not start.
 func (c Case) Run(command ...string) (Result, error) {
 	if len(command) == 0 {
 		return Result{}, errors.New("no command to run")
@@ -106,8 +106,8 @@ func (c Case) Run(command ...string) (Result, error) {
 		Report: report.Bytes()}, nil
 }
 
-// Compare is a line for each part of the result that differs from the
-// case: the exit code, the output and the report, byte for byte.
+// Compare returns a line for each difference with the case: in the exit code,
+// the output and the report, byte for byte.
 func (c Case) Compare(got Result) []string {
 	var out []string
 	if got.Exit != c.Exit {
@@ -130,7 +130,7 @@ func (c Case) Compare(got Result) []string {
 	return out
 }
 
-// first is the first line two texts differ at, of both.
+// first returns the first line that differs, of both texts.
 func first(got, want string) string {
 	one, other := strings.SplitAfter(got, "\n"), strings.SplitAfter(want, "\n")
 	at := 0
@@ -140,9 +140,9 @@ func first(got, want string) string {
 	return fmt.Sprintf("line %d: %q, and the case has %q", at+1, one[at], other[at])
 }
 
-// Check runs every case through command, four at a time, and is the lines
-// of Compare in the order of the cases: none where the tool passes. The
-// error is a command that does not start.
+// Check runs every case with the command, four at a time, and returns the
+// lines of Compare in the order of the cases. It returns an error where the
+// command does not start.
 func Check(command ...string) ([]string, error) {
 	all := All()
 	lines := make([][]string, len(all))

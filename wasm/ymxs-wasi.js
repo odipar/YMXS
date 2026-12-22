@@ -1,15 +1,13 @@
-// The WASI functions ymxs.wasm imports (doc/tools.md 13): the arguments,
-// standard input from a buffer, standard output and standard error into
-// buffers, the clocks and random bytes. The tools read no file by name, so
-// no directory is open. A run instantiates the module, runs it to its exit
-// and returns the exit code with the output. A page and Node run the same
-// file: it uses WebAssembly, TextEncoder, crypto and performance.
+// Runs ymxs.wasm, in a page or under Node (doc/tools.md 13). This file has
+// the WASI functions that the module imports: the arguments, the standard
+// streams, the clocks and random bytes. The streams are buffers in memory.
+// The tools open no files, so there is no file system.
 
 const SUCCESS = 0;
 const BADF = 8;
 const CHARACTER_DEVICE = 2;
 
-/** The call of a tool to proc_exit, which ends the run with its code. */
+/** Thrown where a tool calls proc_exit, to end the run with its exit code. */
 class Exit {
   constructor(code) {
     this.code = code;
@@ -27,13 +25,13 @@ function concat(chunks) {
 }
 
 /**
- * Runs one tool of the compiled module once.
+ * Runs one tool.
  *
  * @param module a WebAssembly.Module of ymxs.wasm
  * @param tool the name of the tool, such as ymxs-check
- * @param flags the arguments of the tool, as its executable reads them
+ * @param flags the arguments of the tool
  * @param input the bytes of standard input
- * @param onReport called with each chunk of standard error as it is written
+ * @param onReport called with each piece of standard error as it is written
  * @returns a Promise of { exitCode, output, report }, the last two as bytes
  */
 export async function run(module, tool, flags, input, onReport) {
@@ -42,12 +40,13 @@ export async function run(module, tool, flags, input, onReport) {
   const report = [];
   let read = 0;
   let memory;
-  // The memory grows as a tool runs, so each use reads its buffer again.
+  // The memory can grow during a run, and an old view is then invalid, so
+  // each use makes a new one.
   const view = () => new DataView(memory.buffer);
   const bytes = (at, length) => new Uint8Array(memory.buffer, at, length);
   const standard = (fd) => (fd <= 2 ? SUCCESS : BADF);
 
-  /** Each buffer of a list of them, as [address, length]. */
+  /** The [address, length] of each buffer in a list. */
   const buffers = (list, count) => Array.from({ length: count }, (_, i) =>
     [view().getUint32(list + 8 * i, true), view().getUint32(list + 8 * i + 4, true)]);
 
@@ -72,13 +71,14 @@ export async function run(module, tool, flags, input, onReport) {
     },
     environ_get: () => SUCCESS,
     clock_time_get(clock, precision, at) {
-      // clock 0 is the time of day, any other the monotonic clock
+      // clock 0 is the time of day, and the others count from an arbitrary
+      // time
       const now = clock === 0 ? Date.now() : performance.now();
       view().setBigUint64(at, BigInt(Math.round(now * 1e6)), true);
       return SUCCESS;
     },
     random_get(at, length) {
-      // getRandomValues fills 65,536 bytes at most
+      // getRandomValues fills at most 65,536 bytes
       for (let done = 0; done < length; done += 65536) {
         crypto.getRandomValues(bytes(at + done, Math.min(length - done, 65536)));
       }
@@ -124,7 +124,7 @@ export async function run(module, tool, flags, input, onReport) {
       }
       bytes(at, 24).fill(0);
       view().setUint8(at, CHARACTER_DEVICE);
-      // every right, for the file and for what it opens
+      // all rights
       bytes(at + 8, 16).fill(0xff);
       return SUCCESS;
     },
@@ -132,8 +132,8 @@ export async function run(module, tool, flags, input, onReport) {
     fd_prestat_get: () => BADF,
     fd_prestat_dir_name: () => BADF,
     poll_oneoff(subscriptions, events, count, total) {
-      // The streams are ready at each call, and a clock is ready at its
-      // time: a run has no thread to leave the wait to, so it waits here.
+      // A stream is always ready, and a clock at its time. A run has only one
+      // thread, so this waits in a loop.
       for (let i = 0; i < count; i++) {
         const at = subscriptions + 48 * i;
         const kind = view().getUint8(at + 8);
@@ -170,8 +170,8 @@ export async function run(module, tool, flags, input, onReport) {
 }
 
 /**
- * {@link run} with the report as text: onReport is called with each line of
- * standard error, and report is the whole of it.
+ * Runs one tool as {@link run} does, with the report as text. onReport is
+ * called with each line of it.
  */
 export async function runLines(module, tool, flags, input, onReport) {
   const decoder = new TextDecoder();

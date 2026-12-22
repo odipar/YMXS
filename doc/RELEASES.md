@@ -16,7 +16,7 @@ files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.17.0` | `go/v0.17.0` | 15 | 3 to 15 |
+| YMXS | `v0.18.0` | `go/v0.18.0` | 15 | 3 to 15 |
 
 See [release notes and the archive](#published).
 
@@ -61,6 +61,37 @@ csv.md 3.4). Tools up to 0.16.0 skip both in JSON, and reject the
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 have the comparisons, measurements and test counts of earlier releases.
+
+### 0.18.0, 2026-12-22
+
+[v0.18.0](https://github.com/odipar/YMXS/releases/tag/v0.18.0) · 326 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 0.18.0 | 15 |
+
+The structure version is still 15. Some input that earlier releases read
+is an error now (#150).
+
+**At most 1,048,576 rows.** A tune has 1 to 1,048,576 rows, which is 5.8
+hours at 50 Hz (SPEC.md 1.4). A reader reports a larger number before it
+builds the rows. `ym-to-ymxs` has the same limit for the frames of a dump
+(ym.md 3).
+
+**Text must be UTF-8.** A JSON or CSV file in another character set is an
+error, with the line and the first wrong byte (json.md 8.1, csv.md 5.1).
+Earlier releases replaced each such letter without a report. Save the file
+as UTF-8 to read it.
+
+**Damaged dumps.** An `-lh5-` archive with a damaged code table ended
+`ym-to-ymxs` with a stack trace, and one that ends early was filled with
+zero bytes. Both are errors now (ym.md 3.1).
+
+**Cuts.** A cut change that begins below row 0 is an error on every timer,
+also on one that starts no source (SPEC.md 1.11, 1.12).
+
+**Documents and help.** The documents, the comments in the code and the
+text of `-help` are in plainer words (#151, #152).
 
 ### 0.17.0, 2026-12-22
 

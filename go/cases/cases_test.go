@@ -60,12 +60,12 @@ func (m made) bytes() []byte {
 	return append(out, "End!"...)
 }
 
-// frames returns count frames with tones, without noise, and without a write
-// of R13. R0 is different in each.
+// frames returns count frames with the tone of voice A at volume 15. They
+// have no noise, and leave out the write of R13. R0 is different in each.
 func frames(count int) [][16]byte {
 	out := make([][16]byte, count)
 	for f := range out {
-		out[f][0], out[f][7], out[f][13] = byte(100+f), 0x38, 0xFF
+		out[f][0], out[f][7], out[f][8], out[f][13] = byte(100+f), 0x38, 15, 0xFF
 	}
 	return out
 }
@@ -225,6 +225,23 @@ func inputs(t *testing.T) map[string][]byte {
 			slot(&f[0], 0, sinus, 0, 100, 3)
 			slot(&f[1], 0, sinus, 0, 100, 3)
 			slot(&f[2], 1, recording, 1, 100, 5)
+		}),
+		// Voice B is silent at frames 0 and 2 by its volume and at frame 4 by
+		// R7, and has the same period at 3 and 5. A recording mutes voice C at
+		// frame 6. The noise is on from frame 7. Voice A is silent at the
+		// repeat row, and has a square of level 0 at frame 9 (doc/ym.md 6.6).
+		"ym6-silent.ym": effects(12, 8, [][]byte{{0x40, 0x70}}, func(f [][16]byte) {
+			for at, b := range []byte{0, 10, 0, 16, 10, 10, 10, 10, 10, 0, 10, 10} {
+				f[at][2], f[at][4], f[at][6] = byte(50+at), byte(70+at), byte(at)
+				f[at][9], f[at][10] = b, 10
+			}
+			f[4][7], f[5][2] = 0x3A, f[3][2]
+			for at := 7; at < 12; at++ {
+				f[at][7] = 0x30
+			}
+			f[8][8] = 0
+			slot(&f[6], 1, recording, 2, 100, 0)
+			slot(&f[9], 0, square, 0, 100, 0)
 		}),
 
 		"empty.ym":           {},

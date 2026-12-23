@@ -26,7 +26,7 @@ public final class ToCsv {
         Multi multi;
         String csv;
         try {
-            multi = Text.read(text);
+            multi = tool.heard(Text.read(text));
             csv = Csv.write(multi);
         } catch (IllegalArgumentException no) {
             throw tool.wrong(Tool.WRONG, String.valueOf(no.getMessage()));

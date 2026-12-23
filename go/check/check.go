@@ -792,12 +792,14 @@ func (e effect) copies() bool {
 
 // running is the effect that runs on one timer, its first row, the row on
 // which it ends, and the rows that wrote one of its registers in that time.
-// begun is set for a deferred start, whose first row is an estimate.
+// begun is set for a deferred start, whose first row is an estimate. changed
+// is set where only a stop or another start ends the run for Unheard.
 type running struct {
 	effect     effect
 	from       int
 	until      int
 	begun      bool
+	changed    bool
 	first      int
 	last       int
 	collisions int
@@ -820,11 +822,15 @@ func (r *running) reckoned() bool {
 // estimated from its rate (ymxs.Frames). A warning that depends on it has
 // that in its text.
 func Writing(tune ymxs.Tune) []string {
-	w := &writing{tune: tune,
+	return newWriting(tune).run()
+}
+
+func newWriting(tune ymxs.Tune) *writing {
+	return &writing{tune: tune,
 		running: map[ymxs.Timer]*running{},
 		pending: map[ymxs.Timer]effect{},
-		kept:    map[ymxs.Timer]ymxs.Kept{}}
-	return w.run()
+		kept:    map[ymxs.Timer]ymxs.Kept{},
+		again:   ymxs.None}
 }
 
 // writing goes through the rows, and follows what runs on each timer and the
@@ -836,10 +842,52 @@ type writing struct {
 	pending map[ymxs.Timer]effect
 	kept    map[ymxs.Timer]ymxs.Kept
 	set     map[ymxs.Register]bool // the registers set so far, for rule 4
+	// The values of R7 to R10 for rule 5. One without an entry is unknown,
+	// and counts as heard.
+	silences map[ymxs.Register]silence
+	// The breaches of rule 5: for each period those of the rows, and then
+	// those of each timer.
+	breaches [4][5]*breaches
+	// For Unheard: what each row does with each period, where this is not
+	// nil, and the row at which the rows of the loop come again, or None.
+	places [][4]place
+	again  int
+}
+
+// silencing is the registers that can silence an input of the mixer: R7 and
+// the volumes.
+var silencing = []ymxs.Register{ymxs.R7, ymxs.R8, ymxs.R9, ymxs.R10}
+
+// silence is the inputs of the mixer that the value of a register silences,
+// as the bits of SPEC.md 2.4. reckoned is set where the value depends on an
+// estimate.
+type silence struct {
+	inputs   int
+	reckoned bool
+}
+
+// periods is the periods of rule 5: those of the tones of voices A to C, and
+// that of the noise. inputs is the inputs of the mixer that have one of these
+// periods, and noise is the place of the noise in both.
+var periods = [4][]ymxs.Register{{ymxs.R0, ymxs.R1}, {ymxs.R2, ymxs.R3},
+	{ymxs.R4, ymxs.R5}, {ymxs.R6}}
+
+var inputs = [4]int{0b000001, 0b000010, 0b000100, 0b111000}
+
+const noise = 3
+
+// breaches is the rows that break rule 5 for one period: the rows that set
+// it, or those in which one timer runs on it. register is for the text of the
+// warning.
+type breaches struct {
+	register          ymxs.Register
+	first, last, rows int
+	reckoned          bool
 }
 
 func (w *writing) run() []string {
 	w.set = map[ymxs.Register]bool{}
+	w.silences = map[ymxs.Register]silence{}
 	for at, row := range w.tune.Table.Rows {
 		w.begin(at)
 		// The operations come first, in the order a frame performs them.
@@ -849,6 +897,10 @@ func (w *writing) run() []string {
 		}
 		w.registers(at, row)
 		w.syncs(at, row)
+		w.silent(at, row)
+		if w.places != nil {
+			w.placed(at, row)
+		}
 		w.restores(row)
 		for register := range row.Registers {
 			w.set[register] = true
@@ -860,6 +912,7 @@ func (w *writing) run() []string {
 		}
 	}
 	w.wrap()
+	w.breached()
 	return w.said
 }
 
@@ -883,7 +936,7 @@ func (w *writing) begin(at int) {
 // there, so that the loop starts in the same way each time.
 func (w *writing) repeats(at int) bool {
 	to, on := w.tune.Table.Repeat()
-	return on && to == at
+	return on && (to == at || w.again == at)
 }
 
 // shared checks rule 2: two effects write one register, so the order of their
@@ -987,12 +1040,21 @@ func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 		if runs, on := w.runs(timer, at); o.Deferred && on {
 			// the running effect now plays to its end once, and then the
 			// start begins
-			runs.until = min(runs.until, w.until(at, runs.effect, false))
+			if !runs.changed {
+				runs.until = min(runs.until, w.until(at, runs.effect, false))
+			}
 			w.pending[timer] = started
 			return
 		}
 		delete(w.pending, timer)
 		w.starts(at, timer, started, false)
+	case ymxs.Change:
+		// The estimated end is that of the rate and the cut at the start. A
+		// warning can rest on it after a change too, but Unheard cannot.
+		if runs, on := w.runs(timer, at); on && w.places != nil {
+			runs.changed = true
+			runs.until = math.MaxInt32
+		}
 	case ymxs.Stop:
 		delete(w.pending, timer)
 		runs, on := w.running[timer]
@@ -1109,6 +1171,160 @@ func (w *writing) syncs(at int, row ymxs.Row) {
 			}
 		}
 	}
+}
+
+// silent checks rule 5: this row sets the period of a silent tone or of
+// silent noise, or an effect runs on it.
+//
+// The value of R7 to R10 is unknown until a row sets it, from row 0 and again
+// from the repeat row, and from an effect on it until the first row after that
+// (rule 5(c)).
+func (w *writing) silent(at int, row ymxs.Row) {
+	exempt := at == 0 || w.repeats(at)
+	if exempt {
+		clear(w.silences)
+	}
+	for _, register := range silencing {
+		value, sets := row.Registers[register]
+		if !sets {
+			continue
+		}
+		// An effect that is still on the register here has run out by the
+		// estimate.
+		one := silence{inputs: silenced(register, value)}
+		for _, runs := range w.running {
+			one.reckoned = one.reckoned || has(written(runs.target()), register)
+		}
+		w.silences[register] = one
+	}
+	for _, runs := range w.running {
+		if at < runs.until {
+			w.unknown(runs.target())
+		}
+	}
+	for _, pending := range w.pending {
+		w.unknown(pending.target())
+	}
+	// The last row of a tune that plays once is exempt too.
+	if _, repeats := w.tune.Table.Repeat(); exempt ||
+		!repeats && at == len(w.tune.Table.Rows)-1 {
+		return
+	}
+	silent, certain := 0, 0
+	for _, one := range w.silences {
+		silent |= one.inputs
+		if !one.reckoned {
+			certain |= one.inputs
+		}
+	}
+	for period, of := range inputs {
+		if silent&of == of && (period == noise || !row.Syncs[ymxs.Voice(period)]) {
+			w.breaks(at, row, period, certain&of != of)
+		}
+	}
+}
+
+// unknown removes the values of the registers that an effect writes.
+func (w *writing) unknown(target ymxs.Target) {
+	for _, register := range written(target) {
+		delete(w.silences, register)
+	}
+}
+
+// silenced returns the inputs of the mixer that this value silences: the bits
+// of R7, or the tone and the noise of a voice whose volume is 0.
+func silenced(register ymxs.Register, value int) int {
+	switch {
+	case register == ymxs.R7:
+		return value
+	case value == 0:
+		return 0b001001 << (ymxs.Number(register) - ymxs.Number(ymxs.R8))
+	}
+	return 0
+}
+
+// breaks counts this row for a silent period where the row sets it, and for
+// each timer that runs on it.
+func (w *writing) breaks(at int, row ymxs.Row, period int, rests bool) {
+	registers := periods[period]
+	for _, register := range registers {
+		if _, set := row.Registers[register]; set {
+			w.breach(at, period, 0, registers[0], rests)
+			break
+		}
+	}
+	for _, timer := range ymxs.Timers {
+		runs, on := w.runs(timer, at)
+		if !on {
+			continue
+		}
+		for _, register := range written(runs.target()) {
+			if has(registers, register) {
+				w.breach(at, period, 1+int(timer), register, rests || runs.reckoned())
+				break
+			}
+		}
+	}
+}
+
+func (w *writing) breach(at, period, by int, register ymxs.Register, rests bool) {
+	one := w.breaches[period][by]
+	if one == nil {
+		one = &breaches{register: register, first: at}
+		w.breaches[period][by] = one
+	}
+	one.last = at
+	one.rows++
+	one.reckoned = one.reckoned || rests
+}
+
+// breached reports the breaches of rule 5: for each period one warning for
+// all rows that set it, and one for each timer.
+func (w *writing) breached() {
+	for period, all := range w.breaches {
+		for by, one := range all {
+			if one == nil {
+				continue
+			}
+			said := fmt.Sprintf("rows %d to %d: ", one.first, one.last)
+			if one.rows == 1 {
+				said = fmt.Sprintf("row %d: ", one.first)
+			}
+			if by == 0 {
+				said += one.sets(period)
+			} else {
+				said += one.runs(period, ymxs.Timers[by-1])
+			}
+			if one.reckoned {
+				said += reckoned
+			}
+			w.said = append(w.said, said)
+		}
+	}
+}
+
+func (b *breaches) sets(period int) string {
+	rows := "this row sets"
+	if b.rows > 1 {
+		rows = fmt.Sprintf("%d of them set", b.rows)
+	}
+	if period == noise {
+		return rows + " the noise period while each voice has volume 0 or its noise off"
+	}
+	return rows + " the tone period of voice " + ymxs.Voice(period).String() +
+		" while it has volume 0 or its tone off"
+}
+
+func (b *breaches) runs(period int, timer ymxs.Timer) string {
+	said := fmt.Sprintf("Timer %s runs on %s", timer, b.register)
+	if b.rows > 1 {
+		said += fmt.Sprintf(" in %d of them", b.rows)
+	}
+	if period == noise {
+		return said + " while each voice has volume 0 or its noise off"
+	}
+	return said + " while voice " + ymxs.Voice(period).String() +
+		" has volume 0 or its tone off"
 }
 
 func (w *writing) runs(timer ymxs.Timer, at int) (*running, bool) {

@@ -164,8 +164,8 @@ final class CsvTest {
         assertEquals("0", first.get(0), "the row");
         assertEquals("163", first.get(1), "R0");
         List<String> second = Csv.cells(rows.get(1));
-        assertEquals("", second.get(3), "row 1 does not set R2, so its cell is empty");
-        assertEquals("12", second.get(2), "and it does set R1");
+        assertEquals("", second.get(1), "row 1 does not set R0, so its cell is empty");
+        assertEquals("49", second.get(8), "and it does set R7");
     }
 
     @Test

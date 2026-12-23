@@ -33,7 +33,7 @@ func Main() {
 	if len(tunes) == 0 {
 		t.Wrong(tool.Wrong, "no tune to merge: a multi is one tune at least")
 	}
-	multi := ymxs.Multi{Tunes: tunes}
+	multi := t.Heard(ymxs.Multi{Tunes: tunes})
 	t.Warnings(multi)
 	t.Write(text.Write(multi))
 	t.Report(tool.Count(len(read), "file", "files") + " with " +

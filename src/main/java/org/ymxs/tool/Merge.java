@@ -38,7 +38,7 @@ public final class Merge {
         if (tunes.isEmpty()) {
             throw tool.wrong(Tool.WRONG, "no tune to merge: a multi is one tune at least");
         }
-        Multi multi = new Multi(tunes);
+        Multi multi = tool.heard(new Multi(tunes));
         tool.warnings(multi);
         tool.write(Text.write(multi));
         tool.report(Tool.count(read.size(), "file", "files") + " with "

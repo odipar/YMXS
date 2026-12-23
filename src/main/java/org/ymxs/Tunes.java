@@ -524,9 +524,14 @@ public final class Tunes {
             out.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps(),
                     row.claims(), row.restores()));
         }
+        return with(tune, out);
+    }
+
+    /** The tune with other rows, and the same repeat row. */
+    static Tune with(Tune tune, List<Row> rows) {
         return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(), new Table<>(out, repeat),
-                tune.author(), tune.comments());
+                tune.sources(), tune.transformations(),
+                new Table<>(rows, tune.table().repeat()), tune.author(), tune.comments());
     }
 
     /** The tune with another author and other comments (SPEC.md 1.3). */

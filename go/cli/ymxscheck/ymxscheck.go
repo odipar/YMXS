@@ -8,7 +8,8 @@
 //
 // With a warning a tune breaks a rule of SPEC.md 6. It plays, but may sound
 // different from what its writer meant. Only the writer can judge that, so
-// the text is copied and the exit code is 0.
+// the text is copied and the exit code is 0. With -unheard the tool writes
+// the tunes itself, without the periods that rule 5 reports.
 //
 // cmd/ymxs-check is the program of this package and wasm/ has it by name.
 // Another module can call Main.
@@ -32,6 +33,10 @@ func Main() {
 	multi, err := text.Read(said)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
+	}
+	if t.Filters() {
+		multi = t.Heard(multi)
+		said = text.Write(multi)
 	}
 	t.Write(said)
 	rows := 0

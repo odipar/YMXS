@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/odipar/ymxs/go/check"
 	"github.com/odipar/ymxs/go/text"
@@ -34,10 +35,17 @@ const Failed = 2
 // Silent is the flag to report only warnings and errors.
 const Silent = "-silent"
 
-// Tool is the name of a tool, and whether it reports progress.
+// Unheard is the flag to leave out the periods of silent tones and noise. It
+// is for the tools that read a structure (doc/tools.md 3.9).
+const Unheard = "-unheard"
+
+// Tool is the name of a tool, and whether it reports progress. filters is
+// whether -unheard is set, and left the number of values it left out.
 type Tool struct {
 	named   string
 	reports bool
+	filters bool
+	left    int
 	in      io.Reader
 	out     io.Writer
 	err     io.Writer
@@ -45,22 +53,28 @@ type Tool struct {
 }
 
 // Of returns a tool with this name, and its other arguments. The flags that
-// every tool has are removed from args, and so are flags, the ones that only
-// this tool has. An argument that is left after that is a wrong call.
+// every tool has are removed from args. flags are those that only this tool
+// has. A tool without them reads a structure and has -unheard, and an
+// argument that is left after that is a wrong call. Another tool has -unheard
+// where it is one of flags.
 func Of(named string, args []string, flags ...string) (*Tool, []string) {
 	t := &Tool{named: named, reports: true,
 		in: os.Stdin, out: os.Stdout, err: os.Stderr, exit: os.Exit}
+	filters := len(flags) == 0 || slices.Contains(flags, Unheard)
 	var rest []string
 	for _, arg := range args {
-		if arg == Silent {
+		switch {
+		case arg == Silent:
 			t.reports = false
-		} else {
+		case arg == Unheard && filters:
+			t.filters = true
+		default:
 			rest = append(rest, arg)
 		}
 	}
 	if len(flags) == 0 && len(rest) > 0 {
 		t.Wrong(Failed, named+" reads its input on standard input and writes it on"+
-			" standard output. Its flags are "+Silent+" and -help.")
+			" standard output. Its flags are "+Unheard+", "+Silent+" and -help.")
 	}
 	return t, rest
 }
@@ -136,13 +150,38 @@ func (t *Tool) Reports() bool {
 	return t.reports
 }
 
+// Filters returns whether -unheard is set.
+func (t *Tool) Filters() bool {
+	return t.filters
+}
+
+// Heard returns the multi for the output. With -unheard its tunes leave out
+// the periods of silent tones and noise.
+func (t *Tool) Heard(multi ymxs.Multi) ymxs.Multi {
+	if !t.filters {
+		return multi
+	}
+	tunes := make([]ymxs.Tune, len(multi.Tunes))
+	for at, tune := range multi.Tunes {
+		var left int
+		tunes[at], left = check.Unheard(tune)
+		t.left += left
+	}
+	return ymxs.Multi{Tunes: tunes}
+}
+
 // Warnings reports the warnings of SPEC.md 6 for every tune, one on each
-// line, and returns how many there are.
+// line, and returns how many there are. With -unheard the number of values
+// that Heard left out comes before them, as a progress line.
 //
 // Every tool that reads a tune does this, so that a writer sees them without
 // a separate check. They are reported with -silent too, since they are about
 // the tune and not about the progress of the tool.
 func (t *Tool) Warnings(multi ymxs.Multi) int {
+	if t.filters {
+		t.Report(Count(t.left, "period value", "period values") +
+			" of silent voices left out")
+	}
 	count := 0
 	for at, tune := range multi.Tunes {
 		for _, one := range check.Writing(tune) {

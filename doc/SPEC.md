@@ -1042,9 +1042,9 @@ they are, and the next period has the count set last (3.3.5).
 ## 6. The rules a writer satisfies
 
 **6.1** A tune without errors (1.11) can still play differently from what
-its writer meant. Four rules prevent that, and a breach of one is a
-warning (6.3, 6.5). The frames and ticks of a tune with warnings are those
-of sections 4 and 5.
+its writer meant. Rules 1 to 4 prevent that. Rule 5 is about writes that
+nobody hears. A breach of a rule is a warning (6.3, 6.5). The frames and
+ticks of a tune with warnings are those of sections 4 and 5.
 
 **6.2 Effect lifetime.**
 
@@ -1105,6 +1105,31 @@ pass.
   frame value 0, and the ticks write that through the mapping (3.8.1,
   3.6.4).
 
+**Rule 5. A row leaves the period of a silent tone alone.**
+
+- 5(a) The tone of a voice is *silent* where its bit in R7 is set (2.4) or
+  its volume register is 0 (2.3). The noise is silent where this is so for
+  all three voices, and its period is R6.
+- 5(b) The rule is about step 4 of a frame (6.2 d). The row that silences
+  a voice therefore leaves its period out too. The row in which the tone
+  sounds again sets the period, where it has changed.
+- 5(c) The values of R7 and of the volumes are those that rows set. A
+  value is unknown until a row sets it, from row 0 and again from the
+  repeat row. It is unknown too from the start of an effect on the
+  register, or from a pending start for it, until the first row after the
+  effect that sets the register. An unknown value counts as heard.
+- 5(d) An effect that runs on a register of the period breaks the rule
+  too.
+- 5(e) Row 0 and the repeat row are exempt, because they set up the chip
+  for a pass. The last row of a tune that plays once is exempt, because it
+  can silence the chip. A row that syncs the voice is exempt for its tone
+  (3.9.3).
+
+Note: a row without these writes is shorter in a file and faster in a
+player. In the silence the tone generator goes on at the old period, so
+the phase of the wave after it can differ, as it can between two starts
+of one tune.
+
 **6.3 The check** goes through the rows once, from row 0, and through
 timers A to D in each step. It reports each warning as it finds it. For
 each timer it follows the kept values (1.7), the effect and the pending
@@ -1140,15 +1165,33 @@ These are the steps for each row N.
 3. For each running effect except copy, count N once if the row
    sets any target register from R0 to R12. For each voice in
    `syncs` from A to C report rule 1(f) for each timer running on
-   either period register, including copy. Finally for each restored
-   timer clear the pending slot and close and remove its effect (4.7).
+   either period register, including copy. Then count the row for rule
+   5 as below. Finally for each restored timer clear the pending slot
+   and close and remove its effect (4.7).
 
-After the last row two steps follow.
+After the last row three steps follow.
 
 4. Close remaining runs. Retain effects and pending starts.
 5. For repeating tunes check effects running at the last row except
    copy. Report rule 1(d) if the repeat row omits the operation or
    uses `Change` without prescaler or count and with `timerReset` clear.
+6. Report rule 5 for the tones of voices A to C and then for the noise:
+   for each the rows that set its period, and then Timers A to D.
+
+For rule 5 the check has the values of R7 to R10 (5(c)). At each row it
+updates them in this order.
+
+- (a) At row 0 and at the repeat row, all four become unknown.
+- (b) A register that the row sets has that value. The value is reckoned
+  where the check still has an effect on the register, one that has run
+  out (6.4).
+- (c) A register with a running effect or a pending start on it becomes
+  unknown.
+
+Then, unless the row is exempt (5(e)), the check goes through the tones
+and the noise that are silent by these values. For each it counts N for
+the rows if this row sets a register of the period, and for each timer
+whose effect runs on one.
 
 **6.4 The reckoning** estimates how long a source that plays once runs,
 because the check does not count ticks. For a `Start` at row S, the
@@ -1180,15 +1223,18 @@ letters.
 
 - X and Y are timers and V is a voice. N is the row of the operation, S
   the start row and T the repeat row.
-- K is the number of rows in one run that break the rule, F the first of
-  them and L the last.
+- K is the number of rows that break the rule, in one run for rule 1 and
+  in the tune for rule 5. F is the first of them and L the last.
 - Rn is a register of the target of X (3.1.1). For rules 1 and 1(d) it is
   the first of the target, also where the row sets a later one. For rule 2
-  it is the first that Y writes too.
+  it is the first that Y writes too, and for rule 5 the first that belongs
+  to the period, at row F.
 
 The line ends with the suffix of 6.4 where it depends on an estimate: for
 rule 1 where the effect of X is reckoned, and for rule 2 where that of Y
-is, or where step 1 of 6.3 performed the start.
+is, or where step 1 of 6.3 performed the start. For rule 5 it depends on
+one where, in a counted row, the effect of X is reckoned, or the tone or
+the noise is silent by a reckoned value alone.
 
 | rule | condition | reported as |
 |---|---|---|
@@ -1199,12 +1245,20 @@ is, or where step 1 of 6.3 performed the start.
 | 2 | X starts on Rn while Y runs on it | `row N: Timer X starts on Rn, where Timer Y runs: rule 2 leaves the order of two timers writing one register to the writer` |
 | 3 | `Stop` with effect absent from model outside the repeat row | `row N: Timer X stops an effect this timer has not started` |
 | 4 | Copy starts on setRm with Rn unset through N | `row N: Timer X starts copy from frame on setRm before a row sets Rn: its frame value is 0` |
+| 5 | The rows, K = 1 | `row F: this row sets the tone period of voice V while it has volume 0 or its tone off` |
+| 5 | The rows, K > 1 | `rows F to L: K of them set the tone period of voice V while it has volume 0 or its tone off` |
+| 5 | Timer X, K = 1 | `row F: Timer X runs on Rn while voice V has volume 0 or its tone off` |
+| 5 | Timer X, K > 1 | `rows F to L: Timer X runs on Rn in K of them while voice V has volume 0 or its tone off` |
 
-Rules 1 and 2 are about an effect that runs, N < U (6.3). Rule 3 is about
-an effect the check still has, so a `Stop` after row U is allowed (3(b)).
-The lines of rule 1 come when a run is closed, which can be after a
-warning for a later row. A row that replaces an effect counts for the new
-run (1(a)).
+For the noise, the lines of the rows have `the noise period while each
+voice has volume 0 or its noise off`, and those of a timer end with
+`while each voice has volume 0 or its noise off`.
+
+Rules 1 and 2 are about an effect that runs, N < U (6.3), and so are the
+lines of a timer in rule 5. Rule 3 is about an effect the check still has,
+so a `Stop` after row U is allowed (3(b)). The lines of rule 1 come when a
+run is closed, which can be after a warning for a later row. A row that
+replaces an effect counts for the new run (1(a)).
 
 The warnings of several tunes are in number order, each with `tune N: `
 before it. A single tune has no such prefix, where an error does have it
@@ -1219,6 +1273,8 @@ both resets and sources repeating to row 0.
 | 0 | Set R7 to 56. Start Timer A, source 1 `square 15` (15, 0), count 100. |
 | 1 to 4 | Set R8 to 12. |
 | 2 | Start Timer B, source 2 `square 12` (12, 0), count 120. |
+| 3 | Set R9 to 0. |
+| 3 to 5 | Set R2 to 100. |
 | 6 | Stop Timer C. |
 
 The check reports these lines in order.
@@ -1229,11 +1285,13 @@ The check reports these lines in order.
     rows 2 to 4: Timer B runs on R8 from row 2, and 3 of them set it
     the tune repeats to row 1, and Timer A runs on R8 when its last row has played: the wrap resumes with the timer running from the pass before
     the tune repeats to row 1, and Timer B runs on R8 when its last row has played: the wrap resumes with the timer running from the pass before
+    rows 3 to 5: 3 of them set the tone period of voice B while it has volume 0 or its tone off
 
 Both runs are closed after the last row, A before B, so their lines come
 after those of rules 2 and 3. The run of B includes its start row, row 2.
 The repeat row, row 1, has no operation for either timer, so both have the
-warning of rule 1(d).
+warning of rule 1(d). Row 3 silences voice B and sets its period in the
+same frame, so it is the first row in the line of rule 5.
 
 ---
 
@@ -1339,7 +1397,7 @@ source 1, `square 13`, on `setR8`. Row 3 stops it, and so may set R8 to 12
 
     {"rate":50,"timers":["A"],"sources":[{"rows":[13,0],"repeat":0}],"transformations":[]}
     {"result":0,"w":{"0":163,"1":2,"2":238,"7":56},"e":{"A":{"start":{"target":"setR8","source":1,"prescaler":50,"count":60,"timerReset":true,"placeReset":true,"deferred":false,"mapping":0,"first":0,"last":1}}}}
-    {"result":0,"w":{"0":142,"1":12,"7":49},"e":{"A":{"change":{"prescaler":50,"count":61,"timerReset":false,"placeReset":false}}}}
+    {"result":0,"w":{"0":142,"1":12,"7":48},"e":{"A":{"change":{"prescaler":50,"count":61,"timerReset":false,"placeReset":false}}}}
     {"result":0,"w":{"0":251,"1":4},"e":{}}
     {"result":0,"w":{"0":89,"1":2,"7":56,"8":12},"e":{"A":{"stop":{}}}}
 

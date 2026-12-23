@@ -22,7 +22,10 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import org.ymxs.Generated;
 import org.ymxs.Json;
+import org.ymxs.Text;
+import org.ymxs.YMXS;
 
 /**
  * Compares the Java tools with the Go tools (doc/tools.md 11). For the same
@@ -102,17 +105,20 @@ final class ParityTest {
     private record Ran(int exit, byte[] out, String said) { }
 
     /** Runs {@code tool} with the input {@code in}, from the directory
-     *  {@code where}. */
+     *  {@code where}. The report goes to a file, since a long one would fill
+     *  the pipe and stop the tool. */
     private static Ran ran(Path where, String tool, byte[] in, String... flags)
             throws IOException, InterruptedException {
         Path input = Files.createTempFile("in", ".bin");
+        Path report = Files.createTempFile("said", ".txt");
         Files.write(input, in);
         List<String> command = new ArrayList<>(List.of(where.resolve(tool).toString()));
         command.addAll(List.of(flags));
-        Process ran = new ProcessBuilder(command).redirectInput(input.toFile()).start();
+        Process ran = new ProcessBuilder(command).redirectInput(input.toFile())
+                .redirectError(report.toFile()).start();
         byte[] out = ran.getInputStream().readAllBytes();
-        String said = new String(ran.getErrorStream().readAllBytes());
-        return new Ran(ran.waitFor(), out, said);
+        int exit = ran.waitFor();
+        return new Ran(exit, out, new String(Files.readAllBytes(report)));
     }
 
     /** Runs the same call with both tools, checks that the results are equal,
@@ -307,6 +313,34 @@ final class ParityTest {
             both("ymxs-csv-to-json", csv);
             both("ymxs-check", json);
         }
+    }
+
+    /** The option -unheard of every tool except ym-to-ymxs (tools.md 3.9), on
+     *  generated tunes and those of two files. ymxs-check writes the filtered
+     *  tunes, and the other tools convert or merge those. */
+    @Test
+    void theFilterForUnheardPeriodsIsTheSameInBothTrees() throws Exception {
+        List<YMXS.Tune> tunes = new ArrayList<>(Generated.tunes(400, 5).tunes());
+        for (String named : List.of("hydrophobic.ymxs", "two-tunes.json")) {
+            tunes.addAll(Text.read(new String(file("doc/tunes/" + named),
+                    StandardCharsets.UTF_8)).tunes());
+        }
+        byte[] json = Text.write(new YMXS.Multi(tunes)).getBytes(StandardCharsets.UTF_8);
+        byte[] heard = both("ymxs-check", json, "-unheard");
+        assertArrayEquals(heard, both("ymxs-merge", json, "-unheard"));
+        assertArrayEquals(both("ymxs-json-to-csv", heard),
+                both("ymxs-json-to-csv", json, "-unheard", "-silent"));
+        assertArrayEquals(heard, both("ymxs-csv-to-json", both("ymxs-json-to-csv", json),
+                "-unheard"));
+
+        java.util.regex.Matcher line = java.util.regex.Pattern.compile(
+                "(?m)^ymxs-check: ([0-9]+) period values of silent voices left out$")
+                .matcher(ran(built(), "ymxs-check", json, "-unheard").said());
+        assertTrue(line.find() && Integer.parseInt(line.group(1)) > 400, "few values left out");
+        assertTrue(ran(built(), "ymxs-check", heard, "-unheard").said()
+                .contains("ymxs-check: 0 period values of silent voices left out"));
+        both("ym-to-ymxs", new byte[0], "-unheard");
+        assertEquals(2, ran(built(), "ym-to-ymxs", new byte[0], "-unheard").exit());
     }
 
     /** A count of 1 has a singular noun (tools.md 1.4): for a tune of one

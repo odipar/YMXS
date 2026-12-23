@@ -220,14 +220,33 @@ for B, 2 and 5 for C). This comes after the effects of the frame are known
 it.
 
 **6.4** A row sets a register of R0 to R12 only where its value is new.
-The importer therefore keeps the last value of each. It forgets all of
-them before frame 0 and before the repeat row, and that of an owned
-register while the register is owned. A row leaves an owned register out.
-So a register is always set on row 0, on the repeat row, and on the row
-where an effect releases it.
+The importer therefore keeps the last value that a row set in each. It
+forgets all of them before frame 0 and before the repeat row, and that of
+an owned register while the register is owned. A row leaves out an owned
+register and a silent period (6.6). Every other register is set on row 0,
+on the repeat row, and on the row where an effect releases it.
 
 **6.5** A row sets R13 in every frame that writes it, also to the same
 shape (6.1).
+
+**6.6** A row leaves out the tone period of a voice whose tone is silent,
+and R6 where the noise is silent (SPEC.md 6, rule 5). This is decided for
+each frame, after 6.2.
+
+- The tone of voice v is silent where bit v of R7 is set, or where the
+  volume is 0 and its register is not owned.
+- The noise is silent where, for all three voices, bit v + 3 of R7 is set
+  or the volume is 0 in the same way.
+
+Row 0 and the repeat row leave these periods out too. The row in which the
+tone or the noise is heard again sets the period, where it differs from
+the value kept (6.4).
+
+**Is that audible?** The pitch and the timing are those of the dump. The
+tone generator of the chip goes on in the silence at the old period, so
+the wave can continue at another phase after it. Two voices that play
+the same note can then sound different together. The same is true of two
+starts of one tune, because the generators also go on between tunes.
 
 ---
 

@@ -8,8 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Random;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
+import org.ymxs.Check;
+import org.ymxs.Chip;
 import org.ymxs.Json;
 import org.ymxs.Tunes;
 import org.ymxs.YMXS.Change;
@@ -49,6 +54,9 @@ final class ReadTest {
     void aRegisterIsSetWhereTheDumpMovesIt() {
         Dumps dumped = new Dumps(4, 0, List.of())
                 .set(0, 0, 200).set(1, 0, 200).set(2, 0, 201).set(3, 0, 201);
+        for (int f = 0; f < 4; f++) {
+            dumped.set(f, 8, 15);
+        }
         Tune tune = read(dumped);
         assertEquals(200, Tunes.rows(tune).get(0).registers().get(Register.R0),
                 "the row the tune repeats to sets every register");
@@ -205,6 +213,130 @@ final class ReadTest {
         assertEquals("  a tune ", tune.title());
         assertEquals(" a composer  ", tune.composer());
         assertEquals("recording 0", tune.sources().get(0).name());
+    }
+
+    /** The values that the rows set in this register, by row. */
+    private static Map<Integer, Integer> sets(Tune tune, Register register) {
+        Map<Integer, Integer> out = new TreeMap<>();
+        for (int at = 0; at < Tunes.size(tune.table()); at++) {
+            Integer value = Tunes.rows(tune).get(at).registers().get(register);
+            if (value != null) {
+                out.put(at, value);
+            }
+        }
+        return out;
+    }
+
+    /** The tune of a dump at its loop frame, which is within all rules for
+     *  writers (SPEC.md 6). */
+    private static Tune within(Dumps dumped) {
+        Tune tune = Read.of(Dump.read(dumped.bytes()), "a test");
+        assertEquals(List.of(), Check.of(tune));
+        assertEquals(List.of(), Check.writing(tune));
+        return tune;
+    }
+
+    /** A row leaves out the period of a tone with volume 0 or its bit in R7
+     *  set. The next row in which the tone is heard sets it, where the value
+     *  has changed (ym.md 6.6). */
+    @Test
+    void aRowLeavesOutThePeriodOfASilentTone() {
+        Dumps dumped = new Dumps(8, 0, List.of());
+        int[] volumes = {0, 0, 10, 10, 0, 16, 10, 10};
+        for (int f = 0; f < 8; f++) {
+            dumped.set(f, 0, 100 + f).set(f, 1, 2).set(f, 7, f == 7 ? 57 : 56)
+                    .set(f, 8, volumes[f]);
+        }
+        Tune tune = within(dumped);
+        assertEquals(Map.of(2, 102, 3, 103, 5, 105, 6, 106), sets(tune, Register.R0),
+                "volume 16 is the envelope, and row 7 has the tone off");
+        assertEquals(Map.of(2, 2), sets(tune, Register.R1), "row 5 has the same value");
+    }
+
+    /** R6 is left out where the noise of all three voices is silent. */
+    @Test
+    void aRowLeavesOutThePeriodOfSilentNoise() {
+        Dumps dumped = new Dumps(6, 0, List.of());
+        int[] volumes = {0, 9, 9, 0, 9, 9};
+        for (int f = 0; f < 6; f++) {
+            dumped.set(f, 6, 1 + f).set(f, 7, f == 5 ? 0b111000 : 0b101000).set(f, 8, 12)
+                    .set(f, 9, volumes[f]);
+        }
+        assertEquals(Map.of(1, 2, 2, 3, 4, 5), sets(within(dumped), Register.R6),
+                "voice B alone has noise, up to row 4");
+    }
+
+    /** An effect on the volume counts as heard, also where the dump has 0
+     *  there. A recording mutes its voice, so that its tone is silent. */
+    @Test
+    void anEffectSelectsWhetherATonePeriodIsLeftOut() {
+        Dumps square = new Dumps(4, 0, List.of());
+        Dumps recording = new Dumps(4, 0, List.of(new byte[] {0x40, 0x70}));
+        for (int f = 0; f < 4; f++) {
+            square.set(f, 0, 100 + f).set(f, 7, 56);
+            recording.set(f, 2, 50 + f).set(f, 7, 56).set(f, 9, 10);
+        }
+        square.slot0(1, 1, 0, 1, 100).slot0(2, 1, 0, 1, 100);
+        recording.slot1(1, 2, 1, 1, 100).set(1, 9, 0);
+        assertEquals(Map.of(1, 101, 2, 102), sets(within(square), Register.R0));
+        assertEquals(Map.of(0, 50, 2, 52, 3, 53), sets(within(recording), Register.R2));
+    }
+
+    /** The repeat row leaves it out too. The first row after it in which the
+     *  tone is heard sets the period also where the value is the same, so
+     *  that both passes have it. */
+    @Test
+    void theFirstRowThatIsHeardAfterTheRepeatRowSetsThePeriod() {
+        Dumps dumped = new Dumps(6, 3, List.of());
+        for (int f = 0; f < 6; f++) {
+            dumped.set(f, 0, 100).set(f, 7, 56).set(f, 8, f == 3 ? 0 : 10);
+        }
+        assertEquals(Map.of(0, 100, 4, 100), sets(within(dumped), Register.R0));
+    }
+
+    /** In random dumps every register has the value of the dump at each row
+     *  of two passes, except for the period of a silent tone or of silent
+     *  noise. */
+    @Test
+    void everyPeriodThatIsHeardIsThatOfTheDump() {
+        Random random = new Random(5);
+        int older = 0;
+        for (int one = 0; one < 200; one++) {
+            int rows = 1 + random.nextInt(24);
+            int[][] frames = new int[rows][13];
+            Dumps dumped = new Dumps(rows, random.nextInt(rows), List.of());
+            for (int f = 0; f < rows; f++) {
+                for (int r = 0; r < 13; r++) {
+                    frames[f][r] = f > 0 && random.nextInt(3) > 0 ? frames[f - 1][r]
+                            : r >= 8 && r <= 10 ? Math.max(0, random.nextInt(34) - 16)
+                            : random.nextInt(r == 7 ? 64 : r % 2 == 1 && r < 6 ? 16 : 32);
+                    dumped.set(f, r, frames[f][r]);
+                }
+            }
+            Tune tune = within(dumped);
+            int[] chip = new int[13];
+            int repeat = tune.table().repeat().orElseThrow();
+            for (int at = 0; at < 2 * rows - repeat; at++) {
+                int f = at < rows ? at : at - rows + repeat;
+                Tunes.rows(tune).get(f).registers().forEach(
+                        (register, value) -> chip[Chip.number(register)] = value);
+                int off = frames[f][7];
+                for (int v = 0; v < 3; v++) {
+                    off |= frames[f][8 + v] == 0 ? 0b001001 << v : 0;
+                }
+                for (int r = 0; r < 13; r++) {
+                    boolean silent = r < 6 ? (off >> r / 2 & 1) == 1
+                            : r == 6 && off >> 3 == 7;
+                    if (!silent) {
+                        assertEquals(frames[f][r], chip[r], "dump " + one + ", R" + r
+                                + " at row " + at);
+                    } else if (chip[r] != frames[f][r]) {
+                        older++;
+                    }
+                }
+            }
+        }
+        assertTrue(older > 1000, older + " values are older than the dump; the check is asleep");
     }
 
     /** The values of a source with one value a row. */

@@ -58,9 +58,10 @@ these fields.
 | Other flags | `-silent` with and without an error, help, unknown arguments (tools.md 3) |
 | Texts | Outer spaces, a quote, a backslash, a control character, a byte above 127 |
 | Effects | Square, buzzer, recordings, preemption, a recording cut at repeat, a sinus and a missing sample (ym.md 5 to 7) |
+| Silent periods | By the volume and by R7, under an effect, at the repeat row, and that of the noise (ym.md 6.6) |
 | Errors of a dump | Every line of ym.md 3 and 3.1 |
 
-**5. Earlier releases.** They fail a few of the cases, because the tool
+**5. Earlier releases.** They fail some of the cases, because the tool
 has changed since.
 
 | Call | Releases | Their result | The cases |
@@ -69,6 +70,7 @@ has changed since.
 | A frame count above 1,048,576 | Through 0.17.0 | A tune, or an error of the bytes left | An error of the frame count |
 | An `-lh5-` archive with a damaged code table | Through 0.17.0 | Exit 2 with a stack trace | Exit 1 with a line |
 | An `-lh5-` archive that ends before its unpacked size | Through 0.17.0 | Zero bytes after the end, exit 0 | Exit 1 with a line |
+| A dump with a silent tone or silent noise, as most cases have | Through 0.18.0 | Rows that set its period | Rows without it (ym.md 6.6) |
 
 **6. Maintenance.** `cases_test.go` builds each input from its fields and
 compares it with the file. Where an input or output file is missing, the

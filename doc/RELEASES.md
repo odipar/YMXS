@@ -57,6 +57,43 @@ csv.md 3.4). Tools up to 0.16.0 skip both in JSON, and reject the
   for a count that is not set, stay the same. This is about YMXS files
   only: in a YM dump a count of 0 is a slot that is off.
 
+## Unreleased
+
+**A fifth rule for writers.** A row leaves the tone period of a voice
+alone while the tone is silent, by volume 0 or by its bit in R7. R6 has
+the same rule while the noise of all three voices is silent, and so has an
+effect on one of these registers (SPEC.md 6.2, rule 5). Row 0, the repeat
+row and the last row of a tune that plays once are exempt.
+
+**A warning for it.** `ymxs-check` reports rule 5 after the other rules,
+with at most one line for each voice, for the noise, and for each timer
+that runs on one of these periods (SPEC.md 6.3, 6.5).
+
+    rows 3 to 5: 3 of them set the tone period of voice B while it has volume 0 or its tone off
+
+Such a tune is valid and plays as before, so the exit code stays 0. A
+writer that sets a period in every row can have this line for many tunes
+that had no warning.
+
+**A filter for it.** Every tool except `ym-to-ymxs` has the new flag
+`-unheard`. It leaves out the periods that rule 5 reports for rows, and
+the first row after a silence sets the period where it has changed
+(tools.md 3.9). Each row that is heard has the same pitch as before.
+
+```bash
+ymxs-check -unheard < tune.ymxs > filtered.ymxs
+```
+
+The same filter is `check.Unheard` in the Go module and `Unheard.of` in
+the Java tree.
+
+**YM import.** `ym-to-ymxs` follows the rule, so the tune of most dumps
+differs from that of 0.18.0 (ym.md 6.6). Each tone that is heard has the
+same pitch at the same rows. After a silence its wave can continue at
+another phase, which is also so between two starts of one tune. Over 68
+dumps the JSON is 8,903,471 bytes, 10.7% less than the 9,965,532 of
+0.18.0.
+
 ## Published
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)

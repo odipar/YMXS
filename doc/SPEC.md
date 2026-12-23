@@ -1127,7 +1127,8 @@ pass.
 
 Note: a row without these writes is shorter in a file and faster in a
 player. In the silence the tone generator goes on at the old period, so
-the phase of the wave after it can differ.
+the phase of the wave after it can differ, as it can between two starts
+of one tune.
 
 **6.3 The check** goes through the rows once, from row 0, and through
 timers A to D in each step. It reports each warning as it finds it. For

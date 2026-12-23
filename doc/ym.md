@@ -244,7 +244,9 @@ the value kept (6.4).
 
 **Is that audible?** The pitch and the timing are those of the dump. The
 tone generator of the chip goes on in the silence at the old period, so
-the wave can continue at another phase after it.
+the wave can continue at another phase after it. Two voices that play
+the same note can then sound different together. The same is true of two
+starts of one tune, because the generators also go on between tunes.
 
 ---
 

@@ -78,8 +78,9 @@ that had no warning.
 **YM import.** `ym-to-ymxs` follows the rule, so the tune of most dumps
 differs from that of 0.18.0 (ym.md 6.6). Each tone that is heard has the
 same pitch at the same rows. After a silence its wave can continue at
-another phase. Over 68 dumps the JSON is 8,903,471 bytes, 10.7% less than
-the 9,965,532 of 0.18.0.
+another phase, which is also so between two starts of one tune. Over 68
+dumps the JSON is 8,903,471 bytes, 10.7% less than the 9,965,532 of
+0.18.0.
 
 ## Published
 

@@ -250,12 +250,12 @@ ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 
 **7.3 Does a round trip change a file?** Its tunes stay the same. The
 bytes stay the same too for a file that these tools wrote (csv.md 7.2). A
-file in an older version becomes the current one: with the [0.18.0
+file in an older version becomes the current one: with the [0.19.0
 tools][release], the version 13 [RhYMe](https://rhyme.st/) export of
 [*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) becomes version 15 on the
 way to CSV, and stays at 15 on the way back.
 
-[release]: https://github.com/odipar/YMXS/releases/tag/v0.18.0
+[release]: https://github.com/odipar/YMXS/releases/tag/v0.19.0
 
 **7.4** CSV cannot encode every line break. An LF or CR in the title,
 author, composer, writer or the name of a source or transformation is an

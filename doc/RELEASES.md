@@ -16,7 +16,7 @@ files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.18.0` | `go/v0.18.0` | 15 | 3 to 15 |
+| YMXS | `v0.19.0` | `go/v0.19.0` | 15 | 3 to 15 |
 
 See [release notes and the archive](#published).
 
@@ -57,7 +57,21 @@ csv.md 3.4). Tools up to 0.16.0 skip both in JSON, and reject the
   for a count that is not set, stay the same. This is about YMXS files
   only: in a YM dump a count of 0 is a slot that is off.
 
-## Unreleased
+## Published
+
+[Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
+have the comparisons, measurements and test counts of earlier releases.
+
+### 0.19.0, 2026-12-23
+
+[v0.19.0](https://github.com/odipar/YMXS/releases/tag/v0.19.0) · 349 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 0.19.0 | 15 |
+
+The structure version is still 15, and the tools read the same files as
+0.18.0 (#154).
 
 **A fifth rule for writers.** A row leaves the tone period of a voice
 alone while the tone is silent, by volume 0 or by its bit in R7. R6 has
@@ -93,11 +107,6 @@ same pitch at the same rows. After a silence its wave can continue at
 another phase, which is also so between two starts of one tune. Over 68
 dumps the JSON is 8,903,471 bytes, 10.7% less than the 9,965,532 of
 0.18.0.
-
-## Published
-
-[Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
-have the comparisons, measurements and test counts of earlier releases.
 
 ### 0.18.0, 2026-12-22
 

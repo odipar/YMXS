@@ -57,6 +57,14 @@ csv.md 3.4). Tools up to 0.16.0 skip both in JSON, and reject the
   for a count that is not set, stay the same. This is about YMXS files
   only: in a YM dump a count of 0 is a slot that is off.
 
+## Unreleased
+
+**Reading JSON needs less time.** Both trees make the text of an error
+only where a value is an error. Three tunes of 9,903 to 12,800 rows were
+read 2.0 to 3.9 times as fast as with 0.19.0 in the Go module, and 1.9 to
+3.2 times as fast in the Java tree. The messages and their order are as
+in 0.19.0.
+
 ## Published
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)

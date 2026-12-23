@@ -245,13 +245,13 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 			if !set {
 				continue
 			}
-			values, err := cells(column, rows, Name(register), version >= Change)
+			named := Name(register)
+			values, err := cells(column, rows, named, version >= Change)
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
 			for row := 0; row < rows; row++ {
-				value, err := whole(values[row], fmt.Sprintf("%s at row %d",
-					Name(register), row))
+				value, err := whole(values[row], named, "row", row)
 				if err != nil {
 					return ymxs.Tune{}, err
 				}
@@ -305,8 +305,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	if err != nil {
 		return ymxs.Tune{}, err
 	}
-	read := reading{sources: sources, transformations: transformations, rows: rows,
-		version: version, read: map[string][]any{}}
+	read := reading{sources: sources, transformations: transformations, version: version}
 	claims := make([][4]bool, max(rows, 0))
 	restores := make([][4]bool, max(rows, 0))
 	for _, timer := range ymxs.Timers {
@@ -314,20 +313,22 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 		if !set {
 			continue
 		}
-		columns, ok := written.(*members)
+		object, ok := written.(*members)
 		if !ok {
 			return ymxs.Tune{}, fmt.Errorf("timer%s is %s, and this form requires a"+
 				" column a part of an effect", timer, other(written))
 		}
 		// json.md 2.4: only version 14 has claim and restore, and only later
 		// ones claimRestore
-		if err := ClaimError(columns.names, timer, version); err != nil {
+		if err := ClaimError(object.names, timer, version); err != nil {
 			return ymxs.Tune{}, err
 		}
+		columns := columnsOf(object, timer, fmt.Sprintf("Timer %s's", timer), rows,
+			version >= Change)
 		for row := 0; row < rows; row++ {
 			// up to version 12 a timer has a shape column (json.md 2.4)
 			if version < Change {
-				shape, err := read.shapedOf(columns, row, timer)
+				shape, err := read.shapedOf(columns, row)
 				if err != nil {
 					return ymxs.Tune{}, err
 				}
@@ -336,8 +337,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 				}
 				continue
 			}
-			effect, on, err := read.operationOf(columns, row, timer, &claims[row],
-				&restores[row])
+			effect, on, err := read.operationOf(columns, row, &claims[row], &restores[row])
 			if err != nil {
 				return ymxs.Tune{}, err
 			}
@@ -416,7 +416,6 @@ func sourcesOf(at *members, version int) ([]ymxs.Source, error) {
 		// array; all rows of a source are the same
 		rows := make([][]int, len(written))
 		for at, row := range written {
-			named := fmt.Sprintf("%s at row %d", reported, at)
 			if made, ok := row.([]any); ok {
 				if version < Several {
 					return nil, fmt.Errorf("source %s has a row of several values, and"+
@@ -428,14 +427,14 @@ func sourcesOf(at *members, version int) ([]ymxs.Source, error) {
 				}
 				rows[at] = make([]int, len(made))
 				for value, one := range made {
-					rows[at][value], err = whole(one, named)
+					rows[at][value], err = whole(one, reported, "row", at)
 					if err != nil {
 						return nil, err
 					}
 				}
 				continue
 			}
-			value, err := whole(row, named)
+			value, err := whole(row, reported, "row", at)
 			if err != nil {
 				return nil, err
 			}
@@ -479,10 +478,10 @@ func transformationsOf(at *members) ([]ymxs.Transformation, error) {
 		if err != nil {
 			return nil, err
 		}
+		reported := ymxs.Reported(name)
 		made := make([]int, len(entries))
 		for key, entry := range entries {
-			made[key], err = whole(entry, fmt.Sprintf("%s at entry %d", ymxs.Reported(name),
-				key))
+			made[key], err = whole(entry, reported, "entry", key)
 			if err != nil {
 				return nil, err
 			}
@@ -492,30 +491,113 @@ func transformationsOf(at *members) ([]ymxs.Transformation, error) {
 	return out, nil
 }
 
-// reading has what is needed to read the columns of a timer: the sources and
-// transformations of the tune, its number of rows and the version of the
-// file. It also keeps the columns that were converted before, each under its
-// name in a message.
+// reading has what is needed to read the operations of a timer: the sources
+// and transformations of the tune, and the version of the file.
 type reading struct {
 	sources         []ymxs.Source
 	transformations []ymxs.Transformation
-	rows            int
 	version         int
-	read            map[string][]any
+}
+
+// timerColumns has the columns of a timer object, or of its mapping. A column
+// is converted and checked when its first cell is read, so that errors come in
+// the order of json.md 7.1 step 8.
+type timerColumns struct {
+	object    *members
+	timer     ymxs.Timer
+	named     string // the object in a message, such as Timer A's
+	rows      int
+	runs      bool // whether a negative number is a run (json.md 1.9)
+	read      map[string]*column
+	mapping   *timerColumns
+	registers []ymxs.Register // the registers of the mapping
+}
+
+// column is a column that was converted: its name in a message, and a cell for
+// each row.
+type column struct {
+	named string
+	cells []any
+}
+
+// columnsOf returns the columns of an object before the first is read. named is
+// the object in a message.
+func columnsOf(object *members, timer ymxs.Timer, named string, rows int,
+	runs bool) *timerColumns {
+	return &timerColumns{object: object, timer: timer, named: named, rows: rows, runs: runs,
+		read: map[string]*column{}}
+}
+
+// column returns the column key, or nil where the object does not have it.
+func (c *timerColumns) column(key string) (*column, error) {
+	one, seen := c.read[key]
+	if seen {
+		return one, nil
+	}
+	if written, set := c.object.get(key); set {
+		named := c.named + " " + key
+		values, err := cells(written, c.rows, named, c.runs)
+		if err != nil {
+			return nil, err
+		}
+		one = &column{named: named, cells: values}
+	}
+	c.read[key] = one
+	return one, nil
+}
+
+// present returns the column key, which a timer up to version 12 must have.
+func (c *timerColumns) present(key string) (*column, error) {
+	one, err := c.column(key)
+	if err == nil && one == nil {
+		err = fmt.Errorf("Timer %s has no %q column", c.timer, key)
+	}
+	return one, err
+}
+
+// required reads a whole number from a column that the timer must have.
+func (c *timerColumns) required(key string, at int) (int, error) {
+	one, err := c.present(key)
+	if err != nil {
+		return 0, err
+	}
+	return whole(one.cells[at], one.named, "row", at)
+}
+
+// cell reads a whole number, or None where the object has no such column.
+func (c *timerColumns) cell(key string, at int) (int, error) {
+	one, err := c.column(key)
+	if err != nil || one == nil {
+		return None, err
+	}
+	return whole(one.cells[at], one.named, "row", at)
+}
+
+// flag reads a 1 or None, and returns whether it is 1 (json.md 6.1).
+func (c *timerColumns) flag(key string, at int) (bool, error) {
+	value, err := c.cell(key, at)
+	if err != nil {
+		return false, err
+	}
+	if value != 1 && value != None {
+		return false, fmt.Errorf("timer%s %s at row %d is %d, and %s is 1 or %d", c.timer,
+			key, at, value, key, None)
+	}
+	return value == 1, nil
 }
 
 // shapedOf reads the operation of one row on a timer in a file up to version
 // 12, or nil where there is none. The value of shape decides which columns
 // are read, each checked before the next, in the order of json.md 7.1 step 8.
 // Version12 makes the current operation of it (json.md 2.4).
-func (r reading) shapedOf(columns *members, at int, timer ymxs.Timer) (Shape, error) {
-	shape, err := column(columns, "shape", at, timer, r.rows)
+func (r reading) shapedOf(columns *timerColumns, at int) (Shape, error) {
+	shape, err := columns.required("shape", at)
 	if err != nil || shape == None {
 		return nil, err
 	}
 	switch {
 	case shape == Start:
-		source, err := column(columns, "source", at, timer, r.rows)
+		source, err := columns.required("source", at)
 		if err != nil {
 			return nil, err
 		}
@@ -526,7 +608,7 @@ func (r reading) shapedOf(columns *members, at int, timer ymxs.Timer) (Shape, er
 			return nil, fmt.Errorf("row %d starts source %d, and the tune runs %d",
 				at, source, len(r.sources))
 		}
-		target, err := column(columns, "target", at, timer, r.rows)
+		target, err := columns.required("target", at)
 		if err != nil {
 			return nil, err
 		}
@@ -534,27 +616,27 @@ func (r reading) shapedOf(columns *members, at int, timer ymxs.Timer) (Shape, er
 		if err != nil {
 			return nil, err
 		}
-		change, err := retuneOf(columns, at, timer, r.rows)
+		change, err := retuneOf(columns, at)
 		if err != nil {
 			return nil, err
 		}
 		deferred := None
 		if r.version >= Deferred {
-			deferred, err = column(columns, "deferred", at, timer, r.rows)
+			deferred, err = columns.required("deferred", at)
 			if err != nil {
 				return nil, err
 			}
 		}
 		var parts []int
 		if r.version >= Mapped {
-			parts, err = r.mappingOf(columns, at, timer)
+			parts, err = r.mappingOf(columns, at)
 			if err != nil {
 				return nil, err
 			}
 		}
 		var cut ymxs.Cut
 		if r.version >= Cut {
-			cut, err = cutOf(columns, at, timer, r.rows)
+			cut, err = cutOf(columns, at)
 			if err != nil {
 				return nil, err
 			}
@@ -573,7 +655,7 @@ func (r reading) shapedOf(columns *members, at int, timer ymxs.Timer) (Shape, er
 		}
 		return begin, nil
 	case shape == Retune:
-		change, err := retuneOf(columns, at, timer, r.rows)
+		change, err := retuneOf(columns, at)
 		if err != nil {
 			return nil, err
 		}
@@ -581,20 +663,20 @@ func (r reading) shapedOf(columns *members, at int, timer ymxs.Timer) (Shape, er
 	case shape == Stop:
 		return Other{Operation: ymxs.Stop{}}, nil
 	case shape == Remap && r.version >= Mapped:
-		parts, err := r.mappingOf(columns, at, timer)
+		parts, err := r.mappingOf(columns, at)
 		if err != nil {
 			return nil, err
 		}
 		return Remapping{Parts: parts}, nil
 	case shape == Recut && r.version >= Cut:
-		cut, err := cutOf(columns, at, timer, r.rows)
+		cut, err := cutOf(columns, at)
 		if err != nil {
 			return nil, err
 		}
 		return Other{Operation: ymxs.Recut(cut)}, nil
 	}
 	return nil, fmt.Errorf("row %d sets shape %d on Timer %s, and a shape is"+
-		" %d, %d, %d%s", at, shape, timer, None, Start, Retune, Shapes(r.version))
+		" %d, %d, %d%s", at, shape, columns.timer, None, Start, Retune, Shapes(r.version))
 }
 
 // Fits returns an error where the source of a start does not have the number
@@ -640,13 +722,14 @@ func ClaimError(columns []string, timer ymxs.Timer, version int) error {
 // RowError. A claim or a restore goes to claims and restores. A source or
 // transformation that the tune does not have is found later, with the tune
 // (SPEC.md 1.11).
-func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
+func (r reading) operationOf(columns *timerColumns, at int, claims,
 	restores *[4]bool) (ymxs.Operation, bool, error) {
-	source, err := r.cell(columns, "source", at, timer)
+	timer := columns.timer
+	source, err := columns.cell("source", at)
 	if err != nil {
 		return nil, false, err
 	}
-	target, err := r.cell(columns, "target", at, timer)
+	target, err := columns.cell("target", at)
 	if err != nil {
 		return nil, false, err
 	}
@@ -657,7 +740,7 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
 		}
 	}
 	var change ymxs.Change
-	divides, err := r.cell(columns, "prescaler", at, timer)
+	divides, err := columns.cell("prescaler", at)
 	if err != nil {
 		return nil, false, err
 	}
@@ -668,7 +751,7 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
 		}
 		change.Prescaler = &by
 	}
-	count, err := r.cell(columns, "count", at, timer)
+	count, err := columns.cell("count", at)
 	if err != nil {
 		return nil, false, err
 	}
@@ -677,27 +760,27 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
 	}
 	flags := make([]bool, 3)
 	for i, named := range []string{"timerReset", "placeReset", "deferred"} {
-		if flags[i], err = r.flag(columns, named, at, timer); err != nil {
+		if flags[i], err = columns.flag(named, at); err != nil {
 			return nil, false, err
 		}
 	}
 	change.TimerReset, change.PlaceReset = flags[0], flags[1]
-	if change.Mapping, err = r.partsAt(columns, at, timer); err != nil {
+	if change.Mapping, err = columns.partsAt(at); err != nil {
 		return nil, false, err
 	}
-	first, err := r.cell(columns, "first", at, timer)
+	first, err := columns.cell("first", at)
 	if err != nil {
 		return nil, false, err
 	}
-	last, err := r.cell(columns, "last", at, timer)
+	last, err := columns.cell("last", at)
 	if err != nil {
 		return nil, false, err
 	}
-	stop, err := r.flag(columns, "stop", at, timer)
+	stop, err := columns.flag("stop", at)
 	if err != nil {
 		return nil, false, err
 	}
-	if claims[timer], restores[timer], err = r.owned(columns, at, timer); err != nil {
+	if claims[timer], restores[timer], err = r.owned(columns, at); err != nil {
 		return nil, false, err
 	}
 	sets := []bool{source != None, target != None, divides != None, count != None,
@@ -725,29 +808,28 @@ func (r reading) operationOf(columns *members, at int, timer ymxs.Timer, claims,
 // partsAt returns the mapping that the row sets: the number of a
 // transformation for each register it lists (json.md 6.7). A key other than
 // r0 to r13 is skipped.
-func (r reading) partsAt(columns *members, at int, timer ymxs.Timer) (map[ymxs.Register]int,
-	error) {
-	written, set := columns.get("mapping")
-	if !set {
-		return nil, nil
-	}
-	named := fmt.Sprintf("Timer %s's mapping", timer)
-	mapping, ok := written.(*members)
-	if !ok {
-		return nil, fmt.Errorf("%s is %s, and this form requires a column a register", named,
-			other(written))
+func (c *timerColumns) partsAt(at int) (map[ymxs.Register]int, error) {
+	if c.mapping == nil {
+		written, set := c.object.get("mapping")
+		if !set {
+			return nil, nil
+		}
+		named := c.named + " mapping"
+		object, ok := written.(*members)
+		if !ok {
+			return nil, fmt.Errorf("%s is %s, and this form requires a column a register", named,
+				other(written))
+		}
+		c.mapping = columnsOf(object, c.timer, named, c.rows, c.runs)
+		for _, register := range ymxs.Registers {
+			if _, set := object.get(Name(register)); set {
+				c.registers = append(c.registers, register)
+			}
+		}
 	}
 	var out map[ymxs.Register]int
-	for _, register := range ymxs.Registers {
-		column, set := mapping.get(Name(register))
-		if !set {
-			continue
-		}
-		value, err := r.cellOf(column, named+" "+Name(register), at)
-		if err != nil {
-			return nil, err
-		}
-		part, err := whole(value, fmt.Sprintf("%s %s at row %d", named, Name(register), at))
+	for _, register := range c.registers {
+		part, err := c.mapping.cell(Name(register), at)
 		if err != nil {
 			return nil, err
 		}
@@ -797,80 +879,36 @@ func RowError(at int, timer ymxs.Timer, sets []bool, stop bool) error {
 	return nil
 }
 
-// cell reads a whole number, or None where the timer has no such column.
-func (r reading) cell(columns *members, named string, at int, timer ymxs.Timer) (int, error) {
-	written, set := columns.get(named)
-	if !set {
-		return None, nil
-	}
-	column := fmt.Sprintf("Timer %s's %s", timer, named)
-	value, err := r.cellOf(written, column, at)
-	if err != nil {
-		return 0, err
-	}
-	return whole(value, fmt.Sprintf("%s at row %d", column, at))
-}
-
-// cellOf returns the cell of row at in a column of a timer object or of its
-// mapping. named is the column in a message. A column is converted and
-// checked when its first cell is read, so that errors come in the order of
-// json.md 7.1 step 8.
-func (r reading) cellOf(written any, named string, at int) (any, error) {
-	read, set := r.read[named]
-	if !set {
-		var err error
-		if read, err = cells(written, r.rows, named, true); err != nil {
-			return nil, err
-		}
-		r.read[named] = read
-	}
-	return read[at], nil
-}
-
-// flag reads a 1 or None, and returns whether it is 1 (json.md 6.1).
-func (r reading) flag(columns *members, named string, at int, timer ymxs.Timer) (bool,
-	error) {
-	value, err := r.cell(columns, named, at, timer)
-	if err != nil {
-		return false, err
-	}
-	if value != 1 && value != None {
-		return false, fmt.Errorf("timer%s %s at row %d is %d, and %s is 1 or %d", timer,
-			named, at, value, named, None)
-	}
-	return value == 1, nil
-}
-
 // owned returns whether the row claims the timer, and whether it restores it
 // (json.md 6.1).
-func (r reading) owned(columns *members, at int, timer ymxs.Timer) (bool, bool, error) {
+func (r reading) owned(columns *timerColumns, at int) (bool, bool, error) {
 	if r.version < OneColumn {
-		claim, err := r.flag(columns, "claim", at, timer)
+		claim, err := columns.flag("claim", at)
 		if err != nil {
 			return false, false, err
 		}
-		restore, err := r.flag(columns, "restore", at, timer)
+		restore, err := columns.flag("restore", at)
 		return claim, restore, err
 	}
-	cell, err := r.cell(columns, "claimRestore", at, timer)
+	cell, err := columns.cell("claimRestore", at)
 	if err != nil || cell == None {
 		return false, false, err
 	}
 	if cell < 1 || cell > 3 {
 		return false, false, fmt.Errorf("timer%s claimRestore at row %d is %d, and"+
-			" claimRestore is 1, 2, 3 or %d", timer, at, cell, None)
+			" claimRestore is 1, 2, 3 or %d", columns.timer, at, cell, None)
 	}
 	return cell&1 != 0, cell&2 != 0, nil
 }
 
 // cutOf reads the first and last row of a cut, up to version 12. Rows outside
 // the source are found later, with the tune (json.md 6.6).
-func cutOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Cut, error) {
-	first, err := column(columns, "first", at, timer, rows)
+func cutOf(columns *timerColumns, at int) (ymxs.Cut, error) {
+	first, err := columns.required("first", at)
 	if err != nil {
 		return ymxs.Cut{}, err
 	}
-	last, err := column(columns, "last", at, timer, rows)
+	last, err := columns.required("last", at)
 	if err != nil {
 		return ymxs.Cut{}, err
 	}
@@ -879,16 +917,12 @@ func cutOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Cut, erro
 
 // mappingOf reads the mapping of a start or a remap in a file of version 7 to
 // 12 (json.md 6.8).
-func (r reading) mappingOf(columns *members, at int, timer ymxs.Timer) ([]int, error) {
-	written, set := columns.get("mapping")
-	if !set {
-		return nil, fmt.Errorf("Timer %s has no %q column", timer, "mapping")
-	}
-	values, err := sized(written, r.rows, fmt.Sprintf("Timer %s's mapping", timer))
+func (r reading) mappingOf(columns *timerColumns, at int) ([]int, error) {
+	mapping, err := columns.present("mapping")
 	if err != nil {
 		return nil, err
 	}
-	return r.mappingAt(values[at], at, timer)
+	return r.mappingAt(mapping.cells[at], at, columns.timer)
 }
 
 // mappingAt reads one value of that column (json.md 6.7). It is 0 for the
@@ -938,8 +972,8 @@ func Parts(numbers []int, transformations int, at int) ([]int, error) {
 
 // retuneOf reads the prescaler, count and resets of a start or a retune, up
 // to version 12. Each is checked before the next is read.
-func retuneOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Change, error) {
-	prescaler, err := column(columns, "prescaler", at, timer, rows)
+func retuneOf(columns *timerColumns, at int) (ymxs.Change, error) {
+	prescaler, err := columns.required("prescaler", at)
 	if err != nil {
 		return ymxs.Change{}, err
 	}
@@ -947,15 +981,15 @@ func retuneOf(columns *members, at int, timer ymxs.Timer, rows int) (ymxs.Change
 	if err != nil {
 		return ymxs.Change{}, err
 	}
-	count, err := column(columns, "count", at, timer, rows)
+	count, err := columns.required("count", at)
 	if err != nil {
 		return ymxs.Change{}, err
 	}
-	timerReset, err := column(columns, "timerReset", at, timer, rows)
+	timerReset, err := columns.required("timerReset", at)
 	if err != nil {
 		return ymxs.Change{}, err
 	}
-	placeReset, err := column(columns, "placeReset", at, timer, rows)
+	placeReset, err := columns.required("placeReset", at)
 	if err != nil {
 		return ymxs.Change{}, err
 	}
@@ -978,20 +1012,6 @@ func TargetOf(number, version int) (ymxs.Target, error) {
 			version)
 	}
 	return ymxs.TargetAt(number)
-}
-
-// column returns one value of a column of a timer.
-func column(columns *members, named string, at int, timer ymxs.Timer,
-	rows int) (int, error) {
-	written, set := columns.get(named)
-	if !set {
-		return 0, fmt.Errorf("Timer %s has no %q column", timer, named)
-	}
-	values, err := sized(written, rows, fmt.Sprintf("Timer %s's %s", timer, named))
-	if err != nil {
-		return 0, err
-	}
-	return whole(values[at], fmt.Sprintf("Timer %s's %s at row %d", timer, named, at))
 }
 
 // voices reads the object key, with a column for each voice: syncs, sync
@@ -1024,7 +1044,7 @@ func voices(at *members, key string, rows, version int, has bool, noun string, r
 			return err
 		}
 		for row := 0; row < rows; row++ {
-			value, err := whole(values[row], fmt.Sprintf("%s at row %d", named, row))
+			value, err := whole(values[row], named, "row", row)
 			if err != nil {
 				return err
 			}
@@ -1044,11 +1064,6 @@ func binary(key string, voice ymxs.Voice, row, value int, one string) (bool, err
 			SyncName(voice), row, value, one)
 	}
 	return value == 1, nil
-}
-
-// sized returns the values of a column, which must have one for each row.
-func sized(written any, rows int, named string) ([]any, error) {
-	return cells(written, rows, named, false)
 }
 
 // cells returns the cells of a column, one for each row (json.md 1.5). With
@@ -1113,13 +1128,23 @@ func wholeOf(value any) (int, bool) {
 	return int(at), true
 }
 
-func whole(value any, named string) (int, error) {
-	at, ok := wholeOf(value)
+// whole returns the whole number at a place in a column or a list. named is the
+// column or the list in a message, of is "row" or "entry", and at is its number.
+// The text of the place is only made for an error, because most of a file is
+// such numbers.
+func whole(value any, named, of string, at int) (int, error) {
+	number, ok := wholeOf(value)
 	if !ok {
-		return 0, fmt.Errorf("%s is %s, and this form requires a whole number", named,
-			rendered(value))
+		return 0, notWhole(fmt.Sprintf("%s at %s %d", named, of, at), value)
 	}
-	return at, nil
+	return number, nil
+}
+
+// notWhole returns the error of a value that is not a whole number. named is
+// its place or its key.
+func notWhole(named string, value any) error {
+	return fmt.Errorf("%s is %s, and this form requires a whole number", named,
+		rendered(value))
 }
 
 func text(tree *members, key string) (string, error) {
@@ -1149,7 +1174,11 @@ func number(tree *members, key string) (int, error) {
 	if !set {
 		return 0, fmt.Errorf("%s is null, and this form requires a whole number", key)
 	}
-	return whole(value, key)
+	at, ok := wholeOf(value)
+	if !ok {
+		return 0, notWhole(key, value)
+	}
+	return at, nil
 }
 
 func array(tree *members, key string) ([]any, error) {

@@ -270,10 +270,10 @@ public final class Json {
             if (column == null) {
                 continue;
             }
-            List<JsonNode> cells = cells(column, count, key + " " + name(voice), runs);
+            String named = key + " " + name(voice);
+            List<JsonNode> cells = cells(column, count, named, runs);
             for (int at = 0; at < count; at++) {
-                cell.read(voice, at, whole(cells.get(at), key + " " + name(voice)
-                        + " at row " + at + " is " + cells.get(at)));
+                cell.read(voice, at, whole(cells.get(at), named, "row", at));
             }
         }
     }
@@ -496,7 +496,6 @@ public final class Json {
         List<List<Integer>> rows = new ArrayList<>();
         for (int at = 0; at < written.size(); at++) {
             JsonNode row = written.get(at);
-            String named = reported + " at row " + at + " is ";
             if (row.isArray()) {
                 if (version < SEVERAL) {
                     throw new IllegalArgumentException("source " + reported + " has a row of"
@@ -510,11 +509,11 @@ public final class Json {
                 }
                 List<Integer> values = new ArrayList<>();
                 for (JsonNode value : row) {
-                    values.add(whole(value, named + value));
+                    values.add(whole(value, reported, "row", at));
                 }
                 rows.add(List.copyOf(values));
             } else {
-                rows.add(List.of(whole(row, named + row)));
+                rows.add(List.of(whole(row, reported, "row", at)));
             }
         }
         for (List<Integer> row : rows) {
@@ -540,10 +539,10 @@ public final class Json {
     private static Transformation transformation(JsonNode one) {
         JsonNode written = array(one, "entries");
         String name = text(one, "name");
+        String reported = Check.named(name);
         List<Integer> entries = new ArrayList<>();
         for (int key = 0; key < written.size(); key++) {
-            entries.add(whole(written.get(key), Check.named(name) + " at entry " + key
-                    + " is " + written.get(key)));
+            entries.add(whole(written.get(key), reported, "entry", key));
         }
         return new Transformation(name, entries);
     }
@@ -583,11 +582,10 @@ public final class Json {
                 if (column == null) {
                     continue;
                 }
-                List<JsonNode> cells = cells(column, count, name(register),
-                        version >= CHANGE);
+                String named = name(register);
+                List<JsonNode> cells = cells(column, count, named, version >= CHANGE);
                 for (int at = 0; at < count; at++) {
-                    int value = whole(cells.get(at), name(register) + " at row " + at
-                            + " is " + cells.get(at));
+                    int value = whole(cells.get(at), named, "row", at);
                     if (value != NONE) {
                         registers.get(at).put(register, value);
                     }
@@ -650,11 +648,12 @@ public final class Json {
             if (wrong != null) {
                 throw new IllegalArgumentException(wrong);
             }
+            Columns read = new Columns(columns, timer, "Timer " + timer + "'s", count,
+                    version >= CHANGE);
             if (version >= CHANGE) {
-                Columns read = new Columns(columns, count);
                 for (int at = 0; at < count; at++) {
-                    Operation effect = operation(read, at, timer, version,
-                            claims.get(at), restores.get(at));
+                    Operation effect = operation(read, at, version, claims.get(at),
+                            restores.get(at));
                     if (effect != null) {
                         operations.get(at).put(timer, effect);
                     }
@@ -662,8 +661,7 @@ public final class Json {
                 continue;
             }
             for (int at = 0; at < count; at++) {
-                Shape shape = effect(columns, at, sources, transformations, timer, count,
-                        version);
+                Shape shape = effect(read, at, sources, transformations, version);
                 if (shape != null) {
                     shapes.get(at).put(timer, shape);
                 }
@@ -689,19 +687,17 @@ public final class Json {
                 new Table<>(built, repeat), author, comments);
     }
 
-    /** Reads a whole number that fits an int. Any other value is an error of
-     *  the form. */
-    private static int whole(JsonNode value, String named) {
-        if (!value.isIntegralNumber() || !value.canConvertToInt()) {
-            throw new IllegalArgumentException(named
+    /** Reads the whole number at a place in a column or a list. Any other
+     *  value is an error of the form. {@code named} is the column or the list
+     *  in a message, {@code of} is "row" or "entry", and {@code at} is its
+     *  number. The text is only made for an error, because most of a file is
+     *  such numbers. */
+    private static int whole(JsonNode value, String named, String of, int at) {
+        if (!isWhole(value)) {
+            throw new IllegalArgumentException(named + " at " + of + " " + at + " is " + value
                     + ", and this form requires a whole number");
         }
         return value.intValue();
-    }
-
-    /** Checks that a column has one value for each row. */
-    private static void sized(JsonNode column, int rows, String named) {
-        sized(column, rows, named, false);
     }
 
     /** Checks that a column is an array with a cell for each row (1.5). With
@@ -753,43 +749,117 @@ public final class Json {
         return isWhole(element) && element.intValue() < NONE ? -(long) element.intValue() : 1;
     }
 
-    /** The columns of a timer object or of its mapping, from version 13. A
-     *  column is converted and checked when its first cell is read, so that
-     *  errors come in the order of 7.1 step 8. */
+    /** A column that was converted: its name in a message, and a cell for each
+     *  row. */
+    private record Column(String named, List<JsonNode> cells) {
+
+        /** Reads the whole number in row {@code at}. */
+        int whole(int at) {
+            return Json.whole(cells.get(at), named, "row", at);
+        }
+    }
+
+    /** The columns of a timer object, or of its mapping. A column is converted
+     *  and checked when its first cell is read, so that errors come in the
+     *  order of 7.1 step 8. */
     private static final class Columns {
 
         private final JsonNode object;
+        private final Timer timer;
+        private final String named;
         private final int rows;
-        private final Map<String, List<JsonNode>> read = new HashMap<>();
+        private final boolean runs;
+        private final Map<String, Column> read = new HashMap<>();
         private @Nullable Columns mapping;
+        private final List<Register> registers = new ArrayList<>();
 
-        Columns(JsonNode object, int rows) {
+        /** {@code named} is the object in a message, such as {@code Timer
+         *  A's}, and {@code runs} whether a negative number is a run (1.9). */
+        Columns(JsonNode object, Timer timer, String named, int rows, boolean runs) {
             this.object = object;
+            this.timer = timer;
+            this.named = named;
             this.rows = rows;
+            this.runs = runs;
         }
 
-        /** The value of {@code key}, or null where it is absent. */
-        @Nullable JsonNode get(String key) {
-            return object.get(key);
-        }
-
-        /** The cell of row {@code at} in the column {@code key}.
-         *  {@code named} is the column in a message. */
-        JsonNode cell(String key, int at, String named) {
-            List<JsonNode> cells = read.get(key);
-            if (cells == null) {
-                cells = cells(object.get(key), rows, named, true);
-                read.put(key, cells);
+        /** The column {@code key}, or null where the object does not have
+         *  it. */
+        private @Nullable Column column(String key) {
+            Column column = read.get(key);
+            if (column == null) {
+                JsonNode written = object.get(key);
+                if (written == null) {
+                    return null;
+                }
+                String named = this.named + " " + key;
+                column = new Column(named, cells(written, rows, named, runs));
+                read.put(key, column);
             }
-            return cells.get(at);
+            return column;
         }
 
-        /** The columns of the mapping. */
-        Columns mapping() {
-            Columns out = mapping;
-            if (out == null) {
-                out = new Columns(object.get("mapping"), rows);
-                mapping = out;
+        /** The column {@code key}, which a timer up to version 12 must
+         *  have. */
+        Column present(String key) {
+            Column column = column(key);
+            if (column == null) {
+                throw new IllegalArgumentException("Timer " + timer + " has no \"" + key
+                        + "\" column");
+            }
+            return column;
+        }
+
+        /** Reads a whole number from a column that the timer must have. */
+        int required(String key, int at) {
+            return present(key).whole(at);
+        }
+
+        /** Reads a whole number, or {@link #NONE} where the object has no such
+         *  column. */
+        int cell(String key, int at) {
+            Column column = column(key);
+            return column == null ? NONE : column.whole(at);
+        }
+
+        /** Reads a flag, 1 or {@link #NONE} (6.1). */
+        int flag(String key, int at) {
+            int value = cell(key, at);
+            if (value != 1 && value != NONE) {
+                throw new IllegalArgumentException("timer" + timer + " " + key + " at row "
+                        + at + " is " + value + ", and " + key + " is 1 or " + NONE);
+            }
+            return value;
+        }
+
+        /** The mapping that row {@code at} sets: the number of a
+         *  transformation for each register it lists (6.7). */
+        Map<Register, Integer> parts(int at) {
+            Map<Register, Integer> out = new EnumMap<>(Register.class);
+            Columns parts = mapping;
+            if (parts == null) {
+                JsonNode written = object.get("mapping");
+                if (written == null) {
+                    return out;
+                }
+                String named = this.named + " mapping";
+                if (!written.isObject()) {
+                    throw new IllegalArgumentException(named + " is " + kind(written)
+                            + ", and this form requires a column a register");
+                }
+                parts = new Columns(written, timer, named, rows, runs);
+                mapping = parts;
+                for (Register register : Register.values()) {
+                    if (written.has(name(register))) {
+                        registers.add(register);
+                    }
+                }
+            }
+            for (Register register : registers) {
+                int part = parts.cell(name(register), at);
+                if (part != NONE) {
+                    out.put(register, part);
+                }
             }
             return out;
         }
@@ -828,16 +898,16 @@ public final class Json {
      *  or null where there is none. The value of {@code shape} decides which
      *  columns are read, and in which order. {@link Version12} makes the
      *  current operation of it (2.4). */
-    private static @Nullable Shape effect(JsonNode columns, int at, List<Source> sources,
+    private static @Nullable Shape effect(Columns columns, int at, List<Source> sources,
                                           List<Transformation> transformations,
-                                          Timer timer, int rows, int version) {
-        int shape = column(columns, "shape", at, timer, rows);
+                                          int version) {
+        int shape = columns.required("shape", at);
         if (shape == NONE) {
             return null;
         }
         return switch (shape) {
             case START -> {
-                int source = column(columns, "source", at, timer, rows);
+                int source = columns.required("source", at);
                 // from version 9 a source of 0 is copy from frame (2.4,
                 // SPEC.md 3.8)
                 boolean copy = source == 0 && version >= FRAME;
@@ -845,47 +915,44 @@ public final class Json {
                     throw new IllegalArgumentException("row " + at + " starts source "
                             + source + ", and the tune runs " + sources.size());
                 }
-                Target target = target(column(columns, "target", at, timer, rows), version);
-                Prescaler prescaler = Chip.prescaler(column(columns, "prescaler", at, timer,
-                        rows));
-                int count = column(columns, "count", at, timer, rows);
-                boolean timerReset = column(columns, "timerReset", at, timer, rows) == 1;
-                boolean placeReset = column(columns, "placeReset", at, timer, rows) == 1;
+                Target target = target(columns.required("target", at), version);
+                Prescaler prescaler = Chip.prescaler(columns.required("prescaler", at));
+                int count = columns.required("count", at);
+                boolean timerReset = columns.required("timerReset", at) == 1;
+                boolean placeReset = columns.required("placeReset", at) == 1;
                 boolean deferred = version >= DEFERRED
-                        && column(columns, "deferred", at, timer, rows) == 1;
+                        && columns.required("deferred", at) == 1;
                 List<Integer> parts = version >= MAPPED
-                        ? mapping(columns, at, timer, rows, transformations)
-                        : List.of();
+                        ? mapping(columns, at, transformations) : List.of();
                 if (copy) {
                     yield new Begin(Tunes.FRAME, target, prescaler, count, timerReset,
-                            placeReset, deferred, parts, cut(columns, at, timer, rows));
+                            placeReset, deferred, parts, cut(columns, at));
                 }
                 Source started = sources.get(source - 1);
-                Cut cut = version >= CUT ? cut(columns, at, timer, rows)
-                        : Tunes.whole(started);
+                Cut cut = version >= CUT ? cut(columns, at) : Tunes.whole(started);
                 fits(started, target);
                 yield new Begin(source, target, prescaler, count, timerReset, placeReset,
                         deferred, parts, cut);
             }
             case RETUNE -> new Other(Tunes.retune(
-                    Chip.prescaler(column(columns, "prescaler", at, timer, rows)),
-                    column(columns, "count", at, timer, rows),
-                    column(columns, "timerReset", at, timer, rows) == 1,
-                    column(columns, "placeReset", at, timer, rows) == 1));
+                    Chip.prescaler(columns.required("prescaler", at)),
+                    columns.required("count", at),
+                    columns.required("timerReset", at) == 1,
+                    columns.required("placeReset", at) == 1));
             case STOP -> new Other(Tunes.STOP);
             case REMAP -> {
                 if (version < MAPPED) {
-                    throw shape(at, shape, timer, version);
+                    throw shape(at, shape, columns.timer, version);
                 }
-                yield new Remap(mapping(columns, at, timer, rows, transformations));
+                yield new Remap(mapping(columns, at, transformations));
             }
             case RECUT -> {
                 if (version < CUT) {
-                    throw shape(at, shape, timer, version);
+                    throw shape(at, shape, columns.timer, version);
                 }
-                yield new Other(Tunes.recut(cut(columns, at, timer, rows)));
+                yield new Other(Tunes.recut(cut(columns, at)));
             }
-            default -> throw shape(at, shape, timer, version);
+            default -> throw shape(at, shape, columns.timer, version);
         };
     }
 
@@ -904,32 +971,32 @@ public final class Json {
      * source or transformation that the tune does not have is found later,
      * with the tune (SPEC.md 1.11).
      */
-    private static @Nullable Operation operation(Columns columns, int at, Timer timer,
-                                                 int version, Set<Timer> claims,
-                                                 Set<Timer> restores) {
-        int source = cell(columns, "source", at, timer);
-        int target = cell(columns, "target", at, timer);
+    private static @Nullable Operation operation(Columns columns, int at, int version,
+                                                 Set<Timer> claims, Set<Timer> restores) {
+        Timer timer = columns.timer;
+        int source = columns.cell("source", at);
+        int target = columns.cell("target", at);
         @Nullable Target targets = target == NONE ? null : target(target, VERSION);
-        int divides = cell(columns, "prescaler", at, timer);
+        int divides = columns.cell("prescaler", at);
         Optional<Prescaler> prescaler = divides == NONE ? Optional.empty()
                 : Optional.of(Chip.prescaler(divides));
-        int count = cell(columns, "count", at, timer);
-        int timerReset = flag(columns, "timerReset", at, timer);
-        int placeReset = flag(columns, "placeReset", at, timer);
-        int deferred = flag(columns, "deferred", at, timer);
-        Map<Register, Integer> mapping = parts(columns, at, timer);
-        int first = cell(columns, "first", at, timer);
-        int last = cell(columns, "last", at, timer);
-        int stop = flag(columns, "stop", at, timer);
+        int count = columns.cell("count", at);
+        int timerReset = columns.flag("timerReset", at);
+        int placeReset = columns.flag("placeReset", at);
+        int deferred = columns.flag("deferred", at);
+        Map<Register, Integer> mapping = columns.parts(at);
+        int first = columns.cell("first", at);
+        int last = columns.cell("last", at);
+        int stop = columns.flag("stop", at);
         if (version < ONE_COLUMN) {
-            if (flag(columns, "claim", at, timer) != NONE) {
+            if (columns.flag("claim", at) != NONE) {
                 claims.add(timer);
             }
-            if (flag(columns, "restore", at, timer) != NONE) {
+            if (columns.flag("restore", at) != NONE) {
                 restores.add(timer);
             }
         } else {
-            int cell = cell(columns, "claimRestore", at, timer);
+            int cell = columns.cell("claimRestore", at);
             if (cell != NONE && (cell < 1 || cell > 3)) {
                 throw new IllegalArgumentException("timer" + timer.name() + " claimRestore at"
                         + " row " + at + " is " + cell + ", and claimRestore is 1, 2, 3 or "
@@ -978,34 +1045,6 @@ public final class Json {
         return new Start(source, Optional.ofNullable(targets), deferred != NONE, change);
     }
 
-    /** The mapping that row {@code at} sets: the number of a transformation
-     *  for each register it lists (6.7). */
-    private static Map<Register, Integer> parts(Columns columns, int at, Timer timer) {
-        Map<Register, Integer> out = new EnumMap<>(Register.class);
-        JsonNode mapping = columns.get("mapping");
-        if (mapping == null) {
-            return out;
-        }
-        String named = "Timer " + timer + "'s mapping";
-        if (!mapping.isObject()) {
-            throw new IllegalArgumentException(named + " is " + kind(mapping)
-                    + ", and this form requires a column a register");
-        }
-        Columns parts = columns.mapping();
-        for (Register register : Register.values()) {
-            if (parts.get(name(register)) == null) {
-                continue;
-            }
-            String column = named + " " + name(register);
-            JsonNode value = parts.cell(name(register), at, column);
-            int part = whole(value, column + " at row " + at + " is " + value);
-            if (part != NONE) {
-                out.put(register, part);
-            }
-        }
-        return out;
-    }
-
     /** The message for a cut with only a first row, or with only a last one
      *  (6.2). The CSV reader uses it too. */
     static String half(int at, Timer timer, boolean first) {
@@ -1015,32 +1054,11 @@ public final class Json {
                 + ", and a cut is the two together";
     }
 
-    /** Reads a whole number, or {@link #NONE} where the timer has no such
-     *  column. */
-    private static int cell(Columns columns, String named, int at, Timer timer) {
-        if (columns.get(named) == null) {
-            return NONE;
-        }
-        String column = "Timer " + timer + "'s " + named;
-        JsonNode value = columns.cell(named, at, column);
-        return whole(value, column + " at row " + at + " is " + value);
-    }
-
-    /** Reads a flag, 1 or {@link #NONE} (6.1). */
-    private static int flag(Columns columns, String named, int at, Timer timer) {
-        int value = cell(columns, named, at, timer);
-        if (value != 1 && value != NONE) {
-            throw new IllegalArgumentException("timer" + timer + " " + named + " at row " + at
-                    + " is " + value + ", and " + named + " is 1 or " + NONE);
-        }
-        return value;
-    }
-
     /** Reads the first and last row of a cut, up to version 12. Rows outside
      *  the source are found later, with the tune (6.6). */
-    private static Cut cut(JsonNode columns, int at, Timer timer, int rows) {
-        int first = column(columns, "first", at, timer, rows);
-        return new Cut(first, column(columns, "last", at, timer, rows));
+    private static Cut cut(Columns columns, int at) {
+        int first = columns.required("first", at);
+        return new Cut(first, columns.required("last", at));
     }
 
     /** The values of {@code shape} that {@code version} has after the stop,
@@ -1070,13 +1088,10 @@ public final class Json {
      * part for each register. An array with only identities is an error, as
      * it must be written as 0.
      */
-    private static List<Integer> mapping(JsonNode columns, int at, Timer timer, int rows,
+    private static List<Integer> mapping(Columns columns, int at,
                                          List<Transformation> transformations) {
-        if (columns.get("mapping") == null) {
-            throw new IllegalArgumentException("Timer " + timer + " has no \"mapping\""
-                    + " column");
-        }
-        JsonNode value = node(columns, "mapping", at, timer, rows);
+        Timer timer = columns.timer;
+        JsonNode value = columns.present("mapping").cells().get(at);
         if (isWhole(value) && value.intValue() == 0) {
             return List.of();
         }
@@ -1131,25 +1146,6 @@ public final class Json {
             return "an object";
         }
         return String.valueOf(node);
-    }
-
-    private static int column(JsonNode columns, String named, int at, Timer timer, int rows) {
-        JsonNode column = columns.get(named);
-        if (column == null) {
-            throw new IllegalArgumentException("Timer " + timer + " has no \"" + named
-                    + "\" column");
-        }
-        return whole(node(columns, named, at, timer, rows), "Timer " + timer + "'s " + named
-                + " at row " + at + " is " + column.get(at));
-    }
-
-    /** The value of row {@code at} in the column {@code named}. The column
-     *  must have one value for each row. */
-    private static JsonNode node(JsonNode columns, String named, int at, Timer timer,
-                                 int rows) {
-        JsonNode column = columns.get(named);
-        sized(column, rows, "Timer " + timer + "'s " + named);
-        return column.get(at);
     }
 
     // -------------------------------------------------------------- both

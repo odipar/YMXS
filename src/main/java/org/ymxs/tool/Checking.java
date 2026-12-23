@@ -19,7 +19,8 @@ import org.ymxs.YMXS.Tune;
  *
  * <p>With a warning a tune breaks a rule of SPEC.md 6. It plays, but may
  * sound different from what its writer meant. Only the writer can judge that,
- * so the text is copied and the exit code is 0.
+ * so the text is copied and the exit code is 0. With {@code -unheard} the tool
+ * writes the tunes itself, without the periods that rule 5 reports.
  */
 public final class Checking {
 
@@ -33,11 +34,11 @@ public final class Checking {
         String text = tool.text();
         Multi multi;
         try {
-            multi = Text.read(text);
+            multi = tool.heard(Text.read(text));
         } catch (IllegalArgumentException no) {
             throw tool.wrong(Tool.WRONG, String.valueOf(no.getMessage()));
         }
-        tool.write(text);
+        tool.write(tool.filters() ? Text.write(multi) : text);
         int rows = 0;
         int sources = 0;
         for (Tune tune : multi.tunes()) {

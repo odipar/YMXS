@@ -792,12 +792,14 @@ func (e effect) copies() bool {
 
 // running is the effect that runs on one timer, its first row, the row on
 // which it ends, and the rows that wrote one of its registers in that time.
-// begun is set for a deferred start, whose first row is an estimate.
+// begun is set for a deferred start, whose first row is an estimate. changed
+// is set where only a stop or another start ends the run for Unheard.
 type running struct {
 	effect     effect
 	from       int
 	until      int
 	begun      bool
+	changed    bool
 	first      int
 	last       int
 	collisions int
@@ -820,11 +822,15 @@ func (r *running) reckoned() bool {
 // estimated from its rate (ymxs.Frames). A warning that depends on it has
 // that in its text.
 func Writing(tune ymxs.Tune) []string {
-	w := &writing{tune: tune,
+	return newWriting(tune).run()
+}
+
+func newWriting(tune ymxs.Tune) *writing {
+	return &writing{tune: tune,
 		running: map[ymxs.Timer]*running{},
 		pending: map[ymxs.Timer]effect{},
-		kept:    map[ymxs.Timer]ymxs.Kept{}}
-	return w.run()
+		kept:    map[ymxs.Timer]ymxs.Kept{},
+		again:   ymxs.None}
 }
 
 // writing goes through the rows, and follows what runs on each timer and the
@@ -842,6 +848,10 @@ type writing struct {
 	// The breaches of rule 5: for each period those of the rows, and then
 	// those of each timer.
 	breaches [4][5]*breaches
+	// For Unheard: what each row does with each period, where this is not
+	// nil, and the row at which the rows of the loop come again, or None.
+	places [][4]place
+	again  int
 }
 
 // silencing is the registers that can silence an input of the mixer: R7 and
@@ -888,6 +898,9 @@ func (w *writing) run() []string {
 		w.registers(at, row)
 		w.syncs(at, row)
 		w.silent(at, row)
+		if w.places != nil {
+			w.placed(at, row)
+		}
 		w.restores(row)
 		for register := range row.Registers {
 			w.set[register] = true
@@ -923,7 +936,7 @@ func (w *writing) begin(at int) {
 // there, so that the loop starts in the same way each time.
 func (w *writing) repeats(at int) bool {
 	to, on := w.tune.Table.Repeat()
-	return on && to == at
+	return on && (to == at || w.again == at)
 }
 
 // shared checks rule 2: two effects write one register, so the order of their
@@ -1027,12 +1040,21 @@ func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 		if runs, on := w.runs(timer, at); o.Deferred && on {
 			// the running effect now plays to its end once, and then the
 			// start begins
-			runs.until = min(runs.until, w.until(at, runs.effect, false))
+			if !runs.changed {
+				runs.until = min(runs.until, w.until(at, runs.effect, false))
+			}
 			w.pending[timer] = started
 			return
 		}
 		delete(w.pending, timer)
 		w.starts(at, timer, started, false)
+	case ymxs.Change:
+		// The estimated end is that of the rate and the cut at the start. A
+		// warning can rest on it after a change too, but Unheard cannot.
+		if runs, on := w.runs(timer, at); on && w.places != nil {
+			runs.changed = true
+			runs.until = math.MaxInt32
+		}
 	case ymxs.Stop:
 		delete(w.pending, timer)
 		runs, on := w.running[timer]

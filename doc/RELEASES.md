@@ -75,6 +75,18 @@ Such a tune is valid and plays as before, so the exit code stays 0. A
 writer that sets a period in every row can have this line for many tunes
 that had no warning.
 
+**A filter for it.** Every tool except `ym-to-ymxs` has the new flag
+`-unheard`. It leaves out the periods that rule 5 reports for rows, and
+the first row after a silence sets the period where it has changed
+(tools.md 3.9). Each row that is heard has the same pitch as before.
+
+```bash
+ymxs-check -unheard < tune.ymxs > filtered.ymxs
+```
+
+The same filter is `check.Unheard` in the Go module and `Unheard.of` in
+the Java tree.
+
 **YM import.** `ym-to-ymxs` follows the rule, so the tune of most dumps
 differs from that of 0.18.0 (ym.md 6.6). Each tone that is heard has the
 same pitch at the same rows. After a silence its wave can continue at

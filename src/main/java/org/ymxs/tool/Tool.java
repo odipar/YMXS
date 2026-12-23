@@ -8,7 +8,9 @@ import java.util.ArrayList;
 import java.util.List;
 import org.ymxs.Check;
 import org.ymxs.Text;
+import org.ymxs.Unheard;
 import org.ymxs.YMXS.Multi;
+import org.ymxs.YMXS.Tune;
 
 /**
  * The part that all tools share. A tool reads standard input, writes its
@@ -38,21 +40,32 @@ public final class Tool {
     /** The flag to report only warnings and errors. */
     public static final String SILENT = "-silent";
 
+    /** The flag to leave out the periods of silent tones and noise. It is for
+     *  the tools that read a structure (doc/tools.md 3.9). */
+    public static final String UNHEARD = "-unheard";
+
     private final String named;
     private boolean reports = true;
+    private boolean filters;
+    private int left;
 
     private Tool(String named) {
         this.named = named;
     }
 
     /** A tool with this name. The flags that every tool has are removed from
-     *  {@code args}. */
+     *  {@code args}. {@code flags} are those that only this tool has. A tool
+     *  without them reads a structure and has {@code -unheard}. Another tool
+     *  has it where it is one of {@code flags}. */
     public static Tool of(String named, List<String> args, String... flags) {
         Tool tool = new Tool(named);
+        boolean filters = flags.length == 0 || List.of(flags).contains(UNHEARD);
         List<String> rest = new ArrayList<>();
         for (String arg : args) {
             if (arg.equals(SILENT)) {
                 tool.reports = false;
+            } else if (arg.equals(UNHEARD) && filters) {
+                tool.filters = true;
             } else {
                 rest.add(arg);
             }
@@ -61,7 +74,8 @@ public final class Tool {
         args.addAll(rest);
         if (flags.length == 0 && !args.isEmpty()) {
             tool.wrong(FAILED, named + " reads its input on standard input and writes it on"
-                    + " standard output. Its flags are " + SILENT + " and -help.");
+                    + " standard output. Its flags are " + UNHEARD + ", " + SILENT
+                    + " and -help.");
         }
         return tool;
     }
@@ -123,15 +137,40 @@ public final class Tool {
         return reports;
     }
 
+    /** Whether {@code -unheard} is set. */
+    public boolean filters() {
+        return filters;
+    }
+
+    /** The multi for the output. With {@code -unheard} its tunes leave out
+     *  the periods of silent tones and noise. */
+    public Multi heard(Multi multi) {
+        if (!filters) {
+            return multi;
+        }
+        List<Tune> tunes = new ArrayList<>();
+        for (Tune tune : multi.tunes()) {
+            Unheard.Filtered one = Unheard.of(tune);
+            tunes.add(one.tune());
+            left += one.left();
+        }
+        return new Multi(tunes);
+    }
+
     /**
      * Reports the warnings of SPEC.md 6 for every tune, one on each line, and
-     * returns how many there are.
+     * returns how many there are. With {@code -unheard} the number of values
+     * that {@link #heard} left out comes before them, as a progress line.
      *
      * <p>Every tool that reads a tune does this, so that a writer sees them
      * without a separate check. They are reported with {@code -silent} too,
      * since they are about the tune and not about the progress of the tool.
      */
     public int warnings(Multi multi) {
+        if (filters) {
+            report(count(left, "period value", "period values")
+                    + " of silent voices left out");
+        }
         int count = 0;
         for (int at = 0; at < multi.tunes().size(); at++) {
             for (String one : Check.writing(multi.tunes().get(at))) {

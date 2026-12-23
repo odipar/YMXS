@@ -24,9 +24,9 @@ import org.ymxs.YMXS.Voice;
  */
 final class SilentTest {
 
-    private static final Source SQUARE = Tunes.repeating("square", List.of(15, 0), 0);
-    private static final Source DRUM = Tunes.once("drum", List.of(8, 12, 15, 13));
-    private static final Source LOW = Tunes.repeating("low", List.of(1, 2), 0);
+    static final Source SQUARE = Tunes.repeating("square", List.of(15, 0), 0);
+    static final Source DRUM = Tunes.once("drum", List.of(8, 12, 15, 13));
+    static final Source LOW = Tunes.repeating("low", List.of(1, 2), 0);
 
     private static final String TONE_A = " the tone period of voice A while it has volume 0 or"
             + " its tone off";
@@ -49,7 +49,7 @@ final class SilentTest {
 
     /** A row that sets registers. The arguments are pairs of a number and a
      *  value. */
-    private static Row sets(int... pairs) {
+    static Row sets(int... pairs) {
         Map<Register, Integer> out = new java.util.EnumMap<>(Register.class);
         for (int at = 0; at < pairs.length; at += 2) {
             out.put(Chip.register(pairs[at]), pairs[at + 1]);
@@ -58,20 +58,20 @@ final class SilentTest {
     }
 
     /** This row with an operation on a timer. */
-    private static Row with(Row row, Timer timer, Operation operation) {
+    static Row with(Row row, Timer timer, Operation operation) {
         return new Row(row.registers(), Map.of(timer, operation), Set.of(), Map.of(), Set.of(),
                 Set.of());
     }
 
     /** A start of the source on one register. At 200 and 200 a timer has two
      *  ticks a frame, and at 4 and 100 more than a hundred. */
-    private static Operation start(int register, Source source, Prescaler prescaler, int count,
+    static Operation start(int register, Source source, Prescaler prescaler, int count,
             boolean deferred) {
         return Lists.start(Tunes.setting(Chip.register(register)), source,
                 Tunes.retune(prescaler, count, true, true), deferred, Map.of());
     }
 
-    private static Operation start(int register, Source source) {
+    static Operation start(int register, Source source) {
         return start(register, source, Prescaler.BY_4, 100, false);
     }
 

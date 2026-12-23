@@ -6,8 +6,10 @@ Reads a structure in CSV from standard input and writes it in JSON. The CSV
 can come from ymxs-json-to-csv or from a spreadsheet.
 
 flags:
-  -silent  do not print the progress lines
-  -help    print this text, as do -h and --help
+  -unheard  leave out the periods that rows set while the tone or the noise
+            is silent (SPEC.md 6, rule 5)
+  -silent   do not print the progress lines
+  -help     print this text, as do -h and --help
 
 doc/tools.md 7 defines the tool:
 https://github.com/odipar/YMXS/blob/main/doc/tools.md

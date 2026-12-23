@@ -3,13 +3,16 @@ ymxs-check: checks a YMXS structure in JSON
 usage: ymxs-check [flag ...] < tune.ymxs > checked.ymxs
 
 Reads a structure from standard input and writes the same text to standard
-output. If the structure has an error, standard output stays empty and the
-exit code is 1. If it breaks a rule that is only for writers, the tool
-prints a warning of one line on standard error.
+output, or with -unheard the filtered structure. If the structure has an
+error, standard output stays empty and the exit code is 1. If it breaks a
+rule that is only for writers, the tool prints a warning of one line on
+standard error.
 
 flags:
-  -silent  do not print the progress lines
-  -help    print this text, as do -h and --help
+  -unheard  leave out the periods that rows set while the tone or the noise
+            is silent (SPEC.md 6, rule 5)
+  -silent   do not print the progress lines
+  -help     print this text, as do -h and --help
 
 doc/tools.md 6 defines the tool:
 https://github.com/odipar/YMXS/blob/main/doc/tools.md

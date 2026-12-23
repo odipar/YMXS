@@ -26,6 +26,7 @@ func Main() {
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
+	multi = t.Heard(multi)
 	json := text.Write(multi)
 	t.Warnings(multi)
 	t.Write(json)

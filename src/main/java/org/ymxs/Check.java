@@ -1,6 +1,7 @@
 package org.ymxs;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -11,6 +12,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
+import org.ymxs.Unheard.Place;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Operation;
@@ -821,7 +823,35 @@ public final class Check {
      * depends on it has that in its text.
      */
     public static List<String> writing(Tune tune) {
-        return new Writing(tune).run();
+        return new Writing(tune, -1, null).run();
+    }
+
+    /**
+     * What each row does with each period of rule 5, for {@link Unheard}.
+     *
+     * <p>The check goes through the loop twice, since an effect that no row
+     * stops goes on from the last row to the repeat row. A row leaves a period
+     * out only where it can do so in both passes.
+     */
+    static List<Place[]> places(Tune tune) {
+        List<Row> rows = tune.table().rows();
+        List<Row> twice = new ArrayList<>(rows);
+        int repeat = tune.table().repeat().orElse(rows.size());
+        twice.addAll(rows.subList(repeat, rows.size()));
+        List<Place[]> places = new ArrayList<>();
+        new Writing(Tunes.with(tune, twice), rows.size(), places).run();
+        for (int at = rows.size(); at < places.size(); at++) {
+            Place[] first = places.get(repeat + at - rows.size());
+            Place[] second = places.get(at);
+            for (int period = 0; period < first.length; period++) {
+                if (first[period] == Place.USES || second[period] == Place.USES) {
+                    first[period] = Place.USES;
+                } else if (first[period] != second[period]) {
+                    first[period] = Place.KEEPS;
+                }
+            }
+        }
+        return places.subList(0, rows.size());
     }
 
     /** An effect that a start puts on a timer. The target, mapping, rate and
@@ -843,6 +873,8 @@ public final class Check {
         private final int from;
         private int until;
         private final boolean begun;
+        // whether only a stop or another start ends this run for Unheard
+        private boolean changed;
         private int first = -1;
         private int last = -1;
         private int collisions;
@@ -887,7 +919,7 @@ public final class Check {
 
     /** The periods of rule 5: those of the tones of voices A to C, and that
      *  of the noise. */
-    private static final List<List<Register>> PERIODS = List.of(
+    static final List<List<Register>> PERIODS = List.of(
             List.of(Register.R0, Register.R1), List.of(Register.R2, Register.R3),
             List.of(Register.R4, Register.R5), List.of(Register.R6));
 
@@ -939,9 +971,15 @@ public final class Check {
         // the breaches of rule 5, by SETTERS * period, plus 0 for the rows that
         // set it or 1 to 4 for the timer that runs on it
         private final Map<Integer, Breaches> breaches = new TreeMap<>();
+        // the row at which the rows of the loop come again, or -1, and what
+        // each row does with each period: both for Unheard
+        private final int again;
+        private final @Nullable List<Place[]> places;
 
-        Writing(Tune tune) {
+        Writing(Tune tune, int again, @Nullable List<Place[]> places) {
             this.tune = tune;
+            this.again = again;
+            this.places = places;
         }
 
         List<String> run() {
@@ -957,6 +995,9 @@ public final class Check {
                 registers(at, rows.get(at));
                 syncs(at, rows.get(at));
                 silent(at, rows.get(at));
+                if (places != null) {
+                    places.add(place(at, rows.get(at)));
+                }
                 restores(rows.get(at));
                 set.addAll(rows.get(at).registers().keySet());
             }
@@ -999,7 +1040,9 @@ public final class Check {
                     if (start.deferred() && runs != null) {
                         // the running effect now plays to its end once, and
                         // then the start begins
-                        runs.until = Math.min(runs.until, until(at, runs.effect, false));
+                        if (!runs.changed) {
+                            runs.until = Math.min(runs.until, until(at, runs.effect, false));
+                        }
                         pending.put(timer, effect);
                         return;
                     }
@@ -1007,6 +1050,14 @@ public final class Check {
                     starts(at, timer, effect, false);
                 }
                 case Change ignored -> {
+                    // The estimated end is that of the rate and the cut at the
+                    // start. A warning can rest on it after a change too, but
+                    // Unheard cannot.
+                    Running runs = runs(timer, at);
+                    if (runs != null && places != null) {
+                        runs.changed = true;
+                        runs.until = Integer.MAX_VALUE;
+                    }
                 }
                 case Stop ignored -> {
                     pending.remove(timer);
@@ -1054,7 +1105,7 @@ public final class Check {
          *  so that the loop starts in the same way each time. */
         private boolean repeats(int at) {
             return tune.table().repeat().isPresent()
-                    && tune.table().repeat().getAsInt() == at;
+                    && (tune.table().repeat().getAsInt() == at || again == at);
         }
 
         /** Rule 2: two effects write one register, so the order of their
@@ -1232,6 +1283,45 @@ public final class Check {
                     breaks(at, row, period, (certain & inputs) != inputs);
                 }
             }
+        }
+
+        /** What this row does with each period. */
+        private Place[] place(int at, Row row) {
+            int silent = 0;
+            for (Silence one : silences.values()) {
+                silent |= one.inputs();
+            }
+            Place[] out = new Place[PERIODS.size()];
+            for (int period = 0; period < out.length; period++) {
+                int inputs = INPUTS[period];
+                if (used(at, PERIODS.get(period))) {
+                    out[period] = Place.USES;
+                } else if ((silent & inputs) != inputs || at == 0 || repeats(at)
+                        || period != NOISE && row.syncs().contains(Voice.values()[period])) {
+                    out[period] = Place.KEEPS;
+                } else if (tune.table().repeat().isEmpty()
+                        && at == tune.table().rows().size() - 1) {
+                    out[period] = Place.ENDS;
+                } else {
+                    out[period] = Place.LEAVES;
+                }
+            }
+            return out;
+        }
+
+        /** Whether an effect runs on one of the registers, or waits to start
+         *  on it. */
+        private boolean used(int at, List<Register> registers) {
+            for (Timer timer : Timer.values()) {
+                Running runs = runs(timer, at);
+                Effect waits = pending.get(timer);
+                if (runs != null && !Collections.disjoint(written(runs.target()), registers)
+                        || waits != null
+                        && !Collections.disjoint(written(waits.target()), registers)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** The inputs of the mixer that this value silences: the bits of R7,

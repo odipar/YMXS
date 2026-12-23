@@ -54,7 +54,7 @@ Go is built from `go/cmd/<tool>` (11.3).
 | Tool | Input | Output | Java class |
 |---|---|---|---|
 | `ym-to-ymxs` | [YM dump](ym.md), bare or LHA | Single-tune [JSON](json.md) multi | `org.ymxs.ym.Main` |
-| `ymxs-check` | JSON | Original text | `org.ymxs.tool.Checking` |
+| `ymxs-check` | JSON | Original text, or with `-unheard` the filtered JSON | `org.ymxs.tool.Checking` |
 | `ymxs-json-to-csv` | JSON | [CSV](csv.md) | `org.ymxs.tool.ToCsv` |
 | `ymxs-csv-to-json` | CSV | JSON | `org.ymxs.tool.ToJson` |
 | `ymxs-merge` | Consecutive JSON multis | One JSON multi | `org.ymxs.tool.Merge` |
@@ -74,13 +74,14 @@ ends the program with the exit code (3.6).
 ## 3. An invocation
 
 **3.1 Arguments.** Every tool has the flags `-help` (3.8) and `-silent`
-(3.3). `ym-to-ymxs` also has `-r` and `-rROW` (9.2).
+(3.3). `ym-to-ymxs` also has `-r` and `-rROW` (9.2), and the other four
+have `-unheard` (3.9).
 
 **3.2 Invalid arguments.** For any other argument a tool exits with 2
 before it reads its input. `ym-to-ymxs` reports one of the lines in 9.2,
 and each other tool reports this line.
 
-    <tool>: <tool> reads its input on standard input and writes it on standard output. Its flags are -silent and -help.
+    <tool>: <tool> reads its input on standard input and writes it on standard output. Its flags are -unheard, -silent and -help.
 
 **3.3 `-silent`** leaves out the progress lines. Warnings and errors are
 still reported.
@@ -106,6 +107,28 @@ its output and which after it.
 **3.8 `-help`.** With `-help`, `-h` or `--help` among its arguments, a
 tool writes `go/help/<tool>.txt` to standard output and exits with 0. It
 ignores its other arguments and its input.
+
+**3.9 `-unheard`** leaves out the periods that rows set while the tone or
+the noise is silent (SPEC.md 6.2, rule 5). The first row after a silence
+sets the period, where it has changed. So each row in which the tone or
+the noise is heard has the same period as before, in every pass of the
+tune. The import of a dump leaves these periods out without a flag (ym.md
+6.6).
+
+The tool filters the tunes after the check for errors (4). Its output,
+totals and warnings are those of the filtered tunes. A progress line
+before the warnings has the number of values that it left out.
+
+    <tool>: N period values of silent voices left out
+
+Some values stay, and the check can still report them.
+
+- The filter changes rows and leaves effects as they are (rule 5(d)).
+- The last value of a silence stays where an effect runs on the period
+  after it. It also stays before the repeat row, where the first pass
+  reaches that row with another period than the later ones.
+- An effect with a `Change` counts as heard up to its `Stop` or the next
+  start, because its end can come after the estimate (SPEC.md 6.4).
 
 ---
 
@@ -175,11 +198,13 @@ ymxs-check: warning: row 6: Timer C stops an effect this timer has not started
 ## 6. ymxs-check
 
 **6.1** `ymxs-check` checks a JSON multi for errors (4) and warnings (5),
-and writes its input on unchanged.
+and writes its input on unchanged. With `-unheard` (3.9) it writes the
+filtered multi, in the version the tools write.
 
 **6.2** It checks the first JSON value of the input only. Text after that
 value is written on unread, so check a file of several multis with
-[`ymxs-merge`](#8-ymxs-merge).
+[`ymxs-merge`](#8-ymxs-merge). With `-unheard` the output is the first
+value alone.
 
 **6.3** After the output it reports the totals (6.4), the warnings (5) and
 the number of warnings (6.5).
@@ -454,6 +479,7 @@ Check with `ymxs-check`. A round trip uses `ymxs-json-to-csv` then
 | `deferred.json`, R8 set on rows 5 and 6 | Rule 1 warns for the square until row 6 and the deferred start from row 6 (SPEC.md 6.3). |
 | `deferred` in either form | Version 4 skips it. Versions 10 and 12 require it on starts. Omission fails in 12 (json.md 6.8). |
 | `cut.json`, extra `Stop` before final cut change | Only the second `Stop` warns under rule 3. The timer remains idle after `Change` (SPEC.md 4.3, 6.5). |
+| 400 generated tunes, `hydrophobic.ymxs` and `two-tunes.json` in one multi, with `-unheard` | Checking, merging and importing write one filtered multi, and the export writes its CSV (3.9). A second filter leaves out 0 values. |
 
 ### Invalid input
 

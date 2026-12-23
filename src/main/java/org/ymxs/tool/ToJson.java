@@ -26,7 +26,7 @@ public final class ToJson {
         Multi multi;
         String json;
         try {
-            multi = Csv.read(text);
+            multi = tool.heard(Csv.read(text));
             json = Text.write(multi);
         } catch (IllegalArgumentException no) {
             throw tool.wrong(Tool.WRONG, String.valueOf(no.getMessage()));

@@ -123,7 +123,7 @@ func TestAYm3DumpRunsNoEffect(t *testing.T) {
 		t.Errorf("R14 and R15 are zero, so every slot is off, and %d sources remain",
 			len(sources))
 	}
-	if value := ymxs.Rows(tune)[1].Registers[ymxs.R0]; value != 1 {
-		t.Errorf("R0 of frame 1 is %d", value)
+	if value := ymxs.Rows(tune)[1].Registers[ymxs.R2]; value != 33 {
+		t.Errorf("R2 of frame 1 is %d", value)
 	}
 }

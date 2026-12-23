@@ -26,13 +26,15 @@ rule of SPEC.md 6. Record it as any other.
 
 - In the tunes `registers` and `sync` a row writes a register, or syncs a
   voice, that an effect runs on. The record has that write or sync.
+- In `four-rows` and `registers` a row sets a period while the tone or the
+  noise is silent. The record has that write too.
 - In `four-timers` and `several` timers still run at the wrap.
 - In `transformations` the repeat row changes a mapping, and a row changes
   the mapping of a timer that never starts.
 
 | File | Tune | Lines | Warning |
 |---|---:|---:|---|
-| `four-rows.json` | 1 | 9 | - |
+| `four-rows.json` | 1 | 9 | Yes |
 | `one-row.json` | 1 | 3 | - |
 | `plays-once.json` | 1 | 6 | - |
 | `four-timers.json` | 1 | 13 | Yes |

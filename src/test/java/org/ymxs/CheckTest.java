@@ -390,8 +390,8 @@ final class CheckTest {
                 said.addAll(Check.writing(tune));
             }
             if (at.getFileName().toString().equals("warnings.json")) {
-                // this breaks four rules, with six lines, which SPEC.md 6.6
-                // quotes
+                // this breaks all five rules, with seven lines, which SPEC.md
+                // 6.6 quotes
                 assertEquals(quotedBySpec(), said,
                         at + " reports other lines than SPEC.md 6.6 quotes");
                 continue;

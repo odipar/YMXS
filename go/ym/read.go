@@ -10,8 +10,9 @@ import (
 // This file converts a YM dump to a tune, one row for each frame (doc/ym.md).
 //
 // A dump has the value of every register in every frame. A row sets only the
-// registers whose value changed, and leaves out a register that an effect
-// runs on (SPEC.md 6, rule 1).
+// registers whose value changed, and leaves out two kinds: a register that an
+// effect runs on, and the period of a tone or noise that is silent in that
+// frame (SPEC.md 6, rules 1 and 5).
 //
 // Each frame has two effect slots, for Timers A and D. A slot becomes a
 // start, a change or a stop of its timer, with one of these sources.
@@ -22,8 +23,9 @@ import (
 //   tone and noise of its voice are muted while it plays. A square wave on
 //   the same voice is left out meanwhile.
 //
-// The repeat row sets every register that no effect runs on, and starts or
-// stops the effects again, so that the loop sounds the same each time.
+// The repeat row sets the other registers again also where the value is the
+// same, and starts or stops the effects again, so that the loop sounds the
+// same each time.
 
 // fits is the bits that fit each register. In a dump the other bits are for
 // the effects.
@@ -269,11 +271,12 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 				reg[7] |= 0x09 << running[i].Voice
 			}
 		}
+		silent := silent(reg, owned)
 		sets := map[ymxs.Register]int{}
 		for c := 0; c < 13; c++ {
 			if owned&(1<<c) != 0 {
 				wrote[c] = -1 // the effect owns the register
-			} else if reg[c] != wrote[c] {
+			} else if silent&(1<<c) == 0 && reg[c] != wrote[c] {
 				sets[ymxs.Registers[c]] = reg[c]
 				wrote[c] = reg[c]
 			}
@@ -296,6 +299,29 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 		}
 	}
 	return registers, operations
+}
+
+// silent returns the period registers of a frame that are silent, one bit for
+// each register. A tone is silent where its bit in R7 is set, or where the
+// volume is 0 and no effect runs on it. R6 is silent where the noise of all
+// three voices is (SPEC.md 6, rule 5).
+func silent(reg [14]int, owned int) int {
+	inputs := reg[7] // the bits of SPEC.md 2.4
+	for v := 0; v < 3; v++ {
+		if reg[8+v] == 0 && owned&(1<<(8+v)) == 0 {
+			inputs |= 0x09 << v
+		}
+	}
+	out := 0
+	if inputs&0x38 == 0x38 {
+		out = 1 << 6
+	}
+	for v := 0; v < 3; v++ {
+		if inputs&(1<<v) != 0 {
+			out |= 3 << (2 * v)
+		}
+	}
+	return out
 }
 
 // registers returns the registers R0 to R13 of one frame without the bits of

@@ -162,7 +162,7 @@ valid and are kept. An empty list of transformations is
 **5.2 The check** comes after the errors (4.3). SPEC.md 6.3 defines the
 order of the warnings, and SPEC.md 6.5 their messages.
 
-**5.3** For example, these are the first two of the six warnings for
+**5.3** For example, these are the first two of the seven warnings for
 `doc/tunes/warnings.json` (SPEC.md 6.6).
 
 ```

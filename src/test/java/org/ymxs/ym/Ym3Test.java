@@ -95,8 +95,8 @@ final class Ym3Test {
         assertTrue(tune.sources().isEmpty(), "R14 and R15 are zero, so every slot is off");
         assertTrue(Tunes.timers(tune).isEmpty());
         assertEquals(8, Tunes.size(tune.table()));
-        assertEquals(0, Tunes.rows(tune).get(0).registers().get(Register.R0),
-                "R0 of frame 0 is the first byte of the first vector");
-        assertEquals(1, Tunes.rows(tune).get(1).registers().get(Register.R0));
+        assertEquals(32, Tunes.rows(tune).get(0).registers().get(Register.R2),
+                "R2 of frame 0 is the first byte of the third vector");
+        assertEquals(33, Tunes.rows(tune).get(1).registers().get(Register.R2));
     }
 }

@@ -75,9 +75,9 @@ for (const [place, { run }, worker] of places) {
     const csv = await run("ymxs-json-to-csv", [], json, { onReport: (line) => lines.push(line) });
     assert.equal(csv.exitCode, 0);
     assert.equal(lines.join("\n") + "\n", csv.report);
-    assert.equal(lines.length, 7);
+    assert.equal(lines.length, 8);
     assert.match(lines[0], /^ymxs-json-to-csv: warning: row 2: Timer B /);
-    assert.match(lines[6], /^ymxs-json-to-csv: 1 tune, 8 rows, /);
+    assert.match(lines[7], /^ymxs-json-to-csv: 1 tune, 8 rows, /);
     const back = await run("ymxs-csv-to-json", ["-silent"], csv.output);
     const again = await run("ymxs-json-to-csv", ["-silent"], back.output);
     assert.equal(text(again.output), text(csv.output));

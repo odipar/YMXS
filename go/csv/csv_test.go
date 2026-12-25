@@ -56,11 +56,14 @@ func saved(said string) string {
 	}
 	out := "\uFEFF"
 	for _, line := range lines {
-		fill := strings.Repeat(",", most-len(csv.Cells(line)))
-		if line == `""` {
-			line = ""
+		// a spreadsheet leaves out the quotes that a cell does not need
+		cells := csv.Cells(line)
+		for at, cell := range cells {
+			if strings.ContainsAny(cell, `,"`) {
+				cells[at] = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
+			}
 		}
-		out += line + fill + "\r\n"
+		out += strings.Join(cells, ",") + strings.Repeat(",", most-len(cells)) + "\r\n"
 	}
 	return out
 }
@@ -1569,7 +1572,7 @@ func TestAnAuthorIsAColumnAndCommentsARowALine(t *testing.T) {
 	for _, line := range []string{
 		"title,composer,writer,rate,rows,repeat,author\n" +
 			"\"Four rows, one square\",,by hand,50,4,0,Steen\n",
-		"### comments\nline\none\n\"\"\n\"  two, three\"\n\"\"\n",
+		"### comments\nrow,line\n0,one\n1,\n2,\"  two, three\"\n3,\n",
 	} {
 		if !strings.Contains(said, line) {
 			t.Errorf("the CSV has no %q:\n%s", line, said)
@@ -1587,6 +1590,20 @@ func TestAnAuthorIsAColumnAndCommentsARowALine(t *testing.T) {
 	}
 	if got, err := text.Read(json); err != nil || !reflect.DeepEqual(got, multi) {
 		t.Errorf("the JSON reads back as %+v, %v", got.Tunes[0], err)
+	}
+}
+
+// The comments are the same after a spreadsheet has saved the file, also an
+// empty line and a line that begins with ### (csv.md 3.4).
+func TestASpreadsheetKeepsEachLineOfTheComments(t *testing.T) {
+	multi := credited(t)
+	multi.Tunes[0].Comments = "one\n\n### two\n"
+	said, err := csv.Write(multi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := csv.Read(saved(said)); err != nil || !reflect.DeepEqual(got, multi) {
+		t.Errorf("the saved file reads as %+v, %v", got, err)
 	}
 }
 

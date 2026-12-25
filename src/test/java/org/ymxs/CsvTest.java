@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Source;
@@ -70,9 +71,12 @@ final class CsvTest {
         int most = lines.stream().mapToInt(one -> Csv.cells(one).size()).max().orElse(0);
         StringBuilder out = new StringBuilder("\uFEFF");
         for (String line : lines) {
-            // a spreadsheet saves an empty cell without its quotes
-            out.append(line.equals("\"\"") ? "" : line)
-                    .append(",".repeat(most - Csv.cells(line).size())).append("\r\n");
+            // a spreadsheet leaves out the quotes that a cell does not need
+            List<String> cells = Csv.cells(line);
+            out.append(cells.stream().map(one -> one.contains(",") || one.contains("\"")
+                    ? '"' + one.replace("\"", "\"\"") + '"' : one)
+                    .collect(Collectors.joining(",")))
+                    .append(",".repeat(most - cells.size())).append("\r\n");
         }
         return out.toString();
     }
@@ -1301,7 +1305,7 @@ final class CsvTest {
         String said = Csv.write(multi);
         assertTrue(said.contains("title,composer,writer,rate,rows,repeat,author\n"
                 + "\"Four rows, one square\",,by hand,50,4,0,Steen\n"), said);
-        assertTrue(said.contains("### comments\nline\none\n\"\"\n\"  two, three\"\n\"\"\n"),
+        assertTrue(said.contains("### comments\nrow,line\n0,one\n1,\n2,\"  two, three\"\n3,\n"),
                 said);
         assertEquals(multi, Csv.read(said), "the CSV reads back as written");
         String json = Text.write(multi);
@@ -1310,6 +1314,14 @@ final class CsvTest {
                 + "      \"writer\": \"by hand\",\n"
                 + "      \"comments\": \"one\\n\\n  two, three\\n\",\n"), json);
         assertEquals(multi, Text.read(json), "the JSON reads back as written");
+    }
+
+    /** The comments are the same after a spreadsheet has saved the file, also
+     *  an empty line and a line that begins with ### (csv.md 3.4). */
+    @Test
+    void aSpreadsheetKeepsEachLineOfTheComments() throws IOException {
+        Multi multi = credited("one\n\n### two\n");
+        assertEquals(multi, Csv.read(saved(Csv.write(multi))));
     }
 
     /** A carriage return in the comments is an error, as it is in a title

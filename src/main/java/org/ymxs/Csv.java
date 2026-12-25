@@ -89,9 +89,12 @@ public final class Csv {
                     Tunes.size(tune.table()), repeat(tune.table()), tune.author());
         }
         if (!tune.comments().isEmpty()) {
-            table(out, "comments", "line");
-            for (String line : tune.comments().split("\n", -1)) {
-                row(out, line);
+            // the number keeps an empty line, and one that begins with ###, a
+            // row after a spreadsheet has saved the file (2.1, 3.4)
+            table(out, "comments", "row", "line");
+            String[] lines = tune.comments().split("\n", -1);
+            for (int line = 0; line < lines.length; line++) {
+                row(out, line, lines[line]);
             }
         }
 

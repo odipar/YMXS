@@ -55,8 +55,9 @@ is dropped.
 **1.8** Tunes are numbered from 1. In each tune the sources are numbered
 from 1, and so are the transformations, both in block order. In
 `registers` and the timer blocks, `row` is the number of a tune row, from
-0. In `value` and `entry` the order of the lines counts, from 0. The `row`
-and `key` cells there are for people, and a reader ignores them.
+0. In `comments`, `value` and `entry` the order of the lines counts, from
+0. The `row` and `key` cells there are for people, and a reader ignores
+them.
 
 ---
 
@@ -91,7 +92,10 @@ cell missing at the end of a line. A reader ignores a column that section
 that starts with `#`, or that starts or ends with white space. It puts
 double quotes around the cell and doubles each `"` inside. A line of one
 empty cell is written as `""` (2.1). Any other cell is written as it is.
-Note: an unquoted `###` at the start of a line would open a block.
+Note: an unquoted `###` at the start of a line would open a block. A
+spreadsheet can leave these quotes out when it saves the file. A tune
+title, or the name of a source or a transformation, that starts with `###`
+is then read as a heading line.
 
 **2.6** A line feed ends the line, also inside quotes, so a cell cannot
 have a line feed or a carriage return in it (5.4). The comments of a tune
@@ -138,9 +142,9 @@ the timers last (4.1 step 6).
 | `author` | Text | Person who made the tune, for a tune with an author |
 
 The `author` column is there only for a tune with an author, after
-`repeat`. A tune with comments has a `comments` block, with one column,
-`line`, and a row for each line of the comments. An empty line is a row of
-one empty cell (2.5).
+`repeat`. A tune with comments has a `comments` block, with a row for each
+line of the comments. Its columns are `row`, the number of the line from 0,
+and `line`, the text of the line. An empty line has an empty `line` cell.
 
 **3.5** `source` has one row. The nth `source` block of a tune is source
 n. Its V rows are in the `value` block after it (3.6).

@@ -68,9 +68,11 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 			repeatOf(tune.Table.Repeat), tune.Author)
 	}
 	if tune.Comments != "" {
-		table(out, "comments", "line")
-		for _, line := range strings.Split(tune.Comments, "\n") {
-			row(out, line)
+		// the number keeps an empty line, and one that begins with ###, a row
+		// after a spreadsheet has saved the file (csv.md 2.1, 3.4)
+		table(out, "comments", "row", "line")
+		for at, line := range strings.Split(tune.Comments, "\n") {
+			row(out, at, line)
 		}
 	}
 

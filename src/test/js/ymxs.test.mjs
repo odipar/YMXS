@@ -91,6 +91,14 @@ for (const [place, { run }, worker] of places) {
     }
   });
 
+  within("a buffer that changes after the call does not change the run", async () => {
+    for (const copy of [new Uint8Array(json), new Uint8Array(json).buffer, Buffer.from(json)]) {
+      const result = run("ymxs-check", ["-silent"], copy);
+      new Uint8Array(copy.buffer ?? copy, copy.byteOffset ?? 0, copy.byteLength).fill(0);
+      assert.equal(text((await result).output), text(json));
+    }
+  });
+
   within("an error in the input and a wrong call are exit codes", async () => {
     const wrong = await run("ymxs-check", [], "x");
     assert.deepEqual([wrong.exitCode, wrong.output.length], [1, 0]);

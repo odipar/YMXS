@@ -6,18 +6,40 @@
 //
 // ymxs.wasm must be in the directory of this file.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readSync } from "node:fs";
 import { run } from "./ymxs-wasi.js";
 
 const [tool = "", ...flags] = process.argv.slice(2);
-const chunks = [];
-if (!process.stdin.isTTY) {
-  for await (const chunk of process.stdin) {
-    chunks.push(chunk);
+
+/** Reads all of standard input. ymxs-wasi.js calls this at the first read of
+ *  the tool, so -help and an invalid argument end before it. */
+function standardInput() {
+  const chunks = [];
+  for (;;) {
+    const chunk = Buffer.alloc(65536);
+    let length = 0;
+    try {
+      length = readSync(0, chunk);
+    } catch (error) {
+      if (error.code === "EAGAIN") {
+        // a non-blocking pipe or terminal that is empty now
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+        continue;
+      }
+      // Windows reports the end of a pipe as an error
+      if (error.code !== "EOF") {
+        throw error;
+      }
+    }
+    if (length === 0) {
+      return Buffer.concat(chunks);
+    }
+    chunks.push(chunk.subarray(0, length));
   }
 }
+
 const module = await WebAssembly.compile(readFileSync(new URL("./ymxs.wasm", import.meta.url)));
-const result = await run(module, tool, flags, Buffer.concat(chunks),
+const result = await run(module, tool, flags, standardInput,
   (chunk) => process.stderr.write(chunk));
 process.stdout.write(result.output);
 process.exitCode = result.exitCode;

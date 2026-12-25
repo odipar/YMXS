@@ -642,7 +642,8 @@ reads the module from the directory it is in.
 
 **13.3 The library.** `run(tool, flags, input, options)` runs a tool
 once. `input` is a string, a `Uint8Array`, an `ArrayBuffer` or an array
-of byte values. Calls run one at a time in the order they are made. The
+of byte values. The call copies it, so the caller can use the buffer
+again at once. Calls run one at a time in the order they are made. The
 result is a `Promise` of these fields.
 
 | Field | Value |

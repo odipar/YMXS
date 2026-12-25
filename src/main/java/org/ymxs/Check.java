@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
@@ -108,6 +109,7 @@ public final class Check {
         // (SPEC.md 1.11)
         List<Row> rows = tune.table().rows();
         List<Map<Timer, Kept>> kept = Tunes.kept(rows);
+        List<Map<Timer, Waiting>> waiting = waiting(Map.of(), Map.of(), rows, kept);
         Changes starts = new Changes(tune, kept);
         // the host has each explicit timer before row 0, and then the claims
         // and restores of the rows move it (SPEC.md 1.11)
@@ -116,7 +118,8 @@ public final class Check {
         List<Set<Timer>> before = new ArrayList<>();
         for (int at = 0; at < rows.size(); at++) {
             before.add(EnumSet.copyOf(claimed));
-            List<String> row = of(starts, rows.get(at), kept.get(at), work);
+            List<String> row = of(starts, rows.get(at), kept.get(at), waiting.get(at),
+                    work);
             row.addAll(ownership(rows.get(at), explicit, claimed));
             for (String one : row) {
                 said.add("row " + at + ": " + one);
@@ -125,7 +128,7 @@ public final class Check {
         OptionalInt repeat = tune.table().repeat();
         if (repeat.isPresent() && repeat.getAsInt() >= 0 && repeat.getAsInt() < rows.size()) {
             if (said.isEmpty()) {
-                said.addAll(loop(tune, repeat.getAsInt(), kept, work));
+                said.addAll(loop(tune, repeat.getAsInt(), kept, waiting, work));
             }
             Set<Timer> again = before.get(repeat.getAsInt());
             for (Timer timer : explicit) {
@@ -147,19 +150,25 @@ public final class Check {
      * 1.12). An operation that leaves a field out has the value there that
      * its timer keeps across the wrap. Every later loop has the same values.
      *
-     * <p>{@code first} is the values after each row in the first pass. Where
-     * the loop has the same values after the repeat row, it has them after
+     * <p>{@code first} is the values after each row in the first pass, and
+     * {@code before} those of {@link Waiting} before each row. Where the loop
+     * has the same values before and after the repeat row, it has them for
      * every later row, and has no other errors. Otherwise an operation is
      * checked again where its timer has other values than in the first pass.
      * A change of the mapping is always checked again, because a start on its
      * timer can have other values.
      */
     private static List<String> loop(Tune tune, int repeat, List<Map<Timer, Kept>> first,
-                                     Work work) {
+                                     List<Map<Timer, Waiting>> before, Work work) {
         List<Row> rows = tune.table().rows();
+        List<Row> again = rows.subList(repeat, rows.size());
         List<Map<Timer, Kept>> kept = new ArrayList<>(first.subList(0, repeat));
-        kept.addAll(Tunes.kept(first.getLast(), rows.subList(repeat, rows.size())));
-        if (kept.get(repeat).equals(first.get(repeat))) {
+        kept.addAll(Tunes.kept(first.getLast(), again));
+        List<Map<Timer, Waiting>> waiting = new ArrayList<>(before.subList(0, repeat));
+        waiting.addAll(waiting(before.getLast(), first.getLast(), again,
+                kept.subList(repeat, rows.size())));
+        if (kept.get(repeat).equals(first.get(repeat)) && waiting.subList(repeat, repeat + 2)
+                .equals(before.subList(repeat, repeat + 2))) {
             return List.of();
         }
         List<String> said = new ArrayList<>();
@@ -170,15 +179,102 @@ public final class Check {
                 Kept after = kept.get(at).getOrDefault(timer, Kept.NONE);
                 boolean remaps = one.getValue() instanceof Change change
                         && !change.mapping().isEmpty();
-                if (!remaps && after.equals(first.get(at).get(timer))) {
+                Waiting waits = waiting.get(at).getOrDefault(timer, Waiting.NONE);
+                if (!remaps && after.equals(first.get(at).get(timer))
+                        && waits.equals(before.get(at).getOrDefault(timer, Waiting.NONE))) {
                     continue;
                 }
-                for (String wrong : of(starts, timer, one.getValue(), after, work)) {
+                for (String wrong : of(starts, timer, one.getValue(), after, waits, work)) {
                     said.add("row " + at + ", after the wrap: Timer " + timer + ": " + wrong);
                 }
             }
         }
         return said;
+    }
+
+    /**
+     * What the check follows for one timer after a deferred start: the
+     * fastest prescaler and count that its effect can have beside the kept
+     * ones (SPEC.md 1.11). A deferred start replaces the kept values at its
+     * row, and the effect before it goes on with the earlier values up to the
+     * switch. Then the effect has the values of the start. The row of the
+     * switch is an estimate, so both count up to the next start that is not
+     * deferred, stop or restore.
+     *
+     * @param runs whether the timer has a start since its last stop or
+     *     restore
+     * @param saved the values of the last deferred start
+     */
+    private record Waiting(boolean runs, Optional<Prescaler> prescaler, OptionalInt count,
+            Kept saved) {
+
+        static final Waiting NONE = new Waiting(false, Optional.empty(), OptionalInt.empty(),
+                Kept.NONE);
+
+        /** These values after {@code operation}. {@code before} and
+         *  {@code after} are the kept values before and after it. */
+        Waiting after(Operation operation, Kept before, Kept after) {
+            return switch (operation) {
+                case Start start when start.deferred() && runs -> new Waiting(true,
+                        faster(prescaler, before.prescaler()),
+                        faster(count, before.count()), after);
+                case Start ignored -> new Waiting(true, Optional.empty(), OptionalInt.empty(),
+                        Kept.NONE);
+                case Change change -> new Waiting(runs,
+                        change.prescaler().isEmpty() ? prescaler : saved.prescaler(),
+                        change.count().isEmpty() ? count
+                                : faster(OptionalInt.empty(), saved.count()), saved);
+                case Stop ignored -> NONE;
+            };
+        }
+
+        /** The prescaler with the lower divisor, or the one that is set. */
+        static Optional<Prescaler> faster(Optional<Prescaler> one, Optional<Prescaler> other) {
+            return one.isEmpty() || other.isPresent()
+                    && Chip.divides(other.get()) < Chip.divides(one.get()) ? other : one;
+        }
+
+        /** The lower count, or the one that is set. A count outside a byte
+         *  has an error on the row that sets it, and is left out here. */
+        static OptionalInt faster(OptionalInt one, OptionalInt other) {
+            return other.isEmpty() || !Check.count(other.getAsInt()).isEmpty()
+                    || one.isPresent()
+                    && Chip.ticks(one.getAsInt()) <= Chip.ticks(other.getAsInt()) ? one : other;
+        }
+    }
+
+    /** The {@link Waiting} of the timers before each of these rows, and after
+     *  the last one. {@code waiting} and {@code before} are those before the
+     *  first row, and {@code kept} is the values after each row. A timer
+     *  without an entry has {@link Waiting#NONE}, and so has each timer of a
+     *  tune without a deferred start. */
+    private static List<Map<Timer, Waiting>> waiting(Map<Timer, Waiting> waiting,
+            Map<Timer, Kept> before, List<Row> rows, List<Map<Timer, Kept>> kept) {
+        if (waiting.isEmpty() && rows.stream()
+                .flatMap(row -> row.operations().values().stream())
+                .noneMatch(one -> one instanceof Start start && start.deferred())) {
+            return Collections.nCopies(rows.size() + 1, Map.of());
+        }
+        List<Map<Timer, Waiting>> out = new ArrayList<>();
+        out.add(waiting);
+        for (int at = 0; at < rows.size(); at++) {
+            if (rows.get(at).operations().isEmpty() && rows.get(at).restores().isEmpty()) {
+                out.add(out.getLast());
+                continue;
+            }
+            Map<Timer, Kept> earlier = at == 0 ? before : kept.get(at - 1);
+            Map<Timer, Kept> later = kept.get(at);
+            Map<Timer, Waiting> now = new EnumMap<>(Timer.class);
+            now.putAll(out.getLast());
+            rows.get(at).operations().forEach((timer, one) -> now.put(timer,
+                    now.getOrDefault(timer, Waiting.NONE).after(one,
+                            earlier.getOrDefault(timer, Kept.NONE),
+                            later.getOrDefault(timer, Kept.NONE))));
+            now.keySet().removeAll(rows.get(at).restores());
+            now.values().removeIf(Waiting.NONE::equals);
+            out.add(now);
+        }
+        return out;
     }
 
     /** The errors of one row about explicit timers (SPEC.md 1.12, item
@@ -216,11 +312,11 @@ public final class Check {
 
     /** The errors of one row: its registers, the operation on each timer, and
      *  the sync lengths. {@code starts} is the starts of the tune on each
-     *  timer, and {@code kept} the values that each timer keeps after the
-     *  row. A voice keeps its sync length, so a wrong length is reported
-     *  once, for the row that sets it. */
+     *  timer, {@code kept} the values that each timer keeps after the row,
+     *  and {@code waiting} those beside them. A voice keeps its sync length,
+     *  so a wrong length is reported once, for the row that sets it. */
     private static List<String> of(Changes starts, Row row, Map<Timer, Kept> kept,
-                                   Work work) {
+                                   Map<Timer, Waiting> waiting, Work work) {
         List<String> said = new ArrayList<>();
         for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
             int most = Chip.most(one.getKey());
@@ -231,7 +327,8 @@ public final class Check {
         }
         for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
             for (String wrong : of(starts, one.getKey(), one.getValue(),
-                    kept.getOrDefault(one.getKey(), Kept.NONE), work)) {
+                    kept.getOrDefault(one.getKey(), Kept.NONE),
+                    waiting.getOrDefault(one.getKey(), Waiting.NONE), work)) {
                 said.add("Timer " + one.getKey() + ": " + wrong);
             }
         }
@@ -248,10 +345,11 @@ public final class Check {
     /** The errors of the operation on one timer, in the order of SPEC.md
      *  1.12, item 2.4.2. {@code kept} is the values that the timer keeps
      *  after the row. A start is checked with these, since it may have left
-     *  some of them out. The mapping and the cut of a change are checked
-     *  against every start on the timer, in {@code starts}. */
+     *  some of them out. The rate of a change is checked with {@code waits}
+     *  too, and its mapping and its cut against every start on the timer, in
+     *  {@code starts}. */
     private static List<String> of(Changes starts, Timer timer, Operation effect,
-                                   Kept kept, Work work) {
+                                   Kept kept, Waiting waits, Work work) {
         Tune tune = starts.tune;
         return switch (effect) {
             case Start start -> {
@@ -270,7 +368,7 @@ public final class Check {
                 if (kept.count().isEmpty()) {
                     said.add("a start of no count, and this timer keeps none");
                 }
-                said.addAll(rated(start.change(), kept));
+                said.addAll(rated(start.change(), kept, Waiting.NONE));
                 if (selects && kept.target().isPresent()) {
                     said.addAll(runs(tune, start, kept.target().get(), kept));
                 }
@@ -287,7 +385,7 @@ public final class Check {
                 // the rate was reported already for the row that set it,
                 // where this change has only a mapping or a cut
                 if (change.prescaler().isPresent() || change.count().isPresent()) {
-                    said.addAll(rated(change, kept));
+                    said.addAll(rated(change, kept, waits));
                 }
                 said.addAll(numbered(change, tune));
                 if (!change.mapping().isEmpty()) {
@@ -304,12 +402,17 @@ public final class Check {
 
     /** The errors of the rate of a change: its count, and then the ticks a
      *  second of the prescaler and count that the timer keeps after it
-     *  (SPEC.md 1.11). */
-    private static List<String> rated(Change change, Kept kept) {
+     *  (SPEC.md 1.11). For a field that the change leaves out the value in
+     *  {@code waits} counts too, and the highest rate is reported. */
+    private static List<String> rated(Change change, Kept kept, Waiting waits) {
         List<String> said = new ArrayList<>();
         change.count().ifPresent(count -> said.addAll(count(count)));
-        if (kept.prescaler().isPresent() && kept.count().isPresent()) {
-            said.addAll(rate(kept.prescaler().get(), kept.count().getAsInt()));
+        Optional<Prescaler> prescaler = change.prescaler().isPresent() ? kept.prescaler()
+                : Waiting.faster(kept.prescaler(), waits.prescaler());
+        OptionalInt count = change.count().isPresent() ? kept.count()
+                : Waiting.faster(kept.count(), waits.count());
+        if (prescaler.isPresent() && count.isPresent()) {
+            said.addAll(rate(prescaler.get(), count.getAsInt()));
         }
         return said;
     }
@@ -1012,6 +1115,10 @@ public final class Check {
         // the values of R7 to R10 for rule 5; one without an entry is
         // unknown, and counts as heard
         private final Map<Register, Silence> silences = new EnumMap<>(Register.class);
+        // for each timer the registers of the effects that a deferred start
+        // has replaced, up to the next start that is not deferred, stop or
+        // restore: the switch is an estimate, so such an effect can still run
+        private final Map<Timer, Set<Register>> replaced = new EnumMap<>(Timer.class);
         // the breaches of rule 5, by SETTERS * period, plus 0 for the rows that
         // set it or 1 to 4 for the timer that runs on it
         private final Map<Integer, Breaches> breaches = new TreeMap<>();
@@ -1029,7 +1136,7 @@ public final class Check {
         List<String> run() {
             List<Row> rows = tune.table().rows();
             for (int at = 0; at < rows.size(); at++) {
-                begin(at);
+                begin(at, rows.get(at));
                 Map<Timer, Operation> here = Tunes.operations(rows.get(at));
                 for (Map.Entry<Timer, Operation> one : here.entrySet()) {
                     kept.put(one.getKey(), kept.getOrDefault(one.getKey(), Kept.NONE)
@@ -1055,14 +1162,14 @@ public final class Check {
 
         /** Begins a pending start where the effect before it has ended. This
          *  comes before the operations of the row (6.3 step 1). */
-        private void begin(int at) {
+        private void begin(int at, Row row) {
             for (Timer timer : Timer.values()) {
                 Effect start = pending.get(timer);
                 if (start == null || runs(timer, at) != null) {
                     continue;
                 }
                 pending.remove(timer);
-                starts(at, timer, start, true);
+                starts(at, timer, start, row, true);
             }
         }
 
@@ -1079,7 +1186,6 @@ public final class Check {
                     }
                     Effect effect = new Effect(start, after, after.target().get(),
                             Tunes.cut(tune, start));
-                    frame(at, timer, effect, row);
                     Running runs = runs(timer, at);
                     if (start.deferred() && runs != null) {
                         // the running effect now plays to its end once, and
@@ -1091,7 +1197,7 @@ public final class Check {
                         return;
                     }
                     pending.remove(timer);
-                    starts(at, timer, effect, false);
+                    starts(at, timer, effect, row, false);
                 }
                 case Change ignored -> {
                     // The estimated end is that of the rate and the cut at the
@@ -1105,6 +1211,7 @@ public final class Check {
                 }
                 case Stop ignored -> {
                     pending.remove(timer);
+                    replaced.remove(timer);
                     Running runs = running.remove(timer);
                     // Rule 3: a stop where no source ran on this timer is
                     // reported. Two stops are allowed: one of a source that
@@ -1127,6 +1234,7 @@ public final class Check {
         private void restores(Row row) {
             for (Timer timer : Tunes.restores(row)) {
                 pending.remove(timer);
+                replaced.remove(timer);
                 Running runs = running.remove(timer);
                 if (runs != null) {
                     collided(timer, runs);
@@ -1135,10 +1243,17 @@ public final class Check {
         }
 
         /** Puts the effect on the timer from this row on, in place of the one
-         *  before. {@code begun} is set for a deferred start. */
-        private void starts(int at, Timer timer, Effect effect, boolean begun) {
+         *  before. {@code begun} is set where the start was pending. */
+        private void starts(int at, Timer timer, Effect effect, Row row, boolean begun) {
+            frame(at, timer, effect, row, begun);
             shared(at, timer, effect.target(), begun);
             Running before = running.get(timer);
+            if (!effect.start().deferred()) {
+                replaced.remove(timer);
+            } else if (before != null) {
+                replaced.computeIfAbsent(timer, key -> EnumSet.noneOf(Register.class))
+                        .addAll(written(before.target()));
+            }
             if (before != null) {
                 collided(timer, before);
             }
@@ -1222,8 +1337,9 @@ public final class Check {
 
         /** Rule 4: before copy from frame starts on a register, a row must
          *  have set it, this one or an earlier one. Until then its frame
-         *  value is 0 (SPEC.md 3.8.1). */
-        private void frame(int at, Timer timer, Effect effect, Row row) {
+         *  value is 0 (SPEC.md 3.8.1). For a deferred start this is the first
+         *  row after the switch (6.2(e)). */
+        private void frame(int at, Timer timer, Effect effect, Row row, boolean begun) {
             if (!effect.copies()) {
                 return;
             }
@@ -1231,7 +1347,7 @@ public final class Check {
                 if (!set.contains(register) && !row.registers().containsKey(register)) {
                     say(at, timer, "starts copy from frame on " + Tunes.name(effect.target())
                             + " before a row sets " + register + ": its frame value is 0",
-                            false);
+                            begun);
                 }
             }
         }
@@ -1295,10 +1411,13 @@ public final class Check {
                 Integer value = row.registers().get(register);
                 if (value != null) {
                     // An effect that is still on the register here has run
-                    // out by the estimate.
+                    // out by the estimate, and one that a deferred start has
+                    // replaced has ended by it.
                     silences.put(register, new Silence(silenced(register, value),
                             running.values().stream().anyMatch(
-                                    runs -> written(runs.target()).contains(register))));
+                                    runs -> written(runs.target()).contains(register))
+                            || replaced.values().stream().anyMatch(
+                                    one -> one.contains(register))));
                 }
             }
             for (Running runs : running.values()) {

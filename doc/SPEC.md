@@ -344,6 +344,13 @@ row. For a tune that repeats and has no error so far, the check then goes
 through the rows of the loop, with the values kept across the wrap (4.5).
 A change is checked there against the starts with those values.
 
+A deferred start on a timer with a start since its last `Stop` or restore
+replaces the kept values before the switch (3.5.1). Up to the next `Stop`,
+restore or start that is not deferred, a field that a `Change` leaves out
+can then also have the value kept before the deferred start or, once a
+`Change` has set the field, that of the deferred start. The rate is the
+highest one of these values.
+
 - A start is checked with its source, its cut, and the target and parts
   kept after its row.
 - A change of the mapping or the cut is checked against every start on its
@@ -970,7 +977,9 @@ steps.
 1. Apply step 1 of `Start`.
 2. Replace only supplied mapping parts and cut.
 3. If prescaler, count or `timerReset` is set, apply step 3 of
-   `Start` with current values for omitted fields.
+   `Start`. A field that the change leaves out has the value of the
+   running effect: that of its `Start`, or of the last `Change` since
+   the effect began.
 4. Apply steps 4 and 5 of `Start` in order.
 
 This version leaves open whether a tick can come between these steps, or
@@ -1157,14 +1166,14 @@ step 3 counted (6.5).
 These are the steps for each row N.
 
 1. If the effect has run out and a start is pending, clear the slot
-   and perform that start from the rule 2 checks below with S = N.
+   and perform that start from the rule 4 checks below with S = N.
 2. Process operations in timer order.
-   - (a) `Start`. For copy report rule 4 for each target register
-     unset through N, in target order (3.1.1). If deferred while
-     running, replace the pending start, bound U (6.4) and finish
-     this operation. Otherwise clear the slot. Report rule 2 once
-     per other running timer sharing any target register. Close
-     and remove the old run. Install with S = N and U from 6.4.
+   - (a) `Start`. If deferred while running, replace the pending
+     start, bound U (6.4) and finish this operation. Otherwise clear
+     the slot. For copy report rule 4 for each target register unset
+     through N, in target order (3.1.1). Report rule 2 once per other
+     running timer sharing any target register. Close and remove the
+     old run. Install with S = N and U from 6.4.
    - (b) `Stop`. Clear the slot. Close and remove any effect, even
      if idle. If absent report rule 3 except at the repeat row.
    - (c) `Change`. Update kept values only. Preserve the model,
@@ -1191,7 +1200,9 @@ updates them in this order.
 - (a) At row 0 and at the repeat row, all four become unknown.
 - (b) A register that the row sets has that value. The value is reckoned
   where the check still has an effect on the register, one that has run
-  out (6.4).
+  out (6.4). It is also reckoned where a deferred start has replaced an
+  effect on the register, up to the next `Stop`, restore or start that is
+  not deferred on that timer.
 - (c) A register with a running effect or a pending start on it becomes
   unknown.
 
@@ -1204,7 +1215,8 @@ whose effect runs on one.
 because the check does not count ticks. For a `Start` at row S, the
 effect runs for F frames and is idle from row U on. W is the number of
 rows in the cut, last - first + 1. D and C are the divisor and the count
-kept after row S (1.7), and H is the rate of the tune. The division is an
+kept after the row of the `Start` (1.7), which comes before row S where the
+start was pending, and H is the rate of the tune. The division is an
 integer division.
 
     F = (W × D × counted(C) × H + 153,600 + 2,457,599) / 2,457,600
@@ -1228,8 +1240,9 @@ within a frame. Adding 2,457,599 rounds a part of a frame up.
 **6.5 What a check reports.** Each warning is one line, with these
 letters.
 
-- X and Y are timers and V is a voice. N is the row of the operation, S
-  the start row and T the repeat row.
+- X and Y are timers and V is a voice. N is the row of the operation, and
+  for rules 2 and 4 the start row of X (6.2(e)). S is the start row and T
+  the repeat row.
 - K is the number of rows that break the rule, in one run for rule 1 and
   in the tune for rule 5. F is the first of them and L the last.
 - Rn is a register of the target of X (3.1.1). For rules 1 and 1(d) it is
@@ -1238,10 +1251,10 @@ letters.
   to the period, at row F.
 
 The line ends with the suffix of 6.4 where it depends on an estimate: for
-rule 1 where the effect of X is reckoned, and for rule 2 where that of Y
-is, or where step 1 of 6.3 performed the start. For rule 5 it depends on
-one where, in a counted row, the effect of X is reckoned, or the tone or
-the noise is silent by a reckoned value alone.
+rule 1 where the effect of X is reckoned, for rule 2 where that of Y is,
+and for rules 2 and 4 where step 1 of 6.3 performed the start. For rule 5
+it depends on one where, in a counted row, the effect of X is reckoned, or
+the tone or the noise is silent by a reckoned value alone.
 
 | rule | condition | reported as |
 |---|---|---|

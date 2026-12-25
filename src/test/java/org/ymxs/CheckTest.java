@@ -1439,6 +1439,98 @@ final class CheckTest {
                 "an error in the first pass");
     }
 
+    /** A tune with these rows, at 50 Hz, which plays once. */
+    private static Tune once(Row... rows) {
+        return Lists.tune("", "", "", 50, Tunes.once(List.of(rows)));
+    }
+
+    /** A start of {@code source} on Timer A with every field and both
+     *  resets. */
+    private static Row starts(Register register, Source source, Prescaler prescaler, int count,
+                              boolean deferred) {
+        return on(Lists.start(Tunes.setting(register), source,
+                Tunes.retune(prescaler, count, true, true), deferred, Map.of()));
+    }
+
+    /** A change of the count alone. */
+    private static Row counts(int count) {
+        return on(change(Optional.empty(), OptionalInt.of(count), Map.of(), Optional.empty(),
+                false, false));
+    }
+
+    /**
+     * After a deferred start the effect before it has the earlier values up to
+     * the switch, and the switch sets those of the start. The row of the
+     * switch is an estimate, so the rate of a change is the highest one that
+     * these values have (SPEC.md 1.11).
+     */
+    @Test
+    void theRateOfAChangeAfterADeferredStartIsTheHighestOne() {
+        Source wide = Tunes.repeating("long", java.util.Collections.nCopies(1000, 1), 0);
+        Row stop = on(new YMXS.Stop());
+        String fast = "Timer A: a rate of 614400 ticks a second: a 68000 at 8 MHz enters an"
+                + " interrupt and leaves it in 64 cycles, so 125000 a second is every cycle it"
+                + " has";
+        Row first = starts(Register.R8, wide, Prescaler.BY_4, 100, false);
+        Row second = starts(Register.R8, SQUARE, Prescaler.BY_200, 100, true);
+        assertEquals(List.of("row 2: " + fast), Check.of(once(first, second, counts(1), stop)),
+                "the prescaler of the running effect");
+        assertEquals(List.of("row 2: " + fast), Check.of(once(
+                starts(Register.R8, wide, Prescaler.BY_200, 100, false),
+                starts(Register.R8, SQUARE, Prescaler.BY_4, 100, true), counts(1), stop)),
+                "the prescaler that the timer keeps");
+        Row faster = on(change(Optional.of(Prescaler.BY_4), OptionalInt.empty(), Map.of(),
+                Optional.empty(), false, false));
+        assertEquals(List.of("row 4: " + fast), Check.of(once(
+                starts(Register.R8, wide, Prescaler.BY_200, 100, false),
+                starts(Register.R8, SQUARE, Prescaler.BY_200, 1, true), counts(100),
+                Tunes.EMPTY, faster, stop)), "the count that the switch sets");
+        // each of these ends what the deferred start began
+        Row again = starts(Register.R8, SQUARE, Prescaler.BY_200, 100, false);
+        assertEquals(List.of(), Check.of(once(first, second, again, counts(1), stop)),
+                "a start that is not deferred");
+        assertEquals(List.of(), Check.of(once(first, second, stop, second, counts(1), stop)),
+                "a stop, and a deferred start on an idle timer");
+        assertEquals(List.of(), Check.of(once(claiming(first, Set.of(Timer.A), Set.of()),
+                claiming(second, Set.of(), Set.of(Timer.A)),
+                claiming(second, Set.of(Timer.A), Set.of()), counts(1), stop)), "a restore");
+        // the deferred start of the last row can wait in the loop too
+        assertEquals(List.of("row 1, after the wrap: " + fast), Check.of(looping(List.of(again,
+                counts(1), on(Tunes.bend(Prescaler.BY_4, 100)), second))), "the loop");
+    }
+
+    /** Rule 4 is about the start row of an effect, which is the first row
+     *  after the switch for a deferred start (SPEC.md 6.2(e)). */
+    @Test
+    void aDeferredCopyFromFrameIsCheckedAtTheSwitch() {
+        Source wave = Tunes.repeating("wave", List.of(15, 0, 15, 0, 15, 0, 15, 0, 15, 0, 15, 0,
+                15, 0, 15, 0), 0);
+        Row[] rows = new Row[12];
+        java.util.Arrays.fill(rows, Tunes.EMPTY);
+        rows[0] = starts(Register.R9, wave, Prescaler.BY_200, 100, false);
+        rows[1] = on(Lists.copying(Tunes.setting(Register.R8), Prescaler.BY_200, 100, true, true,
+                true, Map.of(), new Cut(0, 0)));
+        assertEquals(List.of("row 8: Timer A starts copy from frame on setR8 before a row sets"
+                + " R8: its frame value is 0" + RECKONED), Check.writing(once(rows)));
+        rows[3] = Tunes.row(Map.of(Register.R8, 12));
+        assertEquals(List.of(), Check.writing(once(rows)), "a row before the switch sets R8");
+    }
+
+    /** The estimate for a deferred start uses the rate kept after the row of
+     *  the start, and not after the switch (SPEC.md 6.4). */
+    @Test
+    void theReckoningOfADeferredStartReadsTheRateOfItsRow() {
+        Row[] rows = new Row[12];
+        java.util.Arrays.fill(rows, Tunes.EMPTY);
+        rows[0] = starts(Register.R9, SQUARE, Prescaler.BY_200, 250, false);
+        rows[1] = starts(Register.R8, Tunes.once("once", java.util.Collections.nCopies(20, 15)),
+                Prescaler.BY_200, 250, true);
+        rows[2] = counts(20);
+        rows[9] = Tunes.row(Map.of(Register.R8, 12));
+        assertEquals(List.of("row 9: Timer A runs on R8, and this row sets it" + RECKONED),
+                Check.writing(once(rows)));
+    }
+
     /** A tune with these rows, at 50 Hz, which repeats to row 1. */
     private static Tune looping(List<Row> rows) {
         return Lists.tune("", "", "", 50, Tunes.repeating(rows, 1));

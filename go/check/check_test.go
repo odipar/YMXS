@@ -1240,6 +1240,90 @@ func TestTheRowsOfTheLoopAreCheckedWithTheValuesKeptAcrossTheWrap(t *testing.T) 
 		"row 2: R8 is 0 to 31, and this row sets it to 40", owner})
 }
 
+// begins returns a row that starts the source on Timer A with every field and
+// both resets.
+func begins(register ymxs.Register, one ymxs.Source, by ymxs.Prescaler, count int,
+	deferred bool) ymxs.Row {
+	return on(start(ymxs.Setting(register), one, ymxs.Retune(by, count, true, true),
+		deferred, nil))
+}
+
+// counts returns a row that changes the count on Timer A alone.
+func counts(count int) ymxs.Row {
+	return on(ymxs.Change{Count: &count})
+}
+
+// After a deferred start the effect before it has the earlier values up to the
+// switch, and the switch sets those of the start. The row of the switch is an
+// estimate, so the rate of a change is the highest one that these values have
+// (SPEC.md 1.11). The tunes and the lines are those of the Java CheckTest.
+func TestTheRateOfAChangeAfterADeferredStartIsTheHighestOne(t *testing.T) {
+	const fast = "Timer A: a rate of 614400 ticks a second: a 68000 at 8 MHz enters an" +
+		" interrupt and leaves it in 64 cycles, so 125000 a second is every cycle it has"
+	long := ymxs.RepeatingSource("long", slices.Repeat([]int{1}, 1000), 0)
+	stop, by4 := on(ymxs.Stop{}), ymxs.By4
+	first := begins(ymxs.R8, long, ymxs.By4, 100, false)
+	second := begins(ymxs.R8, wave, ymxs.By200, 100, true)
+	again := begins(ymxs.R8, wave, ymxs.By200, 100, false)
+	for _, one := range []struct {
+		named string
+		rows  []ymxs.Row
+		want  []string
+	}{
+		{"the prescaler of the running effect", []ymxs.Row{first, second, counts(1), stop},
+			[]string{"row 2: " + fast}},
+		{"the prescaler that the timer keeps", []ymxs.Row{
+			begins(ymxs.R8, long, ymxs.By200, 100, false),
+			begins(ymxs.R8, wave, ymxs.By4, 100, true), counts(1), stop},
+			[]string{"row 2: " + fast}},
+		{"the count that the switch sets", []ymxs.Row{
+			begins(ymxs.R8, long, ymxs.By200, 100, false),
+			begins(ymxs.R8, wave, ymxs.By200, 1, true), counts(100), {},
+			on(ymxs.Change{Prescaler: &by4}), stop}, []string{"row 4: " + fast}},
+		{"a start that is not deferred", []ymxs.Row{first, second, again, counts(1), stop},
+			nil},
+		{"a stop, and a deferred start on an idle timer",
+			[]ymxs.Row{first, second, stop, second, counts(1), stop}, nil},
+		{"a restore", []ymxs.Row{claiming(first, []ymxs.Timer{ymxs.TimerA}, nil),
+			claiming(second, nil, []ymxs.Timer{ymxs.TimerA}),
+			claiming(second, []ymxs.Timer{ymxs.TimerA}, nil), counts(1), stop}, nil},
+	} {
+		lines(t, one.named, check.Tune(playedOnce(one.rows...)), one.want)
+	}
+	// the deferred start of the last row can wait in the loop too
+	lines(t, "the loop", check.Tune(repeating([]ymxs.Row{again, counts(1),
+		on(ymxs.Bend(ymxs.By4, 100)), second}, 50, 1)),
+		[]string{"row 1, after the wrap: " + fast})
+}
+
+// Rule 4 is about the start row of an effect, which is the first row after the
+// switch for a deferred start (SPEC.md 6.2(e)).
+func TestADeferredCopyFromFrameIsCheckedAtTheSwitch(t *testing.T) {
+	long := ymxs.RepeatingSource("wave", slices.Repeat([]int{15, 0}, 8), 0)
+	rows := make([]ymxs.Row, 12)
+	rows[0] = begins(ymxs.R9, long, ymxs.By200, 100, false)
+	rows[1] = on(ymxs.Starting(ymxs.Frame, ymxs.Setting(ymxs.R8), ymxs.By200, 100, true, true,
+		true, nil, ymxs.Cut{}))
+	lines(t, "no row sets R8", check.Writing(playedOnce(rows...)), []string{
+		"row 8: Timer A starts copy from frame on setR8 before a row sets R8: its frame" +
+			" value is 0" + reckoned})
+	rows[3] = setting(ymxs.R8, 12)
+	lines(t, "a row before the switch sets R8", check.Writing(playedOnce(rows...)), nil)
+}
+
+// The estimate for a deferred start uses the rate kept after the row of the
+// start, and not after the switch (SPEC.md 6.4).
+func TestTheReckoningOfADeferredStartReadsTheRateOfItsRow(t *testing.T) {
+	rows := make([]ymxs.Row, 12)
+	rows[0] = begins(ymxs.R9, wave, ymxs.By200, 250, false)
+	rows[1] = begins(ymxs.R8, ymxs.OnceSource("once", slices.Repeat([]int{15}, 20)),
+		ymxs.By200, 250, true)
+	rows[2] = counts(20)
+	rows[9] = setting(ymxs.R8, 12)
+	lines(t, "a change after the start", check.Writing(playedOnce(rows...)), []string{
+		"row 9: Timer A runs on R8, and this row sets it" + reckoned})
+}
+
 // ----------------------------------------------------- cuts, SPEC.md 3.7
 
 // cut returns a start of the source on setR8 on Timer A with this cut,

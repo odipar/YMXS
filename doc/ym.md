@@ -98,7 +98,7 @@ that member is of level 0, with these fields.
 | 1 | Sum of bytes 2 through Hdr + 1 modulo 256 |
 | 2 to 6 | Method |
 | 7 to 10 | Packed size, least significant byte first |
-| 11 to 14 | Unpacked size, least significant byte first |
+| 11 to 14 | Unpacked size, least significant byte first, at most 67,108,864 |
 | 20 | Level, 0 |
 
 The data starts at Hdr + 2, and unpacks to the number of bytes in the
@@ -108,8 +108,9 @@ header. Two methods are supported.
   the input is an error (3.1).
 - `-lh5-` has a dictionary of 8,192 bytes and matches of 3 to 256 bytes.
   Each Huffman block starts with a 16-bit count of its codes and three
-  tables of code lengths, of 19, 510 and 14 symbols. The codes of a table
-  fill the 16-bit code space exactly, or all its lengths are 0 (3.1).
+  tables of code lengths, of 19, 510 and 14 symbols. A count of 0 is an
+  error (3.1). The codes of a table fill the 16-bit code space exactly, or
+  all its lengths are 0 (3.1).
 
 **2.6 YM3** has only registers. After the four bytes of the format, F
 bytes are for R0, F for R1, and so on up to R13, each in frame order. A
@@ -153,8 +154,9 @@ the size of the frames come last, in that order.
 | `LHA header level N; YM archives use level 0` | Byte 20 is N ≠ 0 |
 | `LHA header checksum mismatch` | Incorrect sum (2.5) |
 | `LHA member is truncated` | Packed size negative or larger than remaining input, stored member's unpacked size exceeds remaining input, or the codes of an `-lh5-` member end before its unpacked size |
-| `LHA code table is damaged` | A code-length table of an `-lh5-` member with more symbols than 2.5 allows, a length above 16 or codes that do not fill the code space |
+| `LHA code table is damaged` | A code-length table of an `-lh5-` member with more symbols than 2.5 allows, a length above 16 or codes that do not fill the code space, or a block with a count of 0 |
 | `LHA member claims a negative size` | Negative unpacked size |
+| `LHA member unpacks to N bytes, and a dump has at most 67108864` | Unpacked size N above 67,108,864 |
 | `unsupported LHA method <method>` | Method other than `-lh0-` or `-lh5-` |
 
 ---

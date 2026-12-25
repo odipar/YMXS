@@ -70,6 +70,9 @@ var (
 	errTable     = errors.New("LHA code table is damaged")
 )
 
+// mostBytes is the most bytes of an unpacked dump (ym.md 2.5).
+const mostBytes = 1 << 26
+
 // Unpack returns the first file of the archive, unpacked. The error has the
 // reason where the archive is damaged or has another method.
 func Unpack(archive []byte) ([]byte, error) {
@@ -101,6 +104,10 @@ func Unpack(archive []byte) ([]byte, error) {
 	if originalSize < 0 {
 		return nil, errors.New("LHA member claims a negative size")
 	}
+	if originalSize > mostBytes {
+		return nil, fmt.Errorf("LHA member unpacks to %d bytes, and a dump has at most %d",
+			originalSize, mostBytes)
+	}
 
 	method := string(archive[2:7])
 	if method == "-lh0-" { // not compressed
@@ -128,7 +135,7 @@ func little32(data []byte, at int) int {
 // -------------------------------------------------------------- inflate
 
 // inflate unpacks the file. The result grows in steps, since the size is a
-// field of the archive, and in a damaged one it can be 2 GB.
+// field of the archive, and in a damaged one it can be 64 MB.
 func (l *lha) inflate(originalSize int) ([]byte, error) {
 	var result []byte
 	slice := make([]byte, dicsiz)
@@ -422,6 +429,13 @@ func (l *lha) readCLen() error {
 func (l *lha) decodeC() (int, error) {
 	if l.blocksize == 0 {
 		l.blocksize = l.getbits(16)
+		if l.blocksize == 0 {
+			// past the end of the file every bit reads as 0
+			if l.dry > bitbufsiz/8 {
+				return 0, errTruncated
+			}
+			return 0, errTable
+		}
 		if err := l.readPtLen(nt, tbit, 3); err != nil {
 			return 0, err
 		}

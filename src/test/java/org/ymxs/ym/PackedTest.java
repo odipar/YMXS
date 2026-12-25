@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Text;
@@ -76,6 +77,17 @@ final class PackedTest {
         }
         assertTrue(tables > 10, tables + " damaged tables; the check is asleep");
         assertTrue(ends > 0, ends + " short members; the check is asleep");
+    }
+
+    /** The end of an archive with zeros in place of its bytes, as after a
+     *  download that was broken off, can have a block of 0 codes. */
+    @Test
+    void aBlockOfNoCodesIsAnErrorOfTheArchive() throws IOException {
+        byte[] archive = Files.readAllBytes(PACKED);
+        Arrays.fill(archive, archive.length - 42, archive.length, (byte) 0);
+        IllegalArgumentException no = assertThrows(IllegalArgumentException.class,
+                () -> Lha.unpack(archive));
+        assertEquals("LHA code table is damaged", no.getMessage());
     }
 
     @Test

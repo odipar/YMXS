@@ -115,7 +115,13 @@ func stored(dump []byte) []byte {
 }
 
 func declaring(dump []byte, unpacked uint32) []byte {
-	header := []byte("-lh0-")
+	return member("-lh0-", dump, unpacked)
+}
+
+// member returns an LHA archive of level 0 with the packed data in it, and
+// this method and unpacked size in its header.
+func member(method string, dump []byte, unpacked uint32) []byte {
+	header := []byte(method)
 	header = binary.LittleEndian.AppendUint32(header, uint32(len(dump)))
 	header = binary.LittleEndian.AppendUint32(header, unpacked)
 	header = append(header, 0, 0, 0, 0, 0x20, 0, 4)
@@ -297,6 +303,9 @@ func inputs(t *testing.T) map[string][]byte {
 		"lh1.ym":             with(archive, 1, archive[1]+1, '-', 'l', 'h', '1'),
 		"lh0-level-1.ym":     with(archive, 20, 1),
 		"lh0-text.ym":        stored([]byte("not a dump")),
+		// a block of 0 codes whose code lengths are all 0
+		"lh5-no-codes.ym": member("-lh5-", []byte{0, 0, 0, 0, 0x1F, 0xD0, 0}, 1000),
+		"lh5-most.ym":     member("-lh5-", []byte{0, 0, 0, 0, 0x1F, 0xD0, 0}, 1<<31-1),
 		// the first code table has 31 lengths, and at most 19 are allowed
 		"lh5-table.ym": with(packed, int(packed[0])+4, 0xFF),
 		// the size field is 1,000 bytes, and the file has 153

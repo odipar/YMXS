@@ -53,6 +53,9 @@ public final class Lha {
     private int matchLeft;
     private int matchAt;
 
+    /** The most bytes of an unpacked dump (ym.md 2.5). */
+    private static final int MOST_BYTES = 1 << 26;
+
     private Lha(byte[] source, int from, int size) {
         this.source = source;
         this.sourceAt = from;
@@ -105,6 +108,10 @@ public final class Lha {
         if (originalSize < 0) {
             throw new IllegalArgumentException("LHA member claims a negative size");
         }
+        if (originalSize > MOST_BYTES) {
+            throw new IllegalArgumentException("LHA member unpacks to " + originalSize
+                    + " bytes, and a dump has at most " + MOST_BYTES);
+        }
 
         String method = new String(archive, 2, 5,
                 java.nio.charset.StandardCharsets.US_ASCII);
@@ -142,7 +149,7 @@ public final class Lha {
     }
 
     /** Unpacks the file. The result grows in steps, since the size is a field
-     *  of the archive, and in a damaged one it can be 2 GB. */
+     *  of the archive, and in a damaged one it can be 64 MB. */
     private byte[] inflate(int originalSize) {
         ByteArrayOutputStream result = new ByteArrayOutputStream();
         byte[] slice = new byte[DICSIZ];
@@ -396,6 +403,10 @@ public final class Lha {
     private int decodeC() {
         if (blocksize == 0) {
             blocksize = getbits(16);
+            if (blocksize == 0) {
+                // past the end of the file every bit reads as 0
+                throw dry > BITBUFSIZ / 8 ? truncated() : damaged();
+            }
             readPtLen(NT, TBIT, 3);
             readCLen();
             readPtLen(NP, PBIT, -1);

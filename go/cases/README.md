@@ -74,6 +74,8 @@ has changed since.
 | A dump with a silent tone or silent noise, as most cases have | Through 0.18.0 | Rows that set its period | Rows without it (ym.md 6.6) |
 | A YM5 or YM6 dump with samples of linear sound | Through 0.19.1 | The high four bits of each byte as its level | The nearest level (ym.md 2.2) |
 | A YM3b dump with a loop frame above 0 | Through 0.19.1 | Repeat at row 0, and a remark with a wrong loop frame | Repeat at the loop frame (ym.md 2.6) |
+| An `-lh5-` archive with a block of 0 codes | Through 0.19.2 | A wrong tune, or an error of the format | Exit 1 with a line |
+| An `-lh5-` archive that declares 2 GB | Through 0.19.2 | Up to 2 GB unpacked, and an error of the format or the memory | Exit 1 with a line |
 | A dump with two effects on one register | Through 0.19.2 | Two timers that write it in turn | One timer (ym.md 7.3) |
 | A recording across the last row | Through 0.19.2 | No count of the cut | The count (ym.md 7.6) |
 

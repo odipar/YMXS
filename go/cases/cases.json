@@ -92,5 +92,7 @@
 {"name": "an archive with a wrong checksum", "input": "lh0-checksum.ym", "args": [], "exit": 1, "output": "", "report": "ym-to-ymxs: this is an archive with a dump inside, and it does not unpack: LHA header checksum mismatch"},
 {"name": "an archive of another method", "input": "lh1.ym", "args": [], "exit": 1, "output": "", "report": "ym-to-ymxs: this is an archive with a dump inside, and it does not unpack: unsupported LHA method -lh1-"},
 {"name": "an archive of another level", "input": "lh0-level-1.ym", "args": [], "exit": 1, "output": "", "report": "ym-to-ymxs: this is an archive with a dump inside, and it does not unpack: LHA header level 1; YM archives use level 0"},
+{"name": "an archive with a block of 0 codes", "input": "lh5-no-codes.ym", "args": [], "exit": 1, "output": "", "report": "ym-to-ymxs: this is an archive with a dump inside, and it does not unpack: LHA code table is damaged"},
+{"name": "an archive with an unpacked size of 2 GB", "input": "lh5-most.ym", "args": [], "exit": 1, "output": "", "report": "ym-to-ymxs: this is an archive with a dump inside, and it does not unpack: LHA member unpacks to 2147483647 bytes, and a dump has at most 67108864"},
 {"name": "an archive of a text", "input": "lh0-text.ym", "args": [], "exit": 1, "output": "", "report": "ym-to-ymxs: not a YM3!, YM3b, YM5! or YM6! dump: it opens with \"not \""}
 ]

@@ -42,6 +42,19 @@ func TestAPackedDumpReadsToTheTuneTheDocumentsRecord(t *testing.T) {
 	}
 }
 
+// The end of an archive with zeros in place of its bytes, as after a download
+// that was broken off, can have a block of 0 codes (ym.md 3.1).
+func TestABlockOfNoCodesIsAnErrorOfTheArchive(t *testing.T) {
+	packed, err := os.ReadFile("../../src/test/resources/packed.ym")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(packed[len(packed)-42:])
+	if _, err := ym.Unpack(packed); err == nil || err.Error() != "LHA code table is damaged" {
+		t.Errorf("the archive unpacks with the error %v", err)
+	}
+}
+
 func TestWhatIsNotADumpIsRefused(t *testing.T) {
 	for _, said := range []string{"", "nope", "YM4!LeOnArD!"} {
 		if _, err := ym.Read([]byte(said)); err == nil {

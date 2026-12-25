@@ -501,6 +501,10 @@ public final class Tunes {
      * pass and in the loop, where the timer has the values of the last row. A
      * change on the repeat row always has its prescaler and count, since rule
      * 1(d) reads them there.
+     *
+     * <p>From a deferred start up to the next start that is not deferred, or
+     * the next stop, a change stays as it is, because the running effect can
+     * have other values than the timer keeps (SPEC.md 3.5.5).
      */
     public static Tune lean(Tune tune) {
         List<Row> rows = tune.table().rows();
@@ -513,6 +517,13 @@ public final class Tunes {
             none.put(timer, Kept.NONE);
         }
         Map<Timer, Kept> again = rows.isEmpty() ? none : new EnumMap<>(first.getLast());
+        // the timers with a deferred start before the row, on the first pass
+        // and in the loop
+        Set<Timer> waits = EnumSet.noneOf(Timer.class);
+        Set<Timer> waitsAgain = EnumSet.noneOf(Timer.class);
+        for (Row row : rows) {
+            row.operations().forEach((timer, one) -> wait(waitsAgain, timer, one));
+        }
         List<Row> out = new ArrayList<>();
         for (int n = 0; n < rows.size(); n++) {
             Row row = rows.get(n);
@@ -521,18 +532,33 @@ public final class Tunes {
             for (Map.Entry<Timer, Operation> one : row.operations().entrySet()) {
                 Kept once = before.getOrDefault(one.getKey(), Kept.NONE);
                 Kept twice = n >= loop ? again.getOrDefault(one.getKey(), Kept.NONE) : once;
-                Operation lean = lean(tune, one.getValue(), once, twice, n == loop);
+                boolean other = waits.contains(one.getKey())
+                        || n >= loop && waitsAgain.contains(one.getKey());
+                Operation lean = other && one.getValue() instanceof Change ? one.getValue()
+                        : lean(tune, one.getValue(), once, twice, n == loop);
                 if (lean != null) {
                     operations.put(one.getKey(), lean);
                 }
+                wait(waits, one.getKey(), one.getValue());
                 if (n >= loop) {
                     again.put(one.getKey(), twice.after(one.getValue()));
+                    wait(waitsAgain, one.getKey(), one.getValue());
                 }
             }
             out.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps(),
                     row.claims(), row.restores()));
         }
         return with(tune, out);
+    }
+
+    /** Adds {@code timer} to {@code waits} at a deferred start, and removes it
+     *  at another start or a stop. */
+    private static void wait(Set<Timer> waits, Timer timer, Operation operation) {
+        if (operation instanceof Start start && start.deferred()) {
+            waits.add(timer);
+        } else if (!(operation instanceof Change)) {
+            waits.remove(timer);
+        }
     }
 
     /** The tune with other rows, and the same repeat row. */

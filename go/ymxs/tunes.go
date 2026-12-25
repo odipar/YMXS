@@ -2,6 +2,7 @@ package ymxs
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -541,8 +542,15 @@ func (k Kept) After(operation Operation) Kept {
 // pass through the rows (SPEC.md 1.7). A timer that is not in an entry has
 // KeptNone.
 func KeptAfter(rows []Row) []map[Timer]Kept {
+	return KeptFrom(nil, rows)
+}
+
+// KeptFrom is KeptAfter for timers that have the values of before when the
+// first of these rows is read, such as the repeat row after the last row.
+func KeptFrom(before map[Timer]Kept, rows []Row) []map[Timer]Kept {
 	out := make([]map[Timer]Kept, len(rows))
 	now := map[Timer]Kept{}
+	maps.Copy(now, before)
 	for at, row := range rows {
 		for _, one := range Operations(row) {
 			now[one.Timer] = now[one.Timer].After(one.Operation)

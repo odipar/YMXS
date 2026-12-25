@@ -468,11 +468,19 @@ public final class Tunes {
     /** The values of every timer after each row, on the first pass through
      *  the rows (SPEC.md 1.7). */
     public static List<Map<Timer, Kept>> kept(List<Row> rows) {
-        List<Map<Timer, Kept>> out = new ArrayList<>();
-        Map<Timer, Kept> now = new EnumMap<>(Timer.class);
+        Map<Timer, Kept> none = new EnumMap<>(Timer.class);
         for (Timer timer : Timer.values()) {
-            now.put(timer, Kept.NONE);
+            none.put(timer, Kept.NONE);
         }
+        return kept(none, rows);
+    }
+
+    /** The values of every timer after each row, where the timers have those
+     *  of {@code before} when the first of these rows is read, such as the
+     *  repeat row after the last row. */
+    static List<Map<Timer, Kept>> kept(Map<Timer, Kept> before, List<Row> rows) {
+        List<Map<Timer, Kept>> out = new ArrayList<>();
+        Map<Timer, Kept> now = new EnumMap<>(before);
         for (Row row : rows) {
             for (Map.Entry<Timer, Operation> one : row.operations().entrySet()) {
                 now.put(one.getKey(), now.getOrDefault(one.getKey(), Kept.NONE)

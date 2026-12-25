@@ -1336,6 +1336,85 @@ final class CheckTest {
                 sets)));
     }
 
+    /** A start of {@code source} on Timer A with the fields of {@code
+     *  change}, and with the target that the timer keeps. */
+    private static Row follows(Source source, Change change) {
+        return on(new Start(Lists.source(source), Optional.empty(), false, change));
+    }
+
+    /** A start of {@code source} on {@code target} on Timer A, with both
+     *  resets and with the other fields that the timer keeps. */
+    private static Row follows(Source source, Target target) {
+        return on(new Start(Lists.source(source), Optional.of(target), false,
+                resets(true, true)));
+    }
+
+    /**
+     * After the wrap a row that leaves a field out has the value that a later
+     * row of the loop has set. The rows of the loop are therefore checked
+     * again, with the values kept across the wrap. An error there has the row
+     * of the tune and "after the wrap" (SPEC.md 1.11, 1.12).
+     */
+    @Test
+    void theRowsOfTheLoopAreCheckedWithTheValuesKeptAcrossTheWrap() {
+        Source low = Tunes.repeating("low", List.of(3, 0), 0);
+        Source pair = new Source("pair", Tunes.repeating(
+                List.of(List.of(1, 2), List.of(3, 4)), 0));
+        Transformation four = transformation("four", key -> 5 * key, 4);
+        Row started = bare(SQUARE, Tunes.retune(Prescaler.BY_200, 100, true, true));
+        List<Row> rate = List.of(
+                bare(SQUARE, Tunes.retune(Prescaler.BY_200, 1, true, true)),
+                on(change(Optional.empty(), OptionalInt.of(1), Map.of(), Optional.empty(),
+                        false, false)),
+                on(Tunes.bend(Prescaler.BY_4, 100)));
+        // the last row sets the prescaler back, so row 1 has 200 in the loop too
+        List<Row> back = new ArrayList<>(rate);
+        back.add(on(change(Optional.of(Prescaler.BY_200), OptionalInt.empty(), Map.of(),
+                Optional.empty(), false, false)));
+        List<Row> width = List.of(started, follows(SQUARE, resets(true, true)),
+                follows(pair, new YMXS.SetTone(YMXS.Voice.A, false)));
+        List<Row> key = List.of(started, follows(SQUARE, resets(true, true)),
+                follows(low, change(Optional.empty(), OptionalInt.empty(),
+                        Lists.through(Register.R8, four), Optional.empty(), true, true)));
+        List<Row> change = List.of(started, follows(SQUARE, resets(true, true)),
+                on(Tunes.remap(Lists.through(Register.R9, four))),
+                follows(low, Tunes.setting(Register.R9)),
+                on(Tunes.remap(Map.of(Register.R9, Tunes.IDENTITY))));
+        String fast = "row 1, after the wrap: Timer A: a rate of 614400 ticks a second: a"
+                + " 68000 at 8 MHz enters an interrupt and leaves it in 64 cycles, so 125000 a"
+                + " second is every cycle it has";
+        assertEquals(List.of(fast), Check.of(looping(rate)), "the rate of a change");
+        assertEquals(List.of("row 1, after the wrap: Timer A: a source of 1 values a row on"
+                + " setToneA, which reads 2"), Check.of(looping(width)), "the target of a start");
+        assertEquals(List.of("row 1, after the wrap: Timer A: a source on setR8 whose row 0 is"
+                + " 15, and a key is 0 to 3"), Check.of(looping(key)), "the mapping of a start");
+        assertEquals(List.of("row 2, after the wrap: Timer A: start of row 1: a source on"
+                + " setR9 whose row 0 is 15, and a key is 0 to 3"), Check.of(looping(change)),
+                "the start that a change is checked against");
+        assertEquals(List.of(), Check.of(looping(back)), "a loop that sets the prescaler back");
+        for (List<Row> rows : List.of(rate, width, key, change, back)) {
+            assertEquals(List.of(), Check.of(Lists.tune("", "", "", 50, Tunes.once(rows))),
+                    "a tune that plays once has no loop");
+        }
+
+        // a claim in the loop, which has a line about the owner after the others
+        String owner = "the tune has Timer D after the last row, and the host before the"
+                + " repeat row";
+        assertEquals(List.of(fast, owner), Check.of(looping(List.of(rate.get(0), rate.get(1),
+                claiming(rate.get(2), Set.of(Timer.D), Set.of())))), "a claim in the loop");
+        // with an error in the first pass the loop is not checked
+        Row loud = new Row(Map.of(Register.R8, 40), rate.get(2).operations(), Set.of(),
+                Map.of(), Set.of(Timer.D), Set.of());
+        assertEquals(List.of("row 2: R8 is 0 to 31, and this row sets it to 40", owner),
+                Check.of(looping(List.of(rate.get(0), rate.get(1), loud))),
+                "an error in the first pass");
+    }
+
+    /** A tune with these rows, at 50 Hz, which repeats to row 1. */
+    private static Tune looping(List<Row> rows) {
+        return Lists.tune("", "", "", 50, Tunes.repeating(rows, 1));
+    }
+
     // ----------------------------------------------------- cuts, SPEC.md 3.7
 
     /** A start of {@code source} on setR8 on Timer A with {@code cut}, this

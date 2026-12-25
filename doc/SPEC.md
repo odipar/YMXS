@@ -340,7 +340,9 @@ check reports the line of every condition that applies, in the order of
 The check follows the kept values and the owner of each timer from row 0
 (1.7, 1.10). A second claim or a second restore leaves the owner as it
 was. The rate of a timer is that of the prescaler and count kept after the
-row.
+row. For a tune that repeats and has no error so far, the check then goes
+through the rows of the loop, with the values kept across the wrap (4.5).
+A change is checked there against the starts with those values.
 
 - A start is checked with its source, its cut, and the target and parts
   kept after its row.
@@ -369,7 +371,11 @@ characters escaped.
    count, then entries outside 0 to 255 in key order.
 3. Visit rows in order. Prefix lines with `row N: `. Use the tune
    number for N in the tune prefix and row number here.
-4. For repeat rows in 0 to R - 1 check explicit timers A to D for
+4. For a repeat row in 0 to R - 1, and where steps 1 to 3 have no line,
+   visit the rows of the loop with the values kept across the wrap
+   (1.11). Prefix lines with `row N, after the wrap: `. Leave out step 4
+   of the row.
+5. For repeat rows in 0 to R - 1 check explicit timers A to D for
    ownership mismatch at wrap.
 
 **Per row**

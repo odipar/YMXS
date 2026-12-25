@@ -502,6 +502,7 @@ Default exit is 1. Field cases use `example.json` with `ymxs-check`
 | Source value `"x"`, `1.5` or `"x"` in a pair | `values` element |
 | `version`, `rows`, `rate` or either `repeat` outside 32 bits, or either `repeat` = -1 | json.md 8.1 or SPEC.md 1.11 |
 | Start source 5 without `target` | First field read (json.md 7.1 step 8, 8.2) |
+| Row of the loop without a prescaler, target or mapping part that a later row sets, also in CSV | Error with the value kept across the wrap, prefix `row N, after the wrap: ` (SPEC.md 1.12) |
 | Root, tune or source replaced by number, array, `null` or text | First value read (json.md 8.2) |
 | Writer containing LF | Convert to CSV and check 7.4 |
 

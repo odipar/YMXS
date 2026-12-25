@@ -56,11 +56,13 @@ of the source (SPEC.md 1.11).
 | the last row of the cut is outside 0 to R - 1 | `the source has R rows and the cut ends at row L` |
 | the last row of the cut is below its first row | `a cut of rows F to L: a cut ends at or after the row it begins at` |
 
-A `Change` is checked against every source that starts on its timer, also
-later in the tune. An F below 0 is reported once, as `a cut of rows F to
-L: a cut begins at row 0 or after it`, and so is an L below F. The other
-errors are reported for each source, with `start of row Z: ` before them,
-where Z is the row of its first start (SPEC.md 1.12).
+A `Change` is first checked without a source: an F below 0 is reported as
+`a cut of rows F to L: a cut begins at row 0 or after it`, and then an L
+below F as in the table. It is then checked against every source that
+starts on its timer, also later in the tune. The first two errors of the
+table are reported for each source, also for an F below 0, with `start of
+row Z: ` before them, where Z is the row of its first start (SPEC.md
+1.12).
 
 On the repeat row a `Change` of the cut alone leaves the effect of the
 pass before running, and has a warning (rule 1(d)).
@@ -94,11 +96,9 @@ selects a cut by its number, and a tick compares the place with the last
 row. The sources themselves stay as they are, so effects with different
 cuts share them.
 
-Two other designs were compared before the [change][change]. Issue 180 has
-the [sizes][sizes].
+Two other designs were compared before the [change][change].
 
 [index]: https://github.com/odipar/YMXR/blob/main/doc/SPEC.md#cut-index
-[sizes]: https://github.com/odipar/YMX/issues/180
 [change]: https://github.com/odipar/YMXR/pull/363
 
 - **A, copies.** Each cut is a copy of its rows, with a separate end
@@ -113,7 +113,7 @@ the [sizes][sizes].
 |---|---|---|---|
 | columns | 34 | 38 | 42 |
 | a tick of a source under a cut | marker test | a compare | a compare |
-| a wave table of 256 rows under 64 cuts | 16,384 bytes | 768 bytes | 256 bytes |
+| a wave table of 256 rows under 64 cuts of 32 rows | 2,048 bytes | 768 bytes | 256 bytes |
 | cuts a tune | 127 sources, cuts counted | 127 | one a start or a change |
 | rows a cut reaches | every row | every row | rows 0 to 127 |
 | the place of a change of the cut | the copy's numbering | the source's | the source's |

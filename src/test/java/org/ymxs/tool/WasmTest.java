@@ -182,6 +182,29 @@ final class WasmTest {
         }
     }
 
+    /** The Go tool and the module report a closed pipe (tools.md 3.5). */
+    @Test
+    void aClosedPipeIsReported() throws Exception {
+        PipeTest.closedPipe(built.resolve("ymxs-check").toString());
+        PipeTest.closedPipe("node", built.resolve("ymxs-node.mjs").toString(), "ymxs-check");
+    }
+
+    /** A directory as standard input is a failed read (tools.md 3.4). */
+    @Test
+    void aFailedReadIsReported() throws Exception {
+        for (String tool : TOOLS) {
+            for (List<String> call : List.of(List.of(built.resolve(tool).toString()),
+                    List.of("node", built.resolve("ymxs-node.mjs").toString(), tool))) {
+                List<String> whole = new ArrayList<>(List.of("sh", "-c", "exec \"$@\" < .", "sh"));
+                whole.addAll(call);
+                Ran ran = ran(new byte[0], whole);
+                assertEquals(2, ran.exit(), ran.said());
+                assertTrue(ran.said().startsWith(tool + ": cannot read standard input: "),
+                        ran.said());
+            }
+        }
+    }
+
     /** A first argument that is not the name of a tool is an error, and the
      *  line has the five names (tools.md 13.1). */
     @Test

@@ -566,11 +566,14 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 
 </details>
 
-**11.5 Where do the two differ?** In three places, all in reading JSON.
+**11.5 Where do the two differ?** In four places, all in reading the input.
 
 - **Invalid JSON.** After `this is not JSON: ` comes the message of the
   JSON parser, which is another one in each language. For `ymxs-merge`
   Java adds a line with the position (8.1).
+- **A failed read** (3.4). The message of the failure is another one in
+  each language, and Go has `read /dev/stdin: ` before it. `ymxs-node.mjs`
+  reports `read /dev/stdin: I/O error` for every failure.
 - **An unpaired escape**, such as `\ud800`. Java reads a lone UTF-16
   surrogate and writes it as `?`. Go reads U+FFFD. The difference shows on
   standard error, and in the output of `ymxs-json-to-csv` and

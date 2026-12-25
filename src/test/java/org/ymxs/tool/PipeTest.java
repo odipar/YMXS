@@ -258,4 +258,28 @@ final class PipeTest {
         assertEquals("ymxs-json-to-csv: a value with a line feed or a carriage return in"
                 + " it, which this form cannot write: two\\nlines\n", ran.said());
     }
+
+    /** A closed pipe is a failed write: one line, and exit code 2 (tools.md
+     *  3.5, 3.6). */
+    @Test
+    void aClosedPipeIsReported() throws Exception {
+        closedPipe("bin/ymxs-check");
+    }
+
+    /** Runs ymxs-check, and closes its output after one byte. The output is
+     *  larger than a pipe, so the tool is still in its write then. */
+    static void closedPipe(String... command) throws Exception {
+        List<String> whole = new ArrayList<>(List.of(command));
+        whole.add("-silent");
+        Path said = Files.createTempFile("said", ".txt");
+        Process ran = new ProcessBuilder(whole)
+                .redirectInput(Path.of("doc/tunes/hydrophobic.ymxs").toFile())
+                .redirectError(said.toFile()).start();
+        ran.getInputStream().read();
+        ran.getInputStream().close();
+        assertEquals(2, ran.waitFor(), Files.readString(said));
+        assertEquals(List.of("ymxs-check: cannot write standard output"),
+                Files.readAllLines(said).stream()
+                        .filter(line -> !line.contains(": warning: ")).toList());
+    }
 }

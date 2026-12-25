@@ -41,5 +41,9 @@ function standardInput() {
 const module = await WebAssembly.compile(readFileSync(new URL("./ymxs.wasm", import.meta.url)));
 const result = await run(module, tool, flags, standardInput,
   (chunk) => process.stderr.write(chunk));
-process.stdout.write(result.output);
 process.exitCode = result.exitCode;
+process.stdout.on("error", () => {
+  process.stderr.write(`${tool}: cannot write standard output\n`);
+  process.exitCode = 2;
+});
+process.stdout.write(result.output);

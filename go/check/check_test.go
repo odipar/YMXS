@@ -312,7 +312,7 @@ func prefixed(prefix string, said ...string) []string {
 // The errors of a transformation come before those of the rows, in the order
 // of the numbers, and each has the number and the name. The first is a wrong
 // number of entries, and then each wrong entry, in the order of the keys
-// (SPEC.md 1.9, 1.12 item 2.3).
+// (SPEC.md 1.9, 1.12, per tune, step 2).
 func TestTheErrorsOfATransformationComeBeforeTheRows(t *testing.T) {
 	none := ymxs.Transformation{Name: "none", Entries: []int{}}
 	long := wide("long", 15)
@@ -346,7 +346,7 @@ func TestTheErrorsOfATransformationComeBeforeTheRows(t *testing.T) {
 
 // With a transformation a source value is a key, from 0 to the last one
 // (SPEC.md 3.6.1, 3.6.5). A larger value is an error of a start, and of a
-// change of the mapping for each start on its timer (1.12 item 2.4.2). A
+// change of the mapping for each start on its timer (1.12, per timer). A
 // transformation with 0 or 257 entries has an error for that number, and its
 // keys are then not checked.
 func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
@@ -400,7 +400,7 @@ func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
 // from a row before that start and from one after it. Entry k of up is k +
 // 16, so value 1 becomes too large for R1, and value 2, which is 16, is past
 // the last key of V10. The lines are in the order of the rows, then of the
-// values, and begin with the row of the start (SPEC.md 1.12 item 2.4.2.5).
+// values, and begin with the row of the start (SPEC.md 1.12, per timer, step 6).
 // The start sets the identity for every register of its target. A change
 // before it therefore has no effect on the start, and the errors are those of
 // the change. The lines are those of the Java CheckTest.
@@ -427,7 +427,7 @@ func TestAKeyAboveTheLastKeyOfATableOf16EntriesIsAnErrorOfAChange(t *testing.T) 
 }
 
 // Two transformations are equal where they have the same name and the same
-// entries (SPEC.md 3.6.2). A table of 16 entries and one of 256 with the same
+// entries (SPEC.md 3.6.1). A table of 16 entries and one of 256 with the same
 // name are therefore two transformations, numbered in the order of first use
 // (1.9).
 func TestTablesOf16And256EntriesUnderOneNameAreTwoTransformations(t *testing.T) {
@@ -544,7 +544,7 @@ func level(named string, values []int) ymxs.Start {
 // Two sources with equal rows and different names are two sources (SPEC.md
 // 1.9). A change of the mapping is checked against each of them once, and the
 // lines begin with the row of the first start of that source with that target
-// and those parts (SPEC.md 1.12 item 2.4.2.5).
+// and those parts (SPEC.md 1.12, per timer, step 6).
 func TestAChangeAgainstTwoSourcesOfEqualRowsPrefixesTheRowOfEachStart(t *testing.T) {
 	rows := []ymxs.Row{
 		on(level("a", []int{16})),
@@ -1084,7 +1084,7 @@ func bare(one ymxs.Source, change ymxs.Change) ymxs.Row {
 // is an error where the timer does not keep one. The line of the prescaler
 // comes first, then that of the count. The values of a timer are read in row
 // order from row 0, so a change after the start is too late (SPEC.md 1.11,
-// 1.12 item 2.4.2.1). The lines are those of the Java CheckTest.
+// 1.12, per timer). The lines are those of the Java CheckTest.
 func TestAStartOfNoPrescalerOrNoCountWhereTheTimerKeepsNoneIsAnError(t *testing.T) {
 	prescaler := "row 0: Timer A: a start of no prescaler, and this timer keeps none"
 	count := "row 0: Timer A: a start of no count, and this timer keeps none"
@@ -1125,7 +1125,7 @@ func TestAChangeOfNoFieldAndNoResetIsAnError(t *testing.T) {
 // has after it. A change of only the count, to 1 with a prescaler of 4, makes
 // 614,400 ticks a second, which is an error. A later change of only the
 // mapping does not repeat that error. A count outside 0 to 255 is an error of
-// the count only (SPEC.md 1.11, 1.12 item 2.4.2).
+// the count only (SPEC.md 1.11, 1.12, per timer).
 func TestTheRateOfAChangeIsTheRateItsTimerKeeps(t *testing.T) {
 	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	rate := "row 1: Timer A: a rate of 614400 ticks a second: a 68000 at 8 MHz enters an" +

@@ -542,8 +542,8 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 | Transformation name with LF or CR | CSV export escapes the name (7.4). |
 | Version 6 without remap (6.8 in json.md) | Ignore `"x"` in an entry and `mapping`. Exit 0 (json.md 2.4). |
 | 0 or 257 entries | `the transformation has E entries` plus entry errors. Skip mapped-value checks. |
-| 1, 16, 255 or 256 entries | Valid sizes, values 0 to 255. Merging preserves two `half` tables of 16 and 256 entries (SPEC.md 3.6.2). |
-| Reverse order from json.md 6.9, 300 in one table or values above 255 in both | Number order, prefix `transformation F, NAME: ` (SPEC.md 1.12) |
+| 1, 16, 255 or 256 entries | Valid sizes, values 0 to 255. Merging preserves two `half` tables of 16 and 256 entries (SPEC.md 3.6.1). |
+| Reverse order from json.md 6.9, 300 in one table or values above 255 in both | Number order, prefix `transformation P, NAME: ` (SPEC.md 1.12) |
 | Keys 0, 1, 20 in 16 entries, entry 0 = 40 and 1 = 300 | Entry 1 first. At start report key 20 above 15 before 0 mapped to 40. At change use row order. |
 | Two named one-row sources of value 16 on R8 at rows 0 and 1, remap through 16 entries at row 2, restart first at row 3 | Key above 15 once per source. Prefixes `start of row 0: ` and `start of row 1: ` (SPEC.md 1.12). |
 
@@ -559,7 +559,7 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 
 **Both forms**
 
-- In `transformation F, NAME: ` and format errors, escape CR as `\r`
+- In `transformation P, NAME: ` and format errors, escape CR as `\r`
   in source and transformation names. JSON also escapes LF as `\n`,
   including the CSV export prefix. Each error occupies one line.
   CSV includes version 3 with that source name and a multi-value row.

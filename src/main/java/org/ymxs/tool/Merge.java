@@ -10,7 +10,7 @@ import org.ymxs.YMXS.Tune;
 /**
  * The tool {@code ymxs-merge}: reads several files on standard input, one
  * after another, and writes one with all their tunes, in the same order
- * (tools.md 6).
+ * (tools.md 8).
  *
  * <pre>
  *   cat one.json two.json | ymxs-merge &gt; both.json

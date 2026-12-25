@@ -86,11 +86,6 @@ func Ordered(values map[Register]int) []RegisterValue {
 	return out
 }
 
-// IsEmpty reports whether the row leaves every register and effect as it is.
-func IsEmpty(row Row) bool {
-	return len(row.Registers) == 0 && len(row.Operations) == 0
-}
-
 // -------------------------------------------------------------- a tune
 
 // Rows returns the rows of the tune.
@@ -734,7 +729,7 @@ func leanChange(change Change, once, twice Kept, atRepeat bool) Change {
 
 // TransformationEqual reports whether two transformations have the same name
 // and the same entries. With different names they are separate
-// transformations (SPEC.md 3.6.2).
+// transformations (SPEC.md 3.6.1).
 func TransformationEqual(a, b Transformation) bool {
 	return a.Name == b.Name && slices.Equal(a.Entries, b.Entries)
 }

@@ -451,7 +451,7 @@ func TestATuneThroughTransformationsCrossesToTheTablesAndBack(t *testing.T) {
 
 // A reader accepts any number of entries, also 0. One outside 1 to 256 is an
 // error of the structure, which the check reports with the number of the
-// transformation (csv.md 3.12, SPEC.md 1.11, 1.12 item 2.3).
+// transformation (csv.md 3.12, SPEC.md 1.11, 1.12, per tune, step 2).
 func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	for _, e := range []int{0, 16, 256, 257} {
 		multi := fade()

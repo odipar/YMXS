@@ -348,10 +348,9 @@ which errors are found. The first error of the form ends the reading
 | `registers` | Read `row` (0 to R - 1), filled registers and lengths as whole numbers. Require 1 for filled sync and even sync cells (3.7, 3.8). |
 | Names beginning `timer` | Save for step 6. |
 
-After the last block, visit each source in order and each row from 0.
-Report a width mismatch with N the width of row 0 and K the first
-different width (5.1). Then reject rows of two or three values in
-version 3.
+After the last block, visit each source in order and each row from 0. For
+each row report a width K other than the width N of row 0 (5.1), and then,
+in version 3, a row of two or three values.
 
 **Step 6.** Allow only `timerA` to `timerD`. Except in version 14 reject
 `claim`, then `restore`. Through version 14 then reject `claimRestore`.
@@ -486,7 +485,7 @@ it (2.4).
 **5.3** Step 9 of 4.1 reports every error of the structure (SPEC.md 1.11)
 in the order of SPEC.md 1.12. A file without a `tune` block is an empty
 multi. The line of a tune starts with `tune N: `, and an error of a source
-is reported at each of its starts. In `transformation F, NAME: `, F is the
+is reported at each of its starts. In `transformation P, NAME: `, P is the
 number in the list of the tune (3.11), after json.md 6.9 for a version up
 to 12.
 
@@ -552,6 +551,8 @@ in a JSON key, `a` to `c`, is V in a CSV column, `A` to `C`.
 | Length of `tunes` | `tunes` in `multi` (output only) |
 | `tunes[n - 1]` | Tune n and its blocks |
 | `title`, `composer`, `writer`, `rate`, `rows` | Same cells in `tune` |
+| `author` | Same cell in `tune`, the column is left out if absent or empty (3.4) |
+| `comments` | `comments` block, a row for each line, left out if absent or empty (3.4) |
 | Tune or source `repeat` | Same cell, empty for `null` |
 | `sources[n - 1]` | Source n with `name` and following `value` block |
 | `values[j]` | `value` at row j (3.6) |

@@ -474,7 +474,7 @@ func sourcesOf(at *members, version int) ([]ymxs.Source, error) {
 }
 
 // transformationsOf reads the transformations, each in the order of json.md
-// 7.1 step 7. This checks only that the entries are whole numbers. Their
+// 7.1 step 6. This checks only that the entries are whole numbers. Their
 // number and size are checked later, with the tune.
 func transformationsOf(at *members) ([]ymxs.Transformation, error) {
 	written, err := array(at, "transformations")

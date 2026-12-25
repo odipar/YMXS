@@ -591,11 +591,11 @@ Empty input is not JSON. For the registers, syncs, timers and mappings,
 **8.3** Step 12 of 7.1 reports every error of the structure (SPEC.md 1.11)
 in the order of SPEC.md 1.12. An empty `tunes` is an empty multi (2.3).
 The line of a tune starts with `tune N: `, and an error of a source is
-reported at each of its starts. In `transformation F, NAME: `, F is the
+reported at each of its starts. In `transformation P, NAME: `, P is the
 number in the list of the tune (3.4), after 6.9 for a version up to 12.
 
 **8.4** A tune that breaks a rule for writers can be read. The check
-reports it as a warning after the reading (SPEC.md 6.5, tools.md 5).
+reports it as a warning after the reading (SPEC.md 6.5, tools.md 6).
 
 ---
 

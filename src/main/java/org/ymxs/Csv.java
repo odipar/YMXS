@@ -36,7 +36,7 @@ import org.jspecify.annotations.Nullable;
  * Reads and writes a tune as CSV, for a spreadsheet (doc/csv.md).
  * {@link Text} does the same for JSON, and both have the same content.
  *
- * <p>A file consists of blocks. A line that begins with {@link #TABLE} is the
+ * <p>A file consists of blocks. A line that begins with {@code ###} is the
  * name of a block, the next line has the names of its columns, and each line
  * after that is a row.
  *
@@ -101,8 +101,6 @@ public final class Csv {
         for (Source source : tune.sources()) {
             table(out, "source", "name", "repeat");
             row(out, source.name(), repeat(source.table()));
-            // 3.6: the cells are row and value, and value2 and value3
-            // where the source has two or three values a row
             // 3.6: the cell is value where the source has one value a
             // row, and value1 to valueU where it has more
             List<Object> named = new ArrayList<>(List.of("value", "row"));
@@ -282,10 +280,10 @@ public final class Csv {
         row(out, Arrays.copyOfRange(named, 1, named.length));
     }
 
-    /** Writes one row. A cell is quoted where it has a comma, a quote, or
-     *  white space at its beginning or end. A row with one empty cell is
-     *  written as {@code ""}, since a reader skips an empty line (2.1, 2.5).
-     */
+    /** Writes one row. A cell is quoted where it has a comma or a quote,
+     *  starts with {@code #}, or starts or ends with white space. A row with
+     *  one empty cell is written as {@code ""}, since a reader skips an empty
+     *  line (2.1, 2.5). */
     private static void row(StringBuilder out, Object... cells) {
         for (int at = 0; at < cells.length; at++) {
             out.append(at > 0 ? "," : "").append(cell(String.valueOf(cells[at])));
@@ -993,7 +991,8 @@ public final class Csv {
         return said.substring(from, to);
     }
 
-    /** Whether a flag is set, up to version 12: 1 or 0. */
+    /** Whether a flag is set, up to version 12: 1 sets it, and any other
+     *  whole number is clear (3.10). */
     private static boolean flag(String said) {
         return number(said, "true or false") == 1;
     }

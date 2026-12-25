@@ -11,7 +11,7 @@ import org.ymxs.YMXS.Tune;
 /**
  * The tool {@code ymxs-check}: checks the tunes on standard input, and copies
  * the same text to standard output, so that it can be part of a pipe
- * (tools.md 5).
+ * (tools.md 6).
  *
  * <p>With an error, in the file or in a tune, a player cannot play the tune.
  * The output is then empty and the exit code 1, so that the rest of the pipe

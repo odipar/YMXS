@@ -62,7 +62,7 @@ ticks per second (3.3.1).
 | *Loop* | Frames from the repeat row through the last row (4.5) |
 | *Error of the structure* | A condition in 1.11 |
 | *Error of the form* | A condition in json.md 8.1 or csv.md 5.1 |
-| *Warning* | A breach of rule 1, 2, 3 or 4 (6.5) |
+| *Warning* | A breach of a rule of section 6 (6.5) |
 
 Other terms are defined where they are used: *copy from frame* and *frame
 value* in 3.8, *sync*, *step* and *sync length* in 3.9, *running*, *idle*
@@ -172,8 +172,10 @@ its number, from 1. An error in one tune is an error of the whole multi
 **1.3 A tune** has these parts.
 
 - The title, composer, writer and author are text for display. The
-  composer wrote the music and the author made the tune. The author is
-  empty where the tune has none.
+  composer wrote the music, the author made the tune, and the writer is
+  the program or person that produced the tune, for example `ym-to-ymxs`.
+  This field is not the role Writer. The author is empty where the tune
+  has none.
 - The comments are lines of text about the tune, separated by line feeds
   (U+000A). They may be empty too.
 - The rate is the number of host calls per second, from 1 to
@@ -310,7 +312,7 @@ check reports the line of every condition that applies, in the order of
 | `Start` with empty source | `the source has no rows: a clock reads one` |
 | `Start` source repeat X outside 0 to R - 1 | `the source has R rows and repeats to row X` |
 | `Start` source row J has V < 0 | `row J is V, and a register is 0 upward` |
-| `Start` source row J width W outside 1 to 3 | `row J has W values, and a row of a source has 1 to 3` |
+| `Start` source, first row J of a width W outside 1 to 3 | `row J has W values, and a row of a source has 1 to 3` |
 | `Start` source widths differ (W at row 0, Y at first mismatch) | `the source has rows of W and of Y values, and a source has one width` |
 | `Start` source width W ≠ kept target width U (3.2.1) | `a source of W values a row on setRn, which reads U` |
 | `Start` identity part i, row J value V > M (3.6.3) | `a source on setRn whose row J is V, and the target is 0 to M` |
@@ -374,7 +376,7 @@ characters escaped.
 
 1. Check rate, empty table, row count above 1,048,576, then repeat row.
 2. Visit transformations in number order (1.9). Prefix lines with
-   `transformation F, NAME: ` (number and escaped name). Check entry
+   `transformation P, NAME: ` (number and escaped name). Check entry
    count, then entries outside 0 to 255 in key order.
 3. Visit rows in order. Prefix lines with `row N: `. Use the tune
    number for N in the tune prefix and row number here.
@@ -770,10 +772,11 @@ effect, the frame writes the register itself again (6.2 d).
 
 **3.8.4 Checks.** For the checks of 1.11 and 1.12 the source has one row.
 The rows of the tune are visited in order, and in each row the registers
-of the target in target order. An error is reported on the row that sets
-the value. Through the identity every value fits, since it is in the range
-of the register already. Through a transformation, a key above the last
-key is an error, and so is an entry above the maximum of the register.
+of the target in target order. The prefix of the line has the row of the
+`Start` or `Change` (1.12), and its text has the row that sets the value.
+Through the identity every value fits, since it is in the range of the
+register already. Through a transformation, a key above the last key is an
+error, and so is an entry above the maximum of the register.
 
 **3.8.5 Uses (informative).** A sync buzzer uses `setR13`: each tick
 restarts the envelope with the shape that the tune set last (2.5). With a
@@ -831,7 +834,7 @@ exceed the count, so the wave does not flip again. Counting continues from
 the resulting value at the new period.
 
 Note: on an STE the CPU clock runs at 4.0053 times the chip clock. Thus 32
-CPU cycles span 7.98 chip cycles. For about 0.27n% of initial phases, the
+CPU cycles span 7.99 chip cycles. For about 0.27n% of initial phases, the
 64n CPU cycles between writes 1 and 3 span only 2n - 1 steps, all after
 write 2. The wave then flips n times if the count at write 1 was at least
 1, or n - 1 times if it was 0. The earlier YMXS 0.13.1 sync used n steps
@@ -947,7 +950,7 @@ rule 3, except at the repeat row (3(a)). On a timer of the tune, a `Start`
 or `Change` updates the kept values at its frame (1.7).
 
 **Stop.** The timer stops, its source is disconnected and any pending
-start is dropped. The place stays as it is (3.4.3). The timer is then idle
+start is dropped. The place stays as it is (3.4.2). The timer is then idle
 until a `Start`.
 
 **A deferred start on a running timer.** The start becomes the pending
@@ -1086,7 +1089,8 @@ ticks of a tune with warnings are those of sections 4 and 5.
   value after the effect (6.2 d).
 - 1(b) Where another effect starts on that register on the stop row, the
   row leaves the register alone too.
-- 1(c) R13 is exempt: a frame can restart the envelope while ticks do.
+- 1(c) R13 is exempt from 1(a) and 1(b): a frame can restart the envelope
+  while ticks do. Rule 1(d) is also about an effect on R13.
 - 1(d) Rule 1(a) also applies across the wrap (4.5). An effect that still
   runs there needs an operation on the repeat row: a `Stop` (3(a)), a
   `Start`, or a `Change` with a prescaler, a count or `timerReset`. Any
@@ -1124,8 +1128,8 @@ pass.
 **Rule 5. A row leaves the period of a silent tone alone.**
 
 - 5(a) The tone of a voice is *silent* where its bit in R7 is set (2.4) or
-  its volume register is 0 (2.3). The noise is silent where this is so for
-  all three voices, and its period is R6.
+  its volume register is 0 (2.3). The noise is silent where each voice has
+  its noise bit in R7 set or volume 0, and its period is R6.
 - 5(b) The rule is about step 4 of a frame (6.2 d). The row that silences
   a voice therefore leaves its period out too. The row in which the tone
   sounds again sets the period, where it has changed.

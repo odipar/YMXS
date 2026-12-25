@@ -284,7 +284,7 @@ func allWaitAlike(one, other *[4]waiting) bool {
 }
 
 // ownership returns the errors of one row about explicit timers (SPEC.md
-// 1.12, item 2.4.4). claimed is the explicit timers that the tune has before
+// 1.12, per row, step 4). claimed is the explicit timers that the tune has before
 // the row, and is updated to those after it. A timer belongs to the tune in
 // the frame of the row that claims it, and to the host after the frame that
 // restores it (4.7).
@@ -370,7 +370,7 @@ func rowOf(starts *changes, row ymxs.Row, kept map[ymxs.Timer]ymxs.Kept,
 }
 
 // operationIn returns the errors of the operation on one timer, in the order
-// of SPEC.md 1.12, item 2.4.2. kept is the values that the timer keeps after
+// of SPEC.md 1.12, per timer. kept is the values that the timer keeps after
 // the row. A start is checked with these, since it may have left some of them
 // out. The rate of a change is checked with beside too, and its mapping and its
 // cut against every start on the timer, in starts.
@@ -633,7 +633,7 @@ func key(target ymxs.Target, copies bool, at, i, value, last int) string {
 }
 
 // runs returns the errors of the source of a start, in the order of SPEC.md
-// 1.12, item 2.4.2.4.
+// 1.12, source checks.
 //
 //   - Its table, the number of values in its rows, and values below 0.
 //   - Values too large for their register, or for their transformation. This is

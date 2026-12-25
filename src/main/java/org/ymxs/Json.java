@@ -534,7 +534,7 @@ public final class Json {
     }
 
     /**
-     * Reads one transformation, in the order of 7.1 step 7. This checks only
+     * Reads one transformation, in the order of 7.1 step 6. This checks only
      * that the entries are whole numbers. Their number and size are checked
      * later, with the tune.
      */

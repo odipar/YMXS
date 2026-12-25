@@ -135,11 +135,6 @@ public final class Tunes {
         return steps == null ? before : steps;
     }
 
-    /** Whether the row leaves every register and effect as it is. */
-    public static boolean isEmpty(Row row) {
-        return row.registers().isEmpty() && row.operations().isEmpty();
-    }
-
     // ------------------------------------------------------------- a tune
 
     /** The rows, one a frame. */

@@ -524,8 +524,8 @@ final class CheckTest {
      * {@code up} is k + 16, so value 1 becomes too large for R1, and value 2,
      * which is 16, is past the last key of {@code V10}. The lines are in the
      * order of the rows, then of the values, and begin with the row of the
-     * start (SPEC.md 1.12 item 2.4.2.5). The start sets the identity for
-     * every register of its target. A change before it therefore has no
+     * start (SPEC.md 1.12, per timer, step 6). The start sets the identity
+     * for every register of its target. A change before it therefore has no
      * effect on the start, and the errors are those of the change.
      */
     @Test
@@ -552,7 +552,8 @@ final class CheckTest {
      * Two sources with equal rows and different names are two sources
      * (SPEC.md 1.9). A change of the mapping is checked against each of them
      * once, and the lines begin with the row of the first start of that
-     * source with that target and those parts (SPEC.md 1.12 item 2.4.2.5).
+     * source with that target and those parts (SPEC.md 1.12, per timer,
+     * step 6).
      */
     @Test
     void aChangeAgainstTwoSourcesOfEqualRowsPrefixesTheRowOfEachStart() {
@@ -790,7 +791,8 @@ final class CheckTest {
     /**
      * A transformation with 0 or 257 entries has an error for that number.
      * Its keys are then not checked, for a start or a change (SPEC.md 1.11,
-     * 1.12 item 2.3). The value 300 would be past the last key of the second.
+     * 1.12, per tune, step 2). The value 300 would be past the last key of
+     * the second.
      */
     @Test
     void aTransformationOf0Or257EntriesHasTheLineOfItsCountAlone() {
@@ -835,8 +837,8 @@ final class CheckTest {
 
     /** A table with one entry has only key 0. The value 1 is past its last
      *  key, and the entry 40 is too large for R8. For a start all errors of
-     *  the keys come before those of the mapped values (SPEC.md 1.12 item
-     *  2.4.2.4). */
+     *  the keys come before those of the mapped values (SPEC.md 1.12, source
+     *  checks, step 4). */
     @Test
     void aTableOfOneEntryHasTheKey0Alone() {
         Transformation one = new Transformation("one", List.of(40));
@@ -882,7 +884,7 @@ final class CheckTest {
 
     /** Two tables with the same name, one of 16 and one of 256 entries, are
      *  two transformations, also where their first 16 entries are equal
-     *  (SPEC.md 3.6.2). */
+     *  (SPEC.md 3.6.1). */
     @Test
     void aTableOf16EntriesAndOneOf256OfOneNameAreTwoTransformations() {
         Transformation short16 = transformation("V15", key -> key, 16);
@@ -1166,7 +1168,7 @@ final class CheckTest {
 
     /** An effect keeps running when its mapping changes. The rows before and
      *  after the change that set its register are therefore one warning
-     *  (SPEC.md 6.3 step 2(d)). */
+     *  (SPEC.md 6.3 step 2(c)). */
     @Test
     void aChangeOfTheMappingLeavesTheRunAsItWas() {
         Row sets = Tunes.row(Map.of(Register.R8, 12));
@@ -1271,7 +1273,7 @@ final class CheckTest {
      * It is an error where the timer does not keep one. The line of the
      * prescaler comes first, then that of the count. The values of a timer
      * are read in row order from row 0, so a change after the start is too
-     * late (SPEC.md 1.11, 1.12 item 2.4.2.1).
+     * late (SPEC.md 1.11, 1.12, per timer).
      */
     @Test
     void aStartOfNoPrescalerOrNoCountWhereTheTimerKeepsNoneIsAnError() {
@@ -1310,7 +1312,7 @@ final class CheckTest {
      * timer has after it. A change of only the count, to 1 with a prescaler
      * of 4, makes 614,400 ticks a second, which is an error. A later change
      * of only the mapping does not repeat that error. A count outside 0 to
-     * 255 is an error of the count only (SPEC.md 1.11, 1.12 item 2.4.2).
+     * 255 is an error of the count only (SPEC.md 1.11, 1.12, per timer).
      */
     @Test
     void theRateOfAChangeIsTheRateItsTimerKeeps() {
@@ -1674,7 +1676,7 @@ final class CheckTest {
     }
 
     /** An effect keeps running, and a pending start stays pending, when the
-     *  cut changes (SPEC.md 6.3 step 2(d)). */
+     *  cut changes (SPEC.md 6.3 step 2(c)). */
     @Test
     void aRecutLeavesTheRunAndThePendingStartAsTheyWere() {
         Row sets = Tunes.row(Map.of(Register.R8, 12));

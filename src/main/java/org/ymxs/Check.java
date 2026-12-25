@@ -277,8 +277,8 @@ public final class Check {
         return out;
     }
 
-    /** The errors of one row about explicit timers (SPEC.md 1.12, item
-     *  2.4.4). {@code claimed} is the explicit timers that the tune has
+    /** The errors of one row about explicit timers (SPEC.md 1.12, per row,
+     *  step 4). {@code claimed} is the explicit timers that the tune has
      *  before the row, and is updated to those after it. A timer belongs to
      *  the tune in the frame of the row that claims it, and to the host after
      *  the frame that restores it (4.7). */
@@ -343,7 +343,7 @@ public final class Check {
     }
 
     /** The errors of the operation on one timer, in the order of SPEC.md
-     *  1.12, item 2.4.2. {@code kept} is the values that the timer keeps
+     *  1.12, per timer. {@code kept} is the values that the timer keeps
      *  after the row. A start is checked with these, since it may have left
      *  some of them out. The rate of a change is checked with {@code waits}
      *  too, and its mapping and its cut against every start on the timer, in
@@ -644,8 +644,8 @@ public final class Check {
     }
 
     /**
-     * The errors of the source of a start, in the order of SPEC.md 1.12, item
-     * 2.4.2.4.
+     * The errors of the source of a start, in the order of SPEC.md 1.12,
+     * source checks.
      *
      * <ul>
      * <li>Its table, the number of values in its rows, and values below 0.

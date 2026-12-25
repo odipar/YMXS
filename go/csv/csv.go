@@ -1,7 +1,7 @@
 // Package csv reads and writes a tune as CSV, for a spreadsheet (doc/csv.md).
 // The package text does the same for JSON, and both have the same content.
 //
-// A file consists of blocks. A line that begins with "### " is the name of a
+// A file consists of blocks. A line that begins with "###" is the name of a
 // block, the next line has the names of its columns, and each line after that
 // is a row.
 //
@@ -266,9 +266,10 @@ func table(out *strings.Builder, named ...any) {
 	row(out, named[1:]...)
 }
 
-// row writes one row. A cell is quoted where it has a comma, a quote, or
-// white space at its beginning or end. A row with one empty cell is written
-// as "", since a reader skips an empty line (csv.md 2.1, 2.5).
+// row writes one row. A cell is quoted where it has a comma or a quote,
+// starts with #, or starts or ends with white space. A row with one empty
+// cell is written as "", since a reader skips an empty line (csv.md 2.1,
+// 2.5).
 func row(out *strings.Builder, cells ...any) {
 	for at, one := range cells {
 		if at > 0 {
@@ -1089,7 +1090,8 @@ func number(said, what string) (int, error) {
 	return whole(said, what)
 }
 
-// flag returns whether a flag is set, up to version 12: 1 or 0 (csv.md 5.2).
+// flag returns whether a flag is set, up to version 12: 1 sets it, and any
+// other whole number is clear (csv.md 3.10).
 func flag(said string) (bool, error) {
 	at, err := whole(said, "true or false")
 	return at == 1, err

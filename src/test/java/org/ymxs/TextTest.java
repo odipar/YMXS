@@ -405,7 +405,7 @@ final class TextTest {
     }
 
     /** A table of 16 entries and one of 256 with the same name are two
-     *  transformations, and the file has both (SPEC.md 3.6.2, json.md 3.8).
+     *  transformations, and the file has both (SPEC.md 3.6.1, json.md 3.8).
      */
     @Test
     void aTableOf16EntriesAndOneOf256OfOneNameAreTwoTransformations() {

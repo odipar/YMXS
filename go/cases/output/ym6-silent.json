@@ -10,7 +10,7 @@
       "rows": 12,
       "repeat": 8,
       "sources": [
-        {"name": "recording 0", "repeat": null, "values": [4,7,13]},
+        {"name": "recording 0", "repeat": null, "values": [11,13,13]},
         {"name": "square 0", "repeat": 0, "values": [0,0]}
       ],
       "transformations": [],

@@ -34,8 +34,8 @@ are in bits that the sound chip does not use: the high bits of four
 registers, and the two port registers. They have the kind, voice, target,
 data, prescaler and count of the effect (4).
 
-**1.4** A dump has D digidrum *samples*. A sample of S bytes has one level
-in each byte.
+**1.4** A dump has D digidrum *samples*. A sample of S bytes becomes S
+levels (2.2).
 
 **1.5** A *level* is a volume of 0 to 15.
 
@@ -65,7 +65,14 @@ dump (tools.md 9.3).
 
 **2.2 Samples.** The D samples follow the extra data, each as a length S
 of 4 bytes and then S bytes. The level is the low four bits of a byte
-where attribute bit 2 is set, and the high four bits otherwise.
+where attribute bit 2 is set. Otherwise the byte is linear sound with 128
+as silence, and the level is the number of these limits that are at most
+the byte.
+
+    1, 3, 4, 5, 7, 10, 14, 20, 28, 39, 55, 77, 109, 154, 218
+
+This is the level whose amplitude is nearest to the byte. The amplitude of
+level 0 is 0, and that of a level L above it is `255 × 2^((L - 15) / 2)`.
 
 **2.3 Strings.** The name, the author and the comment follow, in ISO
 8859-1, each ended by a zero byte (8.1).
@@ -190,7 +197,8 @@ first start, slot 0 before slot 1 in one frame (SPEC.md 1.9).
 | a recording | `recording N` | the levels of sample N in order (2.2), then 13 | plays once |
 
 Note: the 13 at the end leaves the volume near the middle of its range, so
-the step to the next value is small.
+the step to the next value is small. Linear sound has 128 as silence,
+which is level 13, so a sample that ends there has no step to the 13.
 
 **5.2 Dropped slots.** Two kinds of slot are dropped: a sinus, which this
 importer does not support, and a recording whose sample is missing from

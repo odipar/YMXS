@@ -155,6 +155,10 @@ func inputs(t *testing.T) map[string][]byte {
 	for at := range long {
 		long[at] = byte(at%16) << 4
 	}
+	every := make([]byte, 256)
+	for at := range every {
+		every[at] = byte(at)
+	}
 
 	five := made{format: "YM5!", attributes: 5, hz: 100, loop: 2,
 		extra: []byte{1, 2, 3, 4}, samples: [][]byte{{0xF1, 0x05, 0x0A, 0x0F}},
@@ -211,6 +215,12 @@ func inputs(t *testing.T) map[string][]byte {
 			func(f [][16]byte) {
 				slot(&f[1], 1, recording, 1, 100, 0)
 				slot(&f[3], 0, recording, 2, 100, 1)
+			}),
+		// The second sample has each byte of linear sound once (doc/ym.md 2.2).
+		"ym6-linear.ym": effects(6, 0, [][]byte{{0, 64, 128, 192, 255}, every},
+			func(f [][16]byte) {
+				slot(&f[1], 1, recording, 1, 100, 0)
+				slot(&f[2], 0, recording, 2, 100, 1)
 			}),
 		"ym6-preempted.ym": effects(10, 0, [][]byte{long}, func(f [][16]byte) {
 			for at := 1; at < 10; at++ {

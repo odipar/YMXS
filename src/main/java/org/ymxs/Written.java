@@ -128,7 +128,7 @@ final class Written extends NumericNode {
     /**
      * Reads a JSON value into a tree with such numbers. Where a key comes
      * twice in an object the last value counts, at the place of the first
-     * (json.md 9.1).
+     * (json.md 8.1).
      */
     static final class Reader extends StdDeserializer<JsonNode> {
 

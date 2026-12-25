@@ -16,7 +16,7 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
 /**
- * The tunes of SPEC.md 3.6.5: a fade of voice A, which changes the part of
+ * The tunes of SPEC.md 3.6.6: a fade of voice A, which changes the part of
  * its volume in each frame, from {@code V15} to {@code V0}, and a start of
  * {@code setVoiceA} with a transformation for only the volume.
  */

@@ -80,7 +80,7 @@ func Read(said string) (ymxs.Multi, error) {
 
 // members is a JSON object that keeps the order of its keys in the file.
 // Where a key comes twice the last value counts, at the place of the first
-// (json.md 9.1).
+// (json.md 8.1).
 type members struct {
 	names  []string
 	values map[string]any
@@ -426,7 +426,7 @@ func sourcesOf(at *members, version int) ([]ymxs.Source, error) {
 			return nil, err
 		}
 		reported := ymxs.Reported(name)
-		// json.md 4.1: a row of one value is a number, and a row of more an
+		// json.md 4.2: a row of one value is a number, and a row of more an
 		// array; all rows of a source are the same
 		rows := make([][]int, len(written))
 		for at, row := range written {
@@ -939,7 +939,7 @@ func (r reading) mappingOf(columns *timerColumns, at int) ([]int, error) {
 	return r.mappingAt(mapping.cells[at], at, columns.timer)
 }
 
-// mappingAt reads one value of that column (json.md 6.7). It is 0 for the
+// mappingAt reads one value of that column (json.md 6.8). It is 0 for the
 // identity in every part, or an array with a part for each register. An array
 // with only identities is an error, as it must be written as 0.
 func (r reading) mappingAt(value any, at int, timer ymxs.Timer) ([]int, error) {

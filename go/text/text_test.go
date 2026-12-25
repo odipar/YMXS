@@ -102,7 +102,7 @@ func on(operation ymxs.Operation) ymxs.Row {
 		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: operation}}
 }
 
-// fade returns a short version of the fade of SPEC.md 3.6.5: a note on
+// fade returns a short version of the fade of SPEC.md 3.6.6: a note on
 // setVoiceA with the identity for every register, two changes of the part of
 // its volume, R8, to V05 and then V10, and a stop. V05 is transformation 1 of
 // the tune, and V10 transformation 2.
@@ -349,7 +349,7 @@ const three = `{"format":"ymxs","version":3,"tunes":[{"title":"","composer":"",
 		"prescaler":[50,-1],"count":[60,-1],"timerReset":[1,-1],"placeReset":[1,-1]}}]}`
 
 // The highest target in a file of version 3 is 13 (json.md 2.4, 8.1).
-func TestAFileOfTheVersionBeforeThisOneReachesTargets0To13(t *testing.T) {
+func TestAFileOfVersion3ReachesTargets0To13(t *testing.T) {
 	if _, err := text.Read(three); err != nil {
 		t.Fatalf("a file of version 3 reads: %v", err)
 	}

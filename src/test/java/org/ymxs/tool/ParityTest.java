@@ -2416,6 +2416,27 @@ final class ParityTest {
         }
     }
 
+    /**
+     * Text directly after a number, {@code true}, {@code false} or
+     * {@code null} at the root is invalid JSON in Java only (tools.md 11.5).
+     * With white space between them both trees read the value.
+     */
+    @Test
+    void textDirectlyAfterAValueAtTheRootIsAnotherErrorInEachTree() throws Exception {
+        String form = "format is null, and this form requires a text\n";
+        for (String text : List.of("123abc", "nullabc", "true1", "false_")) {
+            byte[] in = text.getBytes(StandardCharsets.UTF_8);
+            Ran java = ran(Path.of("bin"), "ymxs-check", in);
+            Ran go = ran(built(), "ymxs-check", in);
+            assertEquals(List.of(1, 1), List.of(java.exit(), go.exit()), text);
+            assertTrue(java.said().startsWith("ymxs-check: this is not JSON: "), java.said());
+            assertEquals("ymxs-check: " + form, go.said(), text);
+        }
+        for (String text : List.of("12 abc", "null abc", "null-")) {
+            wrongInBothTrees(new Wrong("ymxs-check", text, form.strip()));
+        }
+    }
+
     @Test
     void anUnknownFlagIsOneFaultInBothTrees() throws Exception {
         for (String tool : TOOLS) {

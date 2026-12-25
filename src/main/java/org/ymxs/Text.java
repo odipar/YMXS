@@ -118,9 +118,8 @@ public final class Text {
         try {
             com.fasterxml.jackson.databind.JsonNode tree = MAPPER.readTree(unmarked(text));
             // For an empty text the parser returns a missing node without an
-            // error. It is reported here as text that is not JSON, the first
-            // error of json.md 8.1. Otherwise the message would be about a
-            // missing format key.
+            // error. It is reported here as text that is not JSON (json.md
+            // 8.1). Otherwise the message would be about a missing format key.
             if (tree == null || tree.isMissingNode()) {
                 throw new IllegalArgumentException("this is not JSON: EOF");
             }

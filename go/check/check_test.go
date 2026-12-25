@@ -1041,7 +1041,7 @@ func TestAPartOutsideTheTransformationsOfTheTuneIsAnError(t *testing.T) {
 }
 
 // Two fades of the volume of voice A have no errors and no warnings: the one
-// of SPEC.md 3.6.5, which goes from V15 to V0 with a change in each frame,
+// of SPEC.md 3.6.6, which goes from V15 to V0 with a change in each frame,
 // and a start of setVoiceA with a transformation for only the volume. The
 // tunes are those of the Java class Fade.
 func TestAFadeKeepsEveryConditionAndEveryRule(t *testing.T) {

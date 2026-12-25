@@ -173,7 +173,7 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 				})
 			})
 		})
-		// json.md 3.7: in the order of their numbers (SPEC.md 1.9)
+		// json.md 3.4: in the order of their numbers (SPEC.md 1.9)
 		o.field("transformations", func() {
 			w.array(depth+1, len(transformations), func(at int) {
 				transformation := transformations[at]
@@ -241,7 +241,7 @@ var mapping = slices.Index(Columns, "mapping")
 var ClaimRestore = slices.Index(Columns, "claimRestore")
 
 // timer writes the object of one timer. Only the columns that some row sets
-// are written (json.md 6.1), and mapping only has the registers that some row
+// are written (json.md 6.3), and mapping only has the registers that some row
 // sets (json.md 6.7).
 func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 	columns := make([][]int, len(Columns))
@@ -542,7 +542,7 @@ func (w *writer) array(depth, values int, write func(int)) {
 }
 
 // rows writes the rows of a source: a row of one value as a number, and a row
-// of more as an array (json.md 4.1).
+// of more as an array (json.md 4.2).
 func (w *writer) rows(depth int, rows [][]int) {
 	w.array(depth, len(rows), func(at int) {
 		if depth > arrays && at > 0 && at%Wrap == 0 {

@@ -167,7 +167,7 @@ final class TextTest {
     }
 
     /** The rows of a source are arrays where they have two or three values,
-     *  and numbers where they have one (json.md 4.1). Both read back as they
+     *  and numbers where they have one (json.md 4.2). Both read back as they
      *  were. */
     @Test
     void aSourceOfSeveralValuesARowCrossesTheForm() {
@@ -203,7 +203,7 @@ final class TextTest {
      *  targets 0 to 13. Anything else is an error of the form (json.md 2.4).
      */
     @Test
-    void theVersionBeforeThisOneIsRead() {
+    void aFileOfVersion3IsRead() {
         String three = """
                 {"format":"ymxs","version":3,"tunes":[{"title":"","composer":"",
                 "writer":"t","rate":50,"rows":2,"repeat":0,
@@ -429,7 +429,7 @@ final class TextTest {
         assertEquals(Tunes.multi(tune), Text.read(text), "the two cross both ways");
     }
 
-    /** The fade of SPEC.md 3.6.5: sixteen changes of the part of R8, from V15
+    /** The fade of SPEC.md 3.6.6: sixteen changes of the part of R8, from V15
      *  to V0. The mapping has one key on each line, and its column 20 values
      *  on each line (json.md 9.3, 9.6). */
     @Test
@@ -454,7 +454,7 @@ final class TextTest {
     }
 
     /** A start of setVoiceA with a transformation for only the volume: R8 has
-     *  V5, and R0 and R1 keep the identity (SPEC.md 3.6.5). */
+     *  V5, and R0 and R1 keep the identity (SPEC.md 3.6.6). */
     @Test
     void aStartMapsTheVolumeOfAVoiceAlone() {
         Tune wide = Fade.wide();

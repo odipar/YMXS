@@ -174,7 +174,7 @@ public final class Json {
             ObjectNode one = written.addObject();
             one.put("name", source.name());
             put(one, "repeat", source.table().repeat());
-            // 4.1: a row of one value is a number, and a row of more an array
+            // 4.2: a row of one value is a number, and a row of more an array
             ArrayNode values = one.putArray("values");
             for (List<Integer> row : source.table().rows()) {
                 if (row.size() == 1) {
@@ -187,7 +187,7 @@ public final class Json {
                 }
             }
         }
-        // in the order of their numbers (3.7, SPEC.md 1.9)
+        // in the order of their numbers (3.4, SPEC.md 1.9)
         ArrayNode mapped = out.putArray("transformations");
         for (Transformation transformation : tune.transformations()) {
             ObjectNode one = mapped.addObject();
@@ -346,7 +346,7 @@ public final class Json {
     private static final int MAPPING = COLUMNS.indexOf("mapping");
 
     /** Writes the object of one timer, unless no row uses the timer. Only the
-     *  columns that some row sets are written (6.1), and {@code mapping} only
+     *  columns that some row sets are written (6.3), and {@code mapping} only
      *  has the registers that some row sets (6.7). */
     private static void timer(ObjectNode out, Timer timer, List<Row> rows) {
         boolean any = false;
@@ -1048,7 +1048,7 @@ public final class Json {
     }
 
     /** The message for a cut with only a first row, or with only a last one
-     *  (6.2). The CSV reader uses it too. */
+     *  (6.4). The CSV reader uses it too. */
     static String half(int at, Timer timer, boolean first) {
         String set = first ? "first" : "last";
         String other = first ? "last" : "first";
@@ -1086,9 +1086,9 @@ public final class Json {
 
     /**
      * Reads the mapping of a start or a remap in a file of version 7 to 12
-     * (6.7, 6.8). It is 0 for the identity in every part, or an array with a
-     * part for each register. An array with only identities is an error, as
-     * it must be written as 0.
+     * (6.8). It is 0 for the identity in every part, or an array with a part
+     * for each register. An array with only identities is an error, as it must
+     * be written as 0.
      */
     private static List<Integer> mapping(Columns columns, int at,
                                          List<Transformation> transformations) {
@@ -1155,17 +1155,6 @@ public final class Json {
     /** The key of a register: {@code r0} to {@code r13}. */
     public static String name(Register register) {
         return "r" + Chip.number(register);
-    }
-
-    /** The target with this name, as in {@code setR0}. */
-    public static YMXS.Target target(String said) {
-        for (Register register : Register.values()) {
-            YMXS.Target target = Tunes.setting(register);
-            if (Tunes.name(target).equals(said)) {
-                return target;
-            }
-        }
-        throw new IllegalArgumentException("no target is called \"" + said + "\"");
     }
 
     private static void put(ObjectNode out, String key, OptionalInt repeat) {

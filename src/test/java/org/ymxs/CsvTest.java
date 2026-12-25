@@ -512,7 +512,7 @@ final class CsvTest {
 
     // ----------------------------------------- transformations, version 7
 
-    /** The fade of SPEC.md 3.6.5 in CSV. After the source come V15 to V0 in
+    /** The fade of SPEC.md 3.6.6 in CSV. After the source come V15 to V0 in
      *  the order of their numbers, each a transformation block and an entry
      *  block of 16 rows. The registers come after them. A change of the part
      *  of R8 has only a mapping cell, with the pair {@code r8:k} (csv.md 3.1,

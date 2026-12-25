@@ -142,15 +142,16 @@ Some values stay, and the check can still report them.
 ## 4. The errors
 
 **4.1 Report.** A tool reports an error and exits with 1 (1.3, 3.6). The
-faults of 4.3 to 4.5 are reported together, one a line, and only the
-first line has the name of the tool.
+errors of 4.3 are reported together, one a line, and so are those of 4.4
+and 4.5 in one tune. Only the first line has the name of the tool.
 
     ymxs-check: tune 1: the tune has 4 rows and repeats to row 4
     tune 1: row 0: Timer A: the source has 2 rows and repeats to row 2
 
 **4.2 Form.** An error in the JSON or the CSV itself (json.md 8.1, csv.md
-5.1) ends the check, so only the first is reported. For an older file,
-4.4 and 4.5 come next, and then the structure (4.3).
+5.1) ends the check, so only the first is reported. In an older file each
+tune is also checked for 4.4 and 4.5 before the next tune is read, and the
+first tune with such an error ends the check.
 
 **4.2.1 JSON** is checked in this order (json.md 7.1): `format`,
 `version`, `tunes`. Then for each tune: the row count, the sources, the
@@ -574,7 +575,7 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 
 </details>
 
-**11.5 Where do the two differ?** In four places, all in reading the input.
+**11.5 Where do the two differ?** In five places, all in reading the input.
 
 - **Invalid JSON.** After `this is not JSON: ` comes the message of the
   JSON parser, which is another one in each language. For `ymxs-merge`
@@ -586,6 +587,10 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
   surrogate and writes it as `?`. Go reads U+FFFD. The difference shows on
   standard error, and in the output of `ymxs-json-to-csv` and
   `ymxs-merge`.
+- **Text directly after a value at the root.** After a number this is any
+  character other than white space, as in `123abc`. After `true`, `false`
+  or `null` it is a letter, a digit or `_`, as in `nullabc`. Java reports
+  invalid JSON. Go reads the value and reports the format (json.md 8.2).
 - **Long tokens.** Java reads a number of at most 1,000 digits, a key of
   50,000 characters and a text of 20,000,000. Go reads longer ones.
 

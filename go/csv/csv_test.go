@@ -267,7 +267,7 @@ func TestASourceOfSeveralValuesCrossesTheForms(t *testing.T) {
 
 // A file of version 3 can only have sources with one value a row and targets
 // 0 to 13. Anything else is an error of the form (json.md 2.4, csv.md 5.1).
-func TestAFileOfTheVersionBeforeThisOneReadsItsShapes(t *testing.T) {
+func TestAFileOfVersion3ReadsItsShapes(t *testing.T) {
 	three := `### multi
 format,version,tunes
 ymxs,3,1

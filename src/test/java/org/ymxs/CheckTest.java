@@ -1150,7 +1150,7 @@ final class CheckTest {
                 "and the timer keeps the part");
     }
 
-    /** The fade of SPEC.md 3.6.5, and a start of setVoiceA with a
+    /** The fade of SPEC.md 3.6.6, and a start of setVoiceA with a
      *  transformation for only the volume, have no errors and no warnings. */
     @Test
     void aFadeKeepsEveryConditionAndEveryRule() {

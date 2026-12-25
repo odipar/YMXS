@@ -48,14 +48,16 @@ structure version can have an `author` and `comments` (json.md 3.1,
 csv.md 3.4). Tools up to 0.16.0 skip both in JSON, and reject the
 `comments` block in CSV.
 
-**Files older than structure 4** need a change by hand.
+**Files older than structure 3** need a change by hand.
 
 - A CSV file of 0.1.0: export it as JSON first, with the tools of 0.1.0.
-- Structure 2: rename the register columns `rows` to `registers`, and the
-  row count `frames` to `rows`.
-- Structure 3: change a timer count of 256 to 0. Counts 1 to 255, and -1
-  for a count that is not set, stay the same. This is about YMXS files
-  only: in a YM dump a count of 0 is a slot that is off.
+- A file of structure 1: rename the register columns `rows` to
+  `registers`, and the row count `frames` to `rows`. Then change it as one
+  of structure 2.
+- A file of structure 2: change a timer count of 256 to 0, and `version`
+  to 3. Counts 1 to 255, and -1 for a count that is not set, stay the
+  same. This is about YMXS files only: in a YM dump a count of 0 is a slot
+  that is off.
 
 ## Published
 

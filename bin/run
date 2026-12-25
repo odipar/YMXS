@@ -24,8 +24,9 @@ owed() {
 }
 
 build() {
-    (cd "$root" && mvn -q compile >/dev/null \
-        && mvn -q dependency:build-classpath -Dmdep.outputFile=target/classpath.txt >/dev/null)
+    (cd "$root" && mvn -q compile >&2 \
+        && mvn -q dependency:build-classpath -Dmdep.outputFile=target/classpath.txt >&2) \
+        || return 1
     : > "$built"
 }
 
@@ -45,8 +46,9 @@ if owed; then
     done
     trap 'rmdir "$lock" 2>/dev/null || true' EXIT INT TERM
     # After the wait another one may have built already.
-    if owed; then
-        build
+    if owed && ! build; then
+        echo "run: the build failed" >&2
+        exit 2
     fi
     rmdir "$lock" 2>/dev/null || true
     trap - EXIT INT TERM

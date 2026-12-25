@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -152,6 +153,56 @@ final class WasmTest {
             assertEquals(0, help.exit());
             assertArrayEquals(Help.text(tool), help.out());
         }
+        // 1,001 levels are an error (json.md 1.3), and 20,000 once ended the
+        // module with a RangeError
+        for (int arrays : new int[] {1000, 20_000}) {
+            assertEquals(1, both("ymxs-check", ("{\"note\": " + "[".repeat(arrays)
+                    + "]".repeat(arrays) + "}").getBytes(StandardCharsets.US_ASCII)).exit());
+        }
+    }
+
+    /** A call that leaves its input unread ends while the input is still open
+     *  (tools.md 3.2, 3.8 and 13.1). */
+    @Test
+    void aCallThatReadsNoInputDoesNotWaitForIt() throws Exception {
+        String node = built.resolve("ymxs-node.mjs").toString();
+        for (List<String> call : List.of(List.of("node", node, "ymxs-check", "-help"),
+                List.of("node", node, "ymxs-check", "-zz"),
+                List.of("node", node, "ymxs-play"))) {
+            Path said = Files.createTempFile(built, "said", ".txt");
+            // the input is a pipe that this test does not close before the end
+            Process ran = new ProcessBuilder(call).redirectErrorStream(true)
+                    .redirectOutput(said.toFile()).start();
+            try {
+                assertTrue(ran.waitFor(20, TimeUnit.SECONDS), call + " waits for its input");
+            } finally {
+                ran.destroyForcibly();
+            }
+            assertEquals(call.contains("-help") ? 0 : 2, ran.exitValue());
+        }
+    }
+
+    /** The Go tool and the module report a closed pipe (tools.md 3.5). */
+    @Test
+    void aClosedPipeIsReported() throws Exception {
+        PipeTest.closedPipe(built.resolve("ymxs-check").toString());
+        PipeTest.closedPipe("node", built.resolve("ymxs-node.mjs").toString(), "ymxs-check");
+    }
+
+    /** A directory as standard input is a failed read (tools.md 3.4). */
+    @Test
+    void aFailedReadIsReported() throws Exception {
+        for (String tool : TOOLS) {
+            for (List<String> call : List.of(List.of(built.resolve(tool).toString()),
+                    List.of("node", built.resolve("ymxs-node.mjs").toString(), tool))) {
+                List<String> whole = new ArrayList<>(List.of("sh", "-c", "exec \"$@\" < .", "sh"));
+                whole.addAll(call);
+                Ran ran = ran(new byte[0], whole);
+                assertEquals(2, ran.exit(), ran.said());
+                assertTrue(ran.said().startsWith(tool + ": cannot read standard input: "),
+                        ran.said());
+            }
+        }
     }
 
     /** A first argument that is not the name of a tool is an error, and the
@@ -180,6 +231,6 @@ final class WasmTest {
         Process ran = call.start();
         String said = new String(ran.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(0, ran.waitFor(), said);
-        assertTrue(said.contains("pass 11"), said);
+        assertTrue(said.contains("pass 13"), said);
     }
 }

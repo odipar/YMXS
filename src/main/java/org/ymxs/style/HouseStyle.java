@@ -359,17 +359,28 @@ public record HouseStyle(List<Construct> constructs, List<String> names,
                 || at.contains("/.git/") || at.contains("/.idea/");
     }
 
-    /** Every Markdown file under {@code root} but those that define the rules. */
+    /** Every Markdown file and help text under {@code root} but the files that
+     *  define the rules. */
     public static List<Path> documents(Path root) throws IOException {
         try (Stream<Path> tree = Files.walk(root)) {
             return tree.filter(Files::isRegularFile)
-                    .filter(path -> path.toString().endsWith(".md"))
+                    .filter(path -> path.toString().endsWith(".md") || isHelp(path))
                     .filter(path -> !built(path))
                     .filter(path -> !DEFINES_THE_RULES.contains(
                             path.toFile().getName()))
                     .sorted()
                     .toList();
         }
+    }
+
+    /** Whether {@code path} is a text in go/help, which a tool writes for
+     *  -help. */
+    private static boolean isHelp(Path path) {
+        Path folder = path.getParent();
+        Path go = folder == null ? null : folder.getParent();
+        return path.toString().endsWith(".txt") && folder != null && go != null
+                && folder.getFileName().toString().equals("help")
+                && go.getFileName() != null && go.getFileName().toString().equals("go");
     }
 
     /**
@@ -391,6 +402,7 @@ public record HouseStyle(List<Construct> constructs, List<String> names,
                         String at = path.toString();
                         return at.endsWith(".java") || at.endsWith(".go")
                                 || at.endsWith(".cs") || at.endsWith(".S")
+                                || at.endsWith(".js") || at.endsWith(".mjs")
                                 || at.endsWith(".py") || at.endsWith(".sh")
                                 || at.endsWith(".yml") || at.endsWith("go.mod")
                                 || Prose.isXml(at)

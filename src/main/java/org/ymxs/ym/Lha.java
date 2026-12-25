@@ -53,6 +53,9 @@ public final class Lha {
     private int matchLeft;
     private int matchAt;
 
+    /** The most bytes of an unpacked dump (ym.md 2.5). */
+    private static final int MOST_BYTES = 1 << 26;
+
     private Lha(byte[] source, int from, int size) {
         this.source = source;
         this.sourceAt = from;
@@ -105,23 +108,47 @@ public final class Lha {
         if (originalSize < 0) {
             throw new IllegalArgumentException("LHA member claims a negative size");
         }
+        if (originalSize > MOST_BYTES) {
+            throw new IllegalArgumentException("LHA member unpacks to " + originalSize
+                    + " bytes, and a dump has at most " + MOST_BYTES);
+        }
 
         String method = new String(archive, 2, 5,
                 java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] data;
         if (method.equals("-lh0-")) {               // not compressed
             // the bytes are copied, so a size above the rest of the archive
             // means that a part is missing (ym.md 2.5)
             if (originalSize > archive.length - dataAt) {
                 throw truncated();
             }
-            byte[] data = new byte[originalSize];
+            data = new byte[originalSize];
             System.arraycopy(archive, dataAt, data, 0, originalSize);
-            return data;
-        }
-        if (!method.equals("-lh5-")) {
+        } else if (method.equals("-lh5-")) {
+            data = new Lha(archive, dataAt, compressedSize).inflate(originalSize);
+        } else {
             throw new IllegalArgumentException("unsupported LHA method " + method);
         }
-        return new Lha(archive, dataAt, compressedSize).inflate(originalSize);
+        // the CRC comes after the name, and a header can end before it
+        int crcAt = 22 + (archive[21] & 0xFF);
+        if (crcAt <= headerSize && crc16(data)
+                != ((archive[crcAt] & 0xFF) | (archive[crcAt + 1] & 0xFF) << 8)) {
+            throw new IllegalArgumentException("LHA member has a wrong CRC");
+        }
+        return data;
+    }
+
+    /** The CRC-16 of {@code data}, with the polynomial 0xA001 and the start
+     *  value 0. */
+    private static int crc16(byte[] data) {
+        int crc = 0;
+        for (byte one : data) {
+            crc ^= one & 0xFF;
+            for (int bit = 0; bit < 8; bit++) {
+                crc = crc >> 1 ^ (crc & 1) * 0xA001;
+            }
+        }
+        return crc;
     }
 
     private static int little32(byte[] data, int at) {
@@ -136,13 +163,15 @@ public final class Lha {
         return new IllegalArgumentException("LHA member is truncated");
     }
 
-    /** The error of a code table that is not valid (ym.md 3.1). */
-    private static IllegalArgumentException damaged() {
-        return new IllegalArgumentException("LHA code table is damaged");
+    /** The error of a code table that is not valid. Past the end of the file
+     *  every bit reads as 0, so there the file is too short (ym.md 3.1). */
+    private IllegalArgumentException damaged() {
+        return dry > BITBUFSIZ / 8 ? truncated()
+                : new IllegalArgumentException("LHA code table is damaged");
     }
 
     /** Unpacks the file. The result grows in steps, since the size is a field
-     *  of the archive, and in a damaged one it can be 2 GB. */
+     *  of the archive, and in a damaged one it can be 64 MB. */
     private byte[] inflate(int originalSize) {
         ByteArrayOutputStream result = new ByteArrayOutputStream();
         byte[] slice = new byte[DICSIZ];
@@ -396,6 +425,9 @@ public final class Lha {
     private int decodeC() {
         if (blocksize == 0) {
             blocksize = getbits(16);
+            if (blocksize == 0) {
+                throw damaged();
+            }
             readPtLen(NT, TBIT, 3);
             readCLen();
             readPtLen(NP, PBIT, -1);

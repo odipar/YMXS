@@ -63,8 +63,8 @@ final class SilentTest {
                 Set.of());
     }
 
-    /** A start of the source on one register. At 200 and 200 a timer has two
-     *  ticks a frame, and at 4 and 100 more than a hundred. */
+    /** A start of the source on one register. At 200 and 200 a timer has one
+     *  or two ticks a frame, and at 4 and 100 more than a hundred. */
     static Operation start(int register, Source source, Prescaler prescaler, int count,
             boolean deferred) {
         return Lists.start(Tunes.setting(Chip.register(register)), source,
@@ -180,5 +180,38 @@ final class SilentTest {
                 Map.of(), Set.of(), Set.of());
         assertEquals(List.of("row 1: this row sets" + NOISE), writing(all, syncs),
                 "a sync is of the tone alone");
+    }
+
+    /** A deferred start begins at a switch that is an estimate. The effect
+     *  before it can still run on the volume, so the value that a row sets
+     *  there is an estimate too (SPEC.md 6.3). */
+    @Test
+    void theVolumeOfAnEffectThatADeferredStartReplacesIsAnEstimate() {
+        Source long16 = Tunes.repeating("wave", List.of(15, 0, 15, 0, 15, 0, 15, 0, 15, 0, 15,
+                0, 15, 0, 15, 0), 0);
+        Source once = Tunes.once("once", java.util.Collections.nCopies(20, 15));
+        Row slower = with(sets(), Timer.A, Tunes.bend(Prescaler.BY_200, 0));
+        Operation second = start(9, SQUARE, Prescaler.BY_50, 255, true);
+        String estimate = "row 8: this row sets" + TONE_A + RECKONED;
+        assertEquals(List.of(estimate), writing(replaces(start(8, long16, Prescaler.BY_50, 255,
+                false), 1, second, slower)), "a source that repeats");
+        assertEquals(List.of(estimate), writing(replaces(start(8, once, Prescaler.BY_50, 100,
+                false), 5, second, slower)), "a source that has run out by the estimate");
+        assertEquals(List.of("row 8: this row sets" + TONE_A), writing(replaces(start(8, long16,
+                Prescaler.BY_50, 255, false), 1, start(9, SQUARE, Prescaler.BY_50, 255, false),
+                slower)), "a start that is not deferred");
+    }
+
+    /** Sixteen rows that play once: a start on row 0, another one on row
+     *  {@code at}, the change on row 2, the volume 0 on row 7, and a period
+     *  on row 8. */
+    private static Table<Row> replaces(Operation first, int at, Operation second, Row change) {
+        List<Row> rows = new java.util.ArrayList<>(java.util.Collections.nCopies(16, sets()));
+        rows.set(0, with(sets(7, 62), Timer.A, first));
+        rows.set(2, change);
+        rows.set(at, with(sets(), Timer.A, second));
+        rows.set(7, sets(8, 0));
+        rows.set(8, sets(0, 100));
+        return Tunes.once(rows);
     }
 }

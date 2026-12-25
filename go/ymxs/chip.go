@@ -153,6 +153,9 @@ func Rate(prescaler Prescaler, count int) int {
 	return Clock / (Divides(prescaler) * Ticks(count))
 }
 
+// mostFrames is the largest estimate of Frames.
+const mostFrames = 1 << 30
+
 // Frames returns the number of frames that a source of that many rows plays,
 // in a tune of called frames a second. It is rounded up, with a sixteenth of
 // a frame added because the start comes some time after the beginning of its
@@ -161,8 +164,14 @@ func Rate(prescaler Prescaler, count int) int {
 // This is an estimate. A tune has the row on which a source starts, but not
 // the one on which it ends, so a warning that depends on this figure is
 // reported as an estimate too.
+//
+// An estimate above mostFrames is that number, which is past the last row of
+// every tune, so that the product fits in 64 bits.
 func Frames(rows int, prescaler Prescaler, count, called int) int {
-	divisor := int64(Divides(prescaler)) * int64(Ticks(count))
-	scaled := int64(rows)*divisor*int64(called) + Clock/16
-	return int((scaled + Clock - 1) / Clock)
+	row := int64(Divides(prescaler)) * int64(Ticks(count)) * int64(called)
+	if int64(rows) > mostFrames*Clock/row {
+		return mostFrames
+	}
+	scaled := int64(rows)*row + Clock/16
+	return int(min(mostFrames, (scaled+Clock-1)/Clock))
 }

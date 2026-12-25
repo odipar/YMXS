@@ -64,11 +64,13 @@ public final class Prose {
 
     private static List<Run> scan(Path path, String text, boolean strings) {
         String name = path.toString();
+        boolean script = name.endsWith(".js") || name.endsWith(".mjs");
         boolean cLike = name.endsWith(".java") || name.endsWith(".go")
-                || name.endsWith(".cs") || name.endsWith("go.mod");
+                || name.endsWith(".cs") || name.endsWith("go.mod") || script;
         boolean python = name.endsWith(".py");
         boolean java = name.endsWith(".java");
-        boolean go = name.endsWith(".go");
+        // a string between backquotes has several lines
+        boolean raw = name.endsWith(".go") || script;
         boolean xml = isXml(name);
         char mark = cLike ? '/' : name.endsWith(".S") ? ';' : '#';
         List<Run> comments = new ArrayList<>();
@@ -110,7 +112,7 @@ public final class Prose {
                         } else {
                             in = 1;
                         }
-                    } else if (go && one == '`') {
+                    } else if (raw && one == '`') {
                         in = 6;
                         began = line;
                         opened = at;
@@ -164,7 +166,11 @@ public final class Prose {
                     }
                 }
                 case 2 -> {
-                    if (one == '\n') {
+                    int more = one == '\n' ? marked(text, at + 1, mark, cLike) : -1;
+                    if (more >= 0) {
+                        run.append('\n');
+                        at = more;
+                    } else if (one == '\n') {
                         comments.add(new Run(began, run.toString()));
                         run.setLength(0);
                         in = 0;
@@ -210,6 +216,23 @@ public final class Prose {
             comments.add(new Run(began, run.toString()));
         }
         return strings ? joined(text, literals) : comments;
+    }
+
+    /** The place of the last character of the mark of a line comment, where
+     *  the line at {@code from} begins with one after white space, or -1. A
+     *  sentence goes on over such lines, so they are one run. */
+    private static int marked(String text, int from, char mark, boolean twice) {
+        int at = from;
+        while (at < text.length() && (text.charAt(at) == ' ' || text.charAt(at) == '\t')) {
+            at++;
+        }
+        if (at >= text.length() || text.charAt(at) != mark) {
+            return -1;
+        }
+        if (!twice) {
+            return at;
+        }
+        return at + 1 < text.length() && text.charAt(at + 1) == mark ? at + 1 : -1;
     }
 
     /** Whether {@code name} is an XML file: a POM, a .NET project or

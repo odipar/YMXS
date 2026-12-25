@@ -18,6 +18,7 @@ import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
+import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Tune;
@@ -140,8 +141,12 @@ final class UnheardTest {
                 true, false, Map.of(), new Cut(0, 0));
         heard("copy from frame", loop(sets(0, 1, 7, 57), sets(0, 2), sets(0, 3),
                 with(sets(0, 4), Timer.A, copying), sets(0, 5),
-                with(sets(0, 6), Timer.A, Tunes.STOP), sets(0, 7), sets(7, 56)), 4,
-                "0:1 7:57", "", "", "0:4", "0:5", "", "", "0:7 7:56");
+                with(sets(0, 6), Timer.A, Tunes.STOP), sets(0, 7), sets(7, 56)), 3,
+                "0:1 7:57", "", "0:3", "0:4", "0:5", "", "", "0:7 7:56");
+        heard("copy from frame, and the tone is heard", loop(sets(0, 1, 7, 57), sets(0, 2),
+                sets(0, 3), with(sets(0, 4, 7, 56), Timer.A, copying),
+                with(sets(), Timer.A, Tunes.STOP)), 1,
+                "0:1 7:57", "", "0:3", "0:4 7:56", "");
         heard("a source, where its row does not set the period", loop(sets(0, 1, 7, 57),
                 sets(0, 2), sets(0, 3), with(sets(), Timer.B, start(0, LOW)),
                 with(sets(0, 6), Timer.B, Tunes.STOP), sets(7, 56)), 2,
@@ -166,6 +171,28 @@ final class UnheardTest {
                 with(sets(0, 1, 7, 56, 8, 0), Timer.A, Tunes.STOP), sets(0, 2),
                 with(sets(), Timer.A, start(8, SQUARE))), 1,
                 "0:1 7:56 8:0", "", "0:2");
+    }
+
+    /** The first tick of a source can come after the row of its start, and a
+     *  start that waits can begin before the estimate. The value of the source
+     *  then stays in the chip, and the filter keeps the values of the rows
+     *  after it. */
+    @Test
+    void aPeriodStaysWhereASourceCanStillWriteIt() {
+        Source period = Tunes.once("period", List.of(150));
+        Row first = with(sets(0, 100, 7, 62, 8, 12, 9, 0), Timer.A,
+                start(9, SQUARE, Prescaler.BY_200, 0, false));
+        heard("a start without timerReset", Tunes.once(List.of(first,
+                with(sets(), Timer.A, Lists.start(Tunes.setting(Register.R0), period,
+                        Tunes.retune(Prescaler.BY_200, 1, false, true), false, Map.of())),
+                sets(0, 50), sets(0, 50, 7, 63), sets(7, 62), sets(7, 63))), 0,
+                "0:100 7:62 8:12 9:0", "", "0:50", "0:50 7:63", "7:62", "7:63");
+        heard("a start that waits, and one that replaces it", Tunes.once(List.of(first,
+                sets(), sets(), with(sets(), Timer.A,
+                        start(0, period, Prescaler.BY_200, 0, true)), sets(),
+                with(sets(0, 50), Timer.A, start(9, SQUARE, Prescaler.BY_200, 0, true)),
+                sets(0, 50, 7, 63), sets(7, 62), sets(7, 63))), 0,
+                "0:100 7:62 8:12 9:0", "", "", "", "", "0:50", "0:50 7:63", "7:62", "7:63");
     }
 
     /** A tune in which a drum on R8 starts in row 0 and ends before row 4, by

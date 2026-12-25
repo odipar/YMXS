@@ -420,7 +420,7 @@ final class ReadTest {
 
     /** The tune of a dump has no transformations. Every start leaves the
      *  mapping as it is, which is the identity for every register, so no
-     *  timer has a mapping (tools.md 9.1, ym.md 6). */
+     *  timer has a mapping (tools.md 9.1, ym.md 7.4). */
     @Test
     void everyStartOfADumpLeavesTheIdentity() {
         Dumps dumped = new Dumps(8, 0, List.of()).set(2, 8, 12).set(3, 8, 12)

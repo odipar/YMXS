@@ -62,7 +62,7 @@ ticks per second (3.3.1).
 | *Loop* | Frames from the repeat row through the last row (4.5) |
 | *Error of the structure* | A condition in 1.11 |
 | *Error of the form* | A condition in json.md 8.1 or csv.md 5.1 |
-| *Warning* | A breach of rule 1, 2, 3 or 4 (6.5) |
+| *Warning* | A breach of a rule of section 6 (6.5) |
 
 Other terms are defined where they are used: *copy from frame* and *frame
 value* in 3.8, *sync*, *step* and *sync length* in 3.9, *running*, *idle*
@@ -172,8 +172,10 @@ its number, from 1. An error in one tune is an error of the whole multi
 **1.3 A tune** has these parts.
 
 - The title, composer, writer and author are text for display. The
-  composer wrote the music and the author made the tune. The author is
-  empty where the tune has none.
+  composer wrote the music, the author made the tune, and the writer is
+  the program or person that produced the tune, for example `ym-to-ymxs`.
+  This field is not the role Writer. The author is empty where the tune
+  has none.
 - The comments are lines of text about the tune, separated by line feeds
   (U+000A). They may be empty too.
 - The rate is the number of host calls per second, from 1 to
@@ -310,7 +312,7 @@ check reports the line of every condition that applies, in the order of
 | `Start` with empty source | `the source has no rows: a clock reads one` |
 | `Start` source repeat X outside 0 to R - 1 | `the source has R rows and repeats to row X` |
 | `Start` source row J has V < 0 | `row J is V, and a register is 0 upward` |
-| `Start` source row J width W outside 1 to 3 | `row J has W values, and a row of a source has 1 to 3` |
+| `Start` source, first row J of a width W outside 1 to 3 | `row J has W values, and a row of a source has 1 to 3` |
 | `Start` source widths differ (W at row 0, Y at first mismatch) | `the source has rows of W and of Y values, and a source has one width` |
 | `Start` source width W ≠ kept target width U (3.2.1) | `a source of W values a row on setRn, which reads U` |
 | `Start` identity part i, row J value V > M (3.6.3) | `a source on setRn whose row J is V, and the target is 0 to M` |
@@ -344,6 +346,13 @@ row. For a tune that repeats and has no error so far, the check then goes
 through the rows of the loop, with the values kept across the wrap (4.5).
 A change is checked there against the starts with those values.
 
+A deferred start on a timer with a start since its last `Stop` or restore
+replaces the kept values before the switch (3.5.1). Up to the next `Stop`,
+restore or start that is not deferred, a field that a `Change` leaves out
+can then also have the value kept before the deferred start or, once a
+`Change` has set the field, that of the deferred start. The rate is the
+highest one of these values.
+
 - A start is checked with its source, its cut, and the target and parts
   kept after its row.
 - A change of the mapping or the cut is checked against every start on its
@@ -367,7 +376,7 @@ characters escaped.
 
 1. Check rate, empty table, row count above 1,048,576, then repeat row.
 2. Visit transformations in number order (1.9). Prefix lines with
-   `transformation F, NAME: ` (number and escaped name). Check entry
+   `transformation P, NAME: ` (number and escaped name). Check entry
    count, then entries outside 0 to 255 in key order.
 3. Visit rows in order. Prefix lines with `row N: `. Use the tune
    number for N in the tune prefix and row number here.
@@ -763,10 +772,11 @@ effect, the frame writes the register itself again (6.2 d).
 
 **3.8.4 Checks.** For the checks of 1.11 and 1.12 the source has one row.
 The rows of the tune are visited in order, and in each row the registers
-of the target in target order. An error is reported on the row that sets
-the value. Through the identity every value fits, since it is in the range
-of the register already. Through a transformation, a key above the last
-key is an error, and so is an entry above the maximum of the register.
+of the target in target order. The prefix of the line has the row of the
+`Start` or `Change` (1.12), and its text has the row that sets the value.
+Through the identity every value fits, since it is in the range of the
+register already. Through a transformation, a key above the last key is an
+error, and so is an entry above the maximum of the register.
 
 **3.8.5 Uses (informative).** A sync buzzer uses `setR13`: each tick
 restarts the envelope with the shape that the tune set last (2.5). With a
@@ -824,7 +834,7 @@ exceed the count, so the wave does not flip again. Counting continues from
 the resulting value at the new period.
 
 Note: on an STE the CPU clock runs at 4.0053 times the chip clock. Thus 32
-CPU cycles span 7.98 chip cycles. For about 0.27n% of initial phases, the
+CPU cycles span 7.99 chip cycles. For about 0.27n% of initial phases, the
 64n CPU cycles between writes 1 and 3 span only 2n - 1 steps, all after
 write 2. The wave then flips n times if the count at write 1 was at least
 1, or n - 1 times if it was 0. The earlier YMXS 0.13.1 sync used n steps
@@ -864,9 +874,11 @@ restart at the same level each time, choose the sync lengths of the rows
 as follows.
 
 1. Count flips from the end of one sync's steps at period 2 to
-   the end of the next's. Start the counter at 1. Count each flip
+   the end of the next's. Start the counter at 1, and for a period
+   of 256 or more before the sync also at 0. Count each flip
    when it reaches the tune period between syncs. Add n flips for
-   the next sync of length n. An even total restores the level.
+   the next sync of length n. An even total restores the level, and
+   the total must be even for both starts.
 2. Normally a row's length applies from the second tick through
    the first tick after the next frame. Check the preceding sync
    length too. The second tick follows a sync at the previous
@@ -940,7 +952,7 @@ rule 3, except at the repeat row (3(a)). On a timer of the tune, a `Start`
 or `Change` updates the kept values at its frame (1.7).
 
 **Stop.** The timer stops, its source is disconnected and any pending
-start is dropped. The place stays as it is (3.4.3). The timer is then idle
+start is dropped. The place stays as it is (3.4.2). The timer is then idle
 until a `Start`.
 
 **A deferred start on a running timer.** The start becomes the pending
@@ -970,7 +982,9 @@ steps.
 1. Apply step 1 of `Start`.
 2. Replace only supplied mapping parts and cut.
 3. If prescaler, count or `timerReset` is set, apply step 3 of
-   `Start` with current values for omitted fields.
+   `Start`. A field that the change leaves out has the value of the
+   running effect: that of its `Start`, or of the last `Change` since
+   the effect began.
 4. Apply steps 4 and 5 of `Start` in order.
 
 This version leaves open whether a tick can come between these steps, or
@@ -1077,7 +1091,8 @@ ticks of a tune with warnings are those of sections 4 and 5.
   value after the effect (6.2 d).
 - 1(b) Where another effect starts on that register on the stop row, the
   row leaves the register alone too.
-- 1(c) R13 is exempt: a frame can restart the envelope while ticks do.
+- 1(c) R13 is exempt from 1(a) and 1(b): a frame can restart the envelope
+  while ticks do. Rule 1(d) is also about an effect on R13.
 - 1(d) Rule 1(a) also applies across the wrap (4.5). An effect that still
   runs there needs an operation on the repeat row: a `Stop` (3(a)), a
   `Start`, or a `Change` with a prescaler, a count or `timerReset`. Any
@@ -1115,8 +1130,8 @@ pass.
 **Rule 5. A row leaves the period of a silent tone alone.**
 
 - 5(a) The tone of a voice is *silent* where its bit in R7 is set (2.4) or
-  its volume register is 0 (2.3). The noise is silent where this is so for
-  all three voices, and its period is R6.
+  its volume register is 0 (2.3). The noise is silent where each voice has
+  its noise bit in R7 set or volume 0, and its period is R6.
 - 5(b) The rule is about step 4 of a frame (6.2 d). The row that silences
   a voice therefore leaves its period out too. The row in which the tone
   sounds again sets the period, where it has changed.
@@ -1137,12 +1152,11 @@ player. In the silence the tone generator goes on at the old period, so
 the phase of the wave after it can differ, as it can between two starts
 of one tune.
 
-**6.3 The check** goes through the rows once, from row 0, and through
-timers A to D in each step. It reports each warning as it finds it. For
-each timer it follows the kept values (1.7), the effect and the pending
-start. A timer begins without an effect and without a pending start. A
-start has the values kept after the row it is on, also where it is
-performed later.
+**6.3 The check** goes through the rows from row 0, and through timers A
+to D in each step. It reports each warning as it finds it. For each timer
+it follows the kept values (1.7), the effect and the pending start. A
+timer begins without an effect and without a pending start. A start has
+the values kept after the row it is on, also where it is performed later.
 
 For an effect the check records the target, the source, the start row S
 and the first idle row U, which is an estimate (6.4). A source that
@@ -1157,14 +1171,14 @@ step 3 counted (6.5).
 These are the steps for each row N.
 
 1. If the effect has run out and a start is pending, clear the slot
-   and perform that start from the rule 2 checks below with S = N.
+   and perform that start from the rule 4 checks below with S = N.
 2. Process operations in timer order.
-   - (a) `Start`. For copy report rule 4 for each target register
-     unset through N, in target order (3.1.1). If deferred while
-     running, replace the pending start, bound U (6.4) and finish
-     this operation. Otherwise clear the slot. Report rule 2 once
-     per other running timer sharing any target register. Close
-     and remove the old run. Install with S = N and U from 6.4.
+   - (a) `Start`. If deferred while running, replace the pending
+     start, bound U (6.4) and finish this operation. Otherwise clear
+     the slot. For copy report rule 4 for each target register unset
+     through N, in target order (3.1.1). Report rule 2 once per other
+     running timer sharing any target register. Close and remove the
+     old run. Install with S = N and U from 6.4.
    - (b) `Stop`. Clear the slot. Close and remove any effect, even
      if idle. If absent report rule 3 except at the repeat row.
    - (c) `Change`. Update kept values only. Preserve the model,
@@ -1176,7 +1190,7 @@ These are the steps for each row N.
    5 as below. Finally for each restored timer clear the pending slot
    and close and remove its effect (4.7).
 
-After the last row three steps follow.
+After the last row four steps follow.
 
 4. Close remaining runs. Retain effects and pending starts.
 5. For repeating tunes check effects running at the last row except
@@ -1184,6 +1198,15 @@ After the last row three steps follow.
    uses `Change` without prescaler or count and with `timerReset` clear.
 6. Report rule 5 for the tones of voices A to C and then for the noise:
    for each the rows that set its period, and then Timers A to D.
+7. For a tune that repeats, do steps 1 to 4 once more for the rows from
+   the repeat row on, with the kept values, the effects and the pending
+   starts as they are. The row numbers count on after the last row.
+   Report rules 1(a), 1(f) and 2 only. Leave out:
+   - a breach that the first pass has on that row, for the same timers
+     and the same voice;
+   - an effect with a warning of rule 1(d);
+   - for rule 2, an effect from an earlier row that this row ends with a
+     `Stop` or a start that is not deferred.
 
 For rule 5 the check has the values of R7 to R10 (5(c)). At each row it
 updates them in this order.
@@ -1191,7 +1214,9 @@ updates them in this order.
 - (a) At row 0 and at the repeat row, all four become unknown.
 - (b) A register that the row sets has that value. The value is reckoned
   where the check still has an effect on the register, one that has run
-  out (6.4).
+  out (6.4). It is also reckoned where a deferred start has replaced an
+  effect on the register, up to the next `Stop`, restore or start that is
+  not deferred on that timer.
 - (c) A register with a running effect or a pending start on it becomes
   unknown.
 
@@ -1204,7 +1229,8 @@ whose effect runs on one.
 because the check does not count ticks. For a `Start` at row S, the
 effect runs for F frames and is idle from row U on. W is the number of
 rows in the cut, last - first + 1. D and C are the divisor and the count
-kept after row S (1.7), and H is the rate of the tune. The division is an
+kept after the row of the `Start` (1.7), which comes before row S where the
+start was pending, and H is the rate of the tune. The division is an
 integer division.
 
     F = (W × D × counted(C) × H + 153,600 + 2,457,599) / 2,457,600
@@ -1228,8 +1254,9 @@ within a frame. Adding 2,457,599 rounds a part of a frame up.
 **6.5 What a check reports.** Each warning is one line, with these
 letters.
 
-- X and Y are timers and V is a voice. N is the row of the operation, S
-  the start row and T the repeat row.
+- X and Y are timers and V is a voice. N is the row of the operation, and
+  for rules 2 and 4 the start row of X (6.2(e)). S is the start row and T
+  the repeat row.
 - K is the number of rows that break the rule, in one run for rule 1 and
   in the tune for rule 5. F is the first of them and L the last.
 - Rn is a register of the target of X (3.1.1). For rules 1 and 1(d) it is
@@ -1238,10 +1265,14 @@ letters.
   to the period, at row F.
 
 The line ends with the suffix of 6.4 where it depends on an estimate: for
-rule 1 where the effect of X is reckoned, and for rule 2 where that of Y
-is, or where step 1 of 6.3 performed the start. For rule 5 it depends on
-one where, in a counted row, the effect of X is reckoned, or the tone or
-the noise is silent by a reckoned value alone.
+rule 1 where the effect of X is reckoned, for rule 2 where that of Y is,
+and for rules 2 and 4 where step 1 of 6.3 performed the start. For rule 5
+it depends on one where, in a counted row, the effect of X is reckoned, or
+the tone or the noise is silent by a reckoned value alone.
+
+A warning of step 7 of 6.3 has `, after the wrap` after its rows, as in
+`row N, after the wrap: Timer X runs on Rn, and this row sets it`. The
+rows are those of the tune.
 
 | rule | condition | reported as |
 |---|---|---|

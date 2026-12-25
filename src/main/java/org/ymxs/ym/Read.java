@@ -193,9 +193,11 @@ public final class Read {
             int[] reg = registers(f);
             Slot[] slot = Slot.of(song, f).clone();
             @Nullable Source[] source = new Source[2];
-            // Recordings first: one keeps a square wave off its voice.
+            // Recordings first: one keeps a square wave off its voice. A sinus
+            // is dropped here too, so that its slot is off below.
             for (int i = 0; i < 2; i++) {
-                if (slot[i].on() && slot[i].kind() == Slot.RECORDING) {
+                if (slot[i].on() && (slot[i].kind() == Slot.RECORDING
+                        || slot[i].kind() == Slot.SINUS)) {
                     source[i] = source(slot[i]);
                     if (source[i] == null) {
                         slot[i] = Slot.EMPTY;
@@ -221,6 +223,20 @@ public final class Read {
                 source[i] = source(slot[i]);
                 if (source[i] == null) {
                     slot[i] = Slot.EMPTY;
+                }
+            }
+            // Of two effects on one register the second plays.
+            if (slot[0].on() && slot[1].on() && slot[0].target() == slot[1].target()) {
+                slot[0] = Slot.EMPTY;
+                drumEnd[0] = Math.min(drumEnd[0], f);
+            }
+            // A recording that starts ends that of the other slot on its voice.
+            for (int i = 0; i < 2; i++) {
+                int other = 1 - i;
+                if (slot[i].kind() == Slot.RECORDING && !slot[other].on()
+                        && running[other].kind() == Slot.RECORDING
+                        && running[other].voice() == slot[i].voice()) {
+                    drumEnd[other] = Math.min(drumEnd[other], f);
                 }
             }
             Map<Timer, Operation> here = new EnumMap<>(Timer.class);
@@ -310,8 +326,11 @@ public final class Read {
         // the tune.
         if (repeat < frames) {
             for (int i = 0; i < 2; i++) {
-                if (operations.get(repeat).get(TIMER_OF[i]) instanceof Stop
-                        && !stopAtRepeat[i] && !running[i].on()) {
+                boolean stops = operations.get(repeat).get(TIMER_OF[i]) instanceof Stop;
+                if (stops && running[i].kind() == Slot.RECORDING && drumEnd[i] > frames) {
+                    cutAtRepeat++;
+                }
+                if (stops && !stopAtRepeat[i] && !running[i].on()) {
                     operations.get(repeat).remove(TIMER_OF[i]);
                 }
             }

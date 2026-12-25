@@ -1,6 +1,6 @@
 // Tests wasm/ymxs.js under Node (doc/tools.md 13.4), first as Node loads it,
-// and then as a page does. For the page a thread of worker_threads takes the
-// place of the Web Worker, with the same self, postMessage and fetch.
+// and then as a page does. For the page a thread of worker_threads replaces
+// the Web Worker, with the same self, postMessage and fetch.
 // WasmTest runs this file, and builds the directory in YMXS_LIBRARY, with the
 // scripts and the module:
 //
@@ -88,6 +88,14 @@ for (const [place, { run }, worker] of places) {
       Array.from(json)];
     for (const form of forms) {
       assert.equal(text((await run("ymxs-check", ["-silent"], form)).output), text(json));
+    }
+  });
+
+  within("a buffer that changes after the call does not change the run", async () => {
+    for (const copy of [new Uint8Array(json), new Uint8Array(json).buffer, Buffer.from(json)]) {
+      const result = run("ymxs-check", ["-silent"], copy);
+      new Uint8Array(copy.buffer ?? copy, copy.byteOffset ?? 0, copy.byteLength).fill(0);
+      assert.equal(text((await result).output), text(json));
     }
   });
 

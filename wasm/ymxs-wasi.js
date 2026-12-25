@@ -5,6 +5,7 @@
 
 const SUCCESS = 0;
 const BADF = 8;
+const IO = 29;
 const CHARACTER_DEVICE = 2;
 
 /** Thrown where a tool calls proc_exit, to end the run with its exit code. */
@@ -30,7 +31,8 @@ function concat(chunks) {
  * @param module a WebAssembly.Module of ymxs.wasm
  * @param tool the name of the tool, such as ymxs-check
  * @param flags the arguments of the tool
- * @param input the bytes of standard input
+ * @param input the bytes of standard input, or a function that returns them.
+ *     The first read calls it, and fails if the function throws.
  * @param onReport called with each piece of standard error as it is written
  * @returns a Promise of { exitCode, output, report }, the last two as bytes
  */
@@ -92,6 +94,13 @@ export async function run(module, tool, flags, input, onReport) {
       if (fd !== 0) {
         return BADF;
       }
+      if (typeof input === "function") {
+        try {
+          input = input();
+        } catch {
+          return IO;
+        }
+      }
       const from = read;
       for (const [at, length] of buffers(list, count)) {
         const chunk = input.subarray(read, read + length);
@@ -148,7 +157,8 @@ export async function run(module, tool, flags, input, onReport) {
         bytes(event, 32).fill(0);
         view().setBigUint64(event, view().getBigUint64(at, true), true);
         view().setUint8(event + 10, kind);
-        view().setBigUint64(event + 16, kind === 1 ? BigInt(input.length - read) : 0n, true);
+        const ready = kind === 1 && typeof input !== "function" ? input.length - read : 0;
+        view().setBigUint64(event + 16, BigInt(ready), true);
       }
       view().setUint32(total, count, true);
       return SUCCESS;

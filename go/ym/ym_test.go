@@ -2,6 +2,7 @@ package ym_test
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -39,6 +40,29 @@ func TestAPackedDumpReadsToTheTuneTheDocumentsRecord(t *testing.T) {
 	written := text.Write(ymxs.NewMulti(tune))
 	if written != string(said) {
 		t.Errorf("the reading is not the tune the documents record:\n%s", written)
+	}
+}
+
+// The end of an archive with zeros in place of its bytes, as after a download
+// that was broken off, can have a block of 0 codes (ym.md 3.1).
+func TestABlockOfNoCodesIsAnErrorOfTheArchive(t *testing.T) {
+	packed, err := os.ReadFile("../../src/test/resources/packed.ym")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(packed[len(packed)-42:])
+	if _, err := ym.Unpack(packed); err == nil || err.Error() != "LHA code table is damaged" {
+		t.Errorf("the archive unpacks with the error %v", err)
+	}
+}
+
+// Each error of Read is an Unreadable, also that of a string without an end.
+func TestAStringWithoutAnEndIsUnreadable(t *testing.T) {
+	dump := ym5(make([][16]byte, 1))
+	_, err := ym.Read(dump[:36]) // the header, and two bytes of the name
+	var no *ym.Unreadable
+	if !errors.As(err, &no) || no.Said != "a header string with no zero after it" {
+		t.Errorf("the error is %v", err)
 	}
 }
 

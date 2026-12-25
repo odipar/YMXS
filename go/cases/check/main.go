@@ -7,7 +7,7 @@
 // Those of a case come after them.
 //
 // The exit code is 0 where every case passes, 1 where one differs, and 2
-// where the command does not start.
+// where the command does not start. go run exits with 1 in place of 2.
 package main
 
 import (

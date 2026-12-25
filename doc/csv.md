@@ -55,8 +55,9 @@ is dropped.
 **1.8** Tunes are numbered from 1. In each tune the sources are numbered
 from 1, and so are the transformations, both in block order. In
 `registers` and the timer blocks, `row` is the number of a tune row, from
-0. In `value` and `entry` the order of the lines counts, from 0. The `row`
-and `key` cells there are for people, and a reader ignores them.
+0. In `comments`, `value` and `entry` the order of the lines counts, from
+0. The `row` and `key` cells there are for people, and a reader ignores
+them.
 
 ---
 
@@ -91,7 +92,10 @@ cell missing at the end of a line. A reader ignores a column that section
 that starts with `#`, or that starts or ends with white space. It puts
 double quotes around the cell and doubles each `"` inside. A line of one
 empty cell is written as `""` (2.1). Any other cell is written as it is.
-Note: an unquoted `###` at the start of a line would open a block.
+Note: an unquoted `###` at the start of a line would open a block. A
+spreadsheet can leave these quotes out when it saves the file. A tune
+title, or the name of a source or a transformation, that starts with `###`
+is then read as a heading line.
 
 **2.6** A line feed ends the line, also inside quotes, so a cell cannot
 have a line feed or a carriage return in it (5.4). The comments of a tune
@@ -138,9 +142,9 @@ the timers last (4.1 step 6).
 | `author` | Text | Person who made the tune, for a tune with an author |
 
 The `author` column is there only for a tune with an author, after
-`repeat`. A tune with comments has a `comments` block, with one column,
-`line`, and a row for each line of the comments. An empty line is a row of
-one empty cell (2.5).
+`repeat`. A tune with comments has a `comments` block, with a row for each
+line of the comments. Its columns are `row`, the number of the line from 0,
+and `line`, the text of the line. An empty line has an empty `line` cell.
 
 **3.5** `source` has one row. The nth `source` block of a tune is source
 n. Its V rows are in the `value` block after it (3.6).
@@ -344,10 +348,9 @@ which errors are found. The first error of the form ends the reading
 | `registers` | Read `row` (0 to R - 1), filled registers and lengths as whole numbers. Require 1 for filled sync and even sync cells (3.7, 3.8). |
 | Names beginning `timer` | Save for step 6. |
 
-After the last block, visit each source in order and each row from 0.
-Report a width mismatch with N the width of row 0 and K the first
-different width (5.1). Then reject rows of two or three values in
-version 3.
+After the last block, visit each source in order and each row from 0. For
+each row report a width K other than the width N of row 0 (5.1), and then,
+in version 3, a row of two or three values.
 
 **Step 6.** Allow only `timerA` to `timerD`. Except in version 14 reject
 `claim`, then `restore`. Through version 14 then reject `claimRestore`.
@@ -482,7 +485,7 @@ it (2.4).
 **5.3** Step 9 of 4.1 reports every error of the structure (SPEC.md 1.11)
 in the order of SPEC.md 1.12. A file without a `tune` block is an empty
 multi. The line of a tune starts with `tune N: `, and an error of a source
-is reported at each of its starts. In `transformation F, NAME: `, F is the
+is reported at each of its starts. In `transformation P, NAME: `, P is the
 number in the list of the tune (3.11), after json.md 6.9 for a version up
 to 12.
 
@@ -548,6 +551,8 @@ in a JSON key, `a` to `c`, is V in a CSV column, `A` to `C`.
 | Length of `tunes` | `tunes` in `multi` (output only) |
 | `tunes[n - 1]` | Tune n and its blocks |
 | `title`, `composer`, `writer`, `rate`, `rows` | Same cells in `tune` |
+| `author` | Same cell in `tune`, the column is left out if absent or empty (3.4) |
+| `comments` | `comments` block, a row for each line, left out if absent or empty (3.4) |
 | Tune or source `repeat` | Same cell, empty for `null` |
 | `sources[n - 1]` | Source n with `name` and following `value` block |
 | `values[j]` | `value` at row j (3.6) |

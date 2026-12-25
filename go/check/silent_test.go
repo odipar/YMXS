@@ -1,6 +1,7 @@
 package check_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/odipar/ymxs/go/check"
@@ -166,4 +167,36 @@ func TestTheRowsThatSetUpTheChipAreExempt(t *testing.T) {
 	syncs.Syncs = [3]bool{true, false, false}
 	lines(t, "a sync is of the tone alone", writing(t, all, syncs),
 		[]string{"row 1: this row sets" + noiseOff})
+}
+
+// A deferred start begins at a switch that is an estimate. The effect before
+// it can still run on the volume, so the value that a row sets there is an
+// estimate too (SPEC.md 6.3).
+func TestTheVolumeOfAnEffectThatADeferredStartReplacesIsAnEstimate(t *testing.T) {
+	long := ymxs.RepeatingSource("wave", slices.Repeat([]int{15, 0}, 8), 0)
+	once := ymxs.OnceSource("once", slices.Repeat([]int{15}, 20))
+	after := begins(ymxs.R9, wave, ymxs.By50, 255, true)
+	for _, one := range []struct {
+		named  string
+		first  ymxs.Row
+		at     int
+		second ymxs.Row
+		end    string
+	}{
+		{"a source that repeats", begins(ymxs.R8, long, ymxs.By50, 255, false), 1, after,
+			reckoned},
+		{"a source that has run out by the estimate", begins(ymxs.R8, once, ymxs.By50, 100,
+			false), 5, after, reckoned},
+		{"a start that is not deferred", begins(ymxs.R8, long, ymxs.By50, 255, false), 1,
+			begins(ymxs.R9, wave, ymxs.By50, 255, false), ""},
+	} {
+		rows := make([]ymxs.Row, 16)
+		rows[0] = one.first
+		rows[0].Registers = map[ymxs.Register]int{ymxs.R7: 62}
+		rows[2] = on(ymxs.Bend(ymxs.By200, 0))
+		rows[one.at] = one.second
+		rows[7], rows[8] = row(8, 0), row(0, 100)
+		lines(t, one.named, warnings(t, playedOnce(rows...)),
+			[]string{"row 8: this row sets" + toneA + one.end})
+	}
 }

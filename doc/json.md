@@ -35,7 +35,10 @@ the structure as a file, and a *player* reads only the structure. The
 **1.3** A file is UTF-8, and other bytes are an error (8.1). A reader
 skips one byte order mark (U+FEFF) at the beginning. It reads the first
 JSON value (RFC 8259), an object (2), and leaves any text after it unread.
-Note: `ymxs-merge` reads several values (tools.md 8).
+Arrays and objects can be 1,000 levels deep, the root included. A deeper
+file is an error, as invalid JSON (8.1). Note: `ymxs-merge` reads several
+values (tools.md 8). Text directly after a number, `true`, `false` or
+`null` at the root is invalid JSON in some parsers (tools.md 11.5).
 
 **1.4** *Text* is a JSON string. A *whole number* is a JSON number of
 digits, with an optional `-` before them, from -2,147,483,648 to
@@ -467,7 +470,7 @@ The last two conditions of the table are the exception. They are reported
 for every unstarted source, in the order of `sources`, and then for every
 unused transformation, in the order of `transformations`.
 
-- KEY is the member name. COL is the column name. T is a timer letter.
+- KEY is the key. COL is the column name. T is a timer letter.
   V is a voice key (`a`, `b` or `c`) in `syncs`, `syncSteps` or `evenSyncs`.
 - N, L and S are numbers. R is the row count as read, even if zero or
   negative. I is a tune row, J a source row. K is an entry key or the
@@ -486,6 +489,7 @@ These cases are different.
 | Absent key | `null` |
 | Array in place of `registers`, `syncs`, `syncSteps`, `evenSyncs`, `timerT` or `mapping` | `an array` |
 | `a tree of X` | Text without its surrounding quotes |
+| Object with a key twice | The key once, with its last value (9.1), at the place of the first |
 
 **Form errors**
 
@@ -589,11 +593,11 @@ Empty input is not JSON. For the registers, syncs, timers and mappings,
 **8.3** Step 12 of 7.1 reports every error of the structure (SPEC.md 1.11)
 in the order of SPEC.md 1.12. An empty `tunes` is an empty multi (2.3).
 The line of a tune starts with `tune N: `, and an error of a source is
-reported at each of its starts. In `transformation F, NAME: `, F is the
+reported at each of its starts. In `transformation P, NAME: `, P is the
 number in the list of the tune (3.4), after 6.9 for a version up to 12.
 
 **8.4** A tune that breaks a rule for writers can be read. The check
-reports it as a warning after the reading (SPEC.md 6.5, tools.md 5).
+reports it as a warning after the reading (SPEC.md 6.5, tools.md 6).
 
 ---
 
@@ -619,7 +623,7 @@ object. The *indent* at depth d is 2d spaces.
 | 5 | `mapping` object | 9.3 |
 | 5 | Columns | 9.6 |
 | 6 | `values`, `entries` and `mapping` columns | 9.6 |
-| 6 | Arrays inside `mapping` columns through version 12 | 9.6 |
+| 7 | A pair or triple in `values` | 9.6 |
 
 **9.3** An object is `{`, then one `"key": value` a line at the indent of
 d, with a comma after each but the last. `}` is on a separate line at the
@@ -633,11 +637,10 @@ further lines (9.6). For example,
 **9.5** An array at depths 2 to 4 has the line breaks, commas and indents
 of 9.3, with brackets. An empty array is `[]`.
 
-**9.6** An array at depths 5 and 6 has commas without spaces. After every
+**9.6** An array at depths 5 to 7 has commas without spaces. After every
 20 elements, where more follow, a line feed and the indent of d come after
-the comma. A run (1.9), a pair or a triple counts as one element, and the
-numbers in a pair or triple have commas without spaces between them. An
-empty array is `[]`.
+the comma. A run (1.9), a pair or a triple counts as one element. An empty
+array is `[]`.
 
 **9.7** A number is a decimal integer, with a sign only where it is
 negative. A `repeat` of a table that plays once is `null`. Text is in
@@ -734,7 +737,7 @@ column of this table has the same parts in target order.
 | Row | Operation | Register mapping | Parts |
 |---|---|---|---|
 | 0 | Timer A starts `square 15` on `setR8` | `r8` selects `V15` | `[1]` |
-| 1 to 15 | Remap Timer A while the source runs | `r8` selects `V14` down to `V0` | `[2]` through `[16]` |
+| 1 to 15 | Change Timer A while the source runs | `r8` selects `V14` down to `V0` | `[2]` through `[16]` |
 | 16 | Stop Timer A | Unset | `-1` |
 | 16 | Timer B starts `chord` on `setVoiceA` | Identity for tone (`r0`, `r1`), `V10` for volume (`r8`) | `[0,0,6]` |
 | 23 | Stop Timer B | Unset | `-1` |

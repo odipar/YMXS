@@ -10,15 +10,16 @@ import java.io.IOException;
  * the rest.
  *
  * <p>The aim is a file that is easy to read. The file, a tune, its
- * {@code rows} and its timers have each field on a separate line. A column is
- * on one line, or on several of {@link #WRAP} values, so that the values of a
- * register are next to each other and the columns are below each other. The
- * mapping of a timer has a line for each column too.
+ * {@code registers}, {@code syncs} and {@code syncSteps}, and its timers have
+ * each field on a separate line. A column is on one line, or on several of
+ * {@link #WRAP} values, so that the values of a register are next to each
+ * other and the columns are below each other. The mapping of a timer has a
+ * line for each column too.
  */
 final class Layout implements PrettyPrinter, Instantiatable<Layout> {
 
     /** The arrays up to this depth have each value on a separate line: the
-     *  tunes and the sources. */
+     *  tunes, the sources and the transformations. */
     private static final int ARRAYS = 4;
 
     /** The objects up to this depth have each field on a separate line: the

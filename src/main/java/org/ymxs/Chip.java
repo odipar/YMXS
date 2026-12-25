@@ -143,6 +143,9 @@ public final class Chip {
         return CLOCK / (divides(prescaler) * ticks(count));
     }
 
+    /** The largest estimate of {@link #frames}. */
+    static final int MOST_FRAMES = 1 << 30;
+
     /**
      * The number of frames that a source of {@code rows} rows plays, in a
      * tune of {@code called} frames a second. It is rounded up, with a
@@ -152,10 +155,17 @@ public final class Chip {
      * <p>This is an estimate. A tune has the row on which a source starts,
      * but not the one on which it ends, so a warning that depends on this
      * figure is reported as an estimate too.
+     *
+     * <p>An estimate above {@link #MOST_FRAMES} is that number, which is
+     * past the last row of every tune, so that the sum of a row and this
+     * figure fits in 32 bits.
      */
     public static int frames(int rows, Prescaler prescaler, int count, int called) {
-        long divisor = (long) divides(prescaler) * ticks(count);
-        long scaled = (long) rows * divisor * called + CLOCK / 16;
-        return (int) ((scaled + CLOCK - 1) / CLOCK);
+        long row = (long) divides(prescaler) * ticks(count) * called;
+        if (rows > (long) MOST_FRAMES * CLOCK / row) {
+            return MOST_FRAMES;
+        }
+        long scaled = rows * row + CLOCK / 16;
+        return (int) Math.min(MOST_FRAMES, (scaled + CLOCK - 1) / CLOCK);
     }
 }

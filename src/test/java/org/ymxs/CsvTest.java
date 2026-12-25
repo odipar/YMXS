@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Source;
@@ -70,9 +71,12 @@ final class CsvTest {
         int most = lines.stream().mapToInt(one -> Csv.cells(one).size()).max().orElse(0);
         StringBuilder out = new StringBuilder("\uFEFF");
         for (String line : lines) {
-            // a spreadsheet saves an empty cell without its quotes
-            out.append(line.equals("\"\"") ? "" : line)
-                    .append(",".repeat(most - Csv.cells(line).size())).append("\r\n");
+            // a spreadsheet leaves out the quotes that a cell does not need
+            List<String> cells = Csv.cells(line);
+            out.append(cells.stream().map(one -> one.contains(",") || one.contains("\"")
+                    ? '"' + one.replace("\"", "\"\"") + '"' : one)
+                    .collect(Collectors.joining(",")))
+                    .append(",".repeat(most - cells.size())).append("\r\n");
         }
         return out.toString();
     }
@@ -230,9 +234,9 @@ final class CsvTest {
         List<String> named = Csv.write(multi).lines().filter(one -> one.startsWith("###"))
                 .map(one -> one.substring(3).strip()).toList();
         assertEquals(List.of("multi",
-                "tune", "source", "value", "source", "value", "source", "value",
-                        "registers", "timerD",
-                "tune", "source", "value", "registers", "timerD"), named,
+                "tune", "comments", "source", "value", "source", "value", "source",
+                        "value", "registers", "timerD",
+                "tune", "comments", "source", "value", "registers", "timerD"), named,
                 "a tune opens its tables and the next tune opens the next");
     }
 
@@ -367,10 +371,12 @@ final class CsvTest {
 
     @Test
     void aTextOfAnotherFormatOrVersionIsTurnedAway() {
-        assertThrows(IllegalArgumentException.class,
-                () -> Csv.read("### multi\nformat,version,tunes\nymxr,2,0\n"));
-        assertThrows(IllegalArgumentException.class,
-                () -> Csv.read("### multi\nformat,version,tunes\nymxs,9,0\n"));
+        assertEquals("a text of ymxr, and this reads ymxs",
+                assertThrows(IllegalArgumentException.class, () -> Csv.read(
+                        "### multi\nformat,version,tunes\nymxr,15,1\n")).getMessage());
+        assertEquals("version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
+                assertThrows(IllegalArgumentException.class, () -> Csv.read(
+                        "### multi\nformat,version,tunes\nymxs,16,1\n")).getMessage());
     }
 
     /** Three errors: a file with the name and the columns on one line, as an
@@ -508,7 +514,7 @@ final class CsvTest {
 
     // ----------------------------------------- transformations, version 7
 
-    /** The fade of SPEC.md 3.6.5 in CSV. After the source come V15 to V0 in
+    /** The fade of SPEC.md 3.6.6 in CSV. After the source come V15 to V0 in
      *  the order of their numbers, each a transformation block and an entry
      *  block of 16 rows. The registers come after them. A change of the part
      *  of R8 has only a mapping cell, with the pair {@code r8:k} (csv.md 3.1,
@@ -1301,7 +1307,7 @@ final class CsvTest {
         String said = Csv.write(multi);
         assertTrue(said.contains("title,composer,writer,rate,rows,repeat,author\n"
                 + "\"Four rows, one square\",,by hand,50,4,0,Steen\n"), said);
-        assertTrue(said.contains("### comments\nline\none\n\"\"\n\"  two, three\"\n\"\"\n"),
+        assertTrue(said.contains("### comments\nrow,line\n0,one\n1,\n2,\"  two, three\"\n3,\n"),
                 said);
         assertEquals(multi, Csv.read(said), "the CSV reads back as written");
         String json = Text.write(multi);
@@ -1310,6 +1316,14 @@ final class CsvTest {
                 + "      \"writer\": \"by hand\",\n"
                 + "      \"comments\": \"one\\n\\n  two, three\\n\",\n"), json);
         assertEquals(multi, Text.read(json), "the JSON reads back as written");
+    }
+
+    /** The comments are the same after a spreadsheet has saved the file, also
+     *  an empty line and a line that begins with ### (csv.md 3.4). */
+    @Test
+    void aSpreadsheetKeepsEachLineOfTheComments() throws IOException {
+        Multi multi = credited("one\n\n### two\n");
+        assertEquals(multi, Csv.read(saved(Csv.write(multi))));
     }
 
     /** A carriage return in the comments is an error, as it is in a title

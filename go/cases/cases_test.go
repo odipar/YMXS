@@ -115,11 +115,26 @@ func stored(dump []byte) []byte {
 }
 
 func declaring(dump []byte, unpacked uint32) []byte {
-	header := []byte("-lh0-")
+	return member("-lh0-", dump, unpacked)
+}
+
+// member returns an LHA archive of level 0 with the packed data in it, and
+// this method and unpacked size in its header. The CRC-16 in the header is
+// that of the packed data, so it is right where the data is not compressed.
+func member(method string, dump []byte, unpacked uint32) []byte {
+	crc := uint16(0)
+	for _, one := range dump {
+		crc ^= uint16(one)
+		for range 8 {
+			low := crc & 1
+			crc = crc>>1 ^ low*0xA001
+		}
+	}
+	header := []byte(method)
 	header = binary.LittleEndian.AppendUint32(header, uint32(len(dump)))
 	header = binary.LittleEndian.AppendUint32(header, unpacked)
 	header = append(header, 0, 0, 0, 0, 0x20, 0, 4)
-	header = append(header, "a.ym\x00\x00"...)
+	header = binary.LittleEndian.AppendUint16(append(header, "a.ym"...), crc)
 	return append(append([]byte{byte(len(header)), sum(header)}, header...), dump...)
 }
 
@@ -232,14 +247,33 @@ func inputs(t *testing.T) map[string][]byte {
 		"ym6-cut.ym": effects(8, 4, [][]byte{long}, func(f [][16]byte) {
 			slot(&f[2], 1, recording, 1, 255, 0)
 		}),
+		// a recording that runs across the last row, and is cut at row 0
+		"ym6-cut-at-end.ym": effects(8, 0, [][]byte{long}, func(f [][16]byte) {
+			slot(&f[6], 1, recording, 0, 255, 0)
+		}),
+		// the second recording starts on the voice of the first one
+		"ym6-two-recordings.ym": effects(8, 0, [][]byte{long, long[:100]}, func(f [][16]byte) {
+			slot(&f[1], 0, recording, 0, 255, 0)
+			slot(&f[3], 1, recording, 0, 255, 1)
+		}),
+		// a square wave on the voice of a recording, beside a sinus
+		"ym6-square-and-sinus.ym": effects(8, 0, [][]byte{long}, func(f [][16]byte) {
+			slot(&f[1], 1, recording, 0, 255, 0)
+			slot(&f[3], 0, square, 0, 100, 12)
+			slot(&f[3], 1, sinus, 1, 100, 3)
+		}),
+		"ym6-one-voice.ym": effects(4, 0, nil, func(f [][16]byte) {
+			slot(&f[1], 0, square, 0, 100, 12)
+			slot(&f[1], 1, square, 0, 80, 12)
+		}),
 		"ym6-unread.ym": effects(4, 4, nil, func(f [][16]byte) {
 			slot(&f[0], 0, sinus, 0, 100, 3)
 			slot(&f[1], 0, sinus, 0, 100, 3)
 			slot(&f[2], 1, recording, 1, 100, 5)
 		}),
-		// Voice B is silent at frames 0 and 2 by its volume and at frame 4 by
-		// R7, and has the same period at 3 and 5. A recording mutes voice C at
-		// frame 6. The noise is on from frame 7. Voice A is silent at the
+		// Voice B is silent at frames 0, 2 and 9 by its volume and at frame 4
+		// by R7, and has the same period at 3 and 5. A recording mutes voice C
+		// at frame 6. The noise is on from frame 7. Voice A is silent at the
 		// repeat row, and has a square of level 0 at frame 9 (doc/ym.md 6.6).
 		"ym6-silent.ym": effects(12, 8, [][]byte{{0x40, 0x70}}, func(f [][16]byte) {
 			for at, b := range []byte{0, 10, 0, 16, 10, 10, 10, 10, 10, 0, 10, 10} {
@@ -278,6 +312,17 @@ func inputs(t *testing.T) map[string][]byte {
 		"lh1.ym":             with(archive, 1, archive[1]+1, '-', 'l', 'h', '1'),
 		"lh0-level-1.ym":     with(archive, 20, 1),
 		"lh0-text.ym":        stored([]byte("not a dump")),
+		// one bit of the packed data is another one
+		"lh5-wrong-crc.ym": with(packed, 101, packed[101]^1),
+		// the packed data ends after 20 bytes, in a code table
+		"lh5-cut-table.ym": with(with(packed[:int(packed[0])+2+20], 7, 20, 0, 0, 0), 1,
+			sum(with(packed[2:int(packed[0])+2], 5, 20, 0, 0, 0))),
+		"lh-method.ym": member("-lh\xe9-", nil, 0),
+		// 1,000,000 Hz, the clock of a CPC
+		"ym6-clock.ym": with(six, 22, 0x00, 0x0F, 0x42, 0x40),
+		// a block of 0 codes whose code lengths are all 0
+		"lh5-no-codes.ym": member("-lh5-", []byte{0, 0, 0, 0, 0x1F, 0xD0, 0}, 1000),
+		"lh5-most.ym":     member("-lh5-", []byte{0, 0, 0, 0, 0x1F, 0xD0, 0}, 1<<31-1),
 		// the first code table has 31 lengths, and at most 19 are allowed
 		"lh5-table.ym": with(packed, int(packed[0])+4, 0xFF),
 		// the size field is 1,000 bytes, and the file has 153

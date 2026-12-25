@@ -335,6 +335,20 @@ final class HouseStyleTest {
     }
 
     @Test
+    void aPhraseOverTwoLineCommentsIsOneHit() throws IOException {
+        // The phrase goes over the end of a line in each language. Code
+        // between two comments ends the first.
+        for (String[] one : new String[][] {
+                {"a.go", "// The row is\n\t// what makes the loop\nx := 1\n"},
+                {"a.mjs", "// The row is\n// what makes the loop\nlet x = `it's`;\n"},
+                {"a.sh", "#!/bin/sh\n# The row is\n#   what makes the loop\nx=1\n"}}) {
+            assertEquals(1, style().source(Path.of(one[0]), one[1]).size(), one[0]);
+        }
+        assertEquals(List.of(), style().source(Path.of("a.go"),
+                "x := 1 // the row is\ny := 2\n// what comes next\n"));
+    }
+
+    @Test
     void theCommentScannerReadsCommentsAndNotStrings() {
         // A struck phrase in a comment is a hit and one in a string is not,
         // or the check would read a URL's // as prose and a literal as a

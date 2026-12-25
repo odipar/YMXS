@@ -32,8 +32,9 @@ has no I/O ports, so R14 and R15 count as 0 there.
 
 **1.3** A frame can have two timer effects, each in a *slot*. The slots
 are in bits that the sound chip does not use: the high bits of four
-registers, and the two port registers. They have the kind, voice, target,
-data, prescaler and count of the effect (4).
+registers, and the two port registers. They have the kind, voice,
+prescaler and count of the effect. Its data is in the volume register of
+the voice (4.2).
 
 **1.4** A dump has D digidrum *samples*. A sample of S bytes becomes S
 levels (2.2).
@@ -58,7 +59,7 @@ dump (tools.md 9.3).
 | 12 | 4 | Frame count F |
 | 16 | 4 | Attributes. Read bits 0 (2.4) and 2 (2.2) only. |
 | 20 | 2 | Sample count D |
-| 22 | 4 | Master clock (skip) |
+| 22 | 4 | Master clock in Hz (reported if it is not 2,000,000) |
 | 26 | 2 | Player call rate H in Hz |
 | 28 | 4 | Loop frame L |
 | 32 | 2 | Extra byte count E |
@@ -98,8 +99,13 @@ that member is of level 0, with these fields.
 | 1 | Sum of bytes 2 through Hdr + 1 modulo 256 |
 | 2 to 6 | Method |
 | 7 to 10 | Packed size, least significant byte first |
-| 11 to 14 | Unpacked size, least significant byte first |
+| 11 to 14 | Unpacked size, least significant byte first, at most 67,108,864 |
 | 20 | Level, 0 |
+| 21 | Length N of the name |
+| 22 + N and 23 + N | CRC-16 of the unpacked data, least significant byte first |
+
+The CRC-16 has the polynomial `0xA001` and the start value 0. A header with
+22 + N > Hdr is without this field, and the data is not checked.
 
 The data starts at Hdr + 2, and unpacks to the number of bytes in the
 header. Two methods are supported.
@@ -108,8 +114,9 @@ header. Two methods are supported.
   the input is an error (3.1).
 - `-lh5-` has a dictionary of 8,192 bytes and matches of 3 to 256 bytes.
   Each Huffman block starts with a 16-bit count of its codes and three
-  tables of code lengths, of 19, 510 and 14 symbols. The codes of a table
-  fill the 16-bit code space exactly, or all its lengths are 0 (3.1).
+  tables of code lengths, of 19, 510 and 14 symbols. A count of 0 is an
+  error (3.1). The codes of a table fill the 16-bit code space exactly, or
+  all its lengths are 0 (3.1).
 
 **2.6 YM3** has only registers. After the four bytes of the format, F
 bytes are for R0, F for R1, and so on up to R13, each in frame order. A
@@ -117,8 +124,9 @@ bytes are for R0, F for R1, and so on up to R13, each in frame order. A
 byte first. F is the number of bytes between them divided by 14. A
 remainder or an F of 0 is an error (3).
 
-The name and the author are empty, D is 0 and H is 50. For `YM3!` L is 0.
-Both slots are off, since R14 and R15 are 0 (4.2).
+The name and the author are empty, D is 0, H is 50 and the master clock is
+2,000,000 Hz. For `YM3!` L is 0. Both slots are off, since R14 and R15 are
+0 (4.2).
 
 ---
 
@@ -152,10 +160,12 @@ the size of the frames come last, in that order.
 | `LHA header extends beyond the file` | Hdr + 2 exceeds file length |
 | `LHA header level N; YM archives use level 0` | Byte 20 is N ≠ 0 |
 | `LHA header checksum mismatch` | Incorrect sum (2.5) |
-| `LHA member is truncated` | Packed size negative or larger than remaining input, stored member's unpacked size exceeds remaining input, or the codes of an `-lh5-` member end before its unpacked size |
-| `LHA code table is damaged` | A code-length table of an `-lh5-` member with more symbols than 2.5 allows, a length above 16 or codes that do not fill the code space |
+| `LHA member is truncated` | Packed size negative or larger than remaining input, stored member's unpacked size exceeds remaining input, or an `-lh5-` member ends in a code table or before its unpacked size |
+| `LHA code table is damaged` | A code-length table of an `-lh5-` member with more symbols than 2.5 allows, a length above 16 or codes that do not fill the code space, or a block with a count of 0 |
+| `LHA member has a wrong CRC` | The CRC-16 of the unpacked data differs from that of the header (2.5) |
 | `LHA member claims a negative size` | Negative unpacked size |
-| `unsupported LHA method <method>` | Method other than `-lh0-` or `-lh5-` |
+| `LHA member unpacks to N bytes, and a dump has at most 67108864` | Unpacked size N above 67,108,864 |
+| `unsupported LHA method <method>` | Method other than `-lh0-` or `-lh5-`, decoded as the format in 3 |
 
 ---
 
@@ -251,11 +261,12 @@ Row 0 and the repeat row leave these periods out too. The row in which the
 tone or the noise is heard again sets the period, where it differs from
 the value kept (6.4).
 
-**Is that audible?** The pitch and the timing are those of the dump. The
-tone generator of the chip goes on in the silence at the old period, so
-the wave can continue at another phase after it. Two voices that play
-the same note can then sound different together. The same is true of two
-starts of one tune, because the generators also go on between tunes.
+**Is that audible?** The timing is that of the dump, and for a master clock
+of 2,000,000 Hz (2.1) the pitch is too. The tone generator of the chip goes
+on in the silence at the old period, so the wave can continue at another
+phase after it. Two voices that play the same note can then sound different
+together. The same is true of two starts of one tune, because the
+generators also go on between tunes.
 
 ---
 
@@ -272,12 +283,12 @@ target of a last start.
 (6.4) and the kind and target of the last start. It notes whether each
 slot is running, for 7.6.
 
-**7.2 Slots.** Both slots are decoded (4). The sources of recordings come
-first, and a dropped recording turns its slot off (5.2).
+**7.2 Slots.** Both slots are decoded (4). Dropped slots are turned off
+first (5.2). The sources of recordings come next.
 
-**7.3 Square wave preemption.** A recording and a square wave cannot play
-on one voice. The recording wins. Slot 0 is checked before slot 1, each
-against the other as it is by then. A square wave is left out of this
+**7.3 Two effects on one register.** A recording and a square wave cannot
+play on one voice. The recording wins. Slot 0 is checked before slot 1,
+each against the other as it is by then. A square wave is left out of this
 frame in two cases.
 
 1. The other slot starts a recording on this voice.
@@ -285,9 +296,12 @@ frame in two cases.
    has yet to end (f < end) and f ≠ RR.
 
 Such a slot counts as off, and as one preemption (9). For any other square
-wave, buzzer or sinus the source is found at this point, and a dropped
-slot is turned off (5.2). A new effect on the other slot ends the
-recording that ran there.
+wave or buzzer the source is found at this point. A new effect on the other
+slot ends the recording that ran there.
+
+Where both slots then have the same target, slot 1 plays. Slot 0 counts as
+off, and a recording that ran there ends. A recording that starts ends the
+one that the other slot runs on its voice.
 
 **7.4 Operation.** The first slot, and then the second, has its operation
 in these steps.
@@ -324,7 +338,8 @@ owned (6.3), and the voices with a recording are muted (6.2).
 **7.6 After the last frame.** Step 3 of 7.4 writes a `Stop` on the repeat
 row for every slot that is off there. That `Stop` is removed where the
 slot was off already on both ways into the row: before RR and after the
-last frame, with RR < F.
+last frame, with RR < F. Where the slot still runs a recording with
+end > F, the `Stop` cuts it, and this counts as a cut at repeat (9).
 
 ---
 
@@ -350,8 +365,7 @@ it repeats at 0, and the progress line has L (tools.md 9.4).
 
 **8.4** An operation leaves out a target, prescaler or count that its
 timer keeps already (SPEC.md 1.7). The value must be the same on the first
-pass and in the loop, where the repeat row follows the last row. A change
-on the repeat row always has its prescaler and count (rule 1(d)). A start
+pass and in the loop, where the repeat row follows the last row. A start
 leaves out a cut of the whole table. A change without any field or reset
 left is dropped.
 
@@ -366,7 +380,7 @@ The progress line of `ym-to-ymxs` has each of these counts that is above 0
 |---|---|
 | `slots this does not read` | Each dropped slot per frame, unsupported or missing (5.2) |
 | `frames a recording kept a square wave off its voice` | Each preempted slot per frame (7.3) |
-| `recordings cut at the row the tune repeats to` | Each off slot at RR with recording end > RR (7.4 step 1) |
+| `recordings cut at the row the tune repeats to` | Each off slot at RR with a recording that ends after RR (7.4 step 1), or after F (7.6) |
 
 A program that calls the importer has the unsupported and the missing
 slots as two counts.
@@ -384,7 +398,8 @@ The [Java](../src/main/java/org/ymxs/ym) and [Go](../go/ym) importers
 use a port of Arnaud Carré's ST-Sound LZH code (2.5).
 
 [packed.ym](../src/test/resources/packed.ym) is a 162-byte `-lh5-`
-archive for [circus.json](tunes/circus.json). The five import examples
-in [tunes](tunes) are `circus`, `digidrum`, `retrigger`, `turrican-2`
-and `two-tunes`. `ReadTest` constructs frames, `PackedTest` checks the
-unpacked dump and `PipeTest` checks the command pipeline.
+archive for [circus.json](tunes/circus.json). The import examples in
+[tunes](tunes) are `circus`, `digidrum`, `retrigger` and `turrican-2`,
+and `two-tunes` is a merge of two imports. `ReadTest` constructs frames,
+`PackedTest` checks the unpacked dump and `PipeTest` checks the command
+pipeline.

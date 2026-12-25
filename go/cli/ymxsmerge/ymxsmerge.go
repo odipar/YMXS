@@ -1,6 +1,6 @@
 // Package ymxsmerge is the tool ymxs-merge: it reads several files on
 // standard input, one after another, and writes one with all their tunes, in
-// the same order (tools.md 6).
+// the same order (tools.md 8).
 //
 //	cat one.json two.json | ymxs-merge > both.json
 //

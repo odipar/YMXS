@@ -37,7 +37,7 @@ for target in $TARGETS; do
         cp wasm/* "$OUT/wasm/"
         cp LICENSE "$OUT/wasm/LICENSE.txt"
         (cd go && GOOS=wasip1 GOARCH=wasm \
-            go build -ldflags="-s -w" -o "$OUT/wasm/ymxs.wasm" ./wasm)
+            go build -trimpath -ldflags="-s -w" -o "$OUT/wasm/ymxs.wasm" ./wasm)
         zip="ymxs-tools-wasm-v$VERSION.zip"
         (cd "$OUT/wasm" && zip -q -X "../release/$zip" *)
         echo "$OUT/release/$zip: $(wc -c < "$OUT/release/$zip" | tr -d ' ') bytes"
@@ -62,9 +62,10 @@ for target in $TARGETS; do
     cp LICENSE "$OUT/$target/LICENSE.txt"
     for tool in $TOOLS; do
         # CGO_ENABLED=0 makes a static program, which can be built for another
-        # platform. -s -w leave out the symbols and debug tables.
+        # platform. -s -w leave out the symbols and debug tables, and
+        # -trimpath the folder of the build.
         (cd go && CGO_ENABLED=0 GOOS=$os GOARCH=$arch \
-            go build -ldflags="-s -w" -o "$OUT/$target/$tool$ext" \
+            go build -trimpath -ldflags="-s -w" -o "$OUT/$target/$tool$ext" \
             ./cmd/"$tool")
     done
     zip="ymxs-tools-$target-v$VERSION.zip"
@@ -75,6 +76,12 @@ done
 # What the release contains, by name, size and hash: release/manifest.sh.
 release/manifest.sh "$VERSION" "$OUT/release"
 
+# Whether this run built the package. Its directory can be from an earlier run.
+built() {
+    case " $TARGETS " in *" $1 "*) return 0 ;; esac
+    return 1
+}
+
 # Try the tools for this computer as a user would: from another directory,
 # with only the package. The pipe uses all of them except the merge.
 case "$(uname -s)-$(uname -m)" in
@@ -84,7 +91,7 @@ case "$(uname -s)-$(uname -m)" in
     Linux-aarch64) host=linux-arm64 ;;
     *) host= ;;
 esac
-if [ -n "$host" ] && [ -d "$OUT/$host" ]; then
+if [ -n "$host" ] && built "$host"; then
     try=$(mktemp -d)
     cp src/test/resources/packed.ym "$try/tune.ym"
     (cd "$try" && "$OUT/$host/ym-to-ymxs" -silent < tune.ym \
@@ -98,11 +105,15 @@ fi
 
 # Try the module in the same way, from the directory of its zip, where Node is
 # installed.
-if [ -d "$OUT/wasm" ] && command -v node >/dev/null 2>&1; then
+if built wasm && command -v node >/dev/null 2>&1; then
     dump=$REPO/src/test/resources/packed.ym
-    (cd "$OUT/wasm" && node ymxs-node.mjs ym-to-ymxs -silent < "$dump" \
-        | node ymxs-node.mjs ymxs-check -silent \
-        | wc -c | sed 's/ //g; s/$/ bytes of JSON/; s/^/tried: a dump through two tools of the module under Node, /')
+    try=$(mktemp -d)
+    (cd "$OUT/wasm" \
+        && node ymxs-node.mjs ym-to-ymxs -silent < "$dump" > "$try/tune.json" \
+        && node ymxs-node.mjs ymxs-check -silent < "$try/tune.json" > "$try/checked.json")
+    echo "tried: a dump through two tools of the module under Node," \
+         "$(wc -c < "$try/checked.json" | tr -d ' ') bytes of JSON"
+    rm -rf "$try"
 fi
 
-echo "$OUT/release is this release: the tools, one zip a platform and one of the module."
+echo "$OUT/release is this release: $TARGETS"

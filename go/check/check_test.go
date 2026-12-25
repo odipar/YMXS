@@ -2,6 +2,7 @@ package check_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -175,9 +176,9 @@ func TestARowThatSetsARegisterAnEffectRunsOnIsAWarning(t *testing.T) {
 const reckoned = ", which rests on how long a source that plays once runs, reckoned" +
 	" from its rate"
 
-// slow returns a start of the source on the register on Timer A, with 2 ticks
-// a frame and both resets. A source of two rows therefore plays for about two
-// frames (SPEC.md 6.4).
+// slow returns a start of the source on the register on Timer A, with one or
+// two ticks a frame and both resets. A source of two rows therefore plays for
+// about two frames (SPEC.md 6.4).
 func slow(register ymxs.Register, one ymxs.Source) ymxs.Row {
 	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
 		ymxs.TimerA: start(ymxs.Setting(register), one,
@@ -311,7 +312,7 @@ func prefixed(prefix string, said ...string) []string {
 // The errors of a transformation come before those of the rows, in the order
 // of the numbers, and each has the number and the name. The first is a wrong
 // number of entries, and then each wrong entry, in the order of the keys
-// (SPEC.md 1.9, 1.12 item 2.3).
+// (SPEC.md 1.9, 1.12, per tune, step 2).
 func TestTheErrorsOfATransformationComeBeforeTheRows(t *testing.T) {
 	none := ymxs.Transformation{Name: "none", Entries: []int{}}
 	long := wide("long", 15)
@@ -345,7 +346,7 @@ func TestTheErrorsOfATransformationComeBeforeTheRows(t *testing.T) {
 
 // With a transformation a source value is a key, from 0 to the last one
 // (SPEC.md 3.6.1, 3.6.5). A larger value is an error of a start, and of a
-// change of the mapping for each start on its timer (1.12 item 2.4.2). A
+// change of the mapping for each start on its timer (1.12, per timer). A
 // transformation with 0 or 257 entries has an error for that number, and its
 // keys are then not checked.
 func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
@@ -399,7 +400,7 @@ func TestAValueIsAKeyOfTheTransformationItIsReadThrough(t *testing.T) {
 // from a row before that start and from one after it. Entry k of up is k +
 // 16, so value 1 becomes too large for R1, and value 2, which is 16, is past
 // the last key of V10. The lines are in the order of the rows, then of the
-// values, and begin with the row of the start (SPEC.md 1.12 item 2.4.2.5).
+// values, and begin with the row of the start (SPEC.md 1.12, per timer, step 6).
 // The start sets the identity for every register of its target. A change
 // before it therefore has no effect on the start, and the errors are those of
 // the change. The lines are those of the Java CheckTest.
@@ -426,7 +427,7 @@ func TestAKeyAboveTheLastKeyOfATableOf16EntriesIsAnErrorOfAChange(t *testing.T) 
 }
 
 // Two transformations are equal where they have the same name and the same
-// entries (SPEC.md 3.6.2). A table of 16 entries and one of 256 with the same
+// entries (SPEC.md 3.6.1). A table of 16 entries and one of 256 with the same
 // name are therefore two transformations, numbered in the order of first use
 // (1.9).
 func TestTablesOf16And256EntriesUnderOneNameAreTwoTransformations(t *testing.T) {
@@ -543,7 +544,7 @@ func level(named string, values []int) ymxs.Start {
 // Two sources with equal rows and different names are two sources (SPEC.md
 // 1.9). A change of the mapping is checked against each of them once, and the
 // lines begin with the row of the first start of that source with that target
-// and those parts (SPEC.md 1.12 item 2.4.2.5).
+// and those parts (SPEC.md 1.12, per timer, step 6).
 func TestAChangeAgainstTwoSourcesOfEqualRowsPrefixesTheRowOfEachStart(t *testing.T) {
 	rows := []ymxs.Row{
 		on(level("a", []int{16})),
@@ -1040,7 +1041,7 @@ func TestAPartOutsideTheTransformationsOfTheTuneIsAnError(t *testing.T) {
 }
 
 // Two fades of the volume of voice A have no errors and no warnings: the one
-// of SPEC.md 3.6.5, which goes from V15 to V0 with a change in each frame,
+// of SPEC.md 3.6.6, which goes from V15 to V0 with a change in each frame,
 // and a start of setVoiceA with a transformation for only the volume. The
 // tunes are those of the Java class Fade.
 func TestAFadeKeepsEveryConditionAndEveryRule(t *testing.T) {
@@ -1083,7 +1084,7 @@ func bare(one ymxs.Source, change ymxs.Change) ymxs.Row {
 // is an error where the timer does not keep one. The line of the prescaler
 // comes first, then that of the count. The values of a timer are read in row
 // order from row 0, so a change after the start is too late (SPEC.md 1.11,
-// 1.12 item 2.4.2.1). The lines are those of the Java CheckTest.
+// 1.12, per timer). The lines are those of the Java CheckTest.
 func TestAStartOfNoPrescalerOrNoCountWhereTheTimerKeepsNoneIsAnError(t *testing.T) {
 	prescaler := "row 0: Timer A: a start of no prescaler, and this timer keeps none"
 	count := "row 0: Timer A: a start of no count, and this timer keeps none"
@@ -1124,7 +1125,7 @@ func TestAChangeOfNoFieldAndNoResetIsAnError(t *testing.T) {
 // has after it. A change of only the count, to 1 with a prescaler of 4, makes
 // 614,400 ticks a second, which is an error. A later change of only the
 // mapping does not repeat that error. A count outside 0 to 255 is an error of
-// the count only (SPEC.md 1.11, 1.12 item 2.4.2).
+// the count only (SPEC.md 1.11, 1.12, per timer).
 func TestTheRateOfAChangeIsTheRateItsTimerKeeps(t *testing.T) {
 	starts := on(struck(ymxs.Setting(ymxs.R8), square, ymxs.By4, 100))
 	rate := "row 1: Timer A: a rate of 614400 ticks a second: a 68000 at 8 MHz enters an" +
@@ -1239,6 +1240,141 @@ func TestTheRowsOfTheLoopAreCheckedWithTheValuesKeptAcrossTheWrap(t *testing.T) 
 		"row 2: R8 is 0 to 31, and this row sets it to 40", owner})
 }
 
+// begins returns a row that starts the source on Timer A with every field and
+// both resets.
+func begins(register ymxs.Register, one ymxs.Source, by ymxs.Prescaler, count int,
+	deferred bool) ymxs.Row {
+	return on(start(ymxs.Setting(register), one, ymxs.Retune(by, count, true, true),
+		deferred, nil))
+}
+
+// counts returns a row that changes the count on Timer A alone.
+func counts(count int) ymxs.Row {
+	return on(ymxs.Change{Count: &count})
+}
+
+// After a deferred start the effect before it has the earlier values up to the
+// switch, and the switch sets those of the start. The row of the switch is an
+// estimate, so the rate of a change is the highest one that these values have
+// (SPEC.md 1.11). The tunes and the lines are those of the Java CheckTest.
+func TestTheRateOfAChangeAfterADeferredStartIsTheHighestOne(t *testing.T) {
+	const fast = "Timer A: a rate of 614400 ticks a second: a 68000 at 8 MHz enters an" +
+		" interrupt and leaves it in 64 cycles, so 125000 a second is every cycle it has"
+	long := ymxs.RepeatingSource("long", slices.Repeat([]int{1}, 1000), 0)
+	stop, by4 := on(ymxs.Stop{}), ymxs.By4
+	first := begins(ymxs.R8, long, ymxs.By4, 100, false)
+	second := begins(ymxs.R8, wave, ymxs.By200, 100, true)
+	again := begins(ymxs.R8, wave, ymxs.By200, 100, false)
+	for _, one := range []struct {
+		named string
+		rows  []ymxs.Row
+		want  []string
+	}{
+		{"the prescaler of the running effect", []ymxs.Row{first, second, counts(1), stop},
+			[]string{"row 2: " + fast}},
+		{"the prescaler that the timer keeps", []ymxs.Row{
+			begins(ymxs.R8, long, ymxs.By200, 100, false),
+			begins(ymxs.R8, wave, ymxs.By4, 100, true), counts(1), stop},
+			[]string{"row 2: " + fast}},
+		{"the count that the switch sets", []ymxs.Row{
+			begins(ymxs.R8, long, ymxs.By200, 100, false),
+			begins(ymxs.R8, wave, ymxs.By200, 1, true), counts(100), {},
+			on(ymxs.Change{Prescaler: &by4}), stop}, []string{"row 4: " + fast}},
+		{"a start that is not deferred", []ymxs.Row{first, second, again, counts(1), stop},
+			nil},
+		{"a stop, and a deferred start on an idle timer",
+			[]ymxs.Row{first, second, stop, second, counts(1), stop}, nil},
+		{"a restore", []ymxs.Row{claiming(first, []ymxs.Timer{ymxs.TimerA}, nil),
+			claiming(second, nil, []ymxs.Timer{ymxs.TimerA}),
+			claiming(second, []ymxs.Timer{ymxs.TimerA}, nil), counts(1), stop}, nil},
+	} {
+		lines(t, one.named, check.Tune(playedOnce(one.rows...)), one.want)
+	}
+	// the deferred start of the last row can wait in the loop too
+	lines(t, "the loop", check.Tune(repeating([]ymxs.Row{again, counts(1),
+		on(ymxs.Bend(ymxs.By4, 100)), second}, 50, 1)),
+		[]string{"row 1, after the wrap: " + fast})
+}
+
+// Rule 4 is about the start row of an effect, which is the first row after the
+// switch for a deferred start (SPEC.md 6.2(e)).
+func TestADeferredCopyFromFrameIsCheckedAtTheSwitch(t *testing.T) {
+	long := ymxs.RepeatingSource("wave", slices.Repeat([]int{15, 0}, 8), 0)
+	rows := make([]ymxs.Row, 12)
+	rows[0] = begins(ymxs.R9, long, ymxs.By200, 100, false)
+	rows[1] = on(ymxs.Starting(ymxs.Frame, ymxs.Setting(ymxs.R8), ymxs.By200, 100, true, true,
+		true, nil, ymxs.Cut{}))
+	lines(t, "no row sets R8", check.Writing(playedOnce(rows...)), []string{
+		"row 8: Timer A starts copy from frame on setR8 before a row sets R8: its frame" +
+			" value is 0" + reckoned})
+	rows[3] = setting(ymxs.R8, 12)
+	lines(t, "a row before the switch sets R8", check.Writing(playedOnce(rows...)), nil)
+}
+
+// The estimate for a deferred start uses the rate kept after the row of the
+// start, and not after the switch (SPEC.md 6.4).
+func TestTheReckoningOfADeferredStartReadsTheRateOfItsRow(t *testing.T) {
+	rows := make([]ymxs.Row, 12)
+	rows[0] = begins(ymxs.R9, wave, ymxs.By200, 250, false)
+	rows[1] = begins(ymxs.R8, ymxs.OnceSource("once", slices.Repeat([]int{15}, 20)),
+		ymxs.By200, 250, true)
+	rows[2] = counts(20)
+	rows[9] = setting(ymxs.R8, 12)
+	lines(t, "a change after the start", check.Writing(playedOnce(rows...)), []string{
+		"row 9: Timer A runs on R8, and this row sets it" + reckoned})
+}
+
+// An effect that goes on across the wrap can break rule 1(a), 1(f) or 2 on a
+// row of the loop that the first pass reaches without it. The warning has the
+// row of the tune and "after the wrap" (SPEC.md 6.3 step 7). The tunes and the
+// lines are those of the Java CheckTest.
+func TestTheLoopIsReadOnceMoreForTheEffectsThatGoOnInIt(t *testing.T) {
+	late := begins(ymxs.R8, wave, ymxs.By200, 100, false)
+	// the change on the repeat row satisfies rule 1(d)
+	change := counts(99)
+	pair := ymxs.Source{Name: "pair", Table: ymxs.Repeating([][]int{{1, 2}, {3, 4}}, 0)}
+	tone := on(start(ymxs.SetTone{Voice: ymxs.VoiceA}, pair,
+		ymxs.Retune(ymxs.By200, 100, true, true), false, nil))
+	syncA := ymxs.Row{Syncs: [3]bool{true, false, false}}
+	rate, begin := change.Operations[ymxs.TimerA], late.Operations[ymxs.TimerA]
+	two := func(a ymxs.Operation, timer ymxs.Timer, other ymxs.Operation) ymxs.Row {
+		return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: a,
+			timer: other}}
+	}
+	for _, one := range []struct {
+		named string
+		rows  []ymxs.Row
+		want  string
+	}{
+		{"rule 1(a)", []ymxs.Row{{}, change, sets(ymxs.R8), late},
+			"row 2, after the wrap: Timer A runs on R8, and this row sets it"},
+		{"two rows of one effect", []ymxs.Row{{}, change, sets(ymxs.R8), sets(ymxs.R8), late},
+			"rows 2 to 3, after the wrap: Timer A runs on R8 from row 4, and 2 of them set it"},
+		{"rule 1(f)", []ymxs.Row{{}, change, syncA, tone},
+			"row 2, after the wrap: Timer A runs on R0, and this row syncs voice A: the frame" +
+				" leaves the sync to the effect"},
+		{"rule 2", []ymxs.Row{{}, two(rate, ymxs.TimerB, begin),
+			onTimer(ymxs.TimerB, ymxs.Stop{}), late},
+			"row 1, after the wrap: Timer B starts on R8, where Timer A runs: rule 2 leaves" +
+				" the order of two timers writing one register to the writer"},
+		// these have no warning, or no other one than in the first pass
+		{"the repeat row ends the effect on the other timer", []ymxs.Row{{},
+			two(begin, ymxs.TimerC, ymxs.Stop{}), two(ymxs.Stop{}, ymxs.TimerC, begin)}, ""},
+		{"a row that breaks the rule in both passes",
+			[]ymxs.Row{{}, late, sets(ymxs.R8), on(ymxs.Stop{})},
+			"row 2: Timer A runs on R8, and this row sets it"},
+		{"an effect with a warning of rule 1(d)", []ymxs.Row{{}, sets(ymxs.R8), late},
+			"the tune repeats to row 1, and Timer A runs on R8 when its last row has played:" +
+				" the wrap resumes with the timer running from the pass before"},
+	} {
+		var want []string
+		if one.want != "" {
+			want = []string{one.want}
+		}
+		lines(t, one.named, check.Writing(repeating(one.rows, 50, 1)), want)
+	}
+}
+
 // ----------------------------------------------------- cuts, SPEC.md 3.7
 
 // cut returns a start of the source on setR8 on Timer A with this cut,
@@ -1332,6 +1468,26 @@ func TestAChangeOfTheCutLeavesTheRunAsItWas(t *testing.T) {
 	lines(t, "the wrap", check.Writing(repeating([]ymxs.Row{starts, recuts(1, 1)}, 50, 1)),
 		[]string{"the tune repeats to row 1, and Timer A runs on R8 when its last row has" +
 			" played: the wrap resumes with the timer running from the pass before"})
+}
+
+// The estimate is at most 2^30 frames, so that it fits in its number for each
+// rate and each source (SPEC.md 1.3, 6.4).
+func TestTheReckoningFitsInItsNumberForEachRate(t *testing.T) {
+	const most = 1<<31 - 1
+	for _, one := range []struct{ rows, rate, frames int }{
+		{1024, 50331600, 1073740801}, {1024, 50331648, 1 << 30}, {most, most, 1 << 30}} {
+		if frames := ymxs.Frames(one.rows, ymxs.By200, 0, one.rate); frames != one.frames {
+			t.Errorf("%d rows at a rate of %d play %d frames", one.rows, one.rate, frames)
+		}
+	}
+	for _, rows := range []int{47, 48, 83886, 83887} {
+		drum := ymxs.OnceSource("drum", slices.Repeat([]int{1}, rows))
+		said := check.Writing(tune([]ymxs.Row{cut(drum, ymxs.Whole(drum), ymxs.By200, 0),
+			sets(ymxs.R8)}, most))
+		if len(said) != 1 {
+			t.Errorf("%d rows: %q", rows, said)
+		}
+	}
 }
 
 // The estimate of how long a source plays uses the cut of its start. A later
@@ -1685,6 +1841,12 @@ func TestARestoreEndsTheEffectAfterTheRegistersOfItsRow(t *testing.T) {
 		lines(t, one.named+", the structure", check.Tune(built), nil)
 		lines(t, one.named, check.Writing(built), one.said)
 	}
+}
+
+// SPEC.md limits the rows of a tune, and not those of a source.
+func TestASourceCanHaveMoreRowsThanATune(t *testing.T) {
+	long := ymxs.OnceSource("long", slices.Repeat([]int{8}, ymxs.MostRows+1))
+	lines(t, "a source of 1048577 rows", check.Source(long), nil)
 }
 
 // A tune has 1 to 1,048,576 rows (SPEC.md 1.4, 1.11).

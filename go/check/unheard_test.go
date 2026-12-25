@@ -126,8 +126,12 @@ func TestThePeriodOfAnEffectStays(t *testing.T) {
 	copying := copies(ymxs.Setting(ymxs.R0), nil, ymxs.Cut{})
 	copying.Registers = map[ymxs.Register]int{ymxs.R0: 4}
 	heard(t, "copy from frame", loop(row(0, 1, 7, 57), row(0, 2), row(0, 3), copying,
-		row(0, 5), with(row(0, 6), ymxs.TimerA, ymxs.Stop{}), row(0, 7), row(7, 56)), 4,
-		"0:1 7:57", "", "", "0:4", "0:5", "", "", "0:7 7:56")
+		row(0, 5), with(row(0, 6), ymxs.TimerA, ymxs.Stop{}), row(0, 7), row(7, 56)), 3,
+		"0:1 7:57", "", "0:3", "0:4", "0:5", "", "", "0:7 7:56")
+	copying.Registers = map[ymxs.Register]int{ymxs.R0: 4, ymxs.R7: 56}
+	heard(t, "copy from frame, and the tone is heard", loop(row(0, 1, 7, 57), row(0, 2),
+		row(0, 3), copying, with(row(), ymxs.TimerA, ymxs.Stop{})), 1,
+		"0:1 7:57", "", "0:3", "0:4 7:56", "")
 	heard(t, "a source, where its row does not set the period",
 		loop(row(0, 1, 7, 57), row(0, 2), row(0, 3),
 			with(row(), ymxs.TimerB, starting(ymxs.R0, low)),
@@ -182,6 +186,28 @@ func TestAChangedEffectIsHeardUpToItsStop(t *testing.T) {
 	heard(t, "a change in row 1, and a stop in row 5",
 		plays(slower, row(), row(), with(row(0, 3, 8, 0), ymxs.TimerA, ymxs.Stop{})), 2,
 		"0:1 7:56", "", "", "", "0:2 8:0", "8:0", "", "0:4 8:9")
+}
+
+// The first tick of a source can come after the row of its start, and a start
+// that waits can begin before the estimate. The value of the source then stays
+// in the chip, and the filter keeps the values of the rows after it.
+func TestAPeriodStaysWhereASourceCanStillWriteIt(t *testing.T) {
+	period := ymxs.OnceSource("period", []int{150})
+	starts := func(one ymxs.Row, register ymxs.Register, source ymxs.Source, count int,
+		reset, deferred bool) ymxs.Row {
+		return with(one, ymxs.TimerA, start(ymxs.Setting(register), source,
+			ymxs.Retune(ymxs.By200, count, reset, true), deferred, nil))
+	}
+	first := starts(row(0, 100, 7, 62, 8, 12, 9, 0), ymxs.R9, wave, 0, true, false)
+	heard(t, "a start without timerReset", playedOnce(first,
+		starts(row(), ymxs.R0, period, 1, false, false), row(0, 50), row(0, 50, 7, 63),
+		row(7, 62), row(7, 63)), 0,
+		"0:100 7:62 8:12 9:0", "", "0:50", "0:50 7:63", "7:62", "7:63")
+	heard(t, "a start that waits, and one that replaces it", playedOnce(first, row(), row(),
+		starts(row(), ymxs.R0, period, 0, true, true), row(),
+		starts(row(0, 50), ymxs.R9, wave, 0, true, true), row(0, 50, 7, 63), row(7, 62),
+		row(7, 63)), 0,
+		"0:100 7:62 8:12 9:0", "", "", "", "", "0:50", "0:50 7:63", "7:62", "7:63")
 }
 
 func TestTheTuneOfTheCallerStaysTheSame(t *testing.T) {

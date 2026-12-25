@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  */
 final class ShapeTest {
 
-    /** The widest line that AGENTS.md allows. */
+    /** The widest line of a document. AGENTS.md requires one width. */
     private static final int WIDTH = 78;
 
     private static List<Path> documents() throws IOException {
@@ -43,7 +43,7 @@ final class ShapeTest {
         List<Path> documents = documents();
         assertTrue(documents.size() > 2, () -> "only " + documents.size()
                 + " documents read; the check is asleep");
-        List<String> wide = Documents.wide(documents, 78);
+        List<String> wide = Documents.wide(documents, WIDTH);
         assertTrue(wide.isEmpty(), () -> String.join("\n", wide)
                 + "\nAGENTS.md sets one wrap width, and a document keeps it.");
     }
@@ -81,7 +81,7 @@ final class ShapeTest {
                 continue;
             }
             String said = Files.readString(at);
-            Matcher cited = Pattern.compile("([A-Za-z_]+)\\.md\\)? (\\d+(?:\\.\\d+)*)")
+            Matcher cited = Pattern.compile("([A-Za-z_]+)\\.md\\)?\\s+(\\d+(?:\\.\\d+)*)")
                     .matcher(said);
             while (cited.find()) {
                 Path in = Path.of("doc", cited.group(1) + ".md");

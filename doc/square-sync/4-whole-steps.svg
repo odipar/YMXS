@@ -21,7 +21,7 @@
 <text x="95.6" y="80.0" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#0b0b0b" text-anchor="middle" font-weight="bold">2</text>
 <circle cx="174.4" cy="88.0" r="4.0" fill="#2a78d6"/>
 <text x="174.4" y="80.0" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#0b0b0b" text-anchor="middle" font-weight="bold">3</text>
-<text x="330.0" y="92.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">write 2 before the first step edge: two steps at period 2, one turnover</text>
+<text x="330.0" y="92.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">write 2 before the first step edge: two steps at period 2, one flip</text>
 <line x1="117.5" y1="126.0" x2="257.5" y2="126.0" stroke="#2a78d6" stroke-width="2.0"/>
 <circle cx="117.5" cy="126.0" r="4.0" fill="#2a78d6"/>
 <text x="117.5" y="118.0" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#0b0b0b" text-anchor="middle" font-weight="bold">1</text>
@@ -29,7 +29,7 @@
 <text x="178.8" y="118.0" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#0b0b0b" text-anchor="middle" font-weight="bold">2</text>
 <circle cx="257.5" cy="126.0" r="4.0" fill="#2a78d6"/>
 <text x="257.5" y="118.0" font-family="Helvetica, Arial, sans-serif" font-size="9.0" fill="#0b0b0b" text-anchor="middle" font-weight="bold">3</text>
-<text x="330.0" y="130.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">a step edge between writes 1 and 2: one turnover, there or at period 2</text>
+<text x="330.0" y="130.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="start" font-weight="normal">a step edge between writes 1 and 2: one flip, there or at period 2</text>
 <line x1="30.0" y1="150.0" x2="310.0" y2="150.0" stroke="#6b6a64" stroke-width="1.0"/>
 <line x1="30.0" y1="150.0" x2="30.0" y2="154.0" stroke="#6b6a64" stroke-width="1.0"/>
 <text x="30.0" y="165.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">0</text>

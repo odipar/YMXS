@@ -108,6 +108,10 @@ public final class Main {
                     .append(" is past the last row and the tune repeats to row ")
                     .append(Read.row(song));
         }
+        if (song.clock() != Dump.Song.CLOCK) {
+            out.append(", a clock of ").append(song.clock())
+                    .append(" Hz: the pitch is not that of the dump");
+        }
         tool.report(out.toString());
     }
 }

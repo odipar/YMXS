@@ -86,11 +86,6 @@ func Ordered(values map[Register]int) []RegisterValue {
 	return out
 }
 
-// IsEmpty reports whether the row leaves every register and effect as it is.
-func IsEmpty(row Row) bool {
-	return len(row.Registers) == 0 && len(row.Operations) == 0
-}
-
 // -------------------------------------------------------------- a tune
 
 // Rows returns the rows of the tune.
@@ -601,6 +596,10 @@ func Bend(prescaler Prescaler, count int) Change {
 // and in the loop, where the timer has the values of the last row. A change
 // on the repeat row always has its prescaler and count, since rule 1(d) reads
 // them there.
+//
+// From a deferred start up to the next start that is not deferred, or the next
+// stop, a change stays as it is, because the running effect can have other
+// values than the timer keeps (SPEC.md 3.5.5).
 func Lean(tune Tune) Tune {
 	rows := tune.Table.Rows
 	repeat, repeats := tune.Table.Repeat()
@@ -613,6 +612,14 @@ func Lean(tune Tune) Tune {
 	if len(rows) > 0 {
 		for timer, kept := range first[len(rows)-1] {
 			again[timer] = kept
+		}
+	}
+	// the timers with a deferred start before the row, on the first pass and in
+	// the loop
+	waits, waitsAgain := map[Timer]bool{}, map[Timer]bool{}
+	for _, row := range rows {
+		for _, one := range Operations(row) {
+			wait(waitsAgain, one.Timer, one.Operation)
 		}
 	}
 	out := make([]Row, len(rows))
@@ -631,11 +638,17 @@ func Lean(tune Tune) Tune {
 			if n >= loop {
 				twice = again[one.Timer]
 			}
-			if lean, ok := leanOperation(tune, one.Operation, once, twice, n == loop); ok {
+			other := waits[one.Timer] || n >= loop && waitsAgain[one.Timer]
+			if change, ok := one.Operation.(Change); ok && other {
+				operations[one.Timer] = change
+			} else if lean, ok := leanOperation(tune, one.Operation, once, twice,
+				n == loop); ok {
 				operations[one.Timer] = lean
 			}
+			wait(waits, one.Timer, one.Operation)
 			if n >= loop {
 				again[one.Timer] = twice.After(one.Operation)
+				wait(waitsAgain, one.Timer, one.Operation)
 			}
 		}
 		out[n] = Row{Registers: row.Registers, Operations: operations, Syncs: row.Syncs,
@@ -647,6 +660,17 @@ func Lean(tune Tune) Tune {
 		tune.Table = Once(out)
 	}
 	return tune
+}
+
+// wait sets the timer in waits at a deferred start, and clears it at another
+// start or a stop.
+func wait(waits map[Timer]bool, timer Timer, operation Operation) {
+	switch o := operation.(type) {
+	case Start:
+		waits[timer] = o.Deferred
+	case Stop:
+		waits[timer] = false
+	}
 }
 
 // leanOperation returns the operation without the fields that the timer keeps
@@ -705,7 +729,7 @@ func leanChange(change Change, once, twice Kept, atRepeat bool) Change {
 
 // TransformationEqual reports whether two transformations have the same name
 // and the same entries. With different names they are separate
-// transformations (SPEC.md 3.6.2).
+// transformations (SPEC.md 3.6.1).
 func TransformationEqual(a, b Transformation) bool {
 	return a.Name == b.Name && slices.Equal(a.Entries, b.Entries)
 }

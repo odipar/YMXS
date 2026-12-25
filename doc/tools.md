@@ -27,7 +27,9 @@ input. It returns an exit code (3.6).
 
 **1.3** A *line* on standard error starts with the name of the tool and
 `: `, and ends with LF. In an error of several lines only the first has
-the name (4.1). `bin/run` reports under the name `run` (11.2).
+the name (4.1). `bin/run` reports under the name `run` (11.2). The name
+and the author of a dump can have line feeds, and the progress line has
+them unchanged (9.4).
 
 **1.4** A *progress line* reports counts of what the tool read and wrote
 (6 to 9). Only a count of 1 is singular: `0 rows`, `1 row`, `2 rows`.
@@ -125,25 +127,33 @@ Some values stay, and the check can still report them.
 
 - The filter changes rows and leaves effects as they are (rule 5(d)).
 - The last value of a silence stays where an effect runs on the period
-  after it. It also stays before the repeat row, where the first pass
-  reaches that row with another period than the later ones.
+  after it. With copy from frame it stays also where the next row sets the
+  period, because the first tick comes after that row (SPEC.md 3.8.3). It
+  also stays before the repeat row, where the first pass reaches that row
+  with another period than the later ones.
 - An effect with a `Change` counts as heard up to its `Stop` or the next
-  start, because its end can come after the estimate (SPEC.md 6.4).
+  start, because its end can come after the estimate (SPEC.md 6.4). So does
+  an effect that starts without `timerReset` where no `Stop` ended the
+  effect before it.
+- A deferred start that another one replaces can have begun before that
+  row. Both of them, and the effect before them, count as heard up to the
+  `Stop` or the next start that is not deferred.
 
 ---
 
 ## 4. The errors
 
 **4.1 Report.** A tool reports an error and exits with 1 (1.3, 3.6). The
-faults of 4.3 to 4.5 are reported together, one a line, and only the
-first line has the name of the tool.
+errors of 4.3 are reported together, one a line, and so are those of 4.4
+and 4.5 in one tune. Only the first line has the name of the tool.
 
     ymxs-check: tune 1: the tune has 4 rows and repeats to row 4
     tune 1: row 0: Timer A: the source has 2 rows and repeats to row 2
 
 **4.2 Form.** An error in the JSON or the CSV itself (json.md 8.1, csv.md
-5.1) ends the check, so only the first is reported. For an older file,
-4.4 and 4.5 come next, and then the structure (4.3).
+5.1) ends the check, so only the first is reported. In an older file each
+tune is also checked for 4.4 and 4.5 before the next tune is read, and the
+first tune with such an error ends the check.
 
 **4.2.1 JSON** is checked in this order (json.md 7.1): `format`,
 `version`, `tunes`. Then for each tune: the row count, the sources, the
@@ -270,10 +280,12 @@ error, and so is a CR in the comments. It is reported before any warning.
 ## 8. ymxs-merge
 
 **8.1** `ymxs-merge` reads JSON multis one after another, with or without
-whitespace between them, and checks each as `ymxs-check` does. It stops at
-the first with an error. Where the text is not JSON, the Java tool adds a
-line with the position, from ` at [Source: ` to `; line: L, column: C]`
-(11.5). `ymxs-check` leaves that line out.
+whitespace between them, and checks each as `ymxs-check` does. Each multi
+can start with a byte order mark (json.md 1.3). The tool stops at the
+first with an error. Where the text is not JSON, the Java tool adds a line
+with the position, from ` at [Source: ` to `; line: L, column: C]` (11.5).
+L and C count from the start of the JSON value with the error.
+`ymxs-check` leaves that line out.
 
 **8.2** The output is one JSON multi, with the tunes in the order of the
 input.
@@ -343,13 +355,15 @@ With `-r` the output has `"repeat": null`.
 | `<timers>` | Timers that start sources, in A to D order, separated by `, `. An empty list appears as `[]`. |
 
 These parts follow, in this order. The first three appear only for a count
-N above 0 (ym.md 9). The last appears for a loop frame L past the last row
-(ym.md 8.3), unless a repeat flag replaces it.
+N above 0 (ym.md 9). The fourth appears for a loop frame L past the last
+row (ym.md 8.3), unless a repeat flag replaces it. The last appears for a
+master clock C other than 2,000,000 Hz (ym.md 2.1).
 
 - `, N slots this does not read`
 - `, N frames a recording kept a square wave off its voice`
 - `, N recordings cut at the row the tune repeats to`
 - `, loop frame L is past the last row and the tune repeats to row 0`
+- `, a clock of C Hz: the pitch is not that of the dump`
 
 ```
 ym-to-ymxs: YM5! "Circus Attractions #2" by "Mad Max", 4 rows at 50 Hz, 0 sources, timers []
@@ -413,7 +427,8 @@ help text (3.8) is newer than `.built`.
    `run: a build has held <lock> for three minutes`.
 2. With the lock it looks again whether a build is needed. If so, it runs
    `mvn -q compile`, writes `target/classpath.txt` and updates `.built`.
-   It then releases the lock.
+   It then releases the lock. Where the build fails, it prints the errors
+   of Maven and `run: the build failed`, and exits with 2.
 3. It runs `java -ea` with `target/classes` and the saved classpath.
 
 **11.3 Go.** The Go tools need the Go version in
@@ -428,7 +443,7 @@ workflow `.github/workflows/test.yml`, started by hand, installs Go and
 runs `bin/suite` (11.6).
 
 <details>
-<summary>The inputs that ParityTest compares</summary>
+<summary>Most of the inputs that ParityTest compares</summary>
 
 ### YM import
 
@@ -490,6 +505,10 @@ Default exit is 1. Field cases use `example.json` with `ymxs-check`
 |---|---|
 | `not a file of any of these` | All five tools fail. Compare only output bytes and exit codes. |
 | Merge JSON followed by `xyz` | Empty output, prefix `this is not JSON: ` |
+| Merge an array with one multi, alone or before another multi | `format is null, and this form requires a text` |
+| Merge a multi that starts with a byte order mark, after another one | The same output |
+| Arrays 1,000 and 1,001 levels deep, the root included | The first is read. For the second only the prefix `this is not JSON: ` is compared |
+| `format` with a line feed | `a tree of one\ntwo, and this reads ymxs`, on one line |
 | Either form, version 3 | Reject multi-value rows and targets above 13. |
 | Either form, version 4 | `target 30, and version 4 reaches 0 to 24` |
 | Title with the byte E9 alone | `this is not UTF-8: line L has the byte E9` from the four tools that read text |
@@ -503,6 +522,7 @@ Default exit is 1. Field cases use `example.json` with `ymxs-check`
 | `version`, `rows`, `rate` or either `repeat` outside 32 bits, or either `repeat` = -1 | json.md 8.1 or SPEC.md 1.11 |
 | Start source 5 without `target` | First field read (json.md 7.1 step 8, 8.2) |
 | Row of the loop without a prescaler, target or mapping part that a later row sets, also in CSV | Error with the value kept across the wrap, prefix `row N, after the wrap: ` (SPEC.md 1.12) |
+| Effect that goes on in the loop, where a row sets its register, syncs its voice or starts another timer on it | One warning, `row N, after the wrap: ` (SPEC.md 6.3 step 7) |
 | Root, tune or source replaced by number, array, `null` or text | First value read (json.md 8.2) |
 | Writer containing LF | Convert to CSV and check 7.4 |
 
@@ -526,8 +546,8 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 | Transformation name with LF or CR | CSV export escapes the name (7.4). |
 | Version 6 without remap (6.8 in json.md) | Ignore `"x"` in an entry and `mapping`. Exit 0 (json.md 2.4). |
 | 0 or 257 entries | `the transformation has E entries` plus entry errors. Skip mapped-value checks. |
-| 1, 16, 255 or 256 entries | Valid sizes, values 0 to 255. Merging preserves two `half` tables of 16 and 256 entries (SPEC.md 3.6.2). |
-| Reverse order from json.md 6.9, 300 in one table or values above 255 in both | Number order, prefix `transformation F, NAME: ` (SPEC.md 1.12) |
+| 1, 16, 255 or 256 entries | Valid sizes, values 0 to 255. Merging preserves two `half` tables of 16 and 256 entries (SPEC.md 3.6.1). |
+| Reverse order from json.md 6.9, 300 in one table or values above 255 in both | Number order, prefix `transformation P, NAME: ` (SPEC.md 1.12) |
 | Keys 0, 1, 20 in 16 entries, entry 0 = 40 and 1 = 300 | Entry 1 first. At start report key 20 above 15 before 0 mapped to 40. At change use row order. |
 | Two named one-row sources of value 16 on R8 at rows 0 and 1, remap through 16 entries at row 2, restart first at row 3 | Key above 15 once per source. Prefixes `start of row 0: ` and `start of row 1: ` (SPEC.md 1.12). |
 
@@ -543,7 +563,7 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 
 **Both forms**
 
-- In `transformation F, NAME: ` and format errors, escape CR as `\r`
+- In `transformation P, NAME: ` and format errors, escape CR as `\r`
   in source and transformation names. JSON also escapes LF as `\n`,
   including the CSV export prefix. Each error occupies one line.
   CSV includes version 3 with that source name and a multi-value row.
@@ -558,22 +578,32 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 
 </details>
 
-**11.5 Where do the two differ?** In two places, both in reading JSON.
+**11.5 Where do the two differ?** In five places, all in reading the input.
 
 - **Invalid JSON.** After `this is not JSON: ` comes the message of the
   JSON parser, which is another one in each language. For `ymxs-merge`
   Java adds a line with the position (8.1).
+- **A failed read** (3.4). The message of the failure is another one in
+  each language, and Go has `read /dev/stdin: ` before it. `ymxs-node.mjs`
+  reports `read /dev/stdin: I/O error` for every failure.
 - **An unpaired escape**, such as `\ud800`. Java reads a lone UTF-16
   surrogate and writes it as `?`. Go reads U+FFFD. The difference shows on
   standard error, and in the output of `ymxs-json-to-csv` and
   `ymxs-merge`.
+- **Text directly after a value at the root.** After a number this is any
+  character other than white space, as in `123abc`. After `true`, `false`
+  or `null` it is a letter, a digit or `_`, as in `nullabc`. Java reports
+  invalid JSON. Go reads the value and reports the format (json.md 8.2).
+- **Long tokens.** Java reads a number of at most 1,000 digits, a key of
+  50,000 characters and a text of 20,000,000. Go reads longer ones.
 
-**11.6 Full suite.** `bin/suite [maven argument ...]` runs every test. It
-needs Go and Node on the path, and exits with 2 without them. It writes
-`target/classpath.txt`, runs `mvn test`, and exits with 1 if any test was
+**11.6 Full suite.** `bin/suite [maven argument ...]` runs `go vet` and
+`go test` in `go/`, and then the Java tests. It needs Go and Node on the
+path, and exits with 2 without them. It writes `target/classpath.txt` and
+`target/classes/.built`, runs `mvn test`, and exits with 1 if any test was
 skipped. Use it rather than `mvn test`, which can pass while it skips
-`PipeTest` and `ParityTest` for lack of that file, and `WasmTest` for lack
-of Go or Node.
+`PipeTest` and `ParityTest` for lack of these files, and `WasmTest` for
+lack of Go or Node.
 
 ---
 
@@ -592,11 +622,13 @@ has the licence, `LICENSE.txt`.
 **12.3** Two environment variables change a run. `OUT` is the directory in
 place of `dist`, and `TARGETS` a list of targets separated by spaces. For
 an unknown target the script exits with 1 and
-`publish: <target> is not a platform this builds`.
+`publish: <target> is not a platform this builds`, or
+`publish: <target> does not name an architecture`.
 
 **12.4** [`release/manifest.sh`](../release/manifest.sh) writes
 `dist/release/MANIFEST.txt`: the name, size, SHA256 hash and contents of
-each archive, and the source commit. It also tries the archives out.
+each archive, and the source commit. `release/publish.sh` then tries the
+files that it packed, from `dist/<target>`.
 
 - On macOS or Linux it runs the packaged tools for that machine, outside
   the repository, on `src/test/resources/packed.ym`: import, check, and
@@ -619,8 +651,8 @@ module exits with 2 and this line.
 
     ymxs: the first argument is the name of a tool: ym-to-ymxs, ymxs-check, ymxs-csv-to-json, ymxs-json-to-csv, ymxs-merge
 
-**13.2 The files.** These files are in [`wasm/`](../wasm). Each script
-reads the module from the directory it is in.
+**13.2 The files.** These files are in [`wasm/`](../wasm). `ymxs.js` and
+`ymxs-node.mjs` read the module from the directory they are in.
 
 | File | Use |
 |---|---|
@@ -632,7 +664,8 @@ reads the module from the directory it is in.
 
 **13.3 The library.** `run(tool, flags, input, options)` runs a tool
 once. `input` is a string, a `Uint8Array`, an `ArrayBuffer` or an array
-of byte values. Calls run one at a time in the order they are made. The
+of byte values. The call copies it, so the caller can use the buffer
+again at once. Calls run one at a time in the order they are made. The
 result is a `Promise` of these fields.
 
 | Field | Value |

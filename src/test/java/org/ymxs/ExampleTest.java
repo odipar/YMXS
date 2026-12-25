@@ -85,7 +85,7 @@ final class ExampleTest {
     }
 
     /** Compares the table of json.md 10.3 with the tune. Each row is one
-     *  operation, or the remaps in a range of rows, with its source, target,
+     *  operation, or the changes in a range of rows, with its source, target,
      *  parts and transformations. Every operation of the tune must be in the
      *  table. */
     @Test
@@ -113,7 +113,7 @@ final class ExampleTest {
             for (String part : all("`(\\[[0-9,]+\\]|-1)`", rows.group(5))) {
                 parts.add(new ObjectMapper().readTree(part));
             }
-            assertEquals(operation.startsWith("Remap") ? 2 : 1, parts.size(),
+            assertEquals(operation.startsWith("Change") ? 2 : 1, parts.size(),
                     "the parts of " + line);
             assertEquals(selected(tune, parts), all("`(V\\d+)`", rows.group(4)),
                     "the transformations of " + line);
@@ -124,12 +124,12 @@ final class ExampleTest {
                         Tunes.name(Tunes.target(timer.get("target").get(first).intValue()))),
                         all("`([^`]+)`", operation), "the source and the target of " + line);
                 assertEquals(parts.get(0), parts(timer, first), line);
-            } else if (operation.startsWith("Remap ")) {
+            } else if (operation.startsWith("Change ")) {
                 int number = parts.get(0).get(0).intValue();
                 assertEquals(parts.get(1).get(0).intValue() - number, last - first, line);
                 for (int row = first; row <= last; row++) {
                     assertEquals(-1, timer.get("source").get(row).intValue(),
-                            "a remap sets no source");
+                            "a change sets no source");
                     assertEquals(-1, timer.get("stop").get(row).intValue(), "and no stop");
                     assertEquals(number + row - first,
                             timer.get("mapping").get("r8").get(row).intValue(), line);

@@ -164,9 +164,9 @@ final class CheckTest {
                 "the place is a row number of the source, on any target");
     }
 
-    /** A start of {@code source} on {@code register} on Timer A, with 2 ticks
-     *  a frame and both resets. A source of two rows therefore plays for
-     *  about two frames (SPEC.md 6.4). */
+    /** A start of {@code source} on {@code register} on Timer A, with one or
+     *  two ticks a frame and both resets. A source of two rows therefore
+     *  plays for about two frames (SPEC.md 6.4). */
     private static Row slow(Register register, Source source, boolean deferred) {
         return new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(register), source, Tunes.retune(Prescaler.BY_200, 200, true, true), deferred, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
     }
@@ -284,6 +284,27 @@ final class CheckTest {
         assertTrue(said.get(0).endsWith("reckoned from its rate"), said.get(0));
         assertEquals(4, Chip.frames(4, Prescaler.BY_200, 200, 50),
                 "the frames the reckoning comes to");
+    }
+
+    /** The estimate is at most 2^30 frames, so that it fits in its number for
+     *  each rate and each source (SPEC.md 1.3, 6.4). */
+    @Test
+    void theReckoningFitsInItsNumberForEachRate() {
+        int most = Integer.MAX_VALUE;
+        assertEquals(1_073_740_801, Chip.frames(1024, Prescaler.BY_200, 0, 50_331_600));
+        assertEquals(1 << 30, Chip.frames(1024, Prescaler.BY_200, 0, 50_331_648));
+        assertEquals(1 << 30, Chip.frames(most, Prescaler.BY_200, 0, most));
+        for (int rows : new int[] {47, 48, 83_886, 83_887}) {
+            Source drum = new Source("drum", new YMXS.Table<>(
+                    java.util.Collections.nCopies(rows, List.of(1)), OptionalInt.empty()));
+            Row start = new Row(Map.of(), Map.of(Timer.A, Lists.start(
+                    Tunes.setting(Register.R8), drum,
+                    Tunes.retune(Prescaler.BY_200, 0, true, true), false, Map.of())),
+                    Set.of(), Map.of(), Set.of(), Set.of());
+            List<String> said = Check.writing(Lists.tune("", "", "", most, new YMXS.Table<>(
+                    List.of(start, Tunes.row(Map.of(Register.R8, 12))), OptionalInt.empty())));
+            assertEquals(1, said.size(), rows + " rows: " + said);
+        }
     }
 
     @Test
@@ -413,6 +434,14 @@ final class CheckTest {
         }
     }
 
+    /** SPEC.md limits the rows of a tune, and not those of a source. */
+    @Test
+    void aSourceCanHaveMoreRowsThanATune() {
+        assertEquals(List.of(), Check.of(new Source("long", new YMXS.Table<>(
+                java.util.Collections.nCopies(Tunes.MOST_ROWS + 1, List.of(8)),
+                OptionalInt.empty()))));
+    }
+
     @Test
     void aTableRepeatingPastItsLastRowIsSaid() {
         Tune tune = Lists.tune("", "", "", 50, new YMXS.Table<>(List.of(Tunes.EMPTY), java.util.OptionalInt.of(4)));
@@ -495,8 +524,8 @@ final class CheckTest {
      * {@code up} is k + 16, so value 1 becomes too large for R1, and value 2,
      * which is 16, is past the last key of {@code V10}. The lines are in the
      * order of the rows, then of the values, and begin with the row of the
-     * start (SPEC.md 1.12 item 2.4.2.5). The start sets the identity for
-     * every register of its target. A change before it therefore has no
+     * start (SPEC.md 1.12, per timer, step 6). The start sets the identity
+     * for every register of its target. A change before it therefore has no
      * effect on the start, and the errors are those of the change.
      */
     @Test
@@ -523,7 +552,8 @@ final class CheckTest {
      * Two sources with equal rows and different names are two sources
      * (SPEC.md 1.9). A change of the mapping is checked against each of them
      * once, and the lines begin with the row of the first start of that
-     * source with that target and those parts (SPEC.md 1.12 item 2.4.2.5).
+     * source with that target and those parts (SPEC.md 1.12, per timer,
+     * step 6).
      */
     @Test
     void aChangeAgainstTwoSourcesOfEqualRowsPrefixesTheRowOfEachStart() {
@@ -761,7 +791,8 @@ final class CheckTest {
     /**
      * A transformation with 0 or 257 entries has an error for that number.
      * Its keys are then not checked, for a start or a change (SPEC.md 1.11,
-     * 1.12 item 2.3). The value 300 would be past the last key of the second.
+     * 1.12, per tune, step 2). The value 300 would be past the last key of
+     * the second.
      */
     @Test
     void aTransformationOf0Or257EntriesHasTheLineOfItsCountAlone() {
@@ -806,8 +837,8 @@ final class CheckTest {
 
     /** A table with one entry has only key 0. The value 1 is past its last
      *  key, and the entry 40 is too large for R8. For a start all errors of
-     *  the keys come before those of the mapped values (SPEC.md 1.12 item
-     *  2.4.2.4). */
+     *  the keys come before those of the mapped values (SPEC.md 1.12, source
+     *  checks, step 4). */
     @Test
     void aTableOfOneEntryHasTheKey0Alone() {
         Transformation one = new Transformation("one", List.of(40));
@@ -853,7 +884,7 @@ final class CheckTest {
 
     /** Two tables with the same name, one of 16 and one of 256 entries, are
      *  two transformations, also where their first 16 entries are equal
-     *  (SPEC.md 3.6.2). */
+     *  (SPEC.md 3.6.1). */
     @Test
     void aTableOf16EntriesAndOneOf256OfOneNameAreTwoTransformations() {
         Transformation short16 = transformation("V15", key -> key, 16);
@@ -1119,7 +1150,7 @@ final class CheckTest {
                 "and the timer keeps the part");
     }
 
-    /** The fade of SPEC.md 3.6.5, and a start of setVoiceA with a
+    /** The fade of SPEC.md 3.6.6, and a start of setVoiceA with a
      *  transformation for only the volume, have no errors and no warnings. */
     @Test
     void aFadeKeepsEveryConditionAndEveryRule() {
@@ -1137,7 +1168,7 @@ final class CheckTest {
 
     /** An effect keeps running when its mapping changes. The rows before and
      *  after the change that set its register are therefore one warning
-     *  (SPEC.md 6.3 step 2(d)). */
+     *  (SPEC.md 6.3 step 2(c)). */
     @Test
     void aChangeOfTheMappingLeavesTheRunAsItWas() {
         Row sets = Tunes.row(Map.of(Register.R8, 12));
@@ -1242,7 +1273,7 @@ final class CheckTest {
      * It is an error where the timer does not keep one. The line of the
      * prescaler comes first, then that of the count. The values of a timer
      * are read in row order from row 0, so a change after the start is too
-     * late (SPEC.md 1.11, 1.12 item 2.4.2.1).
+     * late (SPEC.md 1.11, 1.12, per timer).
      */
     @Test
     void aStartOfNoPrescalerOrNoCountWhereTheTimerKeepsNoneIsAnError() {
@@ -1281,7 +1312,7 @@ final class CheckTest {
      * timer has after it. A change of only the count, to 1 with a prescaler
      * of 4, makes 614,400 ticks a second, which is an error. A later change
      * of only the mapping does not repeat that error. A count outside 0 to
-     * 255 is an error of the count only (SPEC.md 1.11, 1.12 item 2.4.2).
+     * 255 is an error of the count only (SPEC.md 1.11, 1.12, per timer).
      */
     @Test
     void theRateOfAChangeIsTheRateItsTimerKeeps() {
@@ -1410,6 +1441,150 @@ final class CheckTest {
                 "an error in the first pass");
     }
 
+    /**
+     * An effect that goes on across the wrap can break rule 1(a), 1(f) or 2 on
+     * a row of the loop that the first pass reaches without it. The warning
+     * has the row of the tune and "after the wrap" (SPEC.md 6.3 step 7).
+     */
+    @Test
+    void theLoopIsReadOnceMoreForTheEffectsThatGoOnInIt() {
+        Row late = starts(Register.R8, SQUARE, Prescaler.BY_200, 100, false);
+        Row sets = Tunes.row(Map.of(Register.R8, 12));
+        // the change on the repeat row satisfies rule 1(d)
+        Row change = counts(99);
+        assertEquals(List.of("row 2, after the wrap: Timer A runs on R8, and this row sets it"),
+                Check.writing(looping(List.of(Tunes.EMPTY, change, sets, late))), "rule 1(a)");
+        assertEquals(List.of("rows 2 to 3, after the wrap: Timer A runs on R8 from row 4, and 2"
+                        + " of them set it"),
+                Check.writing(looping(List.of(Tunes.EMPTY, change, sets, sets, late))),
+                "two rows of one effect");
+        Source pair = new Source("pair", Tunes.repeating(
+                List.of(List.of(1, 2), List.of(3, 4)), 0));
+        Row sync = new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(), Set.of(), Set.of());
+        assertEquals(List.of("row 2, after the wrap: Timer A runs on R0, and this row syncs"
+                        + " voice A: the frame leaves the sync to the effect"),
+                Check.writing(looping(List.of(Tunes.EMPTY, change, sync, on(Lists.start(
+                        new YMXS.SetTone(Voice.A, false), pair,
+                        Tunes.retune(Prescaler.BY_200, 100, true, true), false, Map.of()))))),
+                "rule 1(f)");
+        YMXS.Operation start = late.operations().get(Timer.A);
+        Row both = new Row(Map.of(), Map.of(Timer.A, change.operations().get(Timer.A), Timer.B,
+                start), Set.of(), Map.of(), Set.of(), Set.of());
+        Row stop = on(Timer.B, Tunes.STOP);
+        assertEquals(List.of("row 1, after the wrap: Timer B starts on R8, where Timer A runs:"
+                        + " rule 2 leaves the order of two timers writing one register to the"
+                        + " writer"),
+                Check.writing(looping(List.of(Tunes.EMPTY, both, stop, late))), "rule 2");
+
+        // these have no warning, or no other one than in the first pass
+        Row ends = new Row(Map.of(), Map.of(Timer.A, start, Timer.C, Tunes.STOP), Set.of(),
+                Map.of(), Set.of(), Set.of());
+        Row begins = new Row(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.C, start), Set.of(),
+                Map.of(), Set.of(), Set.of());
+        assertEquals(List.of(), Check.writing(looping(List.of(Tunes.EMPTY, ends, begins))),
+                "the repeat row ends the effect on the other timer");
+        assertEquals(List.of("row 2: Timer A runs on R8, and this row sets it"),
+                Check.writing(looping(List.of(Tunes.EMPTY, late, sets, on(Tunes.STOP)))),
+                "a row that breaks the rule in both passes");
+        assertEquals(List.of("the tune repeats to row 1, and Timer A runs on R8 when its last"
+                        + " row has played: the wrap resumes with the timer running from the"
+                        + " pass before"),
+                Check.writing(looping(List.of(Tunes.EMPTY, sets, late))),
+                "an effect with a warning of rule 1(d)");
+    }
+
+    /** A tune with these rows, at 50 Hz, which plays once. */
+    private static Tune once(Row... rows) {
+        return Lists.tune("", "", "", 50, Tunes.once(List.of(rows)));
+    }
+
+    /** A start of {@code source} on Timer A with every field and both
+     *  resets. */
+    private static Row starts(Register register, Source source, Prescaler prescaler, int count,
+                              boolean deferred) {
+        return on(Lists.start(Tunes.setting(register), source,
+                Tunes.retune(prescaler, count, true, true), deferred, Map.of()));
+    }
+
+    /** A change of the count alone. */
+    private static Row counts(int count) {
+        return on(change(Optional.empty(), OptionalInt.of(count), Map.of(), Optional.empty(),
+                false, false));
+    }
+
+    /**
+     * After a deferred start the effect before it has the earlier values up to
+     * the switch, and the switch sets those of the start. The row of the
+     * switch is an estimate, so the rate of a change is the highest one that
+     * these values have (SPEC.md 1.11).
+     */
+    @Test
+    void theRateOfAChangeAfterADeferredStartIsTheHighestOne() {
+        Source wide = Tunes.repeating("long", java.util.Collections.nCopies(1000, 1), 0);
+        Row stop = on(new YMXS.Stop());
+        String fast = "Timer A: a rate of 614400 ticks a second: a 68000 at 8 MHz enters an"
+                + " interrupt and leaves it in 64 cycles, so 125000 a second is every cycle it"
+                + " has";
+        Row first = starts(Register.R8, wide, Prescaler.BY_4, 100, false);
+        Row second = starts(Register.R8, SQUARE, Prescaler.BY_200, 100, true);
+        assertEquals(List.of("row 2: " + fast), Check.of(once(first, second, counts(1), stop)),
+                "the prescaler of the running effect");
+        assertEquals(List.of("row 2: " + fast), Check.of(once(
+                starts(Register.R8, wide, Prescaler.BY_200, 100, false),
+                starts(Register.R8, SQUARE, Prescaler.BY_4, 100, true), counts(1), stop)),
+                "the prescaler that the timer keeps");
+        Row faster = on(change(Optional.of(Prescaler.BY_4), OptionalInt.empty(), Map.of(),
+                Optional.empty(), false, false));
+        assertEquals(List.of("row 4: " + fast), Check.of(once(
+                starts(Register.R8, wide, Prescaler.BY_200, 100, false),
+                starts(Register.R8, SQUARE, Prescaler.BY_200, 1, true), counts(100),
+                Tunes.EMPTY, faster, stop)), "the count that the switch sets");
+        // each of these ends what the deferred start began
+        Row again = starts(Register.R8, SQUARE, Prescaler.BY_200, 100, false);
+        assertEquals(List.of(), Check.of(once(first, second, again, counts(1), stop)),
+                "a start that is not deferred");
+        assertEquals(List.of(), Check.of(once(first, second, stop, second, counts(1), stop)),
+                "a stop, and a deferred start on an idle timer");
+        assertEquals(List.of(), Check.of(once(claiming(first, Set.of(Timer.A), Set.of()),
+                claiming(second, Set.of(), Set.of(Timer.A)),
+                claiming(second, Set.of(Timer.A), Set.of()), counts(1), stop)), "a restore");
+        // the deferred start of the last row can wait in the loop too
+        assertEquals(List.of("row 1, after the wrap: " + fast), Check.of(looping(List.of(again,
+                counts(1), on(Tunes.bend(Prescaler.BY_4, 100)), second))), "the loop");
+    }
+
+    /** Rule 4 is about the start row of an effect, which is the first row
+     *  after the switch for a deferred start (SPEC.md 6.2(e)). */
+    @Test
+    void aDeferredCopyFromFrameIsCheckedAtTheSwitch() {
+        Source wave = Tunes.repeating("wave", List.of(15, 0, 15, 0, 15, 0, 15, 0, 15, 0, 15, 0,
+                15, 0, 15, 0), 0);
+        Row[] rows = new Row[12];
+        java.util.Arrays.fill(rows, Tunes.EMPTY);
+        rows[0] = starts(Register.R9, wave, Prescaler.BY_200, 100, false);
+        rows[1] = on(Lists.copying(Tunes.setting(Register.R8), Prescaler.BY_200, 100, true, true,
+                true, Map.of(), new Cut(0, 0)));
+        assertEquals(List.of("row 8: Timer A starts copy from frame on setR8 before a row sets"
+                + " R8: its frame value is 0" + RECKONED), Check.writing(once(rows)));
+        rows[3] = Tunes.row(Map.of(Register.R8, 12));
+        assertEquals(List.of(), Check.writing(once(rows)), "a row before the switch sets R8");
+    }
+
+    /** The estimate for a deferred start uses the rate kept after the row of
+     *  the start, and not after the switch (SPEC.md 6.4). */
+    @Test
+    void theReckoningOfADeferredStartReadsTheRateOfItsRow() {
+        Row[] rows = new Row[12];
+        java.util.Arrays.fill(rows, Tunes.EMPTY);
+        rows[0] = starts(Register.R9, SQUARE, Prescaler.BY_200, 250, false);
+        rows[1] = starts(Register.R8, Tunes.once("once", java.util.Collections.nCopies(20, 15)),
+                Prescaler.BY_200, 250, true);
+        rows[2] = counts(20);
+        rows[9] = Tunes.row(Map.of(Register.R8, 12));
+        assertEquals(List.of("row 9: Timer A runs on R8, and this row sets it" + RECKONED),
+                Check.writing(once(rows)));
+    }
+
     /** A tune with these rows, at 50 Hz, which repeats to row 1. */
     private static Tune looping(List<Row> rows) {
         return Lists.tune("", "", "", 50, Tunes.repeating(rows, 1));
@@ -1501,7 +1676,7 @@ final class CheckTest {
     }
 
     /** An effect keeps running, and a pending start stays pending, when the
-     *  cut changes (SPEC.md 6.3 step 2(d)). */
+     *  cut changes (SPEC.md 6.3 step 2(c)). */
     @Test
     void aRecutLeavesTheRunAndThePendingStartAsTheyWere() {
         Row sets = Tunes.row(Map.of(Register.R8, 12));

@@ -1,5 +1,6 @@
 package org.ymxs.ym;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -7,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Text;
@@ -52,21 +54,25 @@ final class PackedTest {
     }
 
     /** Replaces each byte of the packed data in turn. The archive must then
-     *  unpack, or have one of the two errors of ym.md 3.1. */
+     *  unpack to the same dump, or have one of three errors of ym.md 3.1. */
     @Test
     void aDamagedMemberIsAnErrorOfTheArchive() throws IOException {
         byte[] archive = Files.readAllBytes(PACKED);
+        byte[] dump = Lha.unpack(archive);
         int tables = 0;
         int ends = 0;
+        int others = 0;
         for (int at = (archive[0] & 0xFF) + 2; at < archive.length; at++) {
             for (int value : new int[] {0x00, 0x55, 0xAA, 0xFF}) {
                 byte[] damaged = archive.clone();
                 damaged[at] = (byte) value;
                 try {
-                    assertEquals(153, Lha.unpack(damaged).length);
+                    assertArrayEquals(dump, Lha.unpack(damaged));
                 } catch (IllegalArgumentException no) {
                     if ("LHA code table is damaged".equals(no.getMessage())) {
                         tables++;
+                    } else if ("LHA member has a wrong CRC".equals(no.getMessage())) {
+                        others++;
                     } else {
                         assertEquals("LHA member is truncated", no.getMessage());
                         ends++;
@@ -76,6 +82,18 @@ final class PackedTest {
         }
         assertTrue(tables > 10, tables + " damaged tables; the check is asleep");
         assertTrue(ends > 0, ends + " short members; the check is asleep");
+        assertTrue(others > 10, others + " other dumps; the check is asleep");
+    }
+
+    /** The end of an archive with zeros in place of its bytes, as after a
+     *  download that was broken off, can have a block of 0 codes. */
+    @Test
+    void aBlockOfNoCodesIsAnErrorOfTheArchive() throws IOException {
+        byte[] archive = Files.readAllBytes(PACKED);
+        Arrays.fill(archive, archive.length - 42, archive.length, (byte) 0);
+        IllegalArgumentException no = assertThrows(IllegalArgumentException.class,
+                () -> Lha.unpack(archive));
+        assertEquals("LHA code table is damaged", no.getMessage());
     }
 
     @Test

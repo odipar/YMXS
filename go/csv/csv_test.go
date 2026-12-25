@@ -56,11 +56,14 @@ func saved(said string) string {
 	}
 	out := "\uFEFF"
 	for _, line := range lines {
-		fill := strings.Repeat(",", most-len(csv.Cells(line)))
-		if line == `""` {
-			line = ""
+		// a spreadsheet leaves out the quotes that a cell does not need
+		cells := csv.Cells(line)
+		for at, cell := range cells {
+			if strings.ContainsAny(cell, `,"`) {
+				cells[at] = `"` + strings.ReplaceAll(cell, `"`, `""`) + `"`
+			}
 		}
-		out += line + fill + "\r\n"
+		out += strings.Join(cells, ",") + strings.Repeat(",", most-len(cells)) + "\r\n"
 	}
 	return out
 }
@@ -229,6 +232,20 @@ func TestAHeadingThisDoesNotReadIsNamed(t *testing.T) {
 	}
 }
 
+// A file of another format, or of a version after this one, is an error with
+// the name or the number in it (csv.md 5.1).
+func TestATextOfAnotherFormatOrVersionIsTurnedAway(t *testing.T) {
+	for said, want := range map[string]string{
+		"### multi\nformat,version,tunes\nymxr,15,1\n": "a text of ymxr, and this reads ymxs",
+		"### multi\nformat,version,tunes\nymxs,16,1\n": "version 16, and this " +
+			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
+	} {
+		if _, err := csv.Read(said); err == nil || err.Error() != want {
+			t.Errorf("%q reports %v, and csv.md 5.1 has %q", said, err, want)
+		}
+	}
+}
+
 // A tune with a source of three values a row reads back as it was, and its
 // value block has the columns value1, value2 and value3 (csv.md 3.6).
 func TestASourceOfSeveralValuesCrossesTheForms(t *testing.T) {
@@ -264,7 +281,7 @@ func TestASourceOfSeveralValuesCrossesTheForms(t *testing.T) {
 
 // A file of version 3 can only have sources with one value a row and targets
 // 0 to 13. Anything else is an error of the form (json.md 2.4, csv.md 5.1).
-func TestAFileOfTheVersionBeforeThisOneReadsItsShapes(t *testing.T) {
+func TestAFileOfVersion3ReadsItsShapes(t *testing.T) {
 	three := `### multi
 format,version,tunes
 ymxs,3,1
@@ -448,7 +465,7 @@ func TestATuneThroughTransformationsCrossesToTheTablesAndBack(t *testing.T) {
 
 // A reader accepts any number of entries, also 0. One outside 1 to 256 is an
 // error of the structure, which the check reports with the number of the
-// transformation (csv.md 3.12, SPEC.md 1.11, 1.12 item 2.3).
+// transformation (csv.md 3.12, SPEC.md 1.11, 1.12, per tune, step 2).
 func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	for _, e := range []int{0, 16, 256, 257} {
 		multi := fade()
@@ -1569,7 +1586,7 @@ func TestAnAuthorIsAColumnAndCommentsARowALine(t *testing.T) {
 	for _, line := range []string{
 		"title,composer,writer,rate,rows,repeat,author\n" +
 			"\"Four rows, one square\",,by hand,50,4,0,Steen\n",
-		"### comments\nline\none\n\"\"\n\"  two, three\"\n\"\"\n",
+		"### comments\nrow,line\n0,one\n1,\n2,\"  two, three\"\n3,\n",
 	} {
 		if !strings.Contains(said, line) {
 			t.Errorf("the CSV has no %q:\n%s", line, said)
@@ -1587,6 +1604,20 @@ func TestAnAuthorIsAColumnAndCommentsARowALine(t *testing.T) {
 	}
 	if got, err := text.Read(json); err != nil || !reflect.DeepEqual(got, multi) {
 		t.Errorf("the JSON reads back as %+v, %v", got.Tunes[0], err)
+	}
+}
+
+// The comments are the same after a spreadsheet has saved the file, also an
+// empty line and a line that begins with ### (csv.md 3.4).
+func TestASpreadsheetKeepsEachLineOfTheComments(t *testing.T) {
+	multi := credited(t)
+	multi.Tunes[0].Comments = "one\n\n### two\n"
+	said, err := csv.Write(multi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := csv.Read(saved(said)); err != nil || !reflect.DeepEqual(got, multi) {
+		t.Errorf("the saved file reads as %+v, %v", got, err)
 	}
 }
 

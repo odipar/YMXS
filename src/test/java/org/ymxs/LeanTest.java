@@ -117,4 +117,46 @@ final class LeanTest {
                 none()));
         assertEquals(same, at(lean, 2), "rule 1(d) reads a change of the rate there");
     }
+
+    /** A deferred start of the square, with the values of a full start. */
+    private static Start deferred(int count, Map<Register, Integer> mapping) {
+        return Tunes.starting(1, Tunes.setting(Register.R8), Prescaler.BY_4, count, true, true,
+                true, mapping, Tunes.whole(SQUARE));
+    }
+
+    /** The timer keeps the values of the deferred start, and the effect that
+     *  still runs has those of the start before it (SPEC.md 3.5.5). */
+    @Test
+    void aChangeAfterADeferredStartStays() {
+        Change count = Tunes.retune(Prescaler.BY_4, 50, false, false);
+        Change mapping = Tunes.remap(Map.of(Register.R8, 1));
+        Tune lean = Tunes.lean(new Tune("a tune", "", "a test", 50, List.of(SQUARE, FOUR),
+                List.of(new YMXS.Transformation("half", List.of(0, 0, 1, 1, 2, 2, 3, 3, 4, 4,
+                        5, 5, 6, 6, 7, 7))),
+                new Table<>(List.of(
+                        row(start(2, Register.R8, 250, Tunes.whole(FOUR), Map.of())),
+                        row(deferred(50, Map.of(Register.R8, 1))),
+                        row(count),
+                        row(mapping),
+                        row(new YMXS.Stop()),
+                        row(start(2, Register.R8, 50, Tunes.whole(FOUR), Map.of())),
+                        row(count)), OptionalInt.empty())));
+        assertEquals(count, at(lean, 2));
+        assertEquals(mapping, at(lean, 3));
+        assertTrue(Tunes.rows(lean).get(6).operations().isEmpty(),
+                "the start of row 5 is not deferred, so the timer keeps the values it has");
+    }
+
+    /** The deferred start of the last row can wait in the loop too. */
+    @Test
+    void aChangeInTheLoopAfterADeferredStartStays() {
+        Change same = Tunes.retune(Prescaler.BY_4, 50, false, false);
+        Tune lean = Tunes.lean(tune(1,
+                row(start(1, Register.R8, 50, Tunes.whole(SQUARE), Map.of())),
+                none(),
+                row(same),
+                row(Tunes.retune(Prescaler.BY_4, 60, false, false)),
+                row(deferred(50, Map.of()))));
+        assertEquals(same, at(lean, 2), "the loop reaches row 2 with the count 60 of row 3");
+    }
 }

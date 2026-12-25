@@ -30,8 +30,14 @@ public final class Unheard {
         LEAVES,
         /** An effect runs on the period, or waits to start on it. */
         USES,
+        /** As {@link #USES}, and the effect is copy from frame. */
+        COPIES,
         /** The last row of a tune that plays once, in a silence. */
-        ENDS
+        ENDS;
+
+        boolean uses() {
+            return this == USES || this == COPIES;
+        }
     }
 
     private final List<Row> rows;
@@ -62,10 +68,11 @@ public final class Unheard {
      * itself. Where the chip still has the value from before the silence, that
      * row leaves it out too.
      *
-     * <p>In two cases that row cannot set the value, and the last silent row
+     * <p>In three cases that row cannot set the value, and the last silent row
      * that sets the register keeps it: an effect runs on the period from
-     * there, or that row is the repeat row and the value is not the same in
-     * each pass.
+     * there, copy from frame runs there, so that the value of the row comes at
+     * the first tick (SPEC.md 3.8.3), or that row is the repeat row and the
+     * value is not the same in each pass.
      *
      * <p>A value is empty where it is not known: before a row sets the
      * register, and after an effect ran on it.
@@ -95,7 +102,7 @@ public final class Unheard {
             if (value != null) {
                 chip = OptionalInt.of(value);
             }
-            if (place == Place.USES) {
+            if (place.uses()) {
                 chip = OptionalInt.empty();
             }
         }
@@ -119,7 +126,7 @@ public final class Unheard {
         int last = rows.get(silent.getLast()).registers().getOrDefault(register, 0);
         Integer value = rows.get(to).registers().get(register);
         Place place = places.get(to)[period];
-        if (value != null) {
+        if (value != null && place != Place.COPIES) {
             if (every && place == Place.KEEPS && chip.equals(OptionalInt.of(value))) {
                 silent.add(to);
             }
@@ -139,7 +146,7 @@ public final class Unheard {
     /** The value of the register after the rows before {@code end}, in the
      *  first pass. */
     private OptionalInt after(int period, Register register, int end) {
-        for (int at = end - 1; at >= 0 && places.get(at)[period] != Place.USES; at--) {
+        for (int at = end - 1; at >= 0 && !places.get(at)[period].uses(); at--) {
             Integer value = rows.get(at).registers().get(register);
             if (value != null) {
                 return OptionalInt.of(value);

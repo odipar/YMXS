@@ -3,8 +3,8 @@
 <desc id="description">The period and the square through a sync of length 1 and of length 2.</desc>
 <rect width="100%" height="100%" fill="#fcfcfb"/>
 <text x="10.0" y="18.0" font-family="Helvetica, Arial, sans-serif" font-size="12.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">3. Five writes (SPEC.md 3.9.1). Write 3 follows write 1 by 64n cycles or 2n steps</text>
-<text x="10.0" y="34.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">writes: 1 fine 2, 2 coarse 0, 3 coarse 15, 4 the fine value, 5 the coarse value; shaded: the 2n steps from write 1 to write 3</text>
-<text x="10.0" y="56.0" font-family="Helvetica, Arial, sans-serif" font-size="11.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">sync length 1: two steps at period 2, one turnover; the square restarts at the other level</text>
+<text x="10.0" y="34.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">writes: 1 fine 2, 2 coarse 0, 3 coarse 15, 4 the fine value, 5 the coarse value; shaded: the 2n steps from write 1 to write 3. The period axis is cut above 7.</text>
+<text x="10.0" y="56.0" font-family="Helvetica, Arial, sans-serif" font-size="11.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">sync length 1: two steps at period 2, one flip; the square restarts at the other level</text>
 <line x1="90.0" y1="86.0" x2="90.0" y2="146.0" stroke="#e4e3de" stroke-width="0.8"/>
 <line x1="123.3" y1="86.0" x2="123.3" y2="146.0" stroke="#e4e3de" stroke-width="0.8"/>
 <line x1="156.7" y1="86.0" x2="156.7" y2="146.0" stroke="#e4e3de" stroke-width="0.8"/>
@@ -25,7 +25,7 @@
 <line x1="656.7" y1="86.0" x2="656.7" y2="146.0" stroke="#e4e3de" stroke-width="0.8"/>
 <line x1="690.0" y1="86.0" x2="690.0" y2="146.0" stroke="#e4e3de" stroke-width="0.8"/>
 <polyline points="90.0,111.0 123.3,111.0 123.3,111.0 156.7,111.0 156.7,111.0 190.0,111.0 190.0,111.0 223.3,111.0 223.3,111.0 256.7,111.0 256.7,111.0 290.0,111.0 290.0,132.0 323.3,132.0 323.3,132.0 356.7,132.0 356.7,88.0 390.0,88.0 390.0,97.0 423.3,97.0 423.3,97.0 456.7,97.0 456.7,97.0 490.0,97.0 490.0,97.0 523.3,97.0 523.3,97.0 556.7,97.0 556.7,97.0 590.0,97.0 590.0,97.0 623.3,97.0 623.3,97.0 656.7,97.0 656.7,97.0 690.0,97.0" fill="none" stroke="#eb6834" stroke-width="2.0"/>
-<text x="359.7" y="100.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="start" font-weight="normal">3,847</text>
+<text x="396.0" y="92.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="start" font-weight="normal">3,847 at step 8</text>
 <line x1="90.0" y1="86.0" x2="90.0" y2="146.0" stroke="#6b6a64" stroke-width="1.0"/>
 <text x="84.0" y="149.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">0</text>
 <text x="84.0" y="135.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">2</text>
@@ -73,7 +73,7 @@
 <text x="84.0" y="179.6" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">high</text>
 <text x="82.0" y="165.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="end" font-weight="normal">square</text>
 <text x="362.7" y="192.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">restart: count 1 at write 3, level low</text>
-<text x="10.0" y="246.0" font-family="Helvetica, Arial, sans-serif" font-size="11.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">sync length 2: four steps at period 2, two turnovers; the square restarts at the level it had</text>
+<text x="10.0" y="246.0" font-family="Helvetica, Arial, sans-serif" font-size="11.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">sync length 2: four steps at period 2, two flips; the square restarts at the level it had</text>
 <line x1="90.0" y1="276.0" x2="90.0" y2="336.0" stroke="#e4e3de" stroke-width="0.8"/>
 <line x1="123.3" y1="276.0" x2="123.3" y2="336.0" stroke="#e4e3de" stroke-width="0.8"/>
 <line x1="156.7" y1="276.0" x2="156.7" y2="336.0" stroke="#e4e3de" stroke-width="0.8"/>
@@ -94,8 +94,7 @@
 <line x1="656.7" y1="276.0" x2="656.7" y2="336.0" stroke="#e4e3de" stroke-width="0.8"/>
 <line x1="690.0" y1="276.0" x2="690.0" y2="336.0" stroke="#e4e3de" stroke-width="0.8"/>
 <polyline points="90.0,301.0 123.3,301.0 123.3,301.0 156.7,301.0 156.7,301.0 190.0,301.0 190.0,301.0 223.3,301.0 223.3,301.0 256.7,301.0 256.7,301.0 290.0,301.0 290.0,322.0 323.3,322.0 323.3,322.0 356.7,322.0 356.7,322.0 390.0,322.0 390.0,322.0 423.3,322.0 423.3,278.0 456.7,278.0 456.7,278.0 490.0,278.0 490.0,287.0 523.3,287.0 523.3,287.0 556.7,287.0 556.7,287.0 590.0,287.0 590.0,287.0 623.3,287.0 623.3,287.0 656.7,287.0 656.7,287.0 690.0,287.0" fill="none" stroke="#eb6834" stroke-width="2.0"/>
-<text x="426.3" y="290.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="start" font-weight="normal">3,842</text>
-<text x="459.7" y="290.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#6b6a64" text-anchor="start" font-weight="normal">3,847</text>
+<text x="496.0" y="282.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="start" font-weight="normal">3,842 at step 10, 3,847 at step 11</text>
 <line x1="90.0" y1="276.0" x2="90.0" y2="336.0" stroke="#6b6a64" stroke-width="1.0"/>
 <text x="84.0" y="339.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">0</text>
 <text x="84.0" y="325.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">2</text>

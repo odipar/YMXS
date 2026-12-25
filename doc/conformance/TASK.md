@@ -28,7 +28,9 @@ rule of SPEC.md 6. Record it as any other.
   voice, that an effect runs on. The record has that write or sync.
 - In `four-rows` and `registers` a row sets a period while the tone or the
   noise is silent. The record has that write too.
-- In `four-timers` and `several` timers still run at the wrap.
+- In `four-timers` and `several` timers still run at the wrap. In
+  `four-timers` a timer also plays on the noise period while the noise is
+  silent.
 - In `transformations` the repeat row changes a mapping, and a row changes
   the mapping of a timer that never starts.
 

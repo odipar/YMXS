@@ -102,7 +102,7 @@ func on(operation ymxs.Operation) ymxs.Row {
 		Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: operation}}
 }
 
-// fade returns a short version of the fade of SPEC.md 3.6.5: a note on
+// fade returns a short version of the fade of SPEC.md 3.6.6: a note on
 // setVoiceA with the identity for every register, two changes of the part of
 // its volume, R8, to V05 and then V10, and a stop. V05 is transformation 1 of
 // the tune, and V10 transformation 2.
@@ -238,7 +238,7 @@ func TestTheMappingOfAFadeIsOneKeyALine(t *testing.T) {
 
 // A reader accepts any number of entries, also 0. One outside 1 to 256 is an
 // error of the structure, which the check reports with the number of the
-// transformation (json.md 3.7, SPEC.md 1.11, 1.12 item 2.3).
+// transformation (json.md 3.7, SPEC.md 1.11, 1.12, per tune, step 2).
 func TestAReaderReadsATransformationOfAnyNumberOfEntries(t *testing.T) {
 	for _, e := range []int{0, 16, 256, 257} {
 		tune := fade()
@@ -339,6 +339,15 @@ func TestATextThatIsNotThisFormIsRefused(t *testing.T) {
 			t.Errorf("%q reads as a multi", said)
 		}
 	}
+	for said, want := range map[string]string{
+		`{"format":"ymxr","version":15,"tunes":[]}`: "a tree of ymxr, and this reads ymxs",
+		`{"format":"ymxs","version":16,"tunes":[]}`: "version 16, and this " +
+			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
+	} {
+		if _, err := text.Read(said); err == nil || err.Error() != want {
+			t.Errorf("%s reports %v, and json.md 8.1 has %q", said, err, want)
+		}
+	}
 }
 
 // three is a file of version 3, with one value a row and target R8.
@@ -349,7 +358,7 @@ const three = `{"format":"ymxs","version":3,"tunes":[{"title":"","composer":"",
 		"prescaler":[50,-1],"count":[60,-1],"timerReset":[1,-1],"placeReset":[1,-1]}}]}`
 
 // The highest target in a file of version 3 is 13 (json.md 2.4, 8.1).
-func TestAFileOfTheVersionBeforeThisOneReachesTargets0To13(t *testing.T) {
+func TestAFileOfVersion3ReachesTargets0To13(t *testing.T) {
 	if _, err := text.Read(three); err != nil {
 		t.Fatalf("a file of version 3 reads: %v", err)
 	}

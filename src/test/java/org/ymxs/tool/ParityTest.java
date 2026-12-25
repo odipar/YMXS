@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import org.ymxs.Generated;
 import org.ymxs.Json;
@@ -74,15 +75,20 @@ final class ParityTest {
         return said.substring(tool.length(), said.length() - value.length());
     }
 
+    /** The directory for the files of the runs. It is deleted after the
+     *  tests. */
+    private static Path folder = Path.of("target");
+
     /** The directory of the Go tools, which are built once for all tests
      *  here. */
     private static @Nullable Path built;
 
     @BeforeAll
-    static void buildTheGoTree() throws IOException, InterruptedException {
+    static void buildTheGoTree(@TempDir Path made) throws IOException, InterruptedException {
+        folder = made;
         Assumptions.assumeTrue(onThePath("go"), "no go on the path");
         Assumptions.assumeTrue(PipeTest.theToolsAreBuilt(), "the Java tools are not built");
-        Path into = Files.createTempDirectory("ymxs-go");
+        Path into = Files.createDirectory(folder.resolve("go"));
         Process ran = new ProcessBuilder("go", "build", "-o", into + "/", "./cmd/...")
                 .directory(Path.of("go").toFile())
                 .redirectErrorStream(true)
@@ -109,8 +115,8 @@ final class ParityTest {
      *  the pipe and stop the tool. */
     private static Ran ran(Path where, String tool, byte[] in, String... flags)
             throws IOException, InterruptedException {
-        Path input = Files.createTempFile("in", ".bin");
-        Path report = Files.createTempFile("said", ".txt");
+        Path input = Files.createTempFile(folder, "in", ".bin");
+        Path report = Files.createTempFile(folder, "said", ".txt");
         Files.write(input, in);
         List<String> command = new ArrayList<>(List.of(where.resolve(tool).toString()));
         command.addAll(List.of(flags));
@@ -141,7 +147,7 @@ final class ParityTest {
         Path input = Path.of("go/cases/input/ym6-texts.ym");
         byte[] want = both("ym-to-ymxs", Files.readAllBytes(input));
         for (Path where : List.of(Path.of("bin"), built())) {
-            Path said = Files.createTempFile("said", ".txt");
+            Path said = Files.createTempFile(folder, "said", ".txt");
             ProcessBuilder call = new ProcessBuilder(where.resolve("ym-to-ymxs").toString())
                     .redirectInput(input.toFile()).redirectError(said.toFile());
             call.environment().put("LC_ALL", "C");
@@ -1198,6 +1204,31 @@ final class ParityTest {
         }
     }
 
+    /**
+     * An effect that row 3 starts goes on in the loop, where the first pass
+     * does not have it on rows 1 and 2 (SPEC.md 6.3 step 7): row 2 sets its
+     * register, row 2 syncs its voice, or Timer B starts on its register.
+     */
+    @Test
+    void aWarningOfTheLoopIsOneLineInBothTrees() throws Exception {
+        String late = "\"source\":[-3,1],\"target\":[-3,8],\"prescaler\":[-3,200],"
+                + "\"count\":[-1,99,-1,100]";
+        String timerA = "\"timerA\":";
+        for (String json : List.of(
+                looping(4, late).replace(timerA, "\"registers\":{\"r8\":[-2,12,-1]}," + timerA),
+                looping(4, late.replace("[-3,1]", "[-3,3]").replace("[-3,8]", "[-3,14]"))
+                        .replace(timerA, "\"syncs\":{\"a\":[0,0,1,0]}," + timerA),
+                looping(4, late).replace(timerA, "\"timerB\":{\"source\":[-1,1,-2],"
+                        + "\"target\":[-1,8,-2],\"prescaler\":[-1,200,-2],"
+                        + "\"count\":[-1,100,-2],\"stop\":[-2,1,-1]}," + timerA))) {
+            byte[] in = json.getBytes(StandardCharsets.UTF_8);
+            both("ymxs-check", in);
+            String said = ran(built(), "ymxs-check", in).said();
+            assertTrue(said.contains(", after the wrap: Timer ")
+                    && said.endsWith("ymxs-check: 1 warning\n"), said);
+        }
+    }
+
     /** A tune of version 7 in JSON with errors in the remaps on Timers A, B
      *  and D. Each timer has several targets and sources. One source starts
      *  at two rows, a remap comes before a later start, and some rows have
@@ -1947,7 +1978,15 @@ final class ParityTest {
         // the time, the attribute, level 0, and the length of the name
         header.writeBytes(new byte[] {0, 0, 0, 0, 0x20, 0, 4});
         header.writeBytes("a.ym".getBytes(StandardCharsets.US_ASCII));
-        header.writeBytes(new byte[] {0, 0});
+        int crc = 0;
+        for (byte one : dump) {
+            crc ^= one & 0xFF;
+            for (int bit = 0; bit < 8; bit++) {
+                crc = crc >> 1 ^ (crc & 1) * 0xA001;
+            }
+        }
+        header.write(crc);
+        header.write(crc >> 8);
         byte[] said = header.toByteArray();
         int sum = 0;
         for (byte one : said) {
@@ -1985,6 +2024,15 @@ final class ParityTest {
             assertTrue(one.said().startsWith("ymxs-merge: this is not JSON: "), one.said());
         }
 
+        // 1,000 arrays in the root object are 1,001 levels (json.md 1.3)
+        both("ymxs-check", noted(json, 999));
+        for (Ran one : List.of(ran(Path.of("bin"), "ymxs-check", noted(json, 1000)),
+                ran(built(), "ymxs-check", noted(json, 1000)))) {
+            assertEquals(1, one.exit(), one.said());
+            assertEquals(0, one.out().length, "ymxs-check leaves standard output empty");
+            assertTrue(one.said().startsWith("ymxs-check: this is not JSON: "), one.said());
+        }
+
         byte[] dump = new byte[4 + 14];
         System.arraycopy("YM3!".getBytes(StandardCharsets.US_ASCII), 0, dump, 0, 4);
         both("ym-to-ymxs", stored(dump, dump.length));
@@ -1995,6 +2043,34 @@ final class ParityTest {
             wrongInBothTrees("ym-to-ymxs", file("src/test/resources/packed.ym"), 2,
                     row + " is not a row number", row);
         }
+    }
+
+    /** The tune with a key {@code note}, which readers skip (json.md 2.2),
+     *  whose value is {@code arrays} arrays, each in the one before. */
+    private static byte[] noted(String json, int arrays) {
+        return ("{\"note\": " + "[".repeat(arrays) + "]".repeat(arrays) + ","
+                + json.substring(1)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * ymxs-merge reads each multi of a stream by itself. An array at the root
+     * is an error (json.md 8.2), also with a multi after it, and a byte order
+     * mark can start each multi (tools.md 8.1).
+     */
+    @Test
+    void eachMultiOfAStreamIsReadByItselfInBothTrees() throws Exception {
+        String json = Files.readString(Path.of("doc/tunes/example.json"));
+        String circus = Files.readString(Path.of("doc/tunes/circus.json"));
+        String line = "format is null, and this form requires a text";
+        wrongInBothTrees(new Wrong("ymxs-merge", "[" + json + "]", line));
+        wrongInBothTrees(new Wrong("ymxs-merge", "[" + json + "]" + circus, line));
+        byte[] plain = both("ymxs-merge", (circus + json).getBytes(StandardCharsets.UTF_8));
+        for (String between : List.of("\uFEFF", "\n\uFEFF", "\uFEFF\n")) {
+            assertArrayEquals(plain, both("ymxs-merge", (circus.strip() + between + json)
+                    .getBytes(StandardCharsets.UTF_8)));
+        }
+        wrongInBothTrees(new Wrong("ymxs-check", "{\"format\": \"one\\ntwo\"}",
+                "a tree of one\\ntwo, and this reads ymxs"));
     }
 
     /** A tune of six rows in version 15 that has a run in every kind of
@@ -2343,6 +2419,27 @@ final class ParityTest {
                 assertTrue(one.said().contains("this is not JSON: "),
                         tool + " reports \"" + one.said() + '"');
             }
+        }
+    }
+
+    /**
+     * Text directly after a number, {@code true}, {@code false} or
+     * {@code null} at the root is invalid JSON in Java only (tools.md 11.5).
+     * With white space between them both trees read the value.
+     */
+    @Test
+    void textDirectlyAfterAValueAtTheRootIsAnotherErrorInEachTree() throws Exception {
+        String form = "format is null, and this form requires a text\n";
+        for (String text : List.of("123abc", "nullabc", "true1", "false_")) {
+            byte[] in = text.getBytes(StandardCharsets.UTF_8);
+            Ran java = ran(Path.of("bin"), "ymxs-check", in);
+            Ran go = ran(built(), "ymxs-check", in);
+            assertEquals(List.of(1, 1), List.of(java.exit(), go.exit()), text);
+            assertTrue(java.said().startsWith("ymxs-check: this is not JSON: "), java.said());
+            assertEquals("ymxs-check: " + form, go.said(), text);
+        }
+        for (String text : List.of("12 abc", "null abc", "null-")) {
+            wrongInBothTrees(new Wrong("ymxs-check", text, form.strip()));
         }
     }
 

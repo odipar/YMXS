@@ -64,7 +64,8 @@ function runInWorker(tool, flags, input, onReport, signal) {
  *     ymxs-merge
  * @param flags the arguments of the tool
  * @param input standard input: a string, a Uint8Array, an ArrayBuffer or an
- *     array of byte values
+ *     array of byte values. The call copies it, so the caller can change it
+ *     before the run starts.
  * @param options onReport is called with each line of standard error as the
  *     tool writes it. signal is an AbortSignal: the Promise rejects with an
  *     AbortError. In a page it stops the run in progress, and under Node only
@@ -75,7 +76,7 @@ function runInWorker(tool, flags, input, onReport, signal) {
  */
 export function run(tool, flags = [], input = "", { onReport, signal } = {}) {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input)
-    : input instanceof Uint8Array ? input : new Uint8Array(input);
+    : new Uint8Array(input).slice();
   const args = Array.from(flags, String);
   const one = async () => {
     if (signal?.aborted) {

@@ -12,9 +12,9 @@ import (
 // That is based on LZH code by Haruhiko Okumura (1991) and Kerwin F. Medina
 // (1996).
 //
-// It reads a header of level 0 and checks its checksum. It supports the
-// methods -lh5-, and -lh0- for a file that is not compressed. Only the first
-// file in the archive is unpacked.
+// It reads a header of level 0, and checks its checksum and that of the
+// unpacked file. It supports the methods -lh5-, and -lh0- for a file that is
+// not compressed. Only the first file in the archive is unpacked.
 
 const (
 	bufsize   = 4096
@@ -70,6 +70,9 @@ var (
 	errTable     = errors.New("LHA code table is damaged")
 )
 
+// mostBytes is the most bytes of an unpacked dump (ym.md 2.5).
+const mostBytes = 1 << 26
+
 // Unpack returns the first file of the archive, unpacked. The error has the
 // reason where the archive is damaged or has another method.
 func Unpack(archive []byte) ([]byte, error) {
@@ -101,23 +104,50 @@ func Unpack(archive []byte) ([]byte, error) {
 	if originalSize < 0 {
 		return nil, errors.New("LHA member claims a negative size")
 	}
+	if originalSize > mostBytes {
+		return nil, fmt.Errorf("LHA member unpacks to %d bytes, and a dump has at most %d",
+			originalSize, mostBytes)
+	}
 
-	method := string(archive[2:7])
-	if method == "-lh0-" { // not compressed
+	var data []byte
+	switch method := ascii(archive[2:7]); method {
+	case "-lh0-": // not compressed
 		// the bytes are copied, so a size above the rest of the archive means
 		// that a part is missing (ym.md 2.5)
 		if originalSize > len(archive)-dataAt {
 			return nil, errTruncated
 		}
-		data := make([]byte, originalSize)
+		data = make([]byte, originalSize)
 		copy(data, archive[dataAt:])
-		return data, nil
-	}
-	if method != "-lh5-" {
+	case "-lh5-":
+		l := &lha{source: archive, sourceAt: dataAt, sourceLeft: compressedSize}
+		var err error
+		if data, err = l.inflate(originalSize); err != nil {
+			return nil, err
+		}
+	default:
 		return nil, fmt.Errorf("unsupported LHA method %s", method)
 	}
-	l := &lha{source: archive, sourceAt: dataAt, sourceLeft: compressedSize}
-	return l.inflate(originalSize)
+	// the CRC comes after the name, and a header can end before it
+	if at := 22 + int(archive[21]); at <= headerSize &&
+		crc16(data) != int(archive[at])|int(archive[at+1])<<8 {
+		return nil, errors.New("LHA member has a wrong CRC")
+	}
+	return data, nil
+}
+
+// crc16 returns the CRC-16 of the data, with the polynomial 0xA001 and the
+// start value 0.
+func crc16(data []byte) int {
+	crc := 0
+	for _, one := range data {
+		crc ^= int(one)
+		for range 8 {
+			low := crc & 1
+			crc = crc>>1 ^ low*0xA001
+		}
+	}
+	return crc
 }
 
 func little32(data []byte, at int) int {
@@ -128,7 +158,7 @@ func little32(data []byte, at int) int {
 // -------------------------------------------------------------- inflate
 
 // inflate unpacks the file. The result grows in steps, since the size is a
-// field of the archive, and in a damaged one it can be 2 GB.
+// field of the archive, and in a damaged one it can be 64 MB.
 func (l *lha) inflate(originalSize int) ([]byte, error) {
 	var result []byte
 	slice := make([]byte, dicsiz)
@@ -150,6 +180,15 @@ func (l *lha) inflate(originalSize int) ([]byte, error) {
 		result = append(result, slice[:n]...)
 	}
 	return result, nil
+}
+
+// damaged returns the error of a code table that is not valid. Past the end of
+// the file every bit reads as 0, so there the file is too short (ym.md 3.1).
+func (l *lha) damaged() error {
+	if l.dry > bitbufsiz/8 {
+		return errTruncated
+	}
+	return errTable
 }
 
 // -------------------------------------------------------------- bit I/O
@@ -218,7 +257,7 @@ func (l *lha) makeTable(nchar int, bitlen []byte, tablebits int, table []int) er
 		start[i+1] = start[i] + (count[i] << (16 - i))
 	}
 	if start[17] != 0 && start[17] != 1<<16 {
-		return errTable
+		return l.damaged()
 	}
 
 	jutbits := 16 - tablebits
@@ -306,12 +345,12 @@ func (l *lha) makeTable(nchar int, bitlen []byte, tablebits int, table []int) er
 func (l *lha) readPtLen(nn, nbit, special int) error {
 	n := l.getbits(nbit)
 	if n > nn {
-		return errTable
+		return l.damaged()
 	}
 	if n == 0 {
 		c := l.getbits(nbit)
 		if c >= nn {
-			return errTable
+			return l.damaged()
 		}
 		for i := 0; i < nn; i++ {
 			l.ptLen[i] = 0
@@ -332,7 +371,7 @@ func (l *lha) readPtLen(nn, nbit, special int) error {
 			}
 		}
 		if c > 16 {
-			return errTable
+			return l.damaged()
 		}
 		if c < 7 {
 			l.fillbuf(3)
@@ -360,12 +399,12 @@ func (l *lha) readPtLen(nn, nbit, special int) error {
 func (l *lha) readCLen() error {
 	n := l.getbits(cbit)
 	if n > nc {
-		return errTable
+		return l.damaged()
 	}
 	if n == 0 {
 		c := l.getbits(cbit)
 		if c >= nc {
-			return errTable
+			return l.damaged()
 		}
 		for i := 0; i < nc; i++ {
 			l.cLen[i] = 0
@@ -400,7 +439,7 @@ func (l *lha) readCLen() error {
 				c = l.getbits(cbit) + 20
 			}
 			if c > nc-i {
-				return errTable
+				return l.damaged()
 			}
 			for c > 0 {
 				c--
@@ -422,6 +461,9 @@ func (l *lha) readCLen() error {
 func (l *lha) decodeC() (int, error) {
 	if l.blocksize == 0 {
 		l.blocksize = l.getbits(16)
+		if l.blocksize == 0 {
+			return 0, l.damaged()
+		}
 		if err := l.readPtLen(nt, tbit, 3); err != nil {
 			return 0, err
 		}

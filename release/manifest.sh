@@ -1,7 +1,7 @@
 #!/bin/sh
 # Writes MANIFEST.txt for a release directory: the name, size and sha256 of
-# each file, and of each file in a zip. With it a caller can compare the files
-# of two releases without opening them.
+# each zip. With it a caller can compare the files of two releases without
+# opening them.
 #
 #   release/manifest.sh VERSION DIR
 #   COMMIT=e39c110 release/manifest.sh VERSION DIR

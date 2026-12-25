@@ -182,9 +182,10 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 		reg := r.registers(f)
 		slot := Slots(r.song, f)
 		var source [2]*ymxs.Source
-		// Recordings first: one keeps a square wave off its voice.
+		// Recordings first: one keeps a square wave off its voice. A sinus
+		// is dropped here too, so that its slot is off below.
 		for i := 0; i < 2; i++ {
-			if slot[i].On() && slot[i].Kind == Recording {
+			if slot[i].On() && (slot[i].Kind == Recording || slot[i].Kind == Sinus) {
 				source[i] = r.source(slot[i])
 				if source[i] == nil {
 					slot[i] = Empty
@@ -210,6 +211,19 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 			source[i] = r.source(slot[i])
 			if source[i] == nil {
 				slot[i] = Empty
+			}
+		}
+		// Of two effects on one register the second plays.
+		if slot[0].On() && slot[1].On() && slot[0].Target == slot[1].Target {
+			slot[0] = Empty
+			drumEnd[0] = min(drumEnd[0], f)
+		}
+		// A recording that starts ends that of the other slot on its voice.
+		for i := 0; i < 2; i++ {
+			other := 1 - i
+			if slot[i].Kind == Recording && !slot[other].On() &&
+				running[other].Kind == Recording && running[other].Voice == slot[i].Voice {
+				drumEnd[other] = min(drumEnd[other], f)
 			}
 		}
 		here := map[ymxs.Timer]ymxs.Operation{}
@@ -308,8 +322,11 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 	// tune.
 	if r.repeat < frames {
 		for i := 0; i < 2; i++ {
-			if _, stops := operations[r.repeat][timerOf[i]].(ymxs.Stop); stops &&
-				!stopAtRepeat[i] && !running[i].On() {
+			_, stops := operations[r.repeat][timerOf[i]].(ymxs.Stop)
+			if stops && running[i].Kind == Recording && drumEnd[i] > frames {
+				r.cutAtRepeat++
+			}
+			if stops && !stopAtRepeat[i] && !running[i].On() {
 				delete(operations[r.repeat], timerOf[i])
 			}
 		}

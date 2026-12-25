@@ -272,12 +272,12 @@ target of a last start.
 (6.4) and the kind and target of the last start. It notes whether each
 slot is running, for 7.6.
 
-**7.2 Slots.** Both slots are decoded (4). The sources of recordings come
-first, and a dropped recording turns its slot off (5.2).
+**7.2 Slots.** Both slots are decoded (4). Dropped slots are turned off
+first (5.2). The sources of recordings come next.
 
-**7.3 Square wave preemption.** A recording and a square wave cannot play
-on one voice. The recording wins. Slot 0 is checked before slot 1, each
-against the other as it is by then. A square wave is left out of this
+**7.3 Two effects on one register.** A recording and a square wave cannot
+play on one voice. The recording wins. Slot 0 is checked before slot 1,
+each against the other as it is by then. A square wave is left out of this
 frame in two cases.
 
 1. The other slot starts a recording on this voice.
@@ -285,9 +285,12 @@ frame in two cases.
    has yet to end (f < end) and f ≠ RR.
 
 Such a slot counts as off, and as one preemption (9). For any other square
-wave, buzzer or sinus the source is found at this point, and a dropped
-slot is turned off (5.2). A new effect on the other slot ends the
-recording that ran there.
+wave or buzzer the source is found at this point. A new effect on the other
+slot ends the recording that ran there.
+
+Where both slots then have the same target, slot 1 plays. Slot 0 counts as
+off, and a recording that ran there ends. A recording that starts ends the
+one that the other slot runs on its voice.
 
 **7.4 Operation.** The first slot, and then the second, has its operation
 in these steps.
@@ -324,7 +327,8 @@ owned (6.3), and the voices with a recording are muted (6.2).
 **7.6 After the last frame.** Step 3 of 7.4 writes a `Stop` on the repeat
 row for every slot that is off there. That `Stop` is removed where the
 slot was off already on both ways into the row: before RR and after the
-last frame, with RR < F.
+last frame, with RR < F. Where the slot still runs a recording with
+end > F, the `Stop` cuts it, and this counts as a cut at repeat (9).
 
 ---
 
@@ -366,7 +370,7 @@ The progress line of `ym-to-ymxs` has each of these counts that is above 0
 |---|---|
 | `slots this does not read` | Each dropped slot per frame, unsupported or missing (5.2) |
 | `frames a recording kept a square wave off its voice` | Each preempted slot per frame (7.3) |
-| `recordings cut at the row the tune repeats to` | Each off slot at RR with recording end > RR (7.4 step 1) |
+| `recordings cut at the row the tune repeats to` | Each off slot at RR with a recording that ends after RR (7.4 step 1), or after F (7.6) |
 
 A program that calls the importer has the unsupported and the missing
 slots as two counts.

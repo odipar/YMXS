@@ -232,6 +232,25 @@ func inputs(t *testing.T) map[string][]byte {
 		"ym6-cut.ym": effects(8, 4, [][]byte{long}, func(f [][16]byte) {
 			slot(&f[2], 1, recording, 1, 255, 0)
 		}),
+		// a recording that runs across the last row, and is cut at row 0
+		"ym6-cut-at-end.ym": effects(8, 0, [][]byte{long}, func(f [][16]byte) {
+			slot(&f[6], 1, recording, 0, 255, 0)
+		}),
+		// the second recording starts on the voice of the first one
+		"ym6-two-recordings.ym": effects(8, 0, [][]byte{long, long[:100]}, func(f [][16]byte) {
+			slot(&f[1], 0, recording, 0, 255, 0)
+			slot(&f[3], 1, recording, 0, 255, 1)
+		}),
+		// a square wave on the voice of a recording, beside a sinus
+		"ym6-square-and-sinus.ym": effects(8, 0, [][]byte{long}, func(f [][16]byte) {
+			slot(&f[1], 1, recording, 0, 255, 0)
+			slot(&f[3], 0, square, 0, 100, 12)
+			slot(&f[3], 1, sinus, 1, 100, 3)
+		}),
+		"ym6-one-voice.ym": effects(4, 0, nil, func(f [][16]byte) {
+			slot(&f[1], 0, square, 0, 100, 12)
+			slot(&f[1], 1, square, 0, 80, 12)
+		}),
 		"ym6-unread.ym": effects(4, 4, nil, func(f [][16]byte) {
 			slot(&f[0], 0, sinus, 0, 100, 3)
 			slot(&f[1], 0, sinus, 0, 100, 3)

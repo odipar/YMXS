@@ -58,7 +58,7 @@ these fields.
 | Other flags | `-silent` with and without an error, help, unknown arguments (tools.md 3) |
 | Texts | Outer spaces, a quote, a backslash, a control character, a byte above 127 |
 | Samples | Levels, and each of the 256 bytes of linear sound (ym.md 2.2) |
-| Effects | Square, buzzer, recordings, preemption, a recording cut at repeat, a sinus and a missing sample (ym.md 5 to 7) |
+| Effects | Square, buzzer, recordings, preemption, a recording cut at repeat, a sinus and a missing sample, two effects on one register, a recording across the last row (ym.md 5 to 7) |
 | Silent periods | By the volume and by R7, under an effect, at the repeat row, and that of the noise (ym.md 6.6) |
 | Errors of a dump | Every line of ym.md 3 and 3.1 |
 
@@ -74,6 +74,8 @@ has changed since.
 | A dump with a silent tone or silent noise, as most cases have | Through 0.18.0 | Rows that set its period | Rows without it (ym.md 6.6) |
 | A YM5 or YM6 dump with samples of linear sound | Through 0.19.1 | The high four bits of each byte as its level | The nearest level (ym.md 2.2) |
 | A YM3b dump with a loop frame above 0 | Through 0.19.1 | Repeat at row 0, and a remark with a wrong loop frame | Repeat at the loop frame (ym.md 2.6) |
+| A dump with two effects on one register | Through 0.19.2 | Two timers that write it in turn | One timer (ym.md 7.3) |
+| A recording across the last row | Through 0.19.2 | No count of the cut | The count (ym.md 7.6) |
 
 **6. Maintenance.** `cases_test.go` builds each input from its fields and
 compares it with the file. Where an input or output file is missing, the

@@ -17,7 +17,7 @@ This checks a tool from any directory. The version is a
 before it.
 
 ```bash
-go run github.com/odipar/ymxs/go/cases/check@v0.19.1 path/to/ym-to-ymxs
+go run github.com/odipar/ymxs/go/cases/check@v0.19.2 path/to/ym-to-ymxs
 ```
 
 The command can have arguments, for example

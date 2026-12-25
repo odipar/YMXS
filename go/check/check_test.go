@@ -2,6 +2,7 @@ package check_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1332,6 +1333,26 @@ func TestAChangeOfTheCutLeavesTheRunAsItWas(t *testing.T) {
 	lines(t, "the wrap", check.Writing(repeating([]ymxs.Row{starts, recuts(1, 1)}, 50, 1)),
 		[]string{"the tune repeats to row 1, and Timer A runs on R8 when its last row has" +
 			" played: the wrap resumes with the timer running from the pass before"})
+}
+
+// The estimate is at most 2^30 frames, so that it fits in its number for each
+// rate and each source (SPEC.md 1.3, 6.4).
+func TestTheReckoningFitsInItsNumberForEachRate(t *testing.T) {
+	const most = 1<<31 - 1
+	for _, one := range []struct{ rows, rate, frames int }{
+		{1024, 50331600, 1073740801}, {1024, 50331648, 1 << 30}, {most, most, 1 << 30}} {
+		if frames := ymxs.Frames(one.rows, ymxs.By200, 0, one.rate); frames != one.frames {
+			t.Errorf("%d rows at a rate of %d play %d frames", one.rows, one.rate, frames)
+		}
+	}
+	for _, rows := range []int{47, 48, 83886, 83887} {
+		drum := ymxs.OnceSource("drum", slices.Repeat([]int{1}, rows))
+		said := check.Writing(tune([]ymxs.Row{cut(drum, ymxs.Whole(drum), ymxs.By200, 0),
+			sets(ymxs.R8)}, most))
+		if len(said) != 1 {
+			t.Errorf("%d rows: %q", rows, said)
+		}
+	}
 }
 
 // The estimate of how long a source plays uses the cut of its start. A later

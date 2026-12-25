@@ -286,6 +286,27 @@ final class CheckTest {
                 "the frames the reckoning comes to");
     }
 
+    /** The estimate is at most 2^30 frames, so that it fits in its number for
+     *  each rate and each source (SPEC.md 1.3, 6.4). */
+    @Test
+    void theReckoningFitsInItsNumberForEachRate() {
+        int most = Integer.MAX_VALUE;
+        assertEquals(1_073_740_801, Chip.frames(1024, Prescaler.BY_200, 0, 50_331_600));
+        assertEquals(1 << 30, Chip.frames(1024, Prescaler.BY_200, 0, 50_331_648));
+        assertEquals(1 << 30, Chip.frames(most, Prescaler.BY_200, 0, most));
+        for (int rows : new int[] {47, 48, 83_886, 83_887}) {
+            Source drum = new Source("drum", new YMXS.Table<>(
+                    java.util.Collections.nCopies(rows, List.of(1)), OptionalInt.empty()));
+            Row start = new Row(Map.of(), Map.of(Timer.A, Lists.start(
+                    Tunes.setting(Register.R8), drum,
+                    Tunes.retune(Prescaler.BY_200, 0, true, true), false, Map.of())),
+                    Set.of(), Map.of(), Set.of(), Set.of());
+            List<String> said = Check.writing(Lists.tune("", "", "", most, new YMXS.Table<>(
+                    List.of(start, Tunes.row(Map.of(Register.R8, 12))), OptionalInt.empty())));
+            assertEquals(1, said.size(), rows + " rows: " + said);
+        }
+    }
+
     @Test
     void aTuneThatKeepsTheRulesIsPassedInSilence() {
         Tune tune = of(starts(SQUARE, true), Tunes.EMPTY,

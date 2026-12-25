@@ -234,9 +234,9 @@ final class CsvTest {
         List<String> named = Csv.write(multi).lines().filter(one -> one.startsWith("###"))
                 .map(one -> one.substring(3).strip()).toList();
         assertEquals(List.of("multi",
-                "tune", "source", "value", "source", "value", "source", "value",
-                        "registers", "timerD",
-                "tune", "source", "value", "registers", "timerD"), named,
+                "tune", "comments", "source", "value", "source", "value", "source",
+                        "value", "registers", "timerD",
+                "tune", "comments", "source", "value", "registers", "timerD"), named,
                 "a tune opens its tables and the next tune opens the next");
     }
 

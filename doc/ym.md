@@ -32,8 +32,9 @@ has no I/O ports, so R14 and R15 count as 0 there.
 
 **1.3** A frame can have two timer effects, each in a *slot*. The slots
 are in bits that the sound chip does not use: the high bits of four
-registers, and the two port registers. They have the kind, voice, target,
-data, prescaler and count of the effect (4).
+registers, and the two port registers. They have the kind, voice,
+prescaler and count of the effect. Its data is in the volume register of
+the voice (4.2).
 
 **1.4** A dump has D digidrum *samples*. A sample of S bytes becomes S
 levels (2.2).
@@ -364,8 +365,7 @@ it repeats at 0, and the progress line has L (tools.md 9.4).
 
 **8.4** An operation leaves out a target, prescaler or count that its
 timer keeps already (SPEC.md 1.7). The value must be the same on the first
-pass and in the loop, where the repeat row follows the last row. A change
-on the repeat row always has its prescaler and count (rule 1(d)). A start
+pass and in the loop, where the repeat row follows the last row. A start
 leaves out a cut of the whole table. A change without any field or reset
 left is dropped.
 
@@ -398,7 +398,8 @@ The [Java](../src/main/java/org/ymxs/ym) and [Go](../go/ym) importers
 use a port of Arnaud Carré's ST-Sound LZH code (2.5).
 
 [packed.ym](../src/test/resources/packed.ym) is a 162-byte `-lh5-`
-archive for [circus.json](tunes/circus.json). The five import examples
-in [tunes](tunes) are `circus`, `digidrum`, `retrigger`, `turrican-2`
-and `two-tunes`. `ReadTest` constructs frames, `PackedTest` checks the
-unpacked dump and `PipeTest` checks the command pipeline.
+archive for [circus.json](tunes/circus.json). The import examples in
+[tunes](tunes) are `circus`, `digidrum`, `retrigger` and `turrican-2`,
+and `two-tunes` is a merge of two imports. `ReadTest` constructs frames,
+`PackedTest` checks the unpacked dump and `PipeTest` checks the command
+pipeline.

@@ -138,7 +138,7 @@ Another Go project can use the packages, at the
 [release tag](doc/RELEASES.md) of the tools you have:
 
 ```bash
-go get github.com/odipar/ymxs/go@v0.19.1
+go get github.com/odipar/ymxs/go@v0.19.2
 ```
 
 Which files a release reads is under

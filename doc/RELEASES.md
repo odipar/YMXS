@@ -16,7 +16,7 @@ files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.19.1` | `go/v0.19.1` | 15 | 3 to 15 |
+| YMXS | `v0.19.2` | `go/v0.19.2` | 15 | 3 to 15 |
 
 See [release notes and the archive](#published).
 
@@ -61,6 +61,52 @@ csv.md 3.4). Tools up to 0.16.0 skip both in JSON, and reject the
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 have the comparisons, measurements and test counts of earlier releases.
+
+### 0.19.2, 2026-12-25
+
+[v0.19.2](https://github.com/odipar/YMXS/releases/tag/v0.19.2) · 355 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 0.19.2 | 15 |
+
+The structure version is still 15. The tools read the same files as
+0.19.1, except for a tune with an error in its loop, described below
+(#181).
+
+**Samples of YM5 and YM6 dumps.** A sample of linear sound now becomes
+the nearest levels of the sound chip (ym.md 2.2). Through 0.19.1 the
+importer used the high four bits of each byte as the level, and the sound
+was distorted. For the five recordings in doc/tunes the ratio of signal to
+distortion was between 4.3 and 7.7 dB, and is now between 10.6 and
+21.9 dB. Import such a dump again. A sample with attribute bit 2 has its
+levels in the dump, and they stay the same.
+
+**The loop frame of a YM3b dump.** Its least significant byte now comes
+first, as in ST-Sound (ym.md 2.6). Through 0.19.1 a dump with a loop frame
+above 0 repeated from row 0, with its introduction in every pass.
+
+**Errors in the loop.** A timer keeps its target, prescaler, count and
+mapping parts when a tune repeats. A row that leaves one of them out can
+have an error in the loop that is not in the first pass, and every tool
+that reads a tune now reports it (SPEC.md 1.11):
+
+    tune 1: row 1, after the wrap: Timer A: a source of 1 values a row on setToneA, which reads 2
+
+A tune that repeats is read in up to 12% more time in the Go module.
+
+**A tick between two syncs.** Where a row syncs several voices, a tick can
+now come between the syncs of two of them (SPEC.md 3.9.3). Before, a
+player had to delay each tick until all voices were synced, and a tick of
+a digidrum could be lost.
+
+**CSV with semicolons.** Some spreadsheets save a semicolon between the
+cells. `ymxs-csv-to-json` now has an error for it (csv.md 2.3):
+
+    the separator is ";", and this reads ","
+
+**The licence.** Each package has `LICENSE.txt`, with the notices of
+ST-Sound and the Go runtime (tools.md 12).
 
 ### 0.19.1, 2026-12-23
 

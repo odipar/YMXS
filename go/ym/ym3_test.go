@@ -9,7 +9,8 @@ import (
 )
 
 // ym3 returns a dump where register r of frame f is r*16+f, also in the bits
-// that the register does not have. YM3b has loop at the end (ym.md 2.6).
+// that the register does not have. YM3b has loop at the end, least significant
+// byte first (ym.md 2.6).
 func ym3(format string, frames int, loop int) []byte {
 	trailing := 0
 	if format == "YM3b" {
@@ -23,7 +24,7 @@ func ym3(format string, frames int, loop int) []byte {
 		}
 	}
 	if trailing > 0 {
-		binary.BigEndian.PutUint32(data[len(data)-4:], uint32(loop))
+		binary.LittleEndian.PutUint32(data[len(data)-4:], uint32(loop))
 	}
 	return data
 }
@@ -66,6 +67,20 @@ func TestYm3bNamesTheFrameTheDumpRepeatsTo(t *testing.T) {
 	}
 	if at, does := ym.Of(song, "a test").Table.Repeat(); !does || at != 3 {
 		t.Errorf("the tune repeats to %d, %v", at, does)
+	}
+}
+
+// The last four bytes of YM3b are a number without a sign, least significant
+// byte first (ym.md 2.6).
+func TestTheLoopFrameHasItsLeastSignificantByteFirst(t *testing.T) {
+	data := ym3("YM3b", 8, 0)
+	copy(data[len(data)-4:], []byte{4, 3, 2, 0xF1})
+	song, err := ym.Read(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if song.LoopFrame != 0xF1020304 {
+		t.Errorf("the bytes 04 03 02 F1 read as loop frame %08X", song.LoopFrame)
 	}
 }
 

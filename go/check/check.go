@@ -17,7 +17,9 @@ package check
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -39,8 +41,9 @@ func Multi(multi ymxs.Multi) []string {
 }
 
 // Tune returns the errors of the structure, in the order of SPEC.md 1.12: the
-// rate, the table, the transformations, then the rows. An error of a
-// transformation starts with its number and name.
+// rate, the table, the transformations, the rows, and then the rows of the
+// loop with the values kept across the wrap. An error of a transformation
+// starts with its number and name.
 func Tune(tune ymxs.Tune) []string {
 	return tuneOf(tune, &work{})
 }
@@ -90,6 +93,9 @@ func tuneOf(tune ymxs.Tune, w *work) []string {
 	}
 	if repeat, repeats := tune.Table.Repeat(); repeats && repeat >= 0 &&
 		repeat < len(tune.Table.Rows) {
+		if len(said) == 0 {
+			said = loop(tune, repeat, kept, w)
+		}
 		for _, timer := range explicit {
 			if claimed[timer] == before[repeat][timer] {
 				continue
@@ -104,6 +110,62 @@ func tuneOf(tune ymxs.Tune, w *work) []string {
 		}
 	}
 	return said
+}
+
+// loop returns the errors of the rows from the repeat row on that appear only
+// in the loop, for a tune without an error in its first pass (SPEC.md 1.11,
+// 1.12). An operation that leaves a field out has the value there that its
+// timer keeps across the wrap. Every later loop has the same values.
+//
+// first is the values after each row in the first pass. Where the loop has the
+// same values after the repeat row, it has them after every later row, and has
+// no other errors. Otherwise an operation is checked again where its timer has
+// other values than in the first pass. A change of the mapping is always
+// checked again, because a start on its timer can have other values.
+func loop(tune ymxs.Tune, repeat int, first []map[ymxs.Timer]ymxs.Kept,
+	w *work) []string {
+	rows := tune.Table.Rows
+	kept := slices.Concat(first[:repeat],
+		ymxs.KeptFrom(first[len(rows)-1], rows[repeat:]))
+	if maps.EqualFunc(kept[repeat], first[repeat], alike) {
+		return nil
+	}
+	var said []string
+	starts := &changes{tune: tune, kept: kept}
+	for at := repeat; at < len(rows); at++ {
+		for _, one := range ymxs.Operations(rows[at]) {
+			after := kept[at][one.Timer]
+			change, _ := one.Operation.(ymxs.Change)
+			if len(change.Mapping) == 0 && alike(after, first[at][one.Timer]) {
+				continue
+			}
+			for _, line := range operationIn(starts, one.Timer, one.Operation, after, w) {
+				said = append(said, fmt.Sprintf("row %d, after the wrap: Timer %s: %s", at,
+					one.Timer, line))
+			}
+		}
+	}
+	return said
+}
+
+// alike reports whether two timers keep the same values. A register that is
+// not in the parts of a timer has the identity.
+func alike(one, other ymxs.Kept) bool {
+	for _, register := range ymxs.Registers {
+		if one.Part(register) != other.Part(register) {
+			return false
+		}
+	}
+	return one.Target == other.Target && equal(one.Prescaler, other.Prescaler) &&
+		equal(one.Count, other.Count)
+}
+
+// equal reports whether two fields have the same value, or are both unset.
+func equal[T comparable](one, other *T) bool {
+	if one == nil || other == nil {
+		return one == other
+	}
+	return *one == *other
 }
 
 // ownership returns the errors of one row about explicit timers (SPEC.md

@@ -16,8 +16,9 @@ independent reader, player or writer owes only the acknowledgement below.
 2. THE STRUCTURE, TOOLS AND TESTS can be used freely within your programs,
    for any platform, even for commercial releases. The only condition is
    that you must indicate somehow in your documentation that you have
-   used YMXS. They are everything under src/, go/, bin/ and release/, and
-   the executables the releases carry.
+   used YMXS. They are everything under src/, go/, wasm/, bin/ and
+   release/, and the executables and the WebAssembly module of the
+   releases.
 
    The tunes under doc/tunes are example input, and the music in them is
    outside this licence.
@@ -40,7 +41,8 @@ Used by the build and the tests, not distributed
 
 * Maven pulls Jackson, JSpecify, JUnit, Error Prone and NullAway for the
   Java build, and the Go toolchain builds go/. No copy of any of them is
-  kept here.
+  kept here. The Go runtime and standard library are in the releases, under
+  the notice at the end of this file.
 
 ST-Sound notices (the LHA depacker)
 -----------------------------------
@@ -95,3 +97,37 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
+
+Go runtime
+----------
+
+The Go runtime and standard library are in each Go tool and in the
+WebAssembly module.
+
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

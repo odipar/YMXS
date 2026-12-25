@@ -3,7 +3,9 @@ package ym_test
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -103,6 +105,62 @@ func TestEveryStartOfADumpLeavesTheIdentity(t *testing.T) {
 	}
 	if _, err := text.Read(written); err != nil {
 		t.Errorf("the tune reads back: %v", err)
+	}
+}
+
+// recorded returns the values of recording 0 of a dump with this sample and
+// these attributes (ym.md 2.1, 5.1).
+func recorded(attributes int64, sample []byte) []int {
+	song := ym.Song{Format: "YM6!", Frames: 1, PlayerHz: 50, Attribute: attributes,
+		Drums: [][]byte{sample}}
+	for range ym.Registers {
+		song.Values = append(song.Values, []byte{0})
+	}
+	// slot 1 is a recording on voice B, and R9 has the number of the sample
+	song.Values[3][0], song.Values[8][0], song.Values[15][0] = 1<<6|2<<4, 1<<5, 100
+	var out []int
+	for _, row := range ym.Of(song, "a test").Sources[0].Table.Rows {
+		out = append(out, row[0])
+	}
+	return out
+}
+
+// nearest returns the level whose amplitude is nearest to a byte of linear
+// sound, which is its amplitude (ym.md 2.2). That of level 0 is 0, and that of
+// level L is 255 * 2^((L - 15) / 2).
+func nearest(value int) int {
+	level, least := 0, float64(value)
+	for one := 1; one <= 15; one++ {
+		amplitude := 255 * math.Pow(2, float64(one-15)/2)
+		if distance := math.Abs(amplitude - float64(value)); distance < least {
+			level, least = one, distance
+		}
+	}
+	return level
+}
+
+// Each of the 256 bytes becomes its level: the nearest one, or the low four
+// bits where attribute bit 2 is set (ym.md 2.2).
+func TestEveryByteOfASampleBecomesItsLevel(t *testing.T) {
+	sample := make([]byte, 256)
+	var linear, levels []int
+	for value := range sample {
+		sample[value] = byte(value)
+		linear = append(linear, nearest(value))
+		levels = append(levels, value&15)
+	}
+	// each source ends with the level 13 (ym.md 5.1)
+	linear, levels = append(linear, 13), append(levels, 13)
+	if got := recorded(0, sample); !slices.Equal(got, linear) {
+		t.Errorf("linear sound becomes %v, and the nearest levels are %v", got, linear)
+	}
+	if got := recorded(ym.DrumsAre4Bit, sample); !slices.Equal(got, levels) {
+		t.Errorf("levels become %v, and the low four bits are %v", got, levels)
+	}
+	want := []int{0, 11, 13, 14, 15, 13}
+	if got := recorded(0, []byte{0, 64, 128, 192, 255}); !slices.Equal(got, want) {
+		t.Errorf("0, 64, 128, 192 and 255 become %v, and the nearest levels are %v", got,
+			want)
 	}
 }
 

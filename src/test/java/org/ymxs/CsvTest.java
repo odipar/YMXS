@@ -373,9 +373,9 @@ final class CsvTest {
                 () -> Csv.read("### multi\nformat,version,tunes\nymxs,9,0\n"));
     }
 
-    /** Two errors: a file with the name and the columns on one line, as an
-     *  old version had them, and a file that ends after the name of a block.
-     */
+    /** Three errors: a file with the name and the columns on one line, as an
+     *  old version had them, a file that ends after the name of a block, and
+     *  a file with semicolons, also after the first heading. */
     @Test
     void aHeadingThisDoesNotReadIsNamed() {
         IllegalArgumentException old = assertThrows(IllegalArgumentException.class,
@@ -390,6 +390,12 @@ final class CsvTest {
                 () -> Csv.read("### multi\nformat,version,tunes\nymxs,4,1\n\n### tune\n"));
         assertTrue(String.valueOf(last.getMessage()).contains("names no columns"),
                 String.valueOf(last.getMessage()));
+        for (String semicolons : List.of("### multi\nformat;version;tunes\nymxs;15;1\n",
+                "### multi;;\r\nformat;version;tunes\r\nymxs;15;1\r\n")) {
+            IllegalArgumentException other = assertThrows(IllegalArgumentException.class,
+                    () -> Csv.read(semicolons));
+            assertEquals("the separator is \";\", and this reads \",\"", other.getMessage());
+        }
     }
 
     @Test

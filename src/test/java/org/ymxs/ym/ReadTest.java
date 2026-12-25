@@ -6,7 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
@@ -112,8 +116,8 @@ final class ReadTest {
 
         assertEquals(1, tune.sources().size());
         Source source = assertInstanceOf(Source.class, tune.sources().get(0));
-        assertEquals(List.of(0, 4, 15, 8, 13), values(source),
-                "the sample's high four bits a row, and a closing row at mid-scale");
+        assertEquals(List.of(0, 11, 15, 13, 13), values(source),
+                "the nearest level of each byte of the sample, and a closing row at mid-scale");
         assertEquals(OptionalInt.empty(), source.table().repeat(), "a recording plays once");
 
         Start start = assertInstanceOf(Start.class,
@@ -122,6 +126,76 @@ final class ReadTest {
         assertEquals(0b010010, Tunes.rows(tune).get(1).registers().get(Register.R7),
                 "a recording silences the tone and noise of its voice while it runs, which"
                         + " for voice B is bits 1 and 4");
+    }
+
+    /** The values of recording 0 of a dump with this sample and these
+     *  attributes (ym.md 2.1, 5.1). */
+    private static List<Integer> recorded(int attributes, byte... sample) {
+        byte[] dump = new Dumps(2, 0, List.of(sample)).slot1(0, 2, 1, 1, 100).bytes();
+        dump[19] = (byte) attributes;
+        return values(Read.of(Dump.read(dump), "a test").sources().get(0));
+    }
+
+    /** Linear sound becomes the nearest levels. Its silence, 128, is level 13,
+     *  which is also the closing row (ym.md 2.2, 5.1). */
+    @Test
+    void linearSoundBecomesTheNearestLevels() {
+        assertEquals(List.of(0, 11, 13, 14, 15, 13),
+                recorded(0, (byte) 0, (byte) 64, (byte) 128, (byte) 192, (byte) 255));
+    }
+
+    /** The amplitude of a level, where a byte of linear sound is its amplitude
+     *  (ym.md 2.2). */
+    private static double amplitude(int level) {
+        return level == 0 ? 0 : 255 * Math.pow(2, (level - 15) / 2.0);
+    }
+
+    /** The level whose amplitude is nearest to a byte of linear sound. */
+    private static int nearest(int value) {
+        int nearest = 0;
+        for (int level = 1; level <= 15; level++) {
+            if (Math.abs(amplitude(level) - value) < Math.abs(amplitude(nearest) - value)) {
+                nearest = level;
+            }
+        }
+        return nearest;
+    }
+
+    /** Each of the 256 bytes becomes its level: the nearest one, or the low
+     *  four bits where attribute bit 2 is set (ym.md 2.2). */
+    @Test
+    void everyByteOfASampleBecomesItsLevel() {
+        byte[] sample = new byte[256];
+        List<Integer> linear = new ArrayList<>();
+        List<Integer> levels = new ArrayList<>();
+        for (int value = 0; value < sample.length; value++) {
+            sample[value] = (byte) value;
+            linear.add(nearest(value));
+            levels.add(value & 15);
+        }
+        linear.add(13);
+        levels.add(13);
+        assertEquals(linear, recorded(0, sample));
+        assertEquals(levels, recorded(4, sample));
+    }
+
+    /** The limits in the document are the smallest bytes whose nearest level
+     *  is 1 to 15, and the formula beside them is the one of this test (ym.md
+     *  2.2). */
+    @Test
+    void theDocumentHasTheLimitsOfTheLevels() throws IOException {
+        List<String> limits = new ArrayList<>();
+        for (int value = 1; value < 256; value++) {
+            if (nearest(value) > nearest(value - 1)) {
+                limits.add(String.valueOf(value));
+            }
+        }
+        assertEquals(15, limits.size());
+        String document = Files.readString(Path.of("doc/ym.md"));
+        String clause = document.substring(document.indexOf("**2.2 "),
+                document.indexOf("**2.3 "));
+        assertTrue(clause.contains("\n    " + String.join(", ", limits) + "\n"), clause);
+        assertTrue(clause.contains("`255 × 2^((L - 15) / 2)`"), clause);
     }
 
     @Test

@@ -67,7 +67,8 @@ public final class Check {
     }
 
     /** The errors of {@code tune}, in the order of SPEC.md 1.12: the rate,
-     *  the table, the transformations, then the rows. An error of a
+     *  the table, the transformations, the rows, and then the rows of the
+     *  loop with the values kept across the wrap. An error of a
      *  transformation starts with its number and name. */
     public static List<String> of(Tune tune) {
         return of(tune, new Work());
@@ -120,6 +121,9 @@ public final class Check {
         }
         OptionalInt repeat = tune.table().repeat();
         if (repeat.isPresent() && repeat.getAsInt() >= 0 && repeat.getAsInt() < rows.size()) {
+            if (said.isEmpty()) {
+                said.addAll(loop(tune, repeat.getAsInt(), kept, work));
+            }
             Set<Timer> again = before.get(repeat.getAsInt());
             for (Timer timer : explicit) {
                 if (claimed.contains(timer) != again.contains(timer)) {
@@ -128,6 +132,46 @@ public final class Check {
                                     + " host before the repeat row"
                             : "the host has Timer " + timer + " after the last row, and the"
                                     + " tune before the repeat row");
+                }
+            }
+        }
+        return said;
+    }
+
+    /**
+     * The errors of the rows from the repeat row on that appear only in the
+     * loop, for a tune without an error in its first pass (SPEC.md 1.11,
+     * 1.12). An operation that leaves a field out has the value there that
+     * its timer keeps across the wrap. Every later loop has the same values.
+     *
+     * <p>{@code first} is the values after each row in the first pass. Where
+     * the loop has the same values after the repeat row, it has them after
+     * every later row, and has no other errors. Otherwise an operation is
+     * checked again where its timer has other values than in the first pass.
+     * A change of the mapping is always checked again, because a start on its
+     * timer can have other values.
+     */
+    private static List<String> loop(Tune tune, int repeat, List<Map<Timer, Kept>> first,
+                                     Work work) {
+        List<Row> rows = tune.table().rows();
+        List<Map<Timer, Kept>> kept = new ArrayList<>(first.subList(0, repeat));
+        kept.addAll(Tunes.kept(first.getLast(), rows.subList(repeat, rows.size())));
+        if (kept.get(repeat).equals(first.get(repeat))) {
+            return List.of();
+        }
+        List<String> said = new ArrayList<>();
+        Changes starts = new Changes(tune, kept);
+        for (int at = repeat; at < rows.size(); at++) {
+            for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(at)).entrySet()) {
+                Timer timer = one.getKey();
+                Kept after = kept.get(at).getOrDefault(timer, Kept.NONE);
+                boolean remaps = one.getValue() instanceof Change change
+                        && !change.mapping().isEmpty();
+                if (!remaps && after.equals(first.get(at).get(timer))) {
+                    continue;
+                }
+                for (String wrong : of(starts, timer, one.getValue(), after, work)) {
+                    said.add("row " + at + ", after the wrap: Timer " + timer + ": " + wrong);
                 }
             }
         }

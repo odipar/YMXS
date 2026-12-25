@@ -93,7 +93,8 @@ func slot(frame *[16]byte, number, kind, voice, count, data int) {
 }
 
 // ym3 returns a YM3 dump: the format, the values of each of the fourteen
-// registers in turn, and for YM3b the loop frame (doc/ym.md 2.6).
+// registers in turn, and for YM3b the loop frame, least significant byte first
+// (doc/ym.md 2.6).
 func ym3(format string, count int, loop uint32) []byte {
 	out := []byte(format)
 	for r := range 14 {
@@ -102,7 +103,7 @@ func ym3(format string, count int, loop uint32) []byte {
 		}
 	}
 	if format == "YM3b" {
-		out = binary.BigEndian.AppendUint32(out, loop)
+		out = binary.LittleEndian.AppendUint32(out, loop)
 	}
 	return out
 }
@@ -154,6 +155,10 @@ func inputs(t *testing.T) map[string][]byte {
 	long := make([]byte, 200)
 	for at := range long {
 		long[at] = byte(at%16) << 4
+	}
+	every := make([]byte, 256)
+	for at := range every {
+		every[at] = byte(at)
 	}
 
 	five := made{format: "YM5!", attributes: 5, hz: 100, loop: 2,
@@ -211,6 +216,12 @@ func inputs(t *testing.T) map[string][]byte {
 			func(f [][16]byte) {
 				slot(&f[1], 1, recording, 1, 100, 0)
 				slot(&f[3], 0, recording, 2, 100, 1)
+			}),
+		// The second sample has each byte of linear sound once (doc/ym.md 2.2).
+		"ym6-linear.ym": effects(6, 0, [][]byte{{0, 64, 128, 192, 255}, every},
+			func(f [][16]byte) {
+				slot(&f[1], 1, recording, 1, 100, 0)
+				slot(&f[2], 0, recording, 2, 100, 1)
 			}),
 		"ym6-preempted.ym": effects(10, 0, [][]byte{long}, func(f [][16]byte) {
 			for at := 1; at < 10; at++ {

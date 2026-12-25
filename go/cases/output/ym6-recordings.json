@@ -10,8 +10,8 @@
       "rows": 6,
       "repeat": 0,
       "sources": [
-        {"name": "recording 0", "repeat": null, "values": [0,4,15,8,13]},
-        {"name": "recording 1", "repeat": null, "values": [7,3,13]}
+        {"name": "recording 0", "repeat": null, "values": [0,11,15,13,13]},
+        {"name": "recording 1", "repeat": null, "values": [13,11,13]}
       ],
       "transformations": [],
       "registers": {

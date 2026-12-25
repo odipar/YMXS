@@ -57,6 +57,14 @@ public final class Read {
      *  that the next write of the volume does not click. */
     private static final int PARK = 13;
 
+    /** The smallest byte of linear sound for each level from 1 to 15 (ym.md
+     *  2.2). */
+    private static final int[] LIMITS = {1, 3, 4, 5, 7, 10, 14, 20, 28, 39, 55, 77, 109, 154, 218};
+
+    /** The level of each byte of linear sound: the number of limits that are
+     *  at most the byte. */
+    private static final byte[] LEVELS = levels();
+
     /** The timer of each slot. */
     private static final Timer[] TIMER_OF = {Timer.A, Timer.D};
 
@@ -98,10 +106,20 @@ public final class Read {
         for (int i = 0; i < samples.length; i++) {
             samples[i] = new byte[song.drums()[i].length];
             for (int j = 0; j < samples[i].length; j++) {
-                samples[i][j] = (byte) (fourBit ? song.drums()[i][j] & 15
-                        : (song.drums()[i][j] & 0xFF) >> 4);
+                byte one = song.drums()[i][j];
+                samples[i][j] = fourBit ? (byte) (one & 15) : LEVELS[one & 0xFF];
             }
         }
+    }
+
+    private static byte[] levels() {
+        byte[] out = new byte[256];
+        for (int limit : LIMITS) {
+            for (int value = limit; value < out.length; value++) {
+                out[value]++;
+            }
+        }
+        return out;
     }
 
     /** The tune of {@code song}, which repeats to the loop frame of the dump.

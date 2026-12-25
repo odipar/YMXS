@@ -201,8 +201,9 @@ func TestAHeadingNamesTheTableAndTheLineAfterItTheColumns(t *testing.T) {
 	}
 }
 
-// Two errors: a file with the name and the columns on one line, as an old
-// version had them, and a file that ends after the name of a block.
+// Three errors: a file with the name and the columns on one line, as an old
+// version had them, a file that ends after the name of a block, and a file
+// with semicolons, also after the first heading.
 func TestAHeadingThisDoesNotReadIsNamed(t *testing.T) {
 	for _, one := range []struct {
 		said string
@@ -211,6 +212,10 @@ func TestAHeadingThisDoesNotReadIsNamed(t *testing.T) {
 		{"### multi,format,version,tunes\nymxs,1,1\n", "has a comma in it"},
 		{"### multi\n", "names no columns"},
 		{"### multi\nformat,version,tunes\nymxs,1,1\n\n### tune\n", "names no columns"},
+		{"### multi\nformat;version;tunes\nymxs;15;1\n",
+			"the separator is \";\", and this reads \",\""},
+		{"### multi;;\r\nformat;version;tunes\r\nymxs;15;1\r\n",
+			"the separator is \";\", and this reads \",\""},
 	} {
 		_, err := csv.Read(one.said)
 		if err == nil {

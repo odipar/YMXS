@@ -36,6 +36,22 @@ var fits = [14]int{0xFF, 0x0F, 0xFF, 0x0F, 0xFF, 0x0F, 0x1F, 0x3F,
 // so that the next write of the volume does not click.
 const park = 13
 
+// limits is the smallest byte of linear sound for each level from 1 to 15
+// (ym.md 2.2).
+var limits = [15]int{1, 3, 4, 5, 7, 10, 14, 20, 28, 39, 55, 77, 109, 154, 218}
+
+// levels is the level of each byte of linear sound: the number of limits that
+// are at most the byte.
+var levels = func() [256]byte {
+	var out [256]byte
+	for _, limit := range limits {
+		for value := limit; value < len(out); value++ {
+			out[value]++
+		}
+	}
+	return out
+}()
+
 // timerOf is the timer of each slot.
 var timerOf = [2]ymxs.Timer{ymxs.TimerA, ymxs.TimerD}
 
@@ -113,7 +129,7 @@ func reading(song Song, writer string, repeat int, repeats bool) Reading {
 			if fourBit {
 				r.samples[i][j] = one & 15
 			} else {
-				r.samples[i][j] = one >> 4
+				r.samples[i][j] = levels[one]
 			}
 		}
 	}

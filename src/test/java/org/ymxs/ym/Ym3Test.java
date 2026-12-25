@@ -20,7 +20,7 @@ final class Ym3Test {
 
     /** A dump of {@code frames} frames, where register r of frame f is
      *  {@code r * 16 + f}, also in the bits that the register does not have.
-     *  YM3b has {@code loop} at the end. */
+     *  YM3b has {@code loop} at the end, least significant byte first. */
     private static byte[] ym3(String format, int frames, int loop) {
         byte[] data = new byte[4 + 14 * frames + (format.equals("YM3b") ? 4 : 0)];
         System.arraycopy(format.getBytes(StandardCharsets.US_ASCII), 0, data, 0, 4);
@@ -31,10 +31,10 @@ final class Ym3Test {
         }
         if (format.equals("YM3b")) {
             int at = data.length - 4;
-            data[at] = (byte) (loop >> 24);
-            data[at + 1] = (byte) (loop >> 16);
-            data[at + 2] = (byte) (loop >> 8);
-            data[at + 3] = (byte) loop;
+            data[at] = (byte) loop;
+            data[at + 1] = (byte) (loop >> 8);
+            data[at + 2] = (byte) (loop >> 16);
+            data[at + 3] = (byte) (loop >> 24);
         }
         return data;
     }
@@ -68,6 +68,15 @@ final class Ym3Test {
         assertEquals(8, song.frames());
         assertEquals(3, song.loopFrame());
         assertEquals(OptionalInt.of(3), Read.of(song, "a test").table().repeat());
+    }
+
+    /** The last four bytes of YM3b are a number without a sign, least
+     *  significant byte first (ym.md 2.6). */
+    @Test
+    void theLoopFrameHasItsLeastSignificantByteFirst() {
+        byte[] data = ym3("YM3b", 8, 0);
+        System.arraycopy(new byte[] {4, 3, 2, (byte) 0xF1}, 0, data, data.length - 4, 4);
+        assertEquals(0xF1020304L, Dump.read(data).loopFrame());
     }
 
     @Test

@@ -502,12 +502,14 @@ Default exit is 1. Field cases use `example.json` with `ymxs-check`
 | Source value `"x"`, `1.5` or `"x"` in a pair | `values` element |
 | `version`, `rows`, `rate` or either `repeat` outside 32 bits, or either `repeat` = -1 | json.md 8.1 or SPEC.md 1.11 |
 | Start source 5 without `target` | First field read (json.md 7.1 step 8, 8.2) |
+| Row of the loop without a prescaler, target or mapping part that a later row sets, also in CSV | Error with the value kept across the wrap, prefix `row N, after the wrap: ` (SPEC.md 1.12) |
 | Root, tune or source replaced by number, array, `null` or text | First value read (json.md 8.2) |
 | Writer containing LF | Convert to CSV and check 7.4 |
 
 | CSV input | Check |
 |---|---|
 | `###,,` or `a,` with CRLF | LINE excludes CR |
+| `example.csv` with `;` in place of `,`, also with `;;;;` after the first heading | Error about the separator (csv.md 2.3) |
 | `value` = `x`, empty or 2147483648 | Whole-number error |
 | Start with `timerReset` = `x` or `placeReset` = 0, change with `timerReset` = `yes` | Only 1 or empty allowed |
 | `repeat` = `x` before `value` = `y` | Report the first bad cell |
@@ -581,7 +583,8 @@ of Go or Node.
 target, `dist/release/ymxs-tools-<target>-v<version>.zip`. Six targets
 have the five Go executables (`.exe` on Windows): `win-x64`, `win-arm64`,
 `osx-x64`, `osx-arm64`, `linux-x64` and `linux-arm64`. The seventh,
-`wasm`, has the module and the files of `wasm/` (13).
+`wasm`, has the module and the files of `wasm/` (13). Each archive also
+has the licence, `LICENSE.txt`.
 
 **12.2** Without an argument the version is the first `<version>` in
 `pom.xml`.

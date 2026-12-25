@@ -1172,6 +1172,73 @@ func TestTheReckoningReadsTheRateTheTimerKeeps(t *testing.T) {
 		[]string{"rows 2 to 3: Timer A runs on R8 from row 1, and 2 of them set it" + reckoned})
 }
 
+// follows returns a start of the source on Timer A with the fields of the
+// change, and with the target that the timer keeps.
+func follows(one ymxs.Source, change ymxs.Change) ymxs.Row {
+	return on(ymxs.Start{Source: source(one), Change: change})
+}
+
+// After the wrap a row that leaves a field out has the value that a later row
+// of the loop has set. The rows of the loop are therefore checked again, with
+// the values kept across the wrap. An error there has the row of the tune and
+// "after the wrap" (SPEC.md 1.11, 1.12). The tunes and the lines are those of
+// the Java CheckTest.
+func TestTheRowsOfTheLoopAreCheckedWithTheValuesKeptAcrossTheWrap(t *testing.T) {
+	low := ymxs.RepeatingSource("low", []int{3, 0}, 0)
+	pair := ymxs.Source{Name: "pair", Table: ymxs.Repeating([][]int{{1, 2}, {3, 4}}, 0)}
+	four := ymxs.Transformation{Name: "four", Entries: []int{0, 5, 10, 15}}
+	unmapped := map[ymxs.Register]int{ymxs.R9: ymxs.Identity}
+	resets := ymxs.Change{TimerReset: true, PlaceReset: true}
+	by200, one := ymxs.By200, 1
+	started := bare(square, ymxs.Retune(ymxs.By200, 100, true, true))
+	rate := []ymxs.Row{bare(square, ymxs.Retune(ymxs.By200, 1, true, true)),
+		on(ymxs.Change{Count: &one}), on(ymxs.Bend(ymxs.By4, 100))}
+	// the last row sets the prescaler back, so row 1 has 200 in the loop too
+	back := append(rate[:3:3], on(ymxs.Change{Prescaler: &by200}))
+	width := []ymxs.Row{started, follows(square, resets),
+		on(ymxs.Start{Source: source(pair), Target: ymxs.SetTone{Voice: ymxs.VoiceA},
+			Change: resets})}
+	key := []ymxs.Row{started, follows(square, resets), follows(low, ymxs.Change{
+		Mapping: through(ymxs.R8, four), TimerReset: true, PlaceReset: true})}
+	change := []ymxs.Row{started, follows(square, resets),
+		on(ymxs.Remap(through(ymxs.R9, four))),
+		on(ymxs.Start{Source: source(low), Target: ymxs.Setting(ymxs.R9), Change: resets}),
+		on(ymxs.Remap(unmapped))}
+	fast := "row 1, after the wrap: Timer A: a rate of 614400 ticks a second: a 68000 at 8" +
+		" MHz enters an interrupt and leaves it in 64 cycles, so 125000 a second is every" +
+		" cycle it has"
+	for _, each := range []struct {
+		named string
+		rows  []ymxs.Row
+		want  []string
+	}{
+		{"the rate of a change", rate, []string{fast}},
+		{"the target of a start", width, []string{"row 1, after the wrap: Timer A: a source" +
+			" of 1 values a row on setToneA, which reads 2"}},
+		{"the mapping of a start", key, []string{"row 1, after the wrap: Timer A: a source" +
+			" on setR8 whose row 0 is 15, and a key is 0 to 3"}},
+		{"the start that a change is checked against", change, []string{"row 2, after the" +
+			" wrap: Timer A: start of row 1: a source on setR9 whose row 0 is 15, and a key" +
+			" is 0 to 3"}},
+		{"a loop that sets the prescaler back", back, nil},
+	} {
+		lines(t, each.named, check.Tune(repeating(each.rows, 50, 1)), each.want)
+		once := repeating(each.rows, 50, 1)
+		once.Table = ymxs.Once(once.Table.Rows)
+		lines(t, each.named+", played once", check.Tune(once), nil)
+	}
+
+	// a claim in the loop, which has a line about the owner after the others
+	claims := repeating(rate, 50, 1)
+	claims.Table.Rows[2].Claims[ymxs.TimerD] = true
+	owner := "the tune has Timer D after the last row, and the host before the repeat row"
+	lines(t, "a claim in the loop", check.Tune(claims), []string{fast, owner})
+	// with an error in the first pass the loop is not checked
+	claims.Table.Rows[2].Registers[ymxs.R8] = 40
+	lines(t, "an error in the first pass", check.Tune(claims), []string{
+		"row 2: R8 is 0 to 31, and this row sets it to 40", owner})
+}
+
 // ----------------------------------------------------- cuts, SPEC.md 3.7
 
 // cut returns a start of the source on setR8 on Timer A with this cut,

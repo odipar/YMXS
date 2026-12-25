@@ -16,6 +16,11 @@ The tools are part of [YMXR][all], which also makes the program for the
 ST. If you have that, you have them already. For editing alone, unzip
 [YMXS][tools] and add its folder to your `PATH`.
 
+macOS blocks tools that a browser downloaded, because they are not signed
+by a registered developer. Allow them once, in Terminal, with
+`xattr -dr com.apple.quarantine FOLDER`, in which FOLDER is the folder of
+the tools.
+
 [player]: https://github.com/odipar/YMXR#converting-and-playing
 [all]: https://github.com/odipar/YMXR/releases
 [tools]: https://github.com/odipar/YMXS/releases
@@ -39,17 +44,23 @@ ymxs-json-to-csv < hydrophobic.ymxs > tune.csv
      apart on the ST.
    - Enter `0` in the empty `repeat` cell to loop from the beginning. To
      skip an intro, enter the number of the row where the main theme
-     starts.
+     starts. YMXR cannot pack every such loop. If it reports an effect
+     that `runs in one pass and is idle in the other`, enter another row.
+     In this tune 768 and 4032 work, for example.
 4. Leave the headings and the other blocks as they are. Save as
-   comma-separated text, in UTF-8.
+   comma-separated text, in UTF-8. The separator must be a comma.
+   LibreOffice has it in its export dialog, and Excel uses the list
+   separator of the system.
 5. Convert back to YMXS.
 
 ```bash
 ymxs-csv-to-json < tune.csv | ymxs-check > loop.ymxs
 ```
 
-If the check reports [warnings](doc/SPEC.md#6-the-rules-a-writer-satisfies),
-read them first. Then [put both versions in one program, `SET.PRG`][player].
+For this tune the check reports seven warnings, which you can ignore. For
+your music, read
+[what they mean](doc/SPEC.md#6-the-rules-a-writer-satisfies). Then
+[put both versions in one program, `SET.PRG`][player].
 
 <a id="reading-and-playback"></a>
 
@@ -138,10 +149,10 @@ Which files a release reads is under
 ## License
 
 You may implement [SPEC.md](doc/SPEC.md) independently or use the
-structure, tools and tests in `src/` and `go/` on any platform, including
-in commercial releases. In both cases, acknowledge YMXS in your
+structure, tools and tests in `src/`, `go/` and `wasm/` on any platform,
+including in commercial releases. In both cases, acknowledge YMXS in your
 documentation (condition 2). See [LICENSE](LICENSE) for the full terms and
-the LHA depacker notices.
+the notices of the LHA depacker and the Go runtime.
 
 ## Attribution
 

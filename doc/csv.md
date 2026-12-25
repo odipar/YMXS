@@ -71,7 +71,8 @@ example.
 the column line and the rows, up to the next heading or the end of the
 file.
 
-**2.3** The commas outside quotes separate the cells.
+**2.3** The commas outside quotes separate the cells. A file with another
+separator, such as a semicolon, is an error.
 
 - A `"` opens a quoted cell only as the first character of the cell.
   Elsewhere in an unquoted cell it is an ordinary character.
@@ -398,6 +399,7 @@ in block order.
 | Comma in heading name | `the table name "NAME" has a comma in it: a name is alone on its line, and the column names on the line after it` |
 | Heading followed by another heading or end of file | `the "### NAME" table names no columns: the line after the name is the column names` |
 | Nonblank line before first heading | `a row before any table opens: LINE` |
+| First block name beginning `multi`, and a `;` in the first cell of its column line (2.3) | `the separator is ";", and this reads ","` |
 | First block missing or other than `multi` | `the first table is not "### multi"` |
 | `multi` row count K ≠ 1 | `the multi table has K rows, and one row opens it` |
 | `format` other than `ymxs` | `a text of CELL, and this reads ymxs` |

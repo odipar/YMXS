@@ -1141,6 +1141,63 @@ final class ParityTest {
         }
     }
 
+    /** A tune in JSON that repeats to row 1, with {@code rows} rows and these
+     *  columns on Timer A. Source 1 has the values 15 and 0, source 2 has 3
+     *  and 0, and source 3 has two values a row. The transformation has four
+     *  entries. */
+    private static String looping(int rows, String columns) {
+        return """
+                {"format":"ymxs","version":VERSION,"tunes":[{"title":"","composer":"",
+                "writer":"t","rate":50,"rows":ROWS,"repeat":1,
+                "sources":[{"name":"square","repeat":0,"values":[15,0]},
+                {"name":"low","repeat":0,"values":[3,0]},
+                {"name":"pair","repeat":0,"values":[[1,2],[3,4]]}],
+                "transformations":[{"name":"four","entries":[0,5,10,15]}],
+                "timerA":{COLUMNS}}]}
+                """.replace("VERSION", Integer.toString(Json.VERSION))
+                .replace("ROWS", Integer.toString(rows)).replace("COLUMNS", columns);
+    }
+
+    /**
+     * A row that leaves a field out can have an error in the loop only
+     * (SPEC.md 1.11, 1.12): a rate, a source of another width than its
+     * target, a key, and a key of a start that a change of the mapping is
+     * checked against. Each tune is an error in JSON and in CSV. Where it
+     * plays once it is correct.
+     */
+    @Test
+    void anErrorOfTheLoopIsOneLineInBothTrees() throws Exception {
+        String clock = ",\"prescaler\":[200,-2],\"count\":[100,-2]";
+        String prefix = "tune 1: row 1, after the wrap: Timer A: ";
+        for (Wrong wrong : List.of(
+                new Wrong("ymxs-check", looping(3, "\"source\":[1,-2],\"target\":[8,-2],"
+                        + "\"prescaler\":[200,-1,4],\"count\":[1,1,100]"),
+                        prefix + "a rate of 614400 ticks a second: a 68000 at 8 MHz enters an"
+                                + " interrupt and leaves it in 64 cycles, so 125000 a second is"
+                                + " every cycle it has"),
+                new Wrong("ymxs-check", looping(3, "\"source\":[1,1,3],\"target\":[8,-1,14]"
+                        + clock), prefix + "a source of 1 values a row on setToneA, which"
+                                + " reads 2"),
+                new Wrong("ymxs-check", looping(3, "\"source\":[1,1,2],\"target\":[8,-2]"
+                        + clock + ",\"mapping\":{\"r8\":[-2,1]}"),
+                        prefix + "a source on setR8 whose row 0 is 15, and a key is 0 to 3"),
+                new Wrong("ymxs-check", looping(5, "\"source\":[1,1,-1,2,-1],"
+                        + "\"target\":[8,-2,9,-1],\"prescaler\":[200,-4],"
+                        + "\"count\":[100,-4],\"mapping\":{\"r9\":[-2,1,-1,0]}"),
+                        "tune 1: row 2, after the wrap: Timer A: start of row 1: a source on"
+                                + " setR9 whose row 0 is 15, and a key is 0 to 3"))) {
+            wrongInBothTrees(wrong);
+            String once = wrong.in().replace("\"repeat\":1,", "\"repeat\":null,");
+            both("ymxs-check", once.getBytes(StandardCharsets.UTF_8));
+            String csv = new String(both("ymxs-json-to-csv",
+                    once.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+            String looped = csv.replace(",50,3,\n", ",50,3,1\n")
+                    .replace(",50,5,\n", ",50,5,1\n");
+            assertEquals(csv.length() + 1, looped.length(), csv);
+            wrongInBothTrees(new Wrong("ymxs-csv-to-json", looped, wrong.line()));
+        }
+    }
+
     /** A tune of version 7 in JSON with errors in the remaps on Timers A, B
      *  and D. Each timer has several targets and sources. One source starts
      *  at two rows, a remap comes before a later start, and some rows have
@@ -2223,7 +2280,9 @@ final class ParityTest {
     /** A CSV file as a spreadsheet saves it (csv.md 1.2 to 2.1). It has a
      *  source without a name that plays once, so that its row has only
      *  commas. The output is the same as for the file before it was saved.
-     *  Two errors in such a file follow. */
+     *  The errors are a heading of only commas, a line before the first
+     *  heading, and semicolons in place of the commas (2.3), also after the
+     *  first heading. */
     @Test
     void aFileASpreadsheetSavedReadsTheSameInBothTrees() throws Exception {
         String csv = new String(file("doc/tunes/example.csv"), StandardCharsets.UTF_8);
@@ -2239,6 +2298,11 @@ final class ParityTest {
                 "a table with no name: ###,,");
         wrongInBothTrees("ymxs-csv-to-json", "a,\r\n".getBytes(StandardCharsets.UTF_8), 1,
                 "a row before any table opens: a,");
+        String semicolons = csv.replace(',', ';');
+        for (String one : List.of(semicolons, semicolons.replaceFirst("\n", ";;;;\r\n"))) {
+            wrongInBothTrees(new Wrong("ymxs-csv-to-json", one,
+                    "the separator is \";\", and this reads \",\""));
+        }
     }
 
     /** The file with a byte order mark before it. */

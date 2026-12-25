@@ -350,6 +350,13 @@ func Read(said string) (ymxs.Multi, error) {
 	if err != nil {
 		return ymxs.Multi{}, err
 	}
+	// Excel separates the cells with the list separator of the system, a
+	// semicolon in many regions. The heading then ends with semicolons too
+	// (csv.md 2.3).
+	if len(sections) > 0 && strings.HasPrefix(sections[0].name, "multi") &&
+		strings.Contains(sections[0].columns[0], ";") {
+		return ymxs.Multi{}, errors.New(`the separator is ";", and this reads ","`)
+	}
 	if len(sections) == 0 || sections[0].name != "multi" {
 		return ymxs.Multi{}, fmt.Errorf("the first table is not \"%s\"", Table+"multi")
 	}

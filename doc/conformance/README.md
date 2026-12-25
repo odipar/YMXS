@@ -15,7 +15,8 @@ left out, so the test needs no sound chip.
 
 **3. How do I test a recorder?** Run it on `tunes/X.json` and compare the
 output with `records/X.jsonl`. [TASK.md](TASK.md) has the number of the
-tune in each file and the number of lines.
+tune in each file and the number of lines. A project can have a copy of
+the kit in its tests ([LICENSE](../../LICENSE), section 2).
 
 **4. What do the tunes cover?** Every register column and every timer
 operation, changes at the wrap included. [SOURCES.md](SOURCES.md) has the

@@ -17,8 +17,8 @@ independent reader, player or writer owes only the acknowledgement below.
    for any platform, even for commercial releases. The only condition is
    that you must indicate somehow in your documentation that you have
    used YMXS. They are everything under src/, go/, wasm/, bin/ and
-   release/, and the executables and the WebAssembly module of the
-   releases.
+   release/, the conformance kit under doc/conformance, and the
+   executables and the WebAssembly module of the releases.
 
    The tunes under doc/tunes are example input, and the music in them is
    outside this licence.

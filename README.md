@@ -150,7 +150,8 @@ Which files a release reads is under
 
 You may implement [SPEC.md](doc/SPEC.md) independently or use the
 structure, tools and tests in `src/`, `go/` and `wasm/` on any platform,
-including in commercial releases. In both cases, acknowledge YMXS in your
+including in commercial releases. Your project can have a copy of the
+[conformance kit](doc/conformance). In each case, acknowledge YMXS in your
 documentation (condition 2). See [LICENSE](LICENSE) for the full terms and
 the notices of the LHA depacker and the Go runtime.
 

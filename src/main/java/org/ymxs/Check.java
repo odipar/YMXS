@@ -1030,6 +1030,8 @@ public final class Check {
         private final boolean begun;
         // whether only a stop or another start ends this run for Unheard
         private boolean changed;
+        // whether the tune has a warning of rule 1(d) for this effect
+        private boolean wrapped;
         private int first = -1;
         private int last = -1;
         private int collisions;
@@ -1139,11 +1141,19 @@ public final class Check {
         // each row does with each period: both for Unheard
         private final int again;
         private final @Nullable List<Place[]> places;
+        // for each row its breaches of rules 1(a), 1(f) and 2 in the first
+        // pass: a bit for each timer, for each voice on each timer, and for
+        // each other timer on each timer
+        private final int[] broken;
+        // how far a row number is ahead of the row of the tune: 0 in the first
+        // pass
+        private int ahead;
 
         Writing(Tune tune, int again, @Nullable List<Place[]> places) {
             this.tune = tune;
             this.again = again;
             this.places = places;
+            this.broken = new int[tune.table().rows().size()];
         }
 
         List<String> run() {
@@ -1170,7 +1180,43 @@ public final class Check {
             }
             wrap(rows);
             breached();
+            if (places == null && tune.table().repeat().isPresent()) {
+                loop(rows, tune.table().repeat().getAsInt());
+            }
             return said;
+        }
+
+        /** Goes through the rows of the loop once more, with what the last row
+         *  leaves on each timer. Rules 1(a), 1(f) and 2 are reported where the
+         *  first pass does not have the breach (6.3 step 7). The row numbers
+         *  count on after the last row. */
+        private void loop(List<Row> rows, int repeat) {
+            ahead = rows.size() - repeat;
+            for (int at = rows.size(); at < rows.size() + ahead; at++) {
+                Row row = rows.get(at - ahead);
+                begin(at, row);
+                for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
+                    kept.put(one.getKey(), kept.getOrDefault(one.getKey(), Kept.NONE)
+                            .after(one.getValue()));
+                    effect(at, one.getKey(), one.getValue(), row);
+                }
+                registers(at, row);
+                syncs(at, row);
+                restores(row);
+            }
+            running.forEach(this::collided);
+        }
+
+        /** Whether this breach is reported, one with the effect {@code runs}
+         *  and a bit of {@link #broken}. In the loop one that the first pass
+         *  has too is left out, and so is an effect with a warning of rule
+         *  1(d). */
+        private boolean reports(int at, Running runs, int bit) {
+            if (ahead == 0) {
+                broken[at] |= 1 << bit;
+                return true;
+            }
+            return !runs.wrapped && (broken[at - ahead] >> bit & 1) == 0;
         }
 
         /** Begins a pending start where the effect before it has ended. This
@@ -1242,7 +1288,7 @@ public final class Check {
                     // has ended by the estimate (3(b)), and one on the repeat
                     // row, where a writer stops every effect so that the loop
                     // starts in the same way each time.
-                    if (runs == null && !repeats(at)) {
+                    if (runs == null && ahead == 0 && !repeats(at)) {
                         say(at, timer, "stops an effect this timer has not started",
                                 false);
                     }
@@ -1270,8 +1316,10 @@ public final class Check {
         /** Puts the effect on the timer from this row on, in place of the one
          *  before. {@code begun} is set where the start was pending. */
         private void starts(int at, Timer timer, Effect effect, Row row, boolean begun) {
-            frame(at, timer, effect, row, begun);
-            shared(at, timer, effect.target(), begun);
+            if (ahead == 0) {
+                frame(at, timer, effect, row, begun);
+            }
+            shared(at, timer, effect.target(), row, begun);
             dropped.remove(timer);
             Running before = running.get(timer);
             if (!effect.start().deferred()) {
@@ -1303,17 +1351,24 @@ public final class Check {
 
         /** Rule 2: two effects write one register, so the order of their
          *  ticks decides the sound. It is reported for the row where the
-         *  second one starts. */
-        private void shared(int at, Timer timer, Target target, boolean begun) {
+         *  second one starts. In the loop an effect from an earlier row that
+         *  this row ends is left out. */
+        private void shared(int at, Timer timer, Target target, Row row, boolean begun) {
             List<Register> registers = written(target);
             for (Map.Entry<Timer, Running> one : running.entrySet()) {
                 if (one.getKey() == timer || at >= one.getValue().until) {
                     continue;
                 }
+                Operation there = row.operations().get(one.getKey());
+                if (ahead != 0 && one.getValue().from < at && (there instanceof Stop
+                        || there instanceof Start start && !start.deferred())) {
+                    continue;
+                }
                 Register register = registers.stream()
                         .filter(written(one.getValue().target())::contains)
                         .findFirst().orElse(null);
-                if (register != null) {
+                if (register != null && reports(at, one.getValue(),
+                        16 + 4 * timer.ordinal() + one.getKey().ordinal())) {
                     say(at, timer, "starts on " + register + ", where Timer "
                             + one.getKey() + " runs: rule 2 leaves the order of two"
                             + " timers writing one register to the writer",
@@ -1342,6 +1397,7 @@ public final class Check {
                         || one.getValue().effect.copies()) {
                     continue;
                 }
+                one.getValue().wrapped = true;
                 said.add("the tune repeats to row " + to + ", and Timer " + one.getKey()
                         + " runs on " + written(one.getValue().target()).get(0) + " when its"
                         + " last row has played: the wrap resumes with the timer running from"
@@ -1359,14 +1415,16 @@ public final class Check {
             if (runs.collisions == 1) {
                 say(runs.first, timer, "runs on " + register + ", and this row sets it",
                         runs.reckoned());
-                runs.collisions = 0;
-                return;
+            } else {
+                int from = runs.from < tune.table().rows().size() ? runs.from
+                        : runs.from - ahead;
+                said.add("rows " + (runs.first - ahead) + " to " + (runs.last - ahead)
+                        + afterWrap() + ": Timer " + timer + " runs on " + register + " from row "
+                        + from + ", and " + runs.collisions + " of them set it"
+                        + (runs.reckoned() ? RECKONED : ""));
             }
-            said.add("rows " + runs.first + " to " + runs.last + ": Timer " + timer
-                    + " runs on " + register + " from row " + runs.from + ", and "
-                    + runs.collisions + " of them set it"
-                    + (runs.reckoned() ? RECKONED : ""));
             runs.collisions = 0;
+            runs.first = -1;
         }
 
         /** Rule 4: before copy from frame starts on a register, a row must
@@ -1400,7 +1458,9 @@ public final class Check {
                         written != Register.R13 && row.registers().containsKey(written))) {
                     continue;
                 }
-                runs.collides(at);
+                if (reports(at, runs, one.getKey().ordinal())) {
+                    runs.collides(at);
+                }
             }
         }
 
@@ -1421,7 +1481,8 @@ public final class Check {
                     }
                     Register register = written(runs.target()).stream()
                             .filter(period::contains).findFirst().orElse(null);
-                    if (register != null) {
+                    if (register != null && reports(at, runs,
+                            4 + 3 * timer.ordinal() + voice.ordinal())) {
                         say(at, timer, "runs on " + register + ", and this row syncs voice "
                                 + voice + ": the frame leaves the sync to the effect",
                                 runs.reckoned());
@@ -1634,8 +1695,13 @@ public final class Check {
         }
 
         private void say(int at, Timer timer, String what, boolean reckoned) {
-            said.add("row " + at + ": Timer " + timer + " " + what
+            said.add("row " + (at - ahead) + afterWrap() + ": Timer " + timer + " " + what
                     + (reckoned ? RECKONED : ""));
+        }
+
+        /** What a warning has after its rows in the loop. */
+        private String afterWrap() {
+            return ahead == 0 ? "" : ", after the wrap";
         }
     }
 

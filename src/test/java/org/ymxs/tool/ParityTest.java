@@ -1198,6 +1198,31 @@ final class ParityTest {
         }
     }
 
+    /**
+     * An effect that row 3 starts goes on in the loop, where the first pass
+     * does not have it on rows 1 and 2 (SPEC.md 6.3 step 7): row 2 sets its
+     * register, row 2 syncs its voice, or Timer B starts on its register.
+     */
+    @Test
+    void aWarningOfTheLoopIsOneLineInBothTrees() throws Exception {
+        String late = "\"source\":[-3,1],\"target\":[-3,8],\"prescaler\":[-3,200],"
+                + "\"count\":[-1,99,-1,100]";
+        String timerA = "\"timerA\":";
+        for (String json : List.of(
+                looping(4, late).replace(timerA, "\"registers\":{\"r8\":[-2,12,-1]}," + timerA),
+                looping(4, late.replace("[-3,1]", "[-3,3]").replace("[-3,8]", "[-3,14]"))
+                        .replace(timerA, "\"syncs\":{\"a\":[0,0,1,0]}," + timerA),
+                looping(4, late).replace(timerA, "\"timerB\":{\"source\":[-1,1,-2],"
+                        + "\"target\":[-1,8,-2],\"prescaler\":[-1,200,-2],"
+                        + "\"count\":[-1,100,-2],\"stop\":[-2,1,-1]}," + timerA))) {
+            byte[] in = json.getBytes(StandardCharsets.UTF_8);
+            both("ymxs-check", in);
+            String said = ran(built(), "ymxs-check", in).said();
+            assertTrue(said.contains(", after the wrap: Timer ")
+                    && said.endsWith("ymxs-check: 1 warning\n"), said);
+        }
+    }
+
     /** A tune of version 7 in JSON with errors in the remaps on Timers A, B
      *  and D. Each timer has several targets and sources. One source starts
      *  at two rows, a remap comes before a later start, and some rows have

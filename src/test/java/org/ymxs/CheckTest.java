@@ -1439,6 +1439,58 @@ final class CheckTest {
                 "an error in the first pass");
     }
 
+    /**
+     * An effect that goes on across the wrap can break rule 1(a), 1(f) or 2 on
+     * a row of the loop that the first pass reaches without it. The warning
+     * has the row of the tune and "after the wrap" (SPEC.md 6.3 step 7).
+     */
+    @Test
+    void theLoopIsReadOnceMoreForTheEffectsThatGoOnInIt() {
+        Row late = starts(Register.R8, SQUARE, Prescaler.BY_200, 100, false);
+        Row sets = Tunes.row(Map.of(Register.R8, 12));
+        // the change on the repeat row satisfies rule 1(d)
+        Row change = counts(99);
+        assertEquals(List.of("row 2, after the wrap: Timer A runs on R8, and this row sets it"),
+                Check.writing(looping(List.of(Tunes.EMPTY, change, sets, late))), "rule 1(a)");
+        assertEquals(List.of("rows 2 to 3, after the wrap: Timer A runs on R8 from row 4, and 2"
+                        + " of them set it"),
+                Check.writing(looping(List.of(Tunes.EMPTY, change, sets, sets, late))),
+                "two rows of one effect");
+        Source pair = new Source("pair", Tunes.repeating(
+                List.of(List.of(1, 2), List.of(3, 4)), 0));
+        Row sync = new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(), Set.of(), Set.of());
+        assertEquals(List.of("row 2, after the wrap: Timer A runs on R0, and this row syncs"
+                        + " voice A: the frame leaves the sync to the effect"),
+                Check.writing(looping(List.of(Tunes.EMPTY, change, sync, on(Lists.start(
+                        new YMXS.SetTone(Voice.A, false), pair,
+                        Tunes.retune(Prescaler.BY_200, 100, true, true), false, Map.of()))))),
+                "rule 1(f)");
+        YMXS.Operation start = late.operations().get(Timer.A);
+        Row both = new Row(Map.of(), Map.of(Timer.A, change.operations().get(Timer.A), Timer.B,
+                start), Set.of(), Map.of(), Set.of(), Set.of());
+        Row stop = on(Timer.B, Tunes.STOP);
+        assertEquals(List.of("row 1, after the wrap: Timer B starts on R8, where Timer A runs:"
+                        + " rule 2 leaves the order of two timers writing one register to the"
+                        + " writer"),
+                Check.writing(looping(List.of(Tunes.EMPTY, both, stop, late))), "rule 2");
+
+        // these have no warning, or no other one than in the first pass
+        Row ends = new Row(Map.of(), Map.of(Timer.A, start, Timer.C, Tunes.STOP), Set.of(),
+                Map.of(), Set.of(), Set.of());
+        Row begins = new Row(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.C, start), Set.of(),
+                Map.of(), Set.of(), Set.of());
+        assertEquals(List.of(), Check.writing(looping(List.of(Tunes.EMPTY, ends, begins))),
+                "the repeat row ends the effect on the other timer");
+        assertEquals(List.of("row 2: Timer A runs on R8, and this row sets it"),
+                Check.writing(looping(List.of(Tunes.EMPTY, late, sets, on(Tunes.STOP)))),
+                "a row that breaks the rule in both passes");
+        assertEquals(List.of("the tune repeats to row 1, and Timer A runs on R8 when its last"
+                        + " row has played: the wrap resumes with the timer running from the"
+                        + " pass before"),
+                Check.writing(looping(List.of(Tunes.EMPTY, sets, late))),
+                "an effect with a warning of rule 1(d)");
+    }
+
     /** A tune with these rows, at 50 Hz, which plays once. */
     private static Tune once(Row... rows) {
         return Lists.tune("", "", "", 50, Tunes.once(List.of(rows)));

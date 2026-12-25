@@ -1146,12 +1146,11 @@ player. In the silence the tone generator goes on at the old period, so
 the phase of the wave after it can differ, as it can between two starts
 of one tune.
 
-**6.3 The check** goes through the rows once, from row 0, and through
-timers A to D in each step. It reports each warning as it finds it. For
-each timer it follows the kept values (1.7), the effect and the pending
-start. A timer begins without an effect and without a pending start. A
-start has the values kept after the row it is on, also where it is
-performed later.
+**6.3 The check** goes through the rows from row 0, and through timers A
+to D in each step. It reports each warning as it finds it. For each timer
+it follows the kept values (1.7), the effect and the pending start. A
+timer begins without an effect and without a pending start. A start has
+the values kept after the row it is on, also where it is performed later.
 
 For an effect the check records the target, the source, the start row S
 and the first idle row U, which is an estimate (6.4). A source that
@@ -1185,7 +1184,7 @@ These are the steps for each row N.
    5 as below. Finally for each restored timer clear the pending slot
    and close and remove its effect (4.7).
 
-After the last row three steps follow.
+After the last row four steps follow.
 
 4. Close remaining runs. Retain effects and pending starts.
 5. For repeating tunes check effects running at the last row except
@@ -1193,6 +1192,15 @@ After the last row three steps follow.
    uses `Change` without prescaler or count and with `timerReset` clear.
 6. Report rule 5 for the tones of voices A to C and then for the noise:
    for each the rows that set its period, and then Timers A to D.
+7. For a tune that repeats, do steps 1 to 4 once more for the rows from
+   the repeat row on, with the kept values, the effects and the pending
+   starts as they are. The row numbers count on after the last row.
+   Report rules 1(a), 1(f) and 2 only. Leave out:
+   - a breach that the first pass has on that row, for the same timers
+     and the same voice;
+   - an effect with a warning of rule 1(d);
+   - for rule 2, an effect from an earlier row that this row ends with a
+     `Stop` or a start that is not deferred.
 
 For rule 5 the check has the values of R7 to R10 (5(c)). At each row it
 updates them in this order.
@@ -1255,6 +1263,10 @@ rule 1 where the effect of X is reckoned, for rule 2 where that of Y is,
 and for rules 2 and 4 where step 1 of 6.3 performed the start. For rule 5
 it depends on one where, in a counted row, the effect of X is reckoned, or
 the tone or the noise is silent by a reckoned value alone.
+
+A warning of step 7 of 6.3 has `, after the wrap` after its rows, as in
+`row N, after the wrap: Timer X runs on Rn, and this row sets it`. The
+rows are those of the tune.
 
 | rule | condition | reported as |
 |---|---|---|

@@ -1324,6 +1324,57 @@ func TestTheReckoningOfADeferredStartReadsTheRateOfItsRow(t *testing.T) {
 		"row 9: Timer A runs on R8, and this row sets it" + reckoned})
 }
 
+// An effect that goes on across the wrap can break rule 1(a), 1(f) or 2 on a
+// row of the loop that the first pass reaches without it. The warning has the
+// row of the tune and "after the wrap" (SPEC.md 6.3 step 7). The tunes and the
+// lines are those of the Java CheckTest.
+func TestTheLoopIsReadOnceMoreForTheEffectsThatGoOnInIt(t *testing.T) {
+	late := begins(ymxs.R8, wave, ymxs.By200, 100, false)
+	// the change on the repeat row satisfies rule 1(d)
+	change := counts(99)
+	pair := ymxs.Source{Name: "pair", Table: ymxs.Repeating([][]int{{1, 2}, {3, 4}}, 0)}
+	tone := on(start(ymxs.SetTone{Voice: ymxs.VoiceA}, pair,
+		ymxs.Retune(ymxs.By200, 100, true, true), false, nil))
+	syncA := ymxs.Row{Syncs: [3]bool{true, false, false}}
+	rate, begin := change.Operations[ymxs.TimerA], late.Operations[ymxs.TimerA]
+	two := func(a ymxs.Operation, timer ymxs.Timer, other ymxs.Operation) ymxs.Row {
+		return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: a,
+			timer: other}}
+	}
+	for _, one := range []struct {
+		named string
+		rows  []ymxs.Row
+		want  string
+	}{
+		{"rule 1(a)", []ymxs.Row{{}, change, sets(ymxs.R8), late},
+			"row 2, after the wrap: Timer A runs on R8, and this row sets it"},
+		{"two rows of one effect", []ymxs.Row{{}, change, sets(ymxs.R8), sets(ymxs.R8), late},
+			"rows 2 to 3, after the wrap: Timer A runs on R8 from row 4, and 2 of them set it"},
+		{"rule 1(f)", []ymxs.Row{{}, change, syncA, tone},
+			"row 2, after the wrap: Timer A runs on R0, and this row syncs voice A: the frame" +
+				" leaves the sync to the effect"},
+		{"rule 2", []ymxs.Row{{}, two(rate, ymxs.TimerB, begin),
+			onTimer(ymxs.TimerB, ymxs.Stop{}), late},
+			"row 1, after the wrap: Timer B starts on R8, where Timer A runs: rule 2 leaves" +
+				" the order of two timers writing one register to the writer"},
+		// these have no warning, or no other one than in the first pass
+		{"the repeat row ends the effect on the other timer", []ymxs.Row{{},
+			two(begin, ymxs.TimerC, ymxs.Stop{}), two(ymxs.Stop{}, ymxs.TimerC, begin)}, ""},
+		{"a row that breaks the rule in both passes",
+			[]ymxs.Row{{}, late, sets(ymxs.R8), on(ymxs.Stop{})},
+			"row 2: Timer A runs on R8, and this row sets it"},
+		{"an effect with a warning of rule 1(d)", []ymxs.Row{{}, sets(ymxs.R8), late},
+			"the tune repeats to row 1, and Timer A runs on R8 when its last row has played:" +
+				" the wrap resumes with the timer running from the pass before"},
+	} {
+		var want []string
+		if one.want != "" {
+			want = []string{one.want}
+		}
+		lines(t, one.named, check.Writing(repeating(one.rows, 50, 1)), want)
+	}
+}
+
 // ----------------------------------------------------- cuts, SPEC.md 3.7
 
 // cut returns a start of the source on setR8 on Timer A with this cut,

@@ -981,13 +981,15 @@ func (e effect) writesAs(other effect) bool {
 // running is the effect that runs on one timer, its first row, the row on
 // which it ends, and the rows that wrote one of its registers in that time.
 // begun is set for a deferred start, whose first row is an estimate. changed
-// is set where only a stop or another start ends the run for Unheard.
+// is set where only a stop or another start ends the run for Unheard, and
+// wrapped where the tune has a warning of rule 1(d) for the effect.
 type running struct {
 	effect     effect
 	from       int
 	until      int
 	begun      bool
 	changed    bool
+	wrapped    bool
 	first      int
 	last       int
 	collisions int
@@ -1048,6 +1050,13 @@ type writing struct {
 	// have begun before that row, since the end before it is an estimate. One
 	// is enough for each target, and one with copy from frame.
 	dropped map[ymxs.Timer][]effect
+	// For each row its breaches of rules 1(a), 1(f) and 2 in the first pass: a
+	// bit for each timer, for each voice on each timer, and for each other
+	// timer on each timer.
+	broken []uint32
+	// How far a row number is ahead of the row of the tune: 0 in the first
+	// pass.
+	ahead int
 }
 
 // silencing is the registers that can silence an input of the mixer: R7 and
@@ -1084,6 +1093,7 @@ type breaches struct {
 func (w *writing) run() []string {
 	w.set = map[ymxs.Register]bool{}
 	w.silences = map[ymxs.Register]silence{}
+	w.broken = make([]uint32, len(w.tune.Table.Rows))
 	for at, row := range w.tune.Table.Rows {
 		w.begin(at, row)
 		// The operations come first, in the order a frame performs them.
@@ -1109,7 +1119,46 @@ func (w *writing) run() []string {
 	}
 	w.wrap()
 	w.breached()
+	if repeat, repeats := w.tune.Table.Repeat(); repeats && w.places == nil {
+		w.loop(repeat)
+	}
 	return w.said
+}
+
+// loop goes through the rows of the loop once more, with what the last row
+// leaves on each timer. Rules 1(a), 1(f) and 2 are reported where the first
+// pass does not have the breach (SPEC.md 6.3 step 7). The row numbers count on
+// after the last row.
+func (w *writing) loop(repeat int) {
+	rows := w.tune.Table.Rows
+	w.ahead = len(rows) - repeat
+	for at, row := range rows[repeat:] {
+		at += len(rows)
+		w.begin(at, row)
+		for _, one := range ymxs.Operations(row) {
+			w.kept[one.Timer] = w.kept[one.Timer].After(one.Operation)
+			w.operation(at, one.Timer, one.Operation, row)
+		}
+		w.registers(at, row)
+		w.syncs(at, row)
+		w.restores(row)
+	}
+	for _, timer := range ymxs.Timers {
+		if runs, on := w.running[timer]; on {
+			w.collided(timer, runs)
+		}
+	}
+}
+
+// reports reports whether this breach gets a warning, one with the effect of
+// runs and a bit of broken. In the loop one that the first pass has too is
+// left out, and so is an effect with a warning of rule 1(d).
+func (w *writing) reports(at int, runs *running, bit int) bool {
+	if w.ahead == 0 {
+		w.broken[at] |= 1 << bit
+		return true
+	}
+	return !runs.wrapped && w.broken[at-w.ahead]>>bit&1 == 0
 }
 
 // begin begins a pending start where the effect before it has ended. This
@@ -1137,24 +1186,43 @@ func (w *writing) repeats(at int) bool {
 
 // shared checks rule 2: two effects write one register, so the order of their
 // ticks decides the sound. It is reported for the row where the second one
-// starts.
-func (w *writing) shared(at int, timer ymxs.Timer, target ymxs.Target, begun bool) {
+// starts. In the loop an effect from an earlier row that this row ends is left
+// out.
+func (w *writing) shared(at int, timer ymxs.Timer, target ymxs.Target, row ymxs.Row,
+	begun bool) {
 	registers := written(target)
 	for _, one := range ymxs.Timers {
 		runs, on := w.running[one]
 		if one == timer || !on || at >= runs.until {
 			continue
 		}
+		if w.ahead != 0 && runs.from < at && endsEffect(row.Operations[one]) {
+			continue
+		}
 		for _, register := range registers {
 			if !has(written(runs.target()), register) {
 				continue
 			}
-			w.say(at, timer, fmt.Sprintf("starts on %s, where Timer %s runs: rule 2"+
-				" leaves the order of two timers writing one register to the writer",
-				register, one), runs.reckoned() || begun)
+			if w.reports(at, runs, 16+4*int(timer)+int(one)) {
+				w.say(at, timer, fmt.Sprintf("starts on %s, where Timer %s runs: rule 2"+
+					" leaves the order of two timers writing one register to the writer",
+					register, one), runs.reckoned() || begun)
+			}
 			break
 		}
 	}
+}
+
+// endsEffect reports whether the operation ends the effect before it: a stop,
+// or a start that is not deferred.
+func endsEffect(operation ymxs.Operation) bool {
+	switch o := operation.(type) {
+	case ymxs.Start:
+		return !o.Deferred
+	case ymxs.Stop:
+		return true
+	}
+	return false
 }
 
 // wrap checks rule 1 at the end of the tune: an effect still runs when the
@@ -1188,6 +1256,7 @@ func (w *writing) wrap() {
 		if set {
 			continue
 		}
+		runs.wrapped = true
 		said := fmt.Sprintf("the tune repeats to row %d, and Timer %s runs on %s when its"+
 			" last row has played: the wrap resumes with the timer running from the pass"+
 			" before", to, timer, written(runs.target())[0])
@@ -1208,16 +1277,20 @@ func (w *writing) collided(timer ymxs.Timer, runs *running) {
 	if runs.collisions == 1 {
 		w.say(runs.first, timer, fmt.Sprintf("runs on %s, and this row sets it", register),
 			runs.reckoned())
-		runs.collisions = 0
-		return
+	} else {
+		from := runs.from
+		if from >= len(w.tune.Table.Rows) {
+			from -= w.ahead
+		}
+		said := fmt.Sprintf("rows %d to %d%s: Timer %s runs on %s from row %d, and %d of"+
+			" them set it", runs.first-w.ahead, runs.last-w.ahead, w.afterWrap(), timer,
+			register, from, runs.collisions)
+		if runs.reckoned() {
+			said += reckoned
+		}
+		w.said = append(w.said, said)
 	}
-	said := fmt.Sprintf("rows %d to %d: Timer %s runs on %s from row %d, and %d of them"+
-		" set it", runs.first, runs.last, timer, register, runs.from, runs.collisions)
-	if runs.reckoned() {
-		said += reckoned
-	}
-	w.said = append(w.said, said)
-	runs.collisions = 0
+	runs.collisions, runs.first = 0, -1
 }
 
 // operation follows one operation, in the order of a frame. A change leaves
@@ -1267,7 +1340,7 @@ func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 		// stops are allowed: one of a source that has ended by the estimate
 		// (3(b)), and one on the repeat row, where a writer stops every
 		// effect so that the loop starts in the same way each time.
-		if !on && !w.repeats(at) {
+		if !on && w.ahead == 0 && !w.repeats(at) {
 			w.say(at, timer, "stops an effect this timer has not started", false)
 		}
 		if on {
@@ -1298,8 +1371,10 @@ func (w *writing) restores(row ymxs.Row) {
 // before. begun is set where the start was pending.
 func (w *writing) starts(at int, timer ymxs.Timer, started effect, row ymxs.Row,
 	begun bool) {
-	w.frame(at, timer, started, row, begun)
-	w.shared(at, timer, started.target(), begun)
+	if w.ahead == 0 {
+		w.frame(at, timer, started, row, begun)
+	}
+	w.shared(at, timer, started.target(), row, begun)
 	delete(w.dropped, timer)
 	before, on := w.running[timer]
 	if !started.start.Deferred {
@@ -1365,7 +1440,7 @@ func (w *writing) registers(at int, row ymxs.Row) {
 				break
 			}
 		}
-		if !hit {
+		if !hit || !w.reports(at, runs, int(timer)) {
 			continue
 		}
 		if runs.first < 0 {
@@ -1391,12 +1466,15 @@ func (w *writing) syncs(at int, row ymxs.Row) {
 				continue
 			}
 			for _, register := range written(runs.target()) {
-				if has(period, register) {
+				if !has(period, register) {
+					continue
+				}
+				if w.reports(at, runs, 4+3*int(timer)+int(voice)) {
 					w.say(at, timer, fmt.Sprintf("runs on %s, and this row syncs voice %s:"+
 						" the frame leaves the sync to the effect", register, voice),
 						runs.reckoned())
-					break
 				}
+				break
 			}
 		}
 	}
@@ -1610,5 +1688,14 @@ func (w *writing) say(at int, timer ymxs.Timer, what string, rests bool) {
 	if rests {
 		said = reckoned
 	}
-	w.said = append(w.said, fmt.Sprintf("row %d: Timer %s %s%s", at, timer, what, said))
+	w.said = append(w.said, fmt.Sprintf("row %d%s: Timer %s %s%s", at-w.ahead, w.afterWrap(),
+		timer, what, said))
+}
+
+// afterWrap returns what a warning has after its rows in the loop.
+func (w *writing) afterWrap() string {
+	if w.ahead == 0 {
+		return ""
+	}
+	return ", after the wrap"
 }

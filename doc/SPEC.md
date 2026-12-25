@@ -831,7 +831,8 @@ write 2. The wave then flips n times if the count at write 1 was at least
 at period 0 and missed a step in about n * 0.13% of syncs at every count.
 
 **3.9.3 At a frame.** The voices in `syncs` are synced in A to C order,
-before step 1 of 4.4. Ticks wait until all of them are done.
+before step 1 of 4.4. A tick waits until the writes of one voice are done.
+It can come between two voices.
 
 - Where an effect runs on a period register of the voice at step 4 (6.2
   d), copy from frame included, the frame leaves the sync out (rule 1(f)).

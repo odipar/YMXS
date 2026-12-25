@@ -1,5 +1,6 @@
 #!/bin/sh
-# Runs the Java tests, as .github/workflows/test.yml does (doc/tools.md 11.6).
+# Runs the Go and the Java tests, as .github/workflows/test.yml does
+# (doc/tools.md 11.6).
 # A test is skipped where something it needs is missing. This script prepares
 # what they need, and exits with 1 where a test was skipped anyway, with the
 # lines that report it.
@@ -24,10 +25,14 @@ if ! command -v node >/dev/null 2>&1; then
     exit 2
 fi
 
+(cd go && go vet ./... && go test ./...)
+
 # PipeTest and ParityTest run the tools with bin/, which needs
-# target/classpath.txt. The tests alone do not write that file.
-mvn -B --no-transfer-progress "$@" dependency:build-classpath \
-    -Dmdep.outputFile=target/classpath.txt >/dev/null
+# target/classpath.txt and target/classes/.built. The tests alone do not write
+# these files.
+mvn -B --no-transfer-progress "$@" compile dependency:build-classpath \
+    -Dmdep.outputFile=target/classpath.txt >&2
+: > target/classes/.built
 
 log=target/suite.log
 status=target/suite.status

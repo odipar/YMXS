@@ -28,6 +28,8 @@ path: their comments are read and their strings are left out.
 names
     Takes
     TAKES
+    Promise
+    node:fs/promises
 
 carried
     /org/ymxs/style/

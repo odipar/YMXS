@@ -9,8 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.io.TempDir;
 import org.ymxs.Csv;
 import org.ymxs.Text;
 import org.ymxs.Tunes;
@@ -21,7 +23,9 @@ import org.ymxs.YMXS.Multi;
  * one.
  *
  * <p>The tools run from {@code target/classes}. The test is skipped where
- * they are not built, since a test should not start a build within the build.
+ * they are not built, or where {@code bin/run} would build them again, since a
+ * test should not start a build within the build. {@code bin/suite} makes the
+ * files for it (tools.md 11.6).
  */
 @EnabledIf("theToolsAreBuilt")
 final class PipeTest {
@@ -29,7 +33,17 @@ final class PipeTest {
     /** Whether the tools are built. */
     static boolean theToolsAreBuilt() {
         return Files.exists(Path.of("target/classes/org/ymxs/tool/Tool.class"))
-                && Files.exists(Path.of("target/classpath.txt"));
+                && Files.exists(Path.of("target/classpath.txt"))
+                && Files.exists(Path.of("target/classes/.built"));
+    }
+
+    /** The directory for the files of the runs. It is deleted after the
+     *  tests. */
+    private static Path folder = Path.of("target");
+
+    @BeforeAll
+    static void useAFolder(@TempDir Path made) {
+        folder = made;
     }
 
     /** The result of a pipe. */
@@ -38,9 +52,9 @@ final class PipeTest {
     /** Runs the tools as a pipe, where the first one reads {@code in}. */
     private static Ran pipe(byte[] in, String... tools) throws IOException,
             InterruptedException {
-        Path said = Files.createTempFile("said", ".txt");
-        Path input = Files.createTempFile("in", ".bin");
-        Path out = Files.createTempFile("out", ".bin");
+        Path said = Files.createTempFile(folder, "said", ".txt");
+        Path input = Files.createTempFile(folder, "in", ".bin");
+        Path out = Files.createTempFile(folder, "out", ".bin");
         Files.write(input, in);
         List<ProcessBuilder> built = new ArrayList<>();
         for (String tool : tools) {
@@ -271,7 +285,7 @@ final class PipeTest {
     static void closedPipe(String... command) throws Exception {
         List<String> whole = new ArrayList<>(List.of(command));
         whole.add("-silent");
-        Path said = Files.createTempFile("said", ".txt");
+        Path said = Files.createTempFile(folder, "said", ".txt");
         Process ran = new ProcessBuilder(whole)
                 .redirectInput(Path.of("doc/tunes/hydrophobic.ymxs").toFile())
                 .redirectError(said.toFile()).start();

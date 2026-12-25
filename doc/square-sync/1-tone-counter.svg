@@ -100,5 +100,5 @@
 <line x1="710.0" y1="200.0" x2="710.0" y2="204.0" stroke="#6b6a64" stroke-width="1.0"/>
 <text x="710.0" y="215.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">20</text>
 <text x="390.0" y="231.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#0b0b0b" text-anchor="middle" font-weight="normal">chip step: 8 cycles of the chip's clock, 32 cycles of an 8 MHz 68000</text>
-<text x="10.0" y="34.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">each step adds 1 to the count; at the period the count is 0 again and the square turns over</text>
+<text x="10.0" y="34.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">each step adds 1 to the count; at the period the count is 0 again and the square flips</text>
 </svg>

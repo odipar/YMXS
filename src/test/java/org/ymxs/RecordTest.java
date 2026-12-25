@@ -160,17 +160,17 @@ final class RecordTest {
                 1));
         assertEquals(List.of(), Check.of(tune));
         String start = "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"start\":{\"target\":\"setR8\","
-                + "\"source\":1,\"prescaler\":4,\"count\":%d,\"timerReset\":true,"
+                + "\"source\":1,\"prescaler\":4,\"count\":N,\"timerReset\":true,"
                 + "\"placeReset\":true,\"deferred\":false,\"mapping\":[1],\"first\":0,"
                 + "\"last\":1}}}}";
         List<String> record = Record.record(tune, 6);
         assertEquals("{\"result\":0,\"w\":{},\"e\":{\"A\":{\"change\":{\"prescaler\":4,"
                 + "\"count\":100,\"timerReset\":false,\"placeReset\":false,\"mapping\":{\"8\":1}}}}}",
                 record.get(1));
-        assertEquals(start.formatted(100), record.get(2), "the first pass");
+        assertEquals(start.replace("N", "100"), record.get(2), "the first pass");
         assertEquals("{\"result\":0,\"w\":{},\"e\":{\"A\":{\"change\":{\"prescaler\":4,"
                 + "\"count\":90,\"timerReset\":false,\"placeReset\":false}}}}", record.get(3));
-        assertEquals(start.formatted(90), record.get(4), "the second pass, after the wrap");
+        assertEquals(start.replace("N", "90"), record.get(4), "the second pass, after the wrap");
     }
 
     /** {@code s} has the voices that the row syncs. It comes after {@code w},

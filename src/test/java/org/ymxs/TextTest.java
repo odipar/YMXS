@@ -160,10 +160,12 @@ final class TextTest {
 
     @Test
     void aTextOfAnotherFormatOrVersionIsTurnedAway() {
-        assertThrows(IllegalArgumentException.class,
-                () -> Text.read("{\"format\":\"ymxr\",\"version\":1,\"tunes\":[]}"));
-        assertThrows(IllegalArgumentException.class,
-                () -> Text.read("{\"format\":\"ymxs\",\"version\":99,\"tunes\":[]}"));
+        assertEquals("a tree of ymxr, and this reads ymxs",
+                assertThrows(IllegalArgumentException.class, () -> Text.read(
+                        "{\"format\":\"ymxr\",\"version\":15,\"tunes\":[]}")).getMessage());
+        assertEquals("version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
+                assertThrows(IllegalArgumentException.class, () -> Text.read(
+                        "{\"format\":\"ymxs\",\"version\":16,\"tunes\":[]}")).getMessage());
     }
 
     /** The rows of a source are arrays where they have two or three values,

@@ -45,6 +45,8 @@ final class SpecTest {
     void everyLineATableReportsReadsTheSameInBothTrees() throws IOException {
         String java = tree(Path.of("src/main/java/org/ymxs"), ".java");
         String go = tree(Path.of("go"), ".go");
+        List<String> missing = new ArrayList<>();
+        Set<String> parts = new HashSet<>();
         int read = 0;
         for (Path at : List.of(Path.of("doc/SPEC.md"), Path.of("doc/tools.md"),
                 Path.of("doc/json.md"), Path.of("doc/csv.md"), Path.of("doc/ym.md"))) {
@@ -53,39 +55,67 @@ final class SpecTest {
                 if (part.isEmpty()) {
                     continue;
                 }
-                boolean inJava = java.contains(part);
-                boolean inGo = go.contains(part);
-                if (one.tree() == null) {
-                    // the table does not say which tree has this message, so
-                    // both must have it, or the part that all tools share, or
-                    // a script
-                    if (!inJava) {
-                        continue;
-                    }
-                    read++;
-                    assertTrue(inGo, at + " reports \"" + one.said() + "\" and the Go tree"
-                            + " lacks \"" + part + "\"");
+                read++;
+                if (BUILT.contains(part)) {
+                    parts.add(part);
                     continue;
                 }
-                // the table has a column for each tree
-                if (one.tree().equals("Java") ? inJava : inGo) {
-                    read++;
+                // a table without a column for each tree is about both
+                if (!"Go".equals(one.tree()) && !java.contains(part)) {
+                    missing.add(at + " reports \"" + one.said() + "\" and the Java tree"
+                            + " lacks \"" + part + "\"");
+                }
+                if (!"Java".equals(one.tree()) && !go.contains(part)) {
+                    missing.add(at + " reports \"" + one.said() + "\" and the Go tree"
+                            + " lacks \"" + part + "\"");
                 }
             }
         }
+        assertTrue(missing.isEmpty(), () -> String.join("\n", missing));
         assertTrue(read >= 20, "the tables report " + read + " lines of the tools");
+        assertEquals(BUILT, parts, "a text of the list is in a table");
     }
+
+    /** The longest words of the messages that a tree builds from parts, so
+     *  that it does not have them as one text, and of code in a table that is
+     *  not a message. */
+    private static final Set<String> BUILT = Set.of(
+            "the tune has no rows: a clock reads one",
+            "the source has no rows: a clock reads one",
+            ": this row sets the tone period of voice",
+            "of them set the tone period of voice",
+            "of them while voice",
+            ", and a shape is -",
+            ", and this reads ymxs",
+            "a tree of one\\ntwo, and this reads ymxs",
+            "claim, and version",
+            "restore, and version",
+            "syncs, and version",
+            "syncSteps, and version",
+            "evenSyncs, and version",
+            "sets an effect at row",
+            "table, and a timer is timerA to timerD",
+            "format is null, and this form requires a text",
+            "rows is null, and this form requires a whole number",
+            "values is null, and this form requires an array",
+            "entries is null, and this form requires an array",
+            "floor(k * n /");
 
     /** A message in a table, and the tree of its column, or null where the
      *  table has no such columns. */
     private record Reported(String said, @Nullable String tree) {
     }
 
+    /** A value in a message: a name in capitals, a register, a timer, a
+     *  number, or a text between quotes. */
+    private static final String VALUES = "\\b(?!JSON\\b|UTF\\b)[A-Z]+\\b|\\bi\\b"
+            + "|\\b(?:set)?R[nm]\\b|\\brN(?::k)?\\b|\\btimerT\\b|[0-9][0-9,]*|<\\w+>|\"";
+
     /** The longest run of words between the values in a message, or an empty
      *  text where it only has values and short runs. */
     private static String longest(String said) {
         String longest = "";
-        for (String part : said.split("\\b[A-Zi]\\b|[0-9][0-9,]*")) {
+        for (String part : said.split(VALUES)) {
             String one = part.strip();
             if (one.length() >= 12 && one.length() > longest.length()) {
                 longest = one;

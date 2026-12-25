@@ -1,6 +1,6 @@
 // Tests wasm/ymxs.js under Node (doc/tools.md 13.4), first as Node loads it,
-// and then as a page does. For the page a thread of worker_threads takes the
-// place of the Web Worker, with the same self, postMessage and fetch.
+// and then as a page does. For the page a thread of worker_threads replaces
+// the Web Worker, with the same self, postMessage and fetch.
 // WasmTest runs this file, and builds the directory in YMXS_LIBRARY, with the
 // scripts and the module:
 //

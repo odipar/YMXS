@@ -17,10 +17,9 @@
         <jspecify.version>1.0.0</jspecify.version>
         <errorprone.version>2.36.0</errorprone.version>
         <nullaway.version>0.12.3</nullaway.version>
-        <!-- Every package is null-marked and enforced. -->
+        <!-- NullAway checks every package below org.ymxs. -->
         <nullaway.packages>org.ymxs</nullaway.packages>
         <nullaway.severity>ERROR</nullaway.severity>
-        <args></args>
     </properties>
 
     <dependencies>

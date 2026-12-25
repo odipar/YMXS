@@ -232,6 +232,20 @@ func TestAHeadingThisDoesNotReadIsNamed(t *testing.T) {
 	}
 }
 
+// A file of another format, or of a version after this one, is an error with
+// the name or the number in it (csv.md 5.1).
+func TestATextOfAnotherFormatOrVersionIsTurnedAway(t *testing.T) {
+	for said, want := range map[string]string{
+		"### multi\nformat,version,tunes\nymxr,15,1\n": "a text of ymxr, and this reads ymxs",
+		"### multi\nformat,version,tunes\nymxs,16,1\n": "version 16, and this " +
+			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
+	} {
+		if _, err := csv.Read(said); err == nil || err.Error() != want {
+			t.Errorf("%q reports %v, and csv.md 5.1 has %q", said, err, want)
+		}
+	}
+}
+
 // A tune with a source of three values a row reads back as it was, and its
 // value block has the columns value1, value2 and value3 (csv.md 3.6).
 func TestASourceOfSeveralValuesCrossesTheForms(t *testing.T) {

@@ -6,17 +6,17 @@ tests the documents does not see this file.
 
 | Case | Coverage |
 |---|---|
-| `four-rows` | SPEC.md 7.6. Start, change and stop a square on Timer A. |
+| `four-rows` | Start, change and stop a square on Timer A. The tune of SPEC.md 7.6, with the tone of voice A off in rows 1 and 2, which breaks rule 5. |
 | `one-row` | One row with register writes. |
 | `plays-once` | Play once and end with the `-1` record (7.5). |
-| `four-timers` | Start all timers, change one, stop one and keep two running across wrap (rule 1(d)). |
+| `four-timers` | Start all timers, change one, stop two and keep two running across wrap (rule 1(d)). |
 | `sources` | Repeat from row 0 or a later row, or play once. |
 | `registers` | Write every register, including R7's six bits. Write R8 one row after starting its effect (rule 1, 6.1). |
 | `wrap` | Six rows, repeating from row 4. |
 | `several` | Targets and sources of width two and three (3.1.1, 3.2.1). Active timers at wrap (rule 1(d)). |
 | `multi` | Select the second tune (60 Hz) after the first (50 Hz). |
 | `deferred` | Record a deferred start in its row's frame (3.5, 7.4). |
-| `transformations` | Fade across wrap. Change the mapping at repeat (rule 1(d)). Map three registers and use keys above register limits. Check duplicate names, equal entries under different names and numbering independent of file order (3.6.2, json.md 6.9). A remap on unused Timer D assigns a transformation number. D stays out of `timers` and the frame record (json.md 6.8, SPEC.md 7.3, 7.4). |
+| `transformations` | Fade across wrap. Change the mapping at repeat (rule 1(d)). Map three registers and use keys above register limits. Check duplicate names, equal entries under different names and numbering independent of file order (3.6.1, json.md 6.9). A remap on unused Timer D assigns a transformation number. D stays out of `timers` and the frame record (json.md 6.8, SPEC.md 7.3, 7.4). |
 | `cuts` | Start, recut, defer a different source under a cut and use two cuts of one source on different timers (3.7). |
 | `copy-from-frame` | Copy on setR13, setBuzzer and mapped setVoiceB. Change mapping and cut. Record source 0 beside a stored source (3.8). |
 | `sync` | Sync all voices. Copy on syncToneA and mapped syncToneC. Use two rows on syncToneB. At row 5 record the voice A sync and leave it to Timer A (rule 1(f), 3.9). |

@@ -29,6 +29,9 @@ The command can have arguments, for example
 | 1 | A line for each difference in exit code, output or report |
 | 2 | No command, or a command that does not start |
 
+With `go run` the exit code is 1 in place of 2. For the exact code, build
+the program in `go/`: `go build -o check ./cases/check`.
+
 **2. In a Go test.** `cases.Check` returns the same lines. The list is
 empty where every case passes.
 
@@ -87,5 +90,6 @@ has changed since.
 compares it with the file. Where an input or output file is missing, the
 test writes it and fails, so that the next run passes. Compare a new
 output with ym.md before you commit it. A new structure version changes
-every output: delete the files in `output/` and run `go test ./cases`
-twice.
+every output: delete the files in `output/` but `ym3.json`, and run
+`go test ./cases` twice. Then delete `ym3.json` and run it twice again. The
+package does not compile while `output/` is empty.

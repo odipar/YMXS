@@ -34,7 +34,7 @@ Attribution
 * The LHA depacker in src/main/java/org/ymxs/ym/Lha.java and go/ym/lha.go
   is a port of StSoundLibrary/LZH/LzhLib.cpp from ST-Sound by Arnaud
   Carré, itself based on LZH code by Haruhiko Okumura (1991) and Kerwin F.
-  Medina (1996). It carries both notices below.
+  Medina (1996). Both notices below apply to it.
 
 Used by the build and the tests, not distributed
 ------------------------------------------------

@@ -27,7 +27,9 @@ input. It returns an exit code (3.6).
 
 **1.3** A *line* on standard error starts with the name of the tool and
 `: `, and ends with LF. In an error of several lines only the first has
-the name (4.1). `bin/run` reports under the name `run` (11.2).
+the name (4.1). `bin/run` reports under the name `run` (11.2). The name
+and the author of a dump can have line feeds, and the progress line has
+them unchanged (9.4).
 
 **1.4** A *progress line* reports counts of what the tool read and wrote
 (6 to 9). Only a count of 1 is singular: `0 rows`, `1 row`, `2 rows`.
@@ -425,7 +427,8 @@ help text (3.8) is newer than `.built`.
    `run: a build has held <lock> for three minutes`.
 2. With the lock it looks again whether a build is needed. If so, it runs
    `mvn -q compile`, writes `target/classpath.txt` and updates `.built`.
-   It then releases the lock.
+   It then releases the lock. Where the build fails, it prints the errors
+   of Maven and `run: the build failed`, and exits with 2.
 3. It runs `java -ea` with `target/classes` and the saved classpath.
 
 **11.3 Go.** The Go tools need the Go version in
@@ -440,7 +443,7 @@ workflow `.github/workflows/test.yml`, started by hand, installs Go and
 runs `bin/suite` (11.6).
 
 <details>
-<summary>The inputs that ParityTest compares</summary>
+<summary>Most of the inputs that ParityTest compares</summary>
 
 ### YM import
 
@@ -594,12 +597,13 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 - **Long tokens.** Java reads a number of at most 1,000 digits, a key of
   50,000 characters and a text of 20,000,000. Go reads longer ones.
 
-**11.6 Full suite.** `bin/suite [maven argument ...]` runs every test. It
-needs Go and Node on the path, and exits with 2 without them. It writes
-`target/classpath.txt`, runs `mvn test`, and exits with 1 if any test was
+**11.6 Full suite.** `bin/suite [maven argument ...]` runs `go vet` and
+`go test` in `go/`, and then the Java tests. It needs Go and Node on the
+path, and exits with 2 without them. It writes `target/classpath.txt` and
+`target/classes/.built`, runs `mvn test`, and exits with 1 if any test was
 skipped. Use it rather than `mvn test`, which can pass while it skips
-`PipeTest` and `ParityTest` for lack of that file, and `WasmTest` for lack
-of Go or Node.
+`PipeTest` and `ParityTest` for lack of these files, and `WasmTest` for
+lack of Go or Node.
 
 ---
 
@@ -618,11 +622,13 @@ has the licence, `LICENSE.txt`.
 **12.3** Two environment variables change a run. `OUT` is the directory in
 place of `dist`, and `TARGETS` a list of targets separated by spaces. For
 an unknown target the script exits with 1 and
-`publish: <target> is not a platform this builds`.
+`publish: <target> is not a platform this builds`, or
+`publish: <target> does not name an architecture`.
 
 **12.4** [`release/manifest.sh`](../release/manifest.sh) writes
 `dist/release/MANIFEST.txt`: the name, size, SHA256 hash and contents of
-each archive, and the source commit. It also tries the archives out.
+each archive, and the source commit. `release/publish.sh` then tries the
+files that it packed, from `dist/<target>`.
 
 - On macOS or Linux it runs the packaged tools for that machine, outside
   the repository, on `src/test/resources/packed.ym`: import, check, and
@@ -645,8 +651,8 @@ module exits with 2 and this line.
 
     ymxs: the first argument is the name of a tool: ym-to-ymxs, ymxs-check, ymxs-csv-to-json, ymxs-json-to-csv, ymxs-merge
 
-**13.2 The files.** These files are in [`wasm/`](../wasm). Each script
-reads the module from the directory it is in.
+**13.2 The files.** These files are in [`wasm/`](../wasm). `ymxs.js` and
+`ymxs-node.mjs` read the module from the directory they are in.
 
 | File | Use |
 |---|---|

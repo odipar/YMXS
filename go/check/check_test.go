@@ -176,9 +176,9 @@ func TestARowThatSetsARegisterAnEffectRunsOnIsAWarning(t *testing.T) {
 const reckoned = ", which rests on how long a source that plays once runs, reckoned" +
 	" from its rate"
 
-// slow returns a start of the source on the register on Timer A, with 2 ticks
-// a frame and both resets. A source of two rows therefore plays for about two
-// frames (SPEC.md 6.4).
+// slow returns a start of the source on the register on Timer A, with one or
+// two ticks a frame and both resets. A source of two rows therefore plays for
+// about two frames (SPEC.md 6.4).
 func slow(register ymxs.Register, one ymxs.Source) ymxs.Row {
 	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{
 		ymxs.TimerA: start(ymxs.Setting(register), one,

@@ -22,8 +22,8 @@ odipar/YMXR#412 and odipar/YMXR#425.
 
 Each voice has a counter, which goes up by 1 every 8 cycles of the YM2149
 clock. This is one *step*. When the counter reaches or passes the period,
-the square changes level and the counter returns to 0. Period 0 counts as
-1.
+the square *flips*, which is a change of its level, and the counter
+returns to 0. Period 0 counts as 1.
 
 On the ST the chip runs at 2,005,311 Hz, a quarter of the 68000 clock, so
 one step is 32 processor cycles. A write of the period changes only the
@@ -35,8 +35,8 @@ next comparison. The count and the level stay as they are.
 
 The chip has no register for the count or the level, so a sync sets them
 in another way. It sets the period to 2 for 2n steps. In that time the
-square changes level n times, for any count at the start, and the count
-ends at 0 or 1.
+square flips n times, for any count at the start, and the count ends at 0
+or 1.
 
 ![Figure 2: a square at period 7, and the same square restarted every 30 steps](square-sync/2-hard-sync.svg)
 
@@ -71,15 +71,15 @@ it and 2n - 1 after it, or all 2n come after it (figure 4).
 
 ![Figure 4: writes 1, 2 and 3 at a sync length of 1, at two phases of the step edges](square-sync/4-whole-steps.svg)
 
-**Why does the square always turn over n times?** Between writes 1 and 2
+**Why does the square always flip n times?** Between writes 1 and 2
 the period is the old coarse value with a fine value of 2. There are three
 cases.
 
 | Before write 2 | After write 2 at period 2 |
 |---|---|
-| One step reaches the period and toggles the square | The remaining 2n - 1 steps toggle it n - 1 more times. |
-| One step leaves the count at 1 or more without a toggle | The remaining steps toggle it n times. |
-| No step | All 2n steps follow, producing n toggles. |
+| One step reaches the period and flips the square | The remaining 2n - 1 steps flip it n - 1 more times. |
+| One step leaves the count at 1 or more without a flip | The remaining steps flip it n times. |
+| No step | All 2n steps follow, with n flips. |
 
 Writes 3 to 5 are 28 cycles apart. The count is 0 or 1 at write 3 and the
 periods between these writes are far higher, so the level stays the same.
@@ -94,18 +94,17 @@ in YMXR 0.25.0.
 
 **What were the four writes?** In YMXS 0.12.0 to 0.13.1 a sync was coarse
 0, fine 0, new fine and new coarse, with gaps of 32, 32n and 32 cycles.
-Period 0 between writes 2 and 3 turned the square over once a step, for n
+Period 0 between writes 2 and 3 flipped the square once a step, for n
 steps. YMXR 0.21.0 has these gaps at the bus.
 
 ## The restart level and the sync length
 
 A clean sound needs each restart at the same level. Between two syncs the
-square turns over a number of times, and the sync adds n more. The level
-is the same where that total is even, so an even or an odd n restores it.
+square flips a number of times, and the sync adds n more. The level is the
+same where that total is even, so an even or an odd n restores it.
 
-A tick does not come at the exact step, however, and a turnover just
-before or just after it changes the total (figure 5). There are two
-causes.
+A tick does not come at the exact step, however, and a flip just before or
+just after it changes the total (figure 5). There are two causes.
 
 - The timer period is a whole number of MFP clocks, which can be a
   fraction of a tone step. The interval then rounds up or down.
@@ -113,13 +112,15 @@ causes.
   interrupt. In Hatari a tick was up to about 5 steps late for this
   reason.
 
-![Figure 5: a turnover at the step where the tick is due, and the level at a tick one step early and two steps late](square-sync/5-near-a-turnover.svg)
+![Figure 5: a flip at the step where the tick is due, and the level at a tick one step early and two steps late](square-sync/5-near-a-turnover.svg)
 
 The *margin* of a length is how many steps early or late a tick can come
-and still restart at the same level. A length of n + 1 has the other
-parity, and moves the later turnovers by 2 steps. So another length can
-have a wider margin. Choose the shortest length with a margin of 5 steps,
-and where there is none the length with the widest margin (SPEC.md 3.9.4).
+and still restart at the same level. The count after a sync is 0 or 1, and
+the margin of a length is the smaller of the two. A length of n + 1 has
+the other parity, and moves the later flips by 2 steps. So another length
+can have a wider margin. Choose the shortest length with a margin of 5
+steps, and where there is none the length with the widest margin (SPEC.md
+3.9.4).
 
 For example, row 702 of `square-sync` has period 40. There every even
 length restarts at the opposite level, and 5 is the shortest length with a
@@ -203,8 +204,8 @@ was chosen for a whole one.
 | YMXR 0.21.0 | One column per voice, length minus 1 in bits 3 to 0 | Version 15, [YMXR SPEC.md §1.12.2](https://github.com/odipar/YMXR/blob/a234a0020e0cc9095b8df8bdf127e302d2086b4d/doc/SPEC.md#112-sync) |
 | YMXR 0.21.0 | One bus-timed sync per tick, current row set for all sync targets in one level 7 interval, first program row at frame start | odipar/YMXR#413 and odipar/YMXR#414 |
 | [RhYMe](https://rhyme.st/) song format 1.84 | Square synchronization timer mode, chip sync in editor, structure 12 export with 3.9.4 lengths | sandord/rhyme#4270 (private) |
-| YMXR #418 | Full-period starts sync immediately. YMXS 0.12.0 retained the old period until the first tick. | SPEC.md 3.9.5, odipar/YMXR#418 |
-| YMXS after 0.13.1 | Five writes | SPEC.md 3.9.1 and 3.9.2 |
+| YMXR 0.23.0 | A start with a full period syncs at once. Up to 0.22.0 the voice kept the old period until the first tick. | SPEC.md 3.9.5, odipar/YMXR#418 |
+| YMXS 0.14.0 | Five writes. Lengths chosen for the four writes have to be chosen again. | SPEC.md 3.9.1, 3.9.2 and 3.9.4 |
 | YMXR 0.25.0 | Five-write tick, frame and start sync | odipar/YMXR#425, `TICKW` in `68k/player/ticks.S`, `ymxr_ssync` in `68k/player/sync.S` |
 | [RhYMe](https://rhyme.st/) | Five-write lengths (3.9.4) and period 2 in the editor | sandord/rhyme#4294 |
 
@@ -244,7 +245,12 @@ and leaves the `bra.w` as it is. The first tick therefore has the previous
 length. After its five writes it copies the new one into the `bra.w`, for
 the ticks after it.
 
-This table has the cycles of a tick in three releases.
+This table has the cycles of the instructions of a tick in three releases.
+With the entry of the interrupt and the waits for the bus, a tick of
+length 1 is 300 cycles for copy from frame and 424 for a source row (YMXR,
+[performance.md][ticks]).
+
+[ticks]: https://github.com/odipar/YMXR/blob/main/doc/performance.md#the-cycles-of-a-tick-on-the-st
 
 | Release | Cycles per extra step | Copy from frame, n = 1 | Copy, n = 16 | Source row, n = 1 | Source, n = 16 |
 |---|---:|---:|---:|---:|---:|
@@ -296,6 +302,9 @@ converted program, YMXR 0.21.0 in Hatari 2.6.1 (figure 8).
 | all | 246 | 1.47% | 0.60% | 0.30% |
 | 576 to 767 | 523 | 3.32% | 1.46% | 0.84% |
 
+The shares are for the instructions of the ticks, without the entry of the
+interrupt.
+
 A play call is cheaper than in 0.20.0 on every sync tune of the kit. On
 `sync-targets` the mean went from 7,694 to 5,750 cycles, and the peak from
 10,618 to 7,178.
@@ -345,9 +354,9 @@ the time that has passed on a free timer.
 
 As a result the 64n cycles between writes 1 and 3 sometimes have only 2n -
 1 steps in them. This is where a step falls less than 0.085n cycles before
-write 1, in about 0.27n% of the phases. The square still turns over n
-times where the count at write 1 is 1 or more, and n - 1 times where it is
-0. The four writes missed a step in about n * 0.13% of the syncs, at any
+write 1, in about 0.27n% of the phases. The square still flips n times
+where the count at write 1 is 1 or more, and n - 1 times where it is 0.
+The four writes missed a step in about n * 0.13% of the syncs, at any
 count.
 
 This table has the restarts at the other level in 20,000 syncs, in Hatari
@@ -362,9 +371,12 @@ count is 140 to 150 at write 1.
 | four writes, 32, 32n and 32 cycles apart | 15 | 1 sync | 2.011% |
 | five writes, write 3 64n cycles after write 1 | 1, 3, 9 and 15 | 0 | 0 |
 
+At n = 1 a miss of the four writes also makes the next sync wrong, so the
+rate is 2 * 0.13%.
+
 A second program looks for the miss. About 3% of its syncs begin at count
 0 with a step less than a cycle before write 1. This table has the share
-of those that turn over n - 1 times.
+of those that flip n - 1 times.
 
 | sync | n | STF | STE |
 |---|---|---|---|

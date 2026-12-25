@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import org.ymxs.Generated;
 import org.ymxs.Json;
@@ -74,15 +75,20 @@ final class ParityTest {
         return said.substring(tool.length(), said.length() - value.length());
     }
 
+    /** The directory for the files of the runs. It is deleted after the
+     *  tests. */
+    private static Path folder = Path.of("target");
+
     /** The directory of the Go tools, which are built once for all tests
      *  here. */
     private static @Nullable Path built;
 
     @BeforeAll
-    static void buildTheGoTree() throws IOException, InterruptedException {
+    static void buildTheGoTree(@TempDir Path made) throws IOException, InterruptedException {
+        folder = made;
         Assumptions.assumeTrue(onThePath("go"), "no go on the path");
         Assumptions.assumeTrue(PipeTest.theToolsAreBuilt(), "the Java tools are not built");
-        Path into = Files.createTempDirectory("ymxs-go");
+        Path into = Files.createDirectory(folder.resolve("go"));
         Process ran = new ProcessBuilder("go", "build", "-o", into + "/", "./cmd/...")
                 .directory(Path.of("go").toFile())
                 .redirectErrorStream(true)
@@ -109,8 +115,8 @@ final class ParityTest {
      *  the pipe and stop the tool. */
     private static Ran ran(Path where, String tool, byte[] in, String... flags)
             throws IOException, InterruptedException {
-        Path input = Files.createTempFile("in", ".bin");
-        Path report = Files.createTempFile("said", ".txt");
+        Path input = Files.createTempFile(folder, "in", ".bin");
+        Path report = Files.createTempFile(folder, "said", ".txt");
         Files.write(input, in);
         List<String> command = new ArrayList<>(List.of(where.resolve(tool).toString()));
         command.addAll(List.of(flags));
@@ -141,7 +147,7 @@ final class ParityTest {
         Path input = Path.of("go/cases/input/ym6-texts.ym");
         byte[] want = both("ym-to-ymxs", Files.readAllBytes(input));
         for (Path where : List.of(Path.of("bin"), built())) {
-            Path said = Files.createTempFile("said", ".txt");
+            Path said = Files.createTempFile(folder, "said", ".txt");
             ProcessBuilder call = new ProcessBuilder(where.resolve("ym-to-ymxs").toString())
                     .redirectInput(input.toFile()).redirectError(said.toFile());
             call.environment().put("LC_ALL", "C");

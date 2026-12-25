@@ -271,9 +271,9 @@ func inputs(t *testing.T) map[string][]byte {
 			slot(&f[1], 0, sinus, 0, 100, 3)
 			slot(&f[2], 1, recording, 1, 100, 5)
 		}),
-		// Voice B is silent at frames 0 and 2 by its volume and at frame 4 by
-		// R7, and has the same period at 3 and 5. A recording mutes voice C at
-		// frame 6. The noise is on from frame 7. Voice A is silent at the
+		// Voice B is silent at frames 0, 2 and 9 by its volume and at frame 4
+		// by R7, and has the same period at 3 and 5. A recording mutes voice C
+		// at frame 6. The noise is on from frame 7. Voice A is silent at the
 		// repeat row, and has a square of level 0 at frame 9 (doc/ym.md 6.6).
 		"ym6-silent.ym": effects(12, 8, [][]byte{{0x40, 0x70}}, func(f [][16]byte) {
 			for at, b := range []byte{0, 10, 0, 16, 10, 10, 10, 10, 10, 0, 10, 10} {

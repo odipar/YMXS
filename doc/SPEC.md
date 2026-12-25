@@ -874,9 +874,11 @@ restart at the same level each time, choose the sync lengths of the rows
 as follows.
 
 1. Count flips from the end of one sync's steps at period 2 to
-   the end of the next's. Start the counter at 1. Count each flip
+   the end of the next's. Start the counter at 1, and for a period
+   of 256 or more before the sync also at 0. Count each flip
    when it reaches the tune period between syncs. Add n flips for
-   the next sync of length n. An even total restores the level.
+   the next sync of length n. An even total restores the level, and
+   the total must be even for both starts.
 2. Normally a row's length applies from the second tick through
    the first tick after the next frame. Check the preceding sync
    length too. The second tick follows a sync at the previous

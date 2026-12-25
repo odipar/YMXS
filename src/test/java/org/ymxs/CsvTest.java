@@ -371,10 +371,12 @@ final class CsvTest {
 
     @Test
     void aTextOfAnotherFormatOrVersionIsTurnedAway() {
-        assertThrows(IllegalArgumentException.class,
-                () -> Csv.read("### multi\nformat,version,tunes\nymxr,2,0\n"));
-        assertThrows(IllegalArgumentException.class,
-                () -> Csv.read("### multi\nformat,version,tunes\nymxs,9,0\n"));
+        assertEquals("a text of ymxr, and this reads ymxs",
+                assertThrows(IllegalArgumentException.class, () -> Csv.read(
+                        "### multi\nformat,version,tunes\nymxr,15,1\n")).getMessage());
+        assertEquals("version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
+                assertThrows(IllegalArgumentException.class, () -> Csv.read(
+                        "### multi\nformat,version,tunes\nymxs,16,1\n")).getMessage());
     }
 
     /** Three errors: a file with the name and the columns on one line, as an

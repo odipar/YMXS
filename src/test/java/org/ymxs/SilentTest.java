@@ -63,8 +63,8 @@ final class SilentTest {
                 Set.of());
     }
 
-    /** A start of the source on one register. At 200 and 200 a timer has two
-     *  ticks a frame, and at 4 and 100 more than a hundred. */
+    /** A start of the source on one register. At 200 and 200 a timer has one
+     *  or two ticks a frame, and at 4 and 100 more than a hundred. */
     static Operation start(int register, Source source, Prescaler prescaler, int count,
             boolean deferred) {
         return Lists.start(Tunes.setting(Chip.register(register)), source,

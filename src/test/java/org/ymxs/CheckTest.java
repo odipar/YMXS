@@ -164,9 +164,9 @@ final class CheckTest {
                 "the place is a row number of the source, on any target");
     }
 
-    /** A start of {@code source} on {@code register} on Timer A, with 2 ticks
-     *  a frame and both resets. A source of two rows therefore plays for
-     *  about two frames (SPEC.md 6.4). */
+    /** A start of {@code source} on {@code register} on Timer A, with one or
+     *  two ticks a frame and both resets. A source of two rows therefore
+     *  plays for about two frames (SPEC.md 6.4). */
     private static Row slow(Register register, Source source, boolean deferred) {
         return new Row(Map.of(), Map.of(Timer.A, Lists.start(Tunes.setting(register), source, Tunes.retune(Prescaler.BY_200, 200, true, true), deferred, Map.of())), Set.of(), Map.of(), Set.of(), Set.of());
     }

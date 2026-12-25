@@ -339,6 +339,15 @@ func TestATextThatIsNotThisFormIsRefused(t *testing.T) {
 			t.Errorf("%q reads as a multi", said)
 		}
 	}
+	for said, want := range map[string]string{
+		`{"format":"ymxr","version":15,"tunes":[]}`: "a tree of ymxr, and this reads ymxs",
+		`{"format":"ymxs","version":16,"tunes":[]}`: "version 16, and this " +
+			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
+	} {
+		if _, err := text.Read(said); err == nil || err.Error() != want {
+			t.Errorf("%s reports %v, and json.md 8.1 has %q", said, err, want)
+		}
+	}
 }
 
 // three is a file of version 3, with one value a row and target R8.

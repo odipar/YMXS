@@ -33,7 +33,7 @@ one they write. The rules for older files are in
 | 15 | `claimRestore` replaces `claim` and `restore`: 1 claims a timer, 2 restores it, 3 claims and restores it. |
 | 14 | `claim` and `restore` allow explicit timer ownership. Through version 13 all tune timers are implicit. |
 | 13 | `Start`, `Change` and `Stop` replace separate retunes, remaps and recuts. Timers retain target, prescaler, count and mapping parts. Voices retain sync lengths. Lists preserve file order. JSON runs encode repeated -1 cells. Sync voice targets use 28 to 30. |
-| 12 | `syncSteps` stores per-row lengths 1 to 16. |
+| 12 | `syncSteps` stores per-row lengths 1 to 16. Lengths chosen with 0.12.0 to 0.13.1 are for a sync of four writes. With the five of 0.14.0 a restart can have the other level, so choose them again (SPEC.md 3.9.4). |
 | 11 | `evenSyncs` selects length 2 or 1. |
 | 10 | Frame syncs and sync tone targets 25 to 27. |
 | 9 | Source 0 copies frame values. |
@@ -45,8 +45,8 @@ one they write. The rules for older files are in
 
 **The author and comments of a tune.** From 0.17.0 a tune of any
 structure version can have an `author` and `comments` (json.md 3.1,
-csv.md 3.4). Tools up to 0.16.0 skip both in JSON, and reject the
-`comments` block in CSV.
+csv.md 3.4). Tools up to 0.16.0 skip both in JSON and the author in CSV,
+without a message. They reject the `comments` block in CSV.
 
 **Files older than structure 3** need a change by hand.
 

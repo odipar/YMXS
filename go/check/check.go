@@ -972,6 +972,12 @@ func (e effect) copies() bool {
 	return e.start.Source == ymxs.Frame
 }
 
+// writesAs reports whether both effects write the same registers, and both or
+// neither of them by copy from frame.
+func (e effect) writesAs(other effect) bool {
+	return e.target() == other.target() && e.copies() == other.copies()
+}
+
 // running is the effect that runs on one timer, its first row, the row on
 // which it ends, and the rows that wrote one of its registers in that time.
 // begun is set for a deferred start, whose first row is an estimate. changed
@@ -1012,7 +1018,7 @@ func newWriting(tune ymxs.Tune) *writing {
 		running: map[ymxs.Timer]*running{},
 		pending: map[ymxs.Timer]effect{},
 		kept:    map[ymxs.Timer]ymxs.Kept{},
-		again:   ymxs.None}
+		again:   ymxs.None, dropped: map[ymxs.Timer][]effect{}}
 }
 
 // writing goes through the rows, and follows what runs on each timer and the
@@ -1038,6 +1044,10 @@ type writing struct {
 	// nil, and the row at which the rows of the loop come again, or None.
 	places [][4]place
 	again  int
+	// For Unheard too: the pending starts that a later one replaced. Each can
+	// have begun before that row, since the end before it is an estimate. One
+	// is enough for each target, and one with copy from frame.
+	dropped map[ymxs.Timer][]effect
 }
 
 // silencing is the registers that can silence an input of the mixer: R7 and
@@ -1225,6 +1235,13 @@ func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 		if runs, on := w.runs(timer, at); o.Deferred && on {
 			// the running effect now plays to its end once, and then the
 			// start begins
+			if before, waits := w.pending[timer]; waits && w.places != nil {
+				if !slices.ContainsFunc(w.dropped[timer], before.writesAs) {
+					w.dropped[timer] = append(w.dropped[timer], before)
+				}
+				runs.changed = true
+				runs.until = math.MaxInt32
+			}
 			if !runs.changed {
 				runs.until = min(runs.until, w.until(at, runs.effect, false))
 			}
@@ -1243,6 +1260,7 @@ func (w *writing) operation(at int, timer ymxs.Timer, operation ymxs.Operation,
 	case ymxs.Stop:
 		delete(w.pending, timer)
 		w.replaced[timer] = nil
+		delete(w.dropped, timer)
 		runs, on := w.running[timer]
 		delete(w.running, timer)
 		// Rule 3: a stop where no source ran on this timer is reported. Two
@@ -1267,6 +1285,7 @@ func (w *writing) restores(row ymxs.Row) {
 		}
 		delete(w.pending, timer)
 		w.replaced[timer] = nil
+		delete(w.dropped, timer)
 		runs, on := w.running[timer]
 		delete(w.running, timer)
 		if on {
@@ -1281,6 +1300,7 @@ func (w *writing) starts(at int, timer ymxs.Timer, started effect, row ymxs.Row,
 	begun bool) {
 	w.frame(at, timer, started, row, begun)
 	w.shared(at, timer, started.target(), begun)
+	delete(w.dropped, timer)
 	before, on := w.running[timer]
 	if !started.start.Deferred {
 		w.replaced[timer] = nil
@@ -1295,8 +1315,15 @@ func (w *writing) starts(at int, timer ymxs.Timer, started effect, row ymxs.Row,
 	if on {
 		w.collided(timer, before)
 	}
-	w.running[timer] = &running{effect: started, from: at,
+	runs := &running{effect: started, from: at,
 		until: w.until(at, started, true), begun: begun, first: -1, last: -1}
+	// Without timerReset the first tick comes at the end of the period before,
+	// so the source can end after the estimate, as with a change.
+	if on && !started.start.Change.TimerReset && w.places != nil {
+		runs.changed = true
+		runs.until = math.MaxInt32
+	}
+	w.running[timer] = runs
 }
 
 // frame checks rule 4: before copy from frame starts on a register, a row
@@ -1409,6 +1436,11 @@ func (w *writing) silent(at int, row ymxs.Row) {
 	}
 	for _, pending := range w.pending {
 		w.unknown(pending.target())
+	}
+	for _, dropped := range w.dropped {
+		for _, one := range dropped {
+			w.unknown(one.target())
+		}
 	}
 	// The last row of a tune that plays once is exempt too.
 	if _, repeats := w.tune.Table.Repeat(); exempt ||

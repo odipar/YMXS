@@ -125,10 +125,17 @@ Some values stay, and the check can still report them.
 
 - The filter changes rows and leaves effects as they are (rule 5(d)).
 - The last value of a silence stays where an effect runs on the period
-  after it. It also stays before the repeat row, where the first pass
-  reaches that row with another period than the later ones.
+  after it. With copy from frame it stays also where the next row sets the
+  period, because the first tick comes after that row (SPEC.md 3.8.3). It
+  also stays before the repeat row, where the first pass reaches that row
+  with another period than the later ones.
 - An effect with a `Change` counts as heard up to its `Stop` or the next
-  start, because its end can come after the estimate (SPEC.md 6.4).
+  start, because its end can come after the estimate (SPEC.md 6.4). So does
+  an effect that starts without `timerReset` where no `Stop` ended the
+  effect before it.
+- A deferred start that another one replaces can have begun before that
+  row. Both of them, and the effect before them, count as heard up to the
+  `Stop` or the next start that is not deferred.
 
 ---
 

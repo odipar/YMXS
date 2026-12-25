@@ -16,6 +16,7 @@ const (
 	keeps  place = iota // the row keeps its value, and can set an earlier one
 	leaves              // rule 5 counts the row: it leaves the period out
 	uses                // an effect runs on the period, or waits to start on it
+	copies              // as uses, with copy from frame
 	ends                // the last row of a tune that plays once, in a silence
 )
 
@@ -63,6 +64,8 @@ func places(tune ymxs.Tune) [][4]place {
 			one := &first[repeat+at][period]
 			switch {
 			case *one == second[period]:
+			case *one == copies || second[period] == copies:
+				*one = copies
 			case *one == uses || second[period] == uses:
 				*one = uses
 			default:
@@ -85,6 +88,9 @@ func (w *writing) placed(at int, row ymxs.Row) {
 		switch {
 		case w.used(at, periods[period]):
 			out[period] = uses
+			if w.copied(at, periods[period]) {
+				out[period] = copies
+			}
 		case silent&of != of || at == 0 || w.repeats(at) ||
 			period != noise && row.Syncs[ymxs.Voice(period)]:
 			out[period] = keeps
@@ -100,23 +106,40 @@ func (w *writing) placed(at int, row ymxs.Row) {
 // used reports whether an effect runs on one of the registers, or waits to
 // start on it.
 func (w *writing) used(at int, registers []ymxs.Register) bool {
+	return slices.ContainsFunc(w.effects(at), func(one effect) bool {
+		return one.writes(registers)
+	})
+}
+
+// copied reports whether copy from frame runs on one of the registers, or
+// waits to start on it. The value of the row then comes at the first tick
+// (SPEC.md 3.8.3).
+func (w *writing) copied(at int, registers []ymxs.Register) bool {
+	return slices.ContainsFunc(w.effects(at), func(one effect) bool {
+		return one.copies() && one.writes(registers)
+	})
+}
+
+// effects returns the effects that run in this row or wait to start, and the
+// pending starts that a later one replaced.
+func (w *writing) effects(at int) []effect {
+	var out []effect
 	for _, timer := range ymxs.Timers {
-		var targets []ymxs.Target
 		if runs, on := w.runs(timer, at); on {
-			targets = append(targets, runs.target())
+			out = append(out, runs.effect)
 		}
-		if pending, on := w.pending[timer]; on {
-			targets = append(targets, pending.target())
+		if waits, on := w.pending[timer]; on {
+			out = append(out, waits)
 		}
-		for _, target := range targets {
-			for _, register := range written(target) {
-				if has(registers, register) {
-					return true
-				}
-			}
-		}
+		out = append(out, w.dropped[timer]...)
 	}
-	return false
+	return out
+}
+
+// writes reports whether the target of the effect has one of the registers.
+func (e effect) writes(registers []ymxs.Register) bool {
+	return slices.ContainsFunc(written(e.target()),
+		func(register ymxs.Register) bool { return has(registers, register) })
 }
 
 // unheard is the rows of the new tune, and what each row does with each
@@ -141,9 +164,11 @@ type known struct {
 // itself. Where the chip still has the value from before the silence, that row
 // leaves it out too.
 //
-// In two cases that row cannot set the value, and the last silent row that
-// sets the register keeps it: an effect runs on the period from there, or that
-// row is the repeat row and the value is not the same in each pass.
+// In three cases that row cannot set the value, and the last silent row that
+// sets the register keeps it: an effect runs on the period from there, copy
+// from frame runs there, so that the value of the row comes at the first tick
+// (SPEC.md 3.8.3), or that row is the repeat row and the value is not the same
+// in each pass.
 func (u *unheard) leave(period int, register ymxs.Register) {
 	before, after := known{}, u.after(period, register, len(u.rows))
 	if u.repeat != ymxs.None {
@@ -170,7 +195,7 @@ func (u *unheard) leave(period int, register ymxs.Register) {
 		if value, sets := u.rows[at].Registers[register]; sets {
 			chip = known{value, true}
 		}
-		if place == uses {
+		if place == uses || place == copies {
 			chip = known{}
 		}
 	}
@@ -194,7 +219,7 @@ func (u *unheard) silence(silent []int, period int, register ymxs.Register, chip
 	switch {
 	case sets && every && free && chip == known{value, true}:
 		silent = append(silent, to)
-	case sets, chip == last, u.places[to][period] == ends:
+	case sets && u.places[to][period] != copies, chip == last, u.places[to][period] == ends:
 	case free && (every || other == last):
 		u.change(to)[register] = last.value
 	default:
@@ -209,7 +234,10 @@ func (u *unheard) silence(silent []int, period int, register ymxs.Register, chip
 // after returns the value of the register after the rows before end, in the
 // first pass.
 func (u *unheard) after(period int, register ymxs.Register, end int) known {
-	for at := end - 1; at >= 0 && u.places[at][period] != uses; at-- {
+	for at := end - 1; at >= 0; at-- {
+		if place := u.places[at][period]; place == uses || place == copies {
+			break
+		}
 		if value, sets := u.rows[at].Registers[register]; sets {
 			return known{value, true}
 		}

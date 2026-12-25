@@ -991,7 +991,9 @@ public final class Check {
             Place[] first = places.get(repeat + at - rows.size());
             Place[] second = places.get(at);
             for (int period = 0; period < first.length; period++) {
-                if (first[period] == Place.USES || second[period] == Place.USES) {
+                if (first[period] == Place.COPIES || second[period] == Place.COPIES) {
+                    first[period] = Place.COPIES;
+                } else if (first[period] == Place.USES || second[period] == Place.USES) {
                     first[period] = Place.USES;
                 } else if (first[period] != second[period]) {
                     first[period] = Place.KEEPS;
@@ -1009,6 +1011,12 @@ public final class Check {
         /** Whether the source of the effect is copy from frame. */
         boolean copies() {
             return start.source() == Tunes.FRAME;
+        }
+
+        /** Whether both effects write the same registers, and both or neither
+         *  of them by copy from frame. */
+        boolean writesAs(Effect other) {
+            return target.equals(other.target) && copies() == other.copies();
         }
     }
 
@@ -1109,6 +1117,11 @@ public final class Check {
         private final List<String> said = new ArrayList<>();
         private final Map<Timer, Running> running = new EnumMap<>(Timer.class);
         private final Map<Timer, Effect> pending = new EnumMap<>(Timer.class);
+        /** For {@link Unheard}: the pending starts that a later one replaced.
+         *  Each can have begun before that row, since the end before it is an
+         *  estimate. One is enough for each target, and one with copy from
+         *  frame. */
+        private final Map<Timer, List<Effect>> dropped = new EnumMap<>(Timer.class);
         private final Map<Timer, Kept> kept = new EnumMap<>(Timer.class);
         // the registers set so far, for rule 4
         private final Set<Register> set = EnumSet.noneOf(Register.class);
@@ -1190,6 +1203,16 @@ public final class Check {
                     if (start.deferred() && runs != null) {
                         // the running effect now plays to its end once, and
                         // then the start begins
+                        Effect before = pending.get(timer);
+                        if (before != null && places != null) {
+                            List<Effect> effects = dropped.computeIfAbsent(timer,
+                                    key -> new ArrayList<>());
+                            if (effects.stream().noneMatch(before::writesAs)) {
+                                effects.add(before);
+                            }
+                            runs.changed = true;
+                            runs.until = Integer.MAX_VALUE;
+                        }
                         if (!runs.changed) {
                             runs.until = Math.min(runs.until, until(at, runs.effect, false));
                         }
@@ -1212,6 +1235,7 @@ public final class Check {
                 case Stop ignored -> {
                     pending.remove(timer);
                     replaced.remove(timer);
+                    dropped.remove(timer);
                     Running runs = running.remove(timer);
                     // Rule 3: a stop where no source ran on this timer is
                     // reported. Two stops are allowed: one of a source that
@@ -1235,6 +1259,7 @@ public final class Check {
             for (Timer timer : Tunes.restores(row)) {
                 pending.remove(timer);
                 replaced.remove(timer);
+                dropped.remove(timer);
                 Running runs = running.remove(timer);
                 if (runs != null) {
                     collided(timer, runs);
@@ -1247,6 +1272,7 @@ public final class Check {
         private void starts(int at, Timer timer, Effect effect, Row row, boolean begun) {
             frame(at, timer, effect, row, begun);
             shared(at, timer, effect.target(), begun);
+            dropped.remove(timer);
             Running before = running.get(timer);
             if (!effect.start().deferred()) {
                 replaced.remove(timer);
@@ -1257,7 +1283,15 @@ public final class Check {
             if (before != null) {
                 collided(timer, before);
             }
-            running.put(timer, new Running(effect, at, until(at, effect, true), begun));
+            Running runs = new Running(effect, at, until(at, effect, true), begun);
+            // Without timerReset the first tick comes at the end of the period
+            // before, so the source can end after the estimate, as with a
+            // change.
+            if (before != null && !effect.start().change().timerReset() && places != null) {
+                runs.changed = true;
+                runs.until = Integer.MAX_VALUE;
+            }
+            running.put(timer, runs);
         }
 
         /** Whether this is the repeat row. A writer stops every effect there,
@@ -1428,6 +1462,11 @@ public final class Check {
             for (Effect effect : pending.values()) {
                 silences.keySet().removeAll(written(effect.target()));
             }
+            for (List<Effect> effects : dropped.values()) {
+                for (Effect effect : effects) {
+                    silences.keySet().removeAll(written(effect.target()));
+                }
+            }
             // The last row of a tune that plays once is exempt too.
             if (exempt || tune.table().repeat().isEmpty()
                     && at == tune.table().rows().size() - 1) {
@@ -1458,7 +1497,7 @@ public final class Check {
             for (int period = 0; period < out.length; period++) {
                 int inputs = INPUTS[period];
                 if (used(at, PERIODS.get(period))) {
-                    out[period] = Place.USES;
+                    out[period] = copied(at, PERIODS.get(period)) ? Place.COPIES : Place.USES;
                 } else if ((silent & inputs) != inputs || at == 0 || repeats(at)
                         || period != NOISE && row.syncs().contains(Voice.values()[period])) {
                     out[period] = Place.KEEPS;
@@ -1475,16 +1514,30 @@ public final class Check {
         /** Whether an effect runs on one of the registers, or waits to start
          *  on it. */
         private boolean used(int at, List<Register> registers) {
+            return effects(at).stream().anyMatch(
+                    one -> !Collections.disjoint(written(one.target()), registers));
+        }
+
+        /** Whether copy from frame runs on one of the registers, or waits to
+         *  start on it. The value of the row then comes at the first tick
+         *  (SPEC.md 3.8.3). */
+        private boolean copied(int at, List<Register> registers) {
+            return effects(at).stream().anyMatch(one -> one.copies()
+                    && !Collections.disjoint(written(one.target()), registers));
+        }
+
+        /** The effects that run in this row or wait to start, and the pending
+         *  starts that a later one replaced. */
+        private List<Effect> effects(int at) {
+            List<Effect> out = new ArrayList<>(pending.values());
             for (Timer timer : Timer.values()) {
                 Running runs = runs(timer, at);
-                Effect waits = pending.get(timer);
-                if (runs != null && !Collections.disjoint(written(runs.target()), registers)
-                        || waits != null
-                        && !Collections.disjoint(written(waits.target()), registers)) {
-                    return true;
+                if (runs != null) {
+                    out.add(runs.effect);
                 }
             }
-            return false;
+            dropped.values().forEach(out::addAll);
+            return out;
         }
 
         /** The inputs of the mixer that this value silences: the bits of R7,

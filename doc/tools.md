@@ -509,6 +509,7 @@ Default exit is 1. Field cases use `example.json` with `ymxs-check`
 | CSV input | Check |
 |---|---|
 | `###,,` or `a,` with CRLF | LINE excludes CR |
+| `example.csv` with `;` in place of `,`, also with `;;;;` after the first heading | Error about the separator (csv.md 2.3) |
 | `value` = `x`, empty or 2147483648 | Whole-number error |
 | Start with `timerReset` = `x` or `placeReset` = 0, change with `timerReset` = `yes` | Only 1 or empty allowed |
 | `repeat` = `x` before `value` = `y` | Report the first bad cell |

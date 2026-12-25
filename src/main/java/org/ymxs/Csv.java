@@ -328,6 +328,13 @@ public final class Csv {
      *      csv.md, or a tune in it has an error */
     public static Multi read(String text) {
         List<Block> sections = sections(Text.unmarked(text));
+        // Excel separates the cells with the list separator of the system, a
+        // semicolon in many regions. The heading then ends with semicolons
+        // too (csv.md 2.3)
+        if (!sections.isEmpty() && sections.get(0).name().startsWith("multi")
+                && sections.get(0).columns().get(0).indexOf(';') >= 0) {
+            throw new IllegalArgumentException("the separator is \";\", and this reads \",\"");
+        }
         if (sections.isEmpty() || !sections.get(0).name().equals("multi")) {
             throw new IllegalArgumentException("the first table is not \"" + TABLE
                     + "multi\"");

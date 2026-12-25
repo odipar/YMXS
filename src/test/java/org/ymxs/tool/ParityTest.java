@@ -2280,7 +2280,9 @@ final class ParityTest {
     /** A CSV file as a spreadsheet saves it (csv.md 1.2 to 2.1). It has a
      *  source without a name that plays once, so that its row has only
      *  commas. The output is the same as for the file before it was saved.
-     *  Two errors in such a file follow. */
+     *  The errors are a heading of only commas, a line before the first
+     *  heading, and semicolons in place of the commas (2.3), also after the
+     *  first heading. */
     @Test
     void aFileASpreadsheetSavedReadsTheSameInBothTrees() throws Exception {
         String csv = new String(file("doc/tunes/example.csv"), StandardCharsets.UTF_8);
@@ -2296,6 +2298,11 @@ final class ParityTest {
                 "a table with no name: ###,,");
         wrongInBothTrees("ymxs-csv-to-json", "a,\r\n".getBytes(StandardCharsets.UTF_8), 1,
                 "a row before any table opens: a,");
+        String semicolons = csv.replace(',', ';');
+        for (String one : List.of(semicolons, semicolons.replaceFirst("\n", ";;;;\r\n"))) {
+            wrongInBothTrees(new Wrong("ymxs-csv-to-json", one,
+                    "the separator is \";\", and this reads \",\""));
+        }
     }
 
     /** The file with a byte order mark before it. */

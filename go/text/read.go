@@ -46,9 +46,10 @@ func Decoded(file []byte) (string, error) {
 // another in one stream.
 func ReadAll(said string) ([]ymxs.Multi, error) {
 	var out []ymxs.Multi
-	decoder := json.NewDecoder(strings.NewReader(Unmarked(said)))
-	decoder.UseNumber()
+	rest := Unmarked(said)
 	for {
+		decoder := json.NewDecoder(strings.NewReader(rest))
+		decoder.UseNumber()
 		tree, err := parse(decoder)
 		if err == io.EOF {
 			break
@@ -60,6 +61,8 @@ func ReadAll(said string) ([]ymxs.Multi, error) {
 			return nil, err
 		}
 		out = append(out, multi)
+		// the next file can begin with a byte order mark too
+		rest = Unmarked(strings.TrimLeft(rest[decoder.InputOffset():], " \t\r\n"))
 	}
 	return out, nil
 }
@@ -88,6 +91,10 @@ func (m *members) get(key string) (any, bool) {
 	return value, set
 }
 
+// Deepest is the most arrays and objects that a value can be in, itself
+// included (json.md 1.3).
+const Deepest = 1000
+
 // parse reads the next JSON value: an object as members, an array as []any,
 // and a number as json.Number, which keeps it as it is written. It returns
 // io.EOF at the end of the text.
@@ -96,14 +103,18 @@ func parse(decoder *json.Decoder) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return value(decoder, token)
+	return value(decoder, token, 1)
 }
 
-// value returns the value that begins with the token.
-func value(decoder *json.Decoder, token json.Token) (any, error) {
+// value returns the value that begins with the token. depth is the number of
+// arrays and objects that it is in, itself included.
+func value(decoder *json.Decoder, token json.Token, depth int) (any, error) {
 	delim, ok := token.(json.Delim)
 	if !ok {
 		return token, nil
+	}
+	if depth > Deepest {
+		return nil, fmt.Errorf("a nesting depth above %d", Deepest)
 	}
 	switch delim {
 	case '{':
@@ -121,7 +132,7 @@ func value(decoder *json.Decoder, token json.Token) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			member, err := value(decoder, next)
+			member, err := value(decoder, next, depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -141,7 +152,7 @@ func value(decoder *json.Decoder, token json.Token) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			element, err := value(decoder, next)
+			element, err := value(decoder, next, depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -173,7 +184,10 @@ func multiOf(tree any) (ymxs.Multi, error) {
 		return ymxs.Multi{}, err
 	}
 	if format != Format {
-		return ymxs.Multi{}, fmt.Errorf("a tree of %s, and this reads %s", format, Format)
+		// escaped as in 9.7, so that the message is one line
+		shown := quoted(format)
+		return ymxs.Multi{}, fmt.Errorf("a tree of %s, and this reads %s",
+			shown[1:len(shown)-1], Format)
 	}
 	version, err := number(at, "version")
 	if err != nil {

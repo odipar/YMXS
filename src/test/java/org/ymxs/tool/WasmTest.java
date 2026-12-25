@@ -152,6 +152,12 @@ final class WasmTest {
             assertEquals(0, help.exit());
             assertArrayEquals(Help.text(tool), help.out());
         }
+        // 1,001 levels are an error (json.md 1.3), and 20,000 once ended the
+        // module with a RangeError
+        for (int arrays : new int[] {1000, 20_000}) {
+            assertEquals(1, both("ymxs-check", ("{\"note\": " + "[".repeat(arrays)
+                    + "]".repeat(arrays) + "}").getBytes(StandardCharsets.US_ASCII)).exit());
+        }
     }
 
     /** A first argument that is not the name of a tool is an error, and the

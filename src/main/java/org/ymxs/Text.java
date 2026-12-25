@@ -1,6 +1,9 @@
 package org.ymxs;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
@@ -21,7 +24,13 @@ import org.ymxs.YMXS.Multi;
  */
 public final class Text {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(
+    /** The most arrays and objects that a value can be in, itself included
+     *  (json.md 1.3). */
+    private static final int DEEPEST = 1000;
+
+    private static final ObjectMapper MAPPER = new ObjectMapper(JsonFactory.builder()
+            .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(DEEPEST)
+                    .build()).build()).registerModule(
             new SimpleModule().addDeserializer(JsonNode.class, new Written.Reader()));
 
     private static final ObjectWriter WRITER = MAPPER.writer(new Layout());
@@ -76,14 +85,23 @@ public final class Text {
      */
     public static java.util.List<Multi> readAll(String text) {
         java.util.List<Multi> out = new java.util.ArrayList<>();
-        try (com.fasterxml.jackson.databind.MappingIterator<com.fasterxml.jackson.databind
-                .JsonNode> trees = MAPPER.readerFor(
-                        com.fasterxml.jackson.databind.JsonNode.class)
-                        .readValues(unmarked(text))) {
-            // hasNextValue and nextValue throw the error of the parser
-            // itself, and hasNext and next wrap it in another
-            while (trees.hasNextValue()) {
-                out.add(Json.multi(trees.nextValue()));
+        // Each file is read by a new parser, since it can begin with a byte
+        // order mark. readValues of the library would read the elements of
+        // an array at the root as separate files.
+        String rest = unmarked(text);
+        try {
+            while (!rest.isEmpty()) {
+                try (JsonParser parser = MAPPER.createParser(rest)) {
+                    if (parser.nextToken() == null) {
+                        break;
+                    }
+                    out.add(Json.multi(MAPPER.<JsonNode>readTree(parser)));
+                    int end = (int) parser.currentLocation().getCharOffset();
+                    while (end < rest.length() && " \t\r\n".indexOf(rest.charAt(end)) >= 0) {
+                        end++;
+                    }
+                    rest = unmarked(rest.substring(end));
+                }
             }
         } catch (java.io.IOException wrong) {
             throw new IllegalArgumentException("this is not JSON: " + wrong.getMessage(),

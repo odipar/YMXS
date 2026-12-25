@@ -270,10 +270,12 @@ error, and so is a CR in the comments. It is reported before any warning.
 ## 8. ymxs-merge
 
 **8.1** `ymxs-merge` reads JSON multis one after another, with or without
-whitespace between them, and checks each as `ymxs-check` does. It stops at
-the first with an error. Where the text is not JSON, the Java tool adds a
-line with the position, from ` at [Source: ` to `; line: L, column: C]`
-(11.5). `ymxs-check` leaves that line out.
+whitespace between them, and checks each as `ymxs-check` does. Each multi
+can start with a byte order mark (json.md 1.3). The tool stops at the
+first with an error. Where the text is not JSON, the Java tool adds a line
+with the position, from ` at [Source: ` to `; line: L, column: C]` (11.5).
+L and C count from the start of the JSON value with the error.
+`ymxs-check` leaves that line out.
 
 **8.2** The output is one JSON multi, with the tunes in the order of the
 input.
@@ -490,6 +492,10 @@ Default exit is 1. Field cases use `example.json` with `ymxs-check`
 |---|---|
 | `not a file of any of these` | All five tools fail. Compare only output bytes and exit codes. |
 | Merge JSON followed by `xyz` | Empty output, prefix `this is not JSON: ` |
+| Merge an array with one multi, alone or before another multi | `format is null, and this form requires a text` |
+| Merge a multi that starts with a byte order mark, after another one | The same output |
+| Arrays 1,000 and 1,001 levels deep, the root included | The first is read. For the second only the prefix `this is not JSON: ` is compared |
+| `format` with a line feed | `a tree of one\ntwo, and this reads ymxs`, on one line |
 | Either form, version 3 | Reject multi-value rows and targets above 13. |
 | Either form, version 4 | `target 30, and version 4 reaches 0 to 24` |
 | Title with the byte E9 alone | `this is not UTF-8: line L has the byte E9` from the four tools that read text |
@@ -558,7 +564,7 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 
 </details>
 
-**11.5 Where do the two differ?** In two places, both in reading JSON.
+**11.5 Where do the two differ?** In three places, all in reading JSON.
 
 - **Invalid JSON.** After `this is not JSON: ` comes the message of the
   JSON parser, which is another one in each language. For `ymxs-merge`
@@ -567,6 +573,8 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
   surrogate and writes it as `?`. Go reads U+FFFD. The difference shows on
   standard error, and in the output of `ymxs-json-to-csv` and
   `ymxs-merge`.
+- **Long tokens.** Java reads a number of at most 1,000 digits, a key of
+  50,000 characters and a text of 20,000,000. Go reads longer ones.
 
 **11.6 Full suite.** `bin/suite [maven argument ...]` runs every test. It
 needs Go and Node on the path, and exits with 2 without them. It writes

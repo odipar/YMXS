@@ -35,7 +35,9 @@ the structure as a file, and a *player* reads only the structure. The
 **1.3** A file is UTF-8, and other bytes are an error (8.1). A reader
 skips one byte order mark (U+FEFF) at the beginning. It reads the first
 JSON value (RFC 8259), an object (2), and leaves any text after it unread.
-Note: `ymxs-merge` reads several values (tools.md 8).
+Arrays and objects can be 1,000 levels deep, the root included. A deeper
+file is an error, as invalid JSON (8.1). Note: `ymxs-merge` reads several
+values (tools.md 8).
 
 **1.4** *Text* is a JSON string. A *whole number* is a JSON number of
 digits, with an optional `-` before them, from -2,147,483,648 to

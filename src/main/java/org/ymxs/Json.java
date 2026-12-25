@@ -470,8 +470,10 @@ public final class Json {
     public static Multi multi(JsonNode tree) {
         String format = text(tree, "format");
         if (!format.equals(FORMAT)) {
-            throw new IllegalArgumentException("a tree of " + format + ", and this reads "
-                    + FORMAT);
+            // escaped as in 9.7, so that the message is one line
+            String shown = tree.get("format").toString();
+            throw new IllegalArgumentException("a tree of "
+                    + shown.substring(1, shown.length() - 1) + ", and this reads " + FORMAT);
         }
         int version = number(tree, "version");
         if (version < OLDEST || version > VERSION) {

@@ -1985,6 +1985,15 @@ final class ParityTest {
             assertTrue(one.said().startsWith("ymxs-merge: this is not JSON: "), one.said());
         }
 
+        // 1,000 arrays in the root object are 1,001 levels (json.md 1.3)
+        both("ymxs-check", noted(json, 999));
+        for (Ran one : List.of(ran(Path.of("bin"), "ymxs-check", noted(json, 1000)),
+                ran(built(), "ymxs-check", noted(json, 1000)))) {
+            assertEquals(1, one.exit(), one.said());
+            assertEquals(0, one.out().length, "ymxs-check leaves standard output empty");
+            assertTrue(one.said().startsWith("ymxs-check: this is not JSON: "), one.said());
+        }
+
         byte[] dump = new byte[4 + 14];
         System.arraycopy("YM3!".getBytes(StandardCharsets.US_ASCII), 0, dump, 0, 4);
         both("ym-to-ymxs", stored(dump, dump.length));
@@ -1995,6 +2004,34 @@ final class ParityTest {
             wrongInBothTrees("ym-to-ymxs", file("src/test/resources/packed.ym"), 2,
                     row + " is not a row number", row);
         }
+    }
+
+    /** The tune with a key {@code note}, which readers skip (json.md 2.2),
+     *  whose value is {@code arrays} arrays, each in the one before. */
+    private static byte[] noted(String json, int arrays) {
+        return ("{\"note\": " + "[".repeat(arrays) + "]".repeat(arrays) + ","
+                + json.substring(1)).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * ymxs-merge reads each multi of a stream by itself. An array at the root
+     * is an error (json.md 8.2), also with a multi after it, and a byte order
+     * mark can start each multi (tools.md 8.1).
+     */
+    @Test
+    void eachMultiOfAStreamIsReadByItselfInBothTrees() throws Exception {
+        String json = Files.readString(Path.of("doc/tunes/example.json"));
+        String circus = Files.readString(Path.of("doc/tunes/circus.json"));
+        String line = "format is null, and this form requires a text";
+        wrongInBothTrees(new Wrong("ymxs-merge", "[" + json + "]", line));
+        wrongInBothTrees(new Wrong("ymxs-merge", "[" + json + "]" + circus, line));
+        byte[] plain = both("ymxs-merge", (circus + json).getBytes(StandardCharsets.UTF_8));
+        for (String between : List.of("\uFEFF", "\n\uFEFF", "\uFEFF\n")) {
+            assertArrayEquals(plain, both("ymxs-merge", (circus.strip() + between + json)
+                    .getBytes(StandardCharsets.UTF_8)));
+        }
+        wrongInBothTrees(new Wrong("ymxs-check", "{\"format\": \"one\\ntwo\"}",
+                "a tree of one\\ntwo, and this reads ymxs"));
     }
 
     /** A tune of six rows in version 15 that has a run in every kind of

@@ -583,7 +583,8 @@ of Go or Node.
 target, `dist/release/ymxs-tools-<target>-v<version>.zip`. Six targets
 have the five Go executables (`.exe` on Windows): `win-x64`, `win-arm64`,
 `osx-x64`, `osx-arm64`, `linux-x64` and `linux-arm64`. The seventh,
-`wasm`, has the module and the files of `wasm/` (13).
+`wasm`, has the module and the files of `wasm/` (13). Each archive also
+has the licence, `LICENSE.txt`.
 
 **12.2** Without an argument the version is the first `<version>` in
 `pom.xml`.

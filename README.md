@@ -149,10 +149,10 @@ Which files a release reads is under
 ## License
 
 You may implement [SPEC.md](doc/SPEC.md) independently or use the
-structure, tools and tests in `src/` and `go/` on any platform, including
-in commercial releases. In both cases, acknowledge YMXS in your
+structure, tools and tests in `src/`, `go/` and `wasm/` on any platform,
+including in commercial releases. In both cases, acknowledge YMXS in your
 documentation (condition 2). See [LICENSE](LICENSE) for the full terms and
-the LHA depacker notices.
+the notices of the LHA depacker and the Go runtime.
 
 ## Attribution
 

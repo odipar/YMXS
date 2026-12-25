@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the packages of a release (doc/tools.md 12): the five tools for each
-# of six platforms, and the WebAssembly module with the scripts of wasm/.
+# of six platforms, and the WebAssembly module with the scripts of wasm/. Each
+# package has the LICENSE, with the notices of the code in the tools.
 #
 #   release/publish.sh [version]      # all seven
 #   TARGETS="linux-x64" release/publish.sh
@@ -34,6 +35,7 @@ for target in $TARGETS; do
         rm -rf "$OUT/wasm"
         mkdir -p "$OUT/wasm"
         cp wasm/* "$OUT/wasm/"
+        cp LICENSE "$OUT/wasm/LICENSE.txt"
         (cd go && GOOS=wasip1 GOARCH=wasm \
             go build -ldflags="-s -w" -o "$OUT/wasm/ymxs.wasm" ./wasm)
         zip="ymxs-tools-wasm-v$VERSION.zip"
@@ -57,6 +59,7 @@ for target in $TARGETS; do
     # tool.
     rm -rf "$OUT/$target"
     mkdir -p "$OUT/$target"
+    cp LICENSE "$OUT/$target/LICENSE.txt"
     for tool in $TOOLS; do
         # CGO_ENABLED=0 makes a static program, which can be built for another
         # platform. -s -w leave out the symbols and debug tables.

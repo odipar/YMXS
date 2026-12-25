@@ -153,7 +153,10 @@ public final class Dump {
                 at += frames;
             }
         }
-        long loopFrame = trailing > 0 ? u32() : 0;
+        long loopFrame = 0;
+        if (trailing > 0) {   // least significant byte first (ym.md 1.1)
+            loopFrame = Integer.toUnsignedLong(Integer.reverseBytes((int) u32()));
+        }
         return new Song(format, frames, YM3_HZ, loopFrame, 1, new byte[0][], "", "", "",
                 registers);   // bit 0: stored by register
     }

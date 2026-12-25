@@ -73,6 +73,7 @@ has changed since.
 | An `-lh5-` archive that ends before its unpacked size | Through 0.17.0 | Zero bytes after the end, exit 0 | Exit 1 with a line |
 | A dump with a silent tone or silent noise, as most cases have | Through 0.18.0 | Rows that set its period | Rows without it (ym.md 6.6) |
 | A YM5 or YM6 dump with samples of linear sound | Through 0.19.1 | The high four bits of each byte as its level | The nearest level (ym.md 2.2) |
+| A YM3b dump with a loop frame above 0 | Through 0.19.1 | Repeat at row 0, and a remark with a wrong loop frame | Repeat at the loop frame (ym.md 2.6) |
 
 **6. Maintenance.** `cases_test.go` builds each input from its fields and
 compares it with the file. Where an input or output file is missing, the

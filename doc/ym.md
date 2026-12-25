@@ -19,7 +19,8 @@ line has [the count of each](#9-the-three-figures-of-the-progress-line).
 
 **1.1** A *dump* has F frames. Its first four bytes are the name of the
 format. A field of several bytes has its most significant byte first,
-except in the header of an archive (2.5).
+except in the header of an archive (2.5) and in the loop frame of YM3b
+(2.6).
 
 | Format | Before the frames | Registers per frame |
 |---|---|---|
@@ -112,9 +113,9 @@ header. Two methods are supported.
 
 **2.6 YM3** has only registers. After the four bytes of the format, F
 bytes are for R0, F for R1, and so on up to R13, each in frame order. A
-`YM3b` dump has the loop frame L in its last 4 bytes. F is the number of
-bytes between them divided by 14. A remainder or an F of 0 is an error
-(3).
+`YM3b` dump has the loop frame L in its last 4 bytes, least significant
+byte first. F is the number of bytes between them divided by 14. A
+remainder or an F of 0 is an error (3).
 
 The name and the author are empty, D is 0 and H is 50. For `YM3!` L is 0.
 Both slots are off, since R14 and R15 are 0 (4.2).

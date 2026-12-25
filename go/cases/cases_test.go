@@ -93,7 +93,8 @@ func slot(frame *[16]byte, number, kind, voice, count, data int) {
 }
 
 // ym3 returns a YM3 dump: the format, the values of each of the fourteen
-// registers in turn, and for YM3b the loop frame (doc/ym.md 2.6).
+// registers in turn, and for YM3b the loop frame, least significant byte first
+// (doc/ym.md 2.6).
 func ym3(format string, count int, loop uint32) []byte {
 	out := []byte(format)
 	for r := range 14 {
@@ -102,7 +103,7 @@ func ym3(format string, count int, loop uint32) []byte {
 		}
 	}
 	if format == "YM3b" {
-		out = binary.BigEndian.AppendUint32(out, loop)
+		out = binary.LittleEndian.AppendUint32(out, loop)
 	}
 	return out
 }

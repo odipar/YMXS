@@ -10,6 +10,7 @@
 package ym
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"strings"
@@ -202,12 +203,8 @@ func (d *dump) ym3(format string) (Song, error) {
 		}
 	}
 	loopFrame := int64(0)
-	if trailing > 0 {
-		one, err := d.u32()
-		if err != nil {
-			return Song{}, err
-		}
-		loopFrame = one
+	if trailing > 0 { // least significant byte first (ym.md 1.1)
+		loopFrame = int64(binary.LittleEndian.Uint32(d.data[d.at:]))
 	}
 	return Song{Format: format, Frames: frames, PlayerHz: ym3Hz, LoopFrame: loopFrame,
 		Attribute: 1, Drums: [][]byte{}, Values: values}, nil // bit 0: stored by register

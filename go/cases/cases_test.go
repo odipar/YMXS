@@ -119,13 +119,22 @@ func declaring(dump []byte, unpacked uint32) []byte {
 }
 
 // member returns an LHA archive of level 0 with the packed data in it, and
-// this method and unpacked size in its header.
+// this method and unpacked size in its header. The CRC-16 in the header is
+// that of the packed data, so it is right where the data is not compressed.
 func member(method string, dump []byte, unpacked uint32) []byte {
+	crc := uint16(0)
+	for _, one := range dump {
+		crc ^= uint16(one)
+		for range 8 {
+			low := crc & 1
+			crc = crc>>1 ^ low*0xA001
+		}
+	}
 	header := []byte(method)
 	header = binary.LittleEndian.AppendUint32(header, uint32(len(dump)))
 	header = binary.LittleEndian.AppendUint32(header, unpacked)
 	header = append(header, 0, 0, 0, 0, 0x20, 0, 4)
-	header = append(header, "a.ym\x00\x00"...)
+	header = binary.LittleEndian.AppendUint16(append(header, "a.ym"...), crc)
 	return append(append([]byte{byte(len(header)), sum(header)}, header...), dump...)
 }
 
@@ -303,6 +312,14 @@ func inputs(t *testing.T) map[string][]byte {
 		"lh1.ym":             with(archive, 1, archive[1]+1, '-', 'l', 'h', '1'),
 		"lh0-level-1.ym":     with(archive, 20, 1),
 		"lh0-text.ym":        stored([]byte("not a dump")),
+		// one bit of the packed data is another one
+		"lh5-wrong-crc.ym": with(packed, 101, packed[101]^1),
+		// the packed data ends after 20 bytes, in a code table
+		"lh5-cut-table.ym": with(with(packed[:int(packed[0])+2+20], 7, 20, 0, 0, 0), 1,
+			sum(with(packed[2:int(packed[0])+2], 5, 20, 0, 0, 0))),
+		"lh-method.ym": member("-lh\xe9-", nil, 0),
+		// 1,000,000 Hz, the clock of a CPC
+		"ym6-clock.ym": with(six, 22, 0x00, 0x0F, 0x42, 0x40),
 		// a block of 0 codes whose code lengths are all 0
 		"lh5-no-codes.ym": member("-lh5-", []byte{0, 0, 0, 0, 0x1F, 0xD0, 0}, 1000),
 		"lh5-most.ym":     member("-lh5-", []byte{0, 0, 0, 0, 0x1F, 0xD0, 0}, 1<<31-1),

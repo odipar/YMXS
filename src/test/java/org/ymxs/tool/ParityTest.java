@@ -1947,7 +1947,15 @@ final class ParityTest {
         // the time, the attribute, level 0, and the length of the name
         header.writeBytes(new byte[] {0, 0, 0, 0, 0x20, 0, 4});
         header.writeBytes("a.ym".getBytes(StandardCharsets.US_ASCII));
-        header.writeBytes(new byte[] {0, 0});
+        int crc = 0;
+        for (byte one : dump) {
+            crc ^= one & 0xFF;
+            for (int bit = 0; bit < 8; bit++) {
+                crc = crc >> 1 ^ (crc & 1) * 0xA001;
+            }
+        }
+        header.write(crc);
+        header.write(crc >> 8);
         byte[] said = header.toByteArray();
         int sum = 0;
         for (byte one : said) {

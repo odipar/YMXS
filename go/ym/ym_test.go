@@ -2,6 +2,7 @@ package ym_test
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -52,6 +53,16 @@ func TestABlockOfNoCodesIsAnErrorOfTheArchive(t *testing.T) {
 	clear(packed[len(packed)-42:])
 	if _, err := ym.Unpack(packed); err == nil || err.Error() != "LHA code table is damaged" {
 		t.Errorf("the archive unpacks with the error %v", err)
+	}
+}
+
+// Each error of Read is an Unreadable, also that of a string without an end.
+func TestAStringWithoutAnEndIsUnreadable(t *testing.T) {
+	dump := ym5(make([][16]byte, 1))
+	_, err := ym.Read(dump[:36]) // the header, and two bytes of the name
+	var no *ym.Unreadable
+	if !errors.As(err, &no) || no.Said != "a header string with no zero after it" {
+		t.Errorf("the error is %v", err)
 	}
 }
 

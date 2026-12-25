@@ -21,6 +21,7 @@ public final class Dump {
      *
      *  @param format YM3!, YM3b, YM5! or YM6!
      *  @param frames the number of frames
+     *  @param clock the master clock of the sound chip in Hz
      *  @param playerHz the frames a second
      *  @param loopFrame the frame to repeat to
      *  @param attributes the flags of the header
@@ -29,16 +30,19 @@ public final class Dump {
      *  @param author the author of the tune
      *  @param comment the comment, with a line feed at the end of each line
      *  @param registers the values of each register, one a frame */
-    public record Song(String format, int frames, int playerHz, long loopFrame,
-                       long attributes, byte[][] drums, String name, String author,
-                       String comment, byte[][] registers) {
+    public record Song(String format, int frames, long clock, int playerHz,
+                       long loopFrame, long attributes, byte[][] drums, String name,
+                       String author, String comment, byte[][] registers) {
 
-        /** A song with an empty comment. */
+        /** The master clock of the sound chip in an ST, in Hz. */
+        public static final long CLOCK = 2_000_000;
+
+        /** A song with an empty comment, for the clock of an ST. */
         public Song(String format, int frames, int playerHz, long loopFrame,
                     long attributes, byte[][] drums, String name, String author,
                     byte[][] registers) {
-            this(format, frames, playerHz, loopFrame, attributes, drums, name, author, "",
-                    registers);
+            this(format, frames, CLOCK, playerHz, loopFrame, attributes, drums, name,
+                    author, "", registers);
         }
 
         /** The registers of a frame, R0 to R15. */
@@ -94,7 +98,7 @@ public final class Dump {
         long frames = u32();
         long attributes = u32();
         int digidrums = u16();
-        u32();                                      // the master clock, not used
+        long clock = u32();
         int playerHz = u16();
         long loopFrame = u32();
         skip(u16(), "the extra data");
@@ -120,8 +124,8 @@ public final class Dump {
         }
         int count = (int) frames;
         byte[][] registers = (attributes & 1) != 0 ? vectors(count) : records(count);
-        return new Song(format, count, playerHz, loopFrame, attributes, drums, name, author,
-                comment, registers);
+        return new Song(format, count, clock, playerHz, loopFrame, attributes, drums, name,
+                author, comment, registers);
     }
 
     /** The registers in a frame of a YM3 dump, R0 to R13. */
@@ -157,8 +161,8 @@ public final class Dump {
         if (trailing > 0) {   // least significant byte first (ym.md 1.1)
             loopFrame = Integer.toUnsignedLong(Integer.reverseBytes((int) u32()));
         }
-        return new Song(format, frames, YM3_HZ, loopFrame, 1, new byte[0][], "", "", "",
-                registers);   // bit 0: stored by register
+        return new Song(format, frames, Song.CLOCK, YM3_HZ, loopFrame,
+                1, new byte[0][], "", "", "", registers);   // bit 0: stored by register
     }
 
     /** Reads frames that are stored by register. */

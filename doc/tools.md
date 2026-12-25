@@ -345,13 +345,15 @@ With `-r` the output has `"repeat": null`.
 | `<timers>` | Timers that start sources, in A to D order, separated by `, `. An empty list appears as `[]`. |
 
 These parts follow, in this order. The first three appear only for a count
-N above 0 (ym.md 9). The last appears for a loop frame L past the last row
-(ym.md 8.3), unless a repeat flag replaces it.
+N above 0 (ym.md 9). The fourth appears for a loop frame L past the last
+row (ym.md 8.3), unless a repeat flag replaces it. The last appears for a
+master clock C other than 2,000,000 Hz (ym.md 2.1).
 
 - `, N slots this does not read`
 - `, N frames a recording kept a square wave off its voice`
 - `, N recordings cut at the row the tune repeats to`
 - `, loop frame L is past the last row and the tune repeats to row 0`
+- `, a clock of C Hz: the pitch is not that of the dump`
 
 ```
 ym-to-ymxs: YM5! "Circus Attractions #2" by "Mad Max", 4 rows at 50 Hz, 0 sources, timers []

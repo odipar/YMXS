@@ -58,7 +58,7 @@ dump (tools.md 9.3).
 | 12 | 4 | Frame count F |
 | 16 | 4 | Attributes. Read bits 0 (2.4) and 2 (2.2) only. |
 | 20 | 2 | Sample count D |
-| 22 | 4 | Master clock (skip) |
+| 22 | 4 | Master clock in Hz (reported if it is not 2,000,000) |
 | 26 | 2 | Player call rate H in Hz |
 | 28 | 4 | Loop frame L |
 | 32 | 2 | Extra byte count E |
@@ -100,6 +100,11 @@ that member is of level 0, with these fields.
 | 7 to 10 | Packed size, least significant byte first |
 | 11 to 14 | Unpacked size, least significant byte first, at most 67,108,864 |
 | 20 | Level, 0 |
+| 21 | Length N of the name |
+| 22 + N and 23 + N | CRC-16 of the unpacked data, least significant byte first |
+
+The CRC-16 has the polynomial `0xA001` and the start value 0. A header with
+22 + N > Hdr is without this field, and the data is not checked.
 
 The data starts at Hdr + 2, and unpacks to the number of bytes in the
 header. Two methods are supported.
@@ -118,8 +123,9 @@ bytes are for R0, F for R1, and so on up to R13, each in frame order. A
 byte first. F is the number of bytes between them divided by 14. A
 remainder or an F of 0 is an error (3).
 
-The name and the author are empty, D is 0 and H is 50. For `YM3!` L is 0.
-Both slots are off, since R14 and R15 are 0 (4.2).
+The name and the author are empty, D is 0, H is 50 and the master clock is
+2,000,000 Hz. For `YM3!` L is 0. Both slots are off, since R14 and R15 are
+0 (4.2).
 
 ---
 
@@ -153,11 +159,12 @@ the size of the frames come last, in that order.
 | `LHA header extends beyond the file` | Hdr + 2 exceeds file length |
 | `LHA header level N; YM archives use level 0` | Byte 20 is N ≠ 0 |
 | `LHA header checksum mismatch` | Incorrect sum (2.5) |
-| `LHA member is truncated` | Packed size negative or larger than remaining input, stored member's unpacked size exceeds remaining input, or the codes of an `-lh5-` member end before its unpacked size |
+| `LHA member is truncated` | Packed size negative or larger than remaining input, stored member's unpacked size exceeds remaining input, or an `-lh5-` member ends in a code table or before its unpacked size |
 | `LHA code table is damaged` | A code-length table of an `-lh5-` member with more symbols than 2.5 allows, a length above 16 or codes that do not fill the code space, or a block with a count of 0 |
+| `LHA member has a wrong CRC` | The CRC-16 of the unpacked data differs from that of the header (2.5) |
 | `LHA member claims a negative size` | Negative unpacked size |
 | `LHA member unpacks to N bytes, and a dump has at most 67108864` | Unpacked size N above 67,108,864 |
-| `unsupported LHA method <method>` | Method other than `-lh0-` or `-lh5-` |
+| `unsupported LHA method <method>` | Method other than `-lh0-` or `-lh5-`, decoded as the format in 3 |
 
 ---
 
@@ -253,11 +260,12 @@ Row 0 and the repeat row leave these periods out too. The row in which the
 tone or the noise is heard again sets the period, where it differs from
 the value kept (6.4).
 
-**Is that audible?** The pitch and the timing are those of the dump. The
-tone generator of the chip goes on in the silence at the old period, so
-the wave can continue at another phase after it. Two voices that play
-the same note can then sound different together. The same is true of two
-starts of one tune, because the generators also go on between tunes.
+**Is that audible?** The timing is that of the dump, and for a master clock
+of 2,000,000 Hz (2.1) the pitch is too. The tone generator of the chip goes
+on in the silence at the old period, so the wave can continue at another
+phase after it. Two voices that play the same note can then sound different
+together. The same is true of two starts of one tune, because the
+generators also go on between tunes.
 
 ---
 

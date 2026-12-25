@@ -11,7 +11,6 @@ package ym
 
 import (
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -21,6 +20,9 @@ import (
 
 // Registers is the number of registers of a frame, R0 to R15.
 const Registers = 16
+
+// Clock is the master clock of the sound chip in an ST, in Hz.
+const Clock = 2_000_000
 
 // ym3Registers is the number of registers in a frame of a YM3 dump, R0 to
 // R13. ym3Hz is its rate, which is not in the file.
@@ -38,6 +40,7 @@ const DrumsAre4Bit = 4
 type Song struct {
 	Format    string   // YM3!, YM3b, YM5! or YM6!
 	Frames    int      // the number of frames
+	Clock     int64    // the master clock of the sound chip in Hz
 	PlayerHz  int      // the frames a second
 	LoopFrame int64    // the frame to repeat to
 	Attribute int64    // the flags of the header
@@ -112,7 +115,8 @@ func (d *dump) run() (Song, error) {
 	if err != nil {
 		return Song{}, err
 	}
-	if _, err := d.u32(); err != nil { // the master clock, which is not used
+	clock, err := d.u32()
+	if err != nil {
 		return Song{}, err
 	}
 	playerHz, err := d.u16()
@@ -173,9 +177,9 @@ func (d *dump) run() (Song, error) {
 	if err != nil {
 		return Song{}, err
 	}
-	return Song{Format: format, Frames: count, PlayerHz: playerHz, LoopFrame: loopFrame,
-		Attribute: attributes, Drums: drums, Name: name, Author: author, Comment: comment,
-		Values: values}, nil
+	return Song{Format: format, Frames: count, Clock: clock, PlayerHz: playerHz,
+		LoopFrame: loopFrame, Attribute: attributes, Drums: drums, Name: name,
+		Author: author, Comment: comment, Values: values}, nil
 }
 
 // ym3 reads a YM3 dump (ym.md 2.6). Its effect slots are off in every frame,
@@ -206,8 +210,9 @@ func (d *dump) ym3(format string) (Song, error) {
 	if trailing > 0 { // least significant byte first (ym.md 1.1)
 		loopFrame = int64(binary.LittleEndian.Uint32(d.data[d.at:]))
 	}
-	return Song{Format: format, Frames: frames, PlayerHz: ym3Hz, LoopFrame: loopFrame,
-		Attribute: 1, Drums: [][]byte{}, Values: values}, nil // bit 0: stored by register
+	return Song{Format: format, Frames: frames, Clock: Clock, PlayerHz: ym3Hz,
+		LoopFrame: loopFrame, Attribute: 1, // bit 0: stored by register
+		Drums: [][]byte{}, Values: values}, nil
 }
 
 // vectors reads frames that are stored by register.
@@ -265,16 +270,22 @@ func (d *dump) ascii(bytes int) (string, error) {
 	if err := d.need(int64(bytes), "a header field"); err != nil {
 		return "", err
 	}
-	// a byte above 127 is written as U+FFFD (ym.md 3)
-	runes := make([]rune, bytes)
-	for i, b := range d.data[d.at : d.at+bytes] {
+	out := ascii(d.data[d.at : d.at+bytes])
+	d.at += bytes
+	return out, nil
+}
+
+// ascii returns the bytes as a text, with a byte above 127 as U+FFFD (ym.md
+// 3).
+func ascii(data []byte) string {
+	runes := make([]rune, len(data))
+	for i, b := range data {
 		runes[i] = rune(b)
 		if b > 127 {
 			runes[i] = utf8.RuneError
 		}
 	}
-	d.at += bytes
-	return string(runes), nil
+	return string(runes)
 }
 
 // string reads a text of the header, which ends with a zero byte. A byte is
@@ -285,7 +296,7 @@ func (d *dump) string() (string, error) {
 		end++
 	}
 	if end == len(d.data) {
-		return "", errors.New("a header string with no zero after it")
+		return "", unreadable("a header string with no zero after it")
 	}
 	runes := make([]rune, end-d.at)
 	for i, b := range d.data[d.at:end] {

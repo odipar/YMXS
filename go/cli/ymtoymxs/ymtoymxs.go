@@ -99,5 +99,9 @@ func said(t *tool.Tool, song ym.Song, reading ym.Reading, looped bool) {
 		out += fmt.Sprintf(", loop frame %d is past the last row and the tune repeats"+
 			" to row %d", song.LoopFrame, ym.Row(song))
 	}
+	if song.Clock != ym.Clock {
+		out += fmt.Sprintf(", a clock of %d Hz: the pitch is not that of the dump",
+			song.Clock)
+	}
 	t.Report(out)
 }

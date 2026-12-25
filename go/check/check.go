@@ -66,6 +66,9 @@ func tuneOf(tune ymxs.Tune, w *work) []string {
 		said = append(said, fmt.Sprintf("a rate of %d: a player is called at least once"+
 			" a second", tune.Rate))
 	}
+	if rows := len(tune.Table.Rows); rows > ymxs.MostRows {
+		said = append(said, TooManyRows(rows))
+	}
 	said = append(said, table(len(tune.Table.Rows), tune.Table.Repeat, "the tune")...)
 	for at, transformation := range tune.Transformations {
 		for _, one := range Transformation(transformation) {
@@ -803,9 +806,6 @@ func table(rows int, repeat func() (int, bool), what string) []string {
 	var said []string
 	if rows == 0 {
 		said = append(said, what+" has no rows: a clock reads one")
-	}
-	if rows > ymxs.MostRows {
-		said = append(said, TooManyRows(rows))
 	}
 	if at, repeats := repeat(); repeats && (at < 0 || at >= rows) {
 		said = append(said, fmt.Sprintf("%s has %d rows and repeats to row %d",

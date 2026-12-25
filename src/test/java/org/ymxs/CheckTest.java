@@ -434,6 +434,14 @@ final class CheckTest {
         }
     }
 
+    /** SPEC.md limits the rows of a tune, and not those of a source. */
+    @Test
+    void aSourceCanHaveMoreRowsThanATune() {
+        assertEquals(List.of(), Check.of(new Source("long", new YMXS.Table<>(
+                java.util.Collections.nCopies(Tunes.MOST_ROWS + 1, List.of(8)),
+                OptionalInt.empty()))));
+    }
+
     @Test
     void aTableRepeatingPastItsLastRowIsSaid() {
         Tune tune = Lists.tune("", "", "", 50, new YMXS.Table<>(List.of(Tunes.EMPTY), java.util.OptionalInt.of(4)));

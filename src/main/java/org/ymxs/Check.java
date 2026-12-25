@@ -92,6 +92,9 @@ public final class Check {
             said.add("a rate of " + tune.rate() + ": a player is called at least once a"
                     + " second");
         }
+        if (tune.table().rows().size() > Tunes.MOST_ROWS) {
+            said.add(tooManyRows(tune.table().rows().size()));
+        }
         said.addAll(table(tune.table(), "the tune"));
         List<Transformation> transformations = tune.transformations();
         for (int at = 0; at < transformations.size(); at++) {
@@ -846,9 +849,6 @@ public final class Check {
         List<String> said = new ArrayList<>();
         if (table.rows().isEmpty()) {
             said.add(what + " has no rows: a clock reads one");
-        }
-        if (table.rows().size() > Tunes.MOST_ROWS) {
-            said.add(tooManyRows(table.rows().size()));
         }
         if (table.repeat().isPresent() && (table.repeat().getAsInt() < 0
                 || table.repeat().getAsInt() >= table.rows().size())) {

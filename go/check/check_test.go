@@ -1708,6 +1708,12 @@ func TestARestoreEndsTheEffectAfterTheRegistersOfItsRow(t *testing.T) {
 	}
 }
 
+// SPEC.md limits the rows of a tune, and not those of a source.
+func TestASourceCanHaveMoreRowsThanATune(t *testing.T) {
+	long := ymxs.OnceSource("long", slices.Repeat([]int{8}, ymxs.MostRows+1))
+	lines(t, "a source of 1048577 rows", check.Source(long), nil)
+}
+
 // A tune has 1 to 1,048,576 rows (SPEC.md 1.4, 1.11).
 func TestATuneOfMoreRowsThanTheMostIsAnError(t *testing.T) {
 	rows := make([]ymxs.Row, ymxs.MostRows+1)

@@ -185,8 +185,9 @@ final class WasmTest {
     /** The Go tool and the module report a closed pipe (tools.md 3.5). */
     @Test
     void aClosedPipeIsReported() throws Exception {
-        PipeTest.closedPipe(built.resolve("ymxs-check").toString());
-        PipeTest.closedPipe("node", built.resolve("ymxs-node.mjs").toString(), "ymxs-check");
+        PipeTest.closedPipe(built, built.resolve("ymxs-check").toString());
+        PipeTest.closedPipe(built, "node", built.resolve("ymxs-node.mjs").toString(),
+                "ymxs-check");
     }
 
     /** A directory as standard input is a failed read (tools.md 3.4). */

@@ -277,15 +277,16 @@ final class PipeTest {
      *  3.5, 3.6). */
     @Test
     void aClosedPipeIsReported() throws Exception {
-        closedPipe("bin/ymxs-check");
+        closedPipe(folder, "bin/ymxs-check");
     }
 
     /** Runs ymxs-check, and closes its output after one byte. The output is
-     *  larger than a pipe, so the tool is still in its write then. */
-    static void closedPipe(String... command) throws Exception {
+     *  larger than a pipe, so the tool is still in its write then. Its
+     *  messages are in a file in {@code into}. */
+    static void closedPipe(Path into, String... command) throws Exception {
         List<String> whole = new ArrayList<>(List.of(command));
         whole.add("-silent");
-        Path said = Files.createTempFile(folder, "said", ".txt");
+        Path said = Files.createTempFile(into, "said", ".txt");
         Process ran = new ProcessBuilder(whole)
                 .redirectInput(Path.of("doc/tunes/hydrophobic.ymxs").toFile())
                 .redirectError(said.toFile()).start();

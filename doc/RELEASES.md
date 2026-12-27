@@ -16,7 +16,7 @@ files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.19.2` | `go/v0.19.2` | 15 | 3 to 15 |
+| YMXS | `v0.19.3` | `go/v0.19.3` | 15 | 3 to 15 |
 
 See [release notes and the archive](#published).
 
@@ -63,6 +63,64 @@ without a message. They reject the `comments` block in CSV.
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 have the comparisons, measurements and test counts of earlier releases.
+
+### 0.19.3, 2026-12-27
+
+[v0.19.3](https://github.com/odipar/YMXS/releases/tag/v0.19.3) · 375 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 0.19.3 | 15 |
+
+The structure version is still 15. The tools read the same tune files as
+0.19.2, except for a tune with an error after a deferred start, described
+below (#184, #185).
+
+**Damaged archives.** `ym-to-ymxs` compares the CRC-16 in the header of an
+archive with that of the unpacked dump (ym.md 2.5). Through 0.19.2 a
+damaged archive could import as another tune, with exit code 0. An archive
+with a block of 0 codes, or with an unpacked size above 64 MB, is an error
+too.
+
+**Two effects on one register.** Where two effects of a dump set one
+register, the tune has one of them (ym.md 7.3). Through 0.19.2 two timers
+could write the volume of one voice in turn. Import such a dump again.
+
+**A dump for another clock.** The importer copies the periods of a dump. For
+a master clock other than 2 MHz the progress line ends with a remark about
+the pitch (tools.md 9.4).
+
+**Warnings in the loop.** `ymxs-check` reports rules 1(a), 1(f) and 2 also
+for an effect that goes on in the loop (SPEC.md 6.3). The line has `after
+the wrap` in it, and the exit code is still 0.
+
+**A change after a deferred start.** Up to the switch, the effect before
+the start goes on with its earlier prescaler and count. The check now
+calculates the rate of a change there from those values too (SPEC.md 1.11).
+A rate above 125,000 ticks a second there is an error that 0.19.2 did not
+report.
+
+**Silent voices.** `ymxs-check -unheard` left out a period that a later row
+needs, in three cases. It now keeps that period (tools.md 3.9).
+
+**Comments in a spreadsheet.** `ymxs-json-to-csv` writes the column `row`
+in the comments block (csv.md 3.4). A spreadsheet then keeps the empty
+lines when it saves the file. The tools from 0.17.0 on read the column, and
+a file without it is still valid.
+
+**Pipes.** A closed output pipe is a failed write in each tool, with a
+message and exit code 2. `ymxs-node.mjs` reads its input when the tool
+reads it, so `-help` ends without input.
+
+**Long sources.** A source can have more than 1,048,576 rows, the limit of
+a tune. Through 0.19.2 such a source was an error.
+
+**For programs.** `Tunes.lean` leaves a change after a deferred start as it
+is. `Tunes.isEmpty`, or `IsEmpty` in the Go module, is gone.
+
+**The licence.** Other projects can copy the conformance kit,
+[doc/conformance](conformance/README.md), into their tests (LICENSE,
+section 2).
 
 ### 0.19.2, 2026-12-25
 

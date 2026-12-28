@@ -16,7 +16,7 @@ files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.19.3` | `go/v0.19.3` | 15 | 3 to 15 |
+| YMXS | `v0.19.4` | `go/v0.19.4` | 15 or 16 | 3 to 16 |
 
 See [release notes and the archive](#published).
 
@@ -25,11 +25,12 @@ See [release notes and the archive](#published).
 **Can my tools read this file?** Compare its `version`, a key in JSON and
 a column of the `multi` block in CSV, with the **Read** range above. Tools
 read every [structure](SPEC.md#the-ymxs-format) from version 3 up to the
-one they write. The rules for older files are in
+last one they write. The rules for older files are in
 [json.md](json.md#2-the-file) and [csv.md](csv.md#3-the-blocks).
 
 | Structure | Change affecting readers |
 |---|---|
+| 16 | Pitch targets 31 to 34, scales and detunes, and a note and a detune for each timer. A file whose tunes do not use them is written as 15. |
 | 15 | `claimRestore` replaces `claim` and `restore`: 1 claims a timer, 2 restores it, 3 claims and restores it. |
 | 14 | `claim` and `restore` allow explicit timer ownership. Through version 13 all tune timers are implicit. |
 | 13 | `Start`, `Change` and `Stop` replace separate retunes, remaps and recuts. Timers retain target, prescaler, count and mapping parts. Voices retain sync lengths. Lists preserve file order. JSON runs encode repeated -1 cells. Sync voice targets use 28 to 30. |
@@ -63,6 +64,43 @@ without a message. They reject the `comments` block in CSV.
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 have the comparisons, measurements and test counts of earlier releases.
+
+### 0.19.4, 2026-12-28
+
+[v0.19.4](https://github.com/odipar/YMXS/releases/tag/v0.19.4) · 413 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 0.19.4 | 16 |
+
+A timer can play a pitch effect, such as a fast vibrato, with one source
+for every note. A file whose tunes do not have one is still structure 15,
+with the same bytes as from 0.19.3 (#188).
+
+**Pitch targets.** On `pitchToneA` to `pitchToneC` and `pitchBuzzer`, 31 to
+34, a row of the source has a level from 0 to 15 in place of a period
+(SPEC.md 3.10).
+
+- The tune has a *scale*, a list of periods in equal steps of pitch. Two
+  numbers define it: the period of its first entry, and the number of
+  entries in an octave.
+- A *detune* has for each level its distance from the note, in entries of
+  the scale. A tune can have several, for example for a wide and a narrow
+  vibrato.
+- A row sets the *note* and the detune of a timer. The timer goes on at its
+  place and its rate.
+
+[vibrato.json](tunes/vibrato.json) and [its CSV](tunes/vibrato.csv) are an
+example. `ymxs-check` reports a note outside the scale, a level that the
+detune does not have, and the other conditions of SPEC.md 3.10.7.
+
+**Which player reads it?** YMXR from 0.47.2 on. The tools of 0.19.3 and
+earlier report version 16 as an error.
+
+**No short period between two writes.** A tone period has two registers, so
+a tick makes two writes. Where the high bits rise and the low byte falls,
+the voice could have a very short period between them. SPEC.md 3.1.1 now has
+a rule against that, and three writes that satisfy it (#187).
 
 ### 0.19.3, 2026-12-27
 

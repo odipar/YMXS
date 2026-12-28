@@ -198,7 +198,7 @@ an empty cell leaves its field out, and the empty cell of a flag is a
 clear flag.
 
 In this table T is the timer and R the number of rows of the tune. S is
-the number of sources, M the number of transformations and G the number of
+the number of sources, M the number of transformations and B the number of
 detunes. V is the number of rows of the source, 1 for copy from frame. A
 cut in a change must fit every source that starts on T.
 
@@ -215,8 +215,8 @@ cut in a change must fit every source that starts on T.
 | `mapping` | `rN:k` pairs (3.10) | Map Rn (N = 0 to 13) through transformation k (1 to M) or identity (0) (json.md 6.7) |
 | `first` | 0 to V - 1 | First cut row (SPEC.md 3.7.1) |
 | `last` | `first` to V - 1 | Last cut row |
-| `note` | 0 to 16,383 | Entry of the scale that the timer plays (SPEC.md 3.10) |
-| `detune` | 1 to G | Detune number (SPEC.md 3.10) |
+| `note` | 0 to 16,383 | Entry of the scale that the timer plays (SPEC.md 3.10.3) |
+| `detune` | 1 to B | Detune number (SPEC.md 3.10.3) |
 | `stop` | `1` | Stop |
 | `claimRestore` | `1`, `2` or `3` | `1` claims Timer T, `2` restores it, `3` claims and restores it (SPEC.md 1.6, 4.7) |
 
@@ -319,7 +319,7 @@ is an error (5.1).
 
 | Column | Cell | Meaning |
 |---|---|---|
-| `target` | `tone` or `buzzer` | Scale of `pitchToneA` to `pitchToneC`, or scale of `pitchBuzzer` (SPEC.md 3.10) |
+| `target` | `tone` or `buzzer` | Scale of `pitchToneA` to `pitchToneC`, or scale of `pitchBuzzer` (SPEC.md 3.10.1) |
 | `period` | Whole number, in the range of json.md 3.9 | Period of entry 0, times 65,536 |
 | `octave` | 128, 256, 512, 1024, 2048, 4096, 8192 or 16384 | Number of entries in an octave |
 
@@ -337,7 +337,7 @@ error of the structure (SPEC.md 1.11 and section 5.3).
 | Column | Cell | Meaning |
 |---|---|---|
 | `level` | Whole number | Level from 0, output only |
-| `step` | Whole number | Distance of this level from the note, in entries of the scale (SPEC.md 3.10) |
+| `step` | Whole number | Distance of this level from the note, in entries of the scale (SPEC.md 3.10.3) |
 
 ---
 
@@ -532,8 +532,8 @@ it (2.4).
 in the order of SPEC.md 1.12. A file without a `tune` block is an empty
 multi. The line of a tune starts with `tune N: `, and an error of a source
 is reported at each of its starts. In `transformation P, NAME: ` and
-`detune P, NAME: `, P is the number in that list of the tune (3.11, 3.14),
-after json.md 6.9 for a version up to 12.
+`detune A, NAME: `, P and A are the numbers in the two lists of the tune
+(3.11, 3.14), after json.md 6.9 for a version up to 12.
 
 **5.4** An emitter goes through the blocks in the order of 3.1, and stops
 at the first text with a line feed or a carriage return in it. This

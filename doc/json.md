@@ -149,9 +149,9 @@ errors of the form (8.1).
 | `repeat` | Whole number 0 to R - 1 or `null` | Repeat row or play once |
 | `sources` | Array (4) | Sources in number order (SPEC.md 1.9) |
 | `transformations` | Array (3.7) | Transformations in number order (SPEC.md 1.9) |
-| `toneScale` | Object (3.9) | Scale of the targets `pitchToneA`, `pitchToneB` and `pitchToneC` (SPEC.md 3.10) |
-| `buzzerScale` | Object (3.9) | Scale of the target `pitchBuzzer` (SPEC.md 3.10) |
-| `detunes` | Array (3.10) | Detunes in number order (SPEC.md 3.10) |
+| `toneScale` | Object (3.9) | Scale of the targets `pitchToneA`, `pitchToneB` and `pitchToneC` (SPEC.md 3.10.2) |
+| `buzzerScale` | Object (3.9) | Scale of the target `pitchBuzzer` (SPEC.md 3.10.2) |
+| `detunes` | Array (3.10) | Detunes in number order (SPEC.md 3.10.3) |
 | `registers` | Object (5) | Column per register |
 | `syncs` | Object (5.4) | Syncs per voice (SPEC.md 3.9) |
 | `syncSteps` | Object (5.5) | Lengths per voice (SPEC.md 1.6, 3.9.1) |
@@ -203,7 +203,7 @@ error of the structure (8.3, SPEC.md 1.11).
 **3.8** Part n of a mapping is transformation n (6.7, SPEC.md 3.6.3).
 
 **3.9 A scale** is an object with both of these keys. The period of each
-entry of the scale follows from the two numbers (SPEC.md 3.10).
+entry of the scale follows from the two numbers (SPEC.md 3.10.2).
 
 | Key | Value | Meaning |
 |---|---|---|
@@ -214,7 +214,7 @@ A value that is not a whole number is an error of the form (8.1). Another
 number than these is an error of the structure (8.3, SPEC.md 1.11).
 
 **3.10 A detune** is an object with both of these keys. A level is the
-first value of a source row on a target from 31 to 34 (SPEC.md 3.10).
+first value of a source row on a target from 31 to 34 (SPEC.md 3.10.1).
 
 | Key | Value | Meaning |
 |---|---|---|
@@ -298,7 +298,7 @@ over several rows is reported at the row that sets it (8.3).
 **6.1** `timerA` to `timerD` each have the columns of one timer. This
 table is for versions 13 to 16, and 6.8 for the versions before them. T is
 the timer. S is the number of sources, M the number of transformations and
-G the number of detunes. V is the number of rows of the source, 1 for copy
+B the number of detunes. V is the number of rows of the source, 1 for copy
 from frame (SPEC.md 3.8). A cut in a change must fit every source that
 starts on T.
 
@@ -314,8 +314,8 @@ starts on T.
 | `mapping` | Object of columns `r0` to `r13` (6.7) | Mapping part per register |
 | `first` | 0 to V - 1 | First row of cut (SPEC.md 3.7.1) |
 | `last` | `first` to V - 1 | Last row of cut |
-| `note` | 0 to 16,383 | Entry of the scale that the timer plays (SPEC.md 3.10) |
-| `detune` | 1 to G | Detune number (1.7, SPEC.md 3.10) |
+| `note` | 0 to 16,383 | Entry of the scale that the timer plays (SPEC.md 3.10.3) |
+| `detune` | 1 to B | Detune number (1.7, SPEC.md 3.10.3) |
 | `stop` | 1 | Stop timer |
 | `claimRestore` | 1, 2 or 3 | 1 claims timer T, 2 restores it, 3 claims and restores it (SPEC.md 1.6, 4.7) |
 
@@ -373,7 +373,7 @@ combinations after that. These are errors of the form, in this order
 | Rate | At most 125,000 ticks per second (SPEC.md 3.3) | Structure |
 | Cut | 0 ≤ `first` ≤ `last` < V (SPEC.md 3.7.1) | Structure |
 | `note` | 0 to 16,383 | Structure |
-| `detune` | 1 to G (6.1) | Structure |
+| `detune` | 1 to B (6.1) | Structure |
 
 **6.7 Mappings.** In versions 13 to 16 `mapping` is an object with a column
 for each register whose part a row sets, in `r0` to `r13` order. A cell is
@@ -644,8 +644,8 @@ mappings, 8.1 has an error for a value that is not an object.
 in the order of SPEC.md 1.12. An empty `tunes` is an empty multi (2.3).
 The line of a tune starts with `tune N: `, and an error of a source is
 reported at each of its starts. In `transformation P, NAME: ` and
-`detune P, NAME: `, P is the number in that list of the tune (3.4), after
-6.9 for a version up to 12.
+`detune A, NAME: `, P and A are the numbers in the two lists of the tune
+(3.4), after 6.9 for a version up to 12.
 
 **8.4** A tune that breaks a rule for writers can be read. The check
 reports it as a warning after the reading (SPEC.md 6.5, tools.md 6).
@@ -804,7 +804,7 @@ voice A with one effect, which moves the pitch around each note. Its source
 `sine` has 32 rows with levels 0 to 14. Level 7 is the note itself, because
 both detunes have 0 for it, and `wide` has twice the distances of `narrow`.
 The tone scale has 512 entries in an octave, so note 2048 is an octave above
-note 1536 (SPEC.md 3.10).
+note 1536 (SPEC.md 3.10.2).
 
 | Row | Operation | Note | Period of the note | Detune |
 |---|---|---|---|---|
@@ -815,4 +815,4 @@ note 1536 (SPEC.md 3.10).
 | 56 | Change of the detune | 2048 | 239 | `wide` |
 
 The source plays on from its place at each change. No row sets R0 or R1,
-because the start and the ticks write them.
+because the start and the ticks write them (SPEC.md 3.10.4, 3.10.5).

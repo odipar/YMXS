@@ -86,7 +86,7 @@ writes 15 and 0 in turn. Row 3 switches to source 2.
 | Play a sample after a square wave | [Drum](doc/tunes/digidrum.json) | [Sources](doc/SPEC.md#32-the-sources) |
 | Wait for a source to finish | [Deferred start](doc/tunes/deferred.json) | [Deferred start](doc/SPEC.md#35-a-deferred-start) |
 | Change volume without restarting | [Fade](doc/tunes/fade.json) | [Mappings](doc/SPEC.md#36-transformations-and-mappings) |
-| Change pitch without restarting | [Vibrato](doc/tunes/vibrato.json) | [Notes and detunes](doc/json.md#10-the-example) |
+| Change pitch without restarting | [Vibrato](doc/tunes/vibrato.json) | [Pitch targets](doc/SPEC.md#310-pitch-targets) |
 | Loop part of a source | [Moving cut](doc/tunes/cut.json) | [Cuts](doc/cuts.md) |
 | Read register values from the frame | [Copy](doc/conformance/tunes/copy-from-frame.json) | [Copy from frame](doc/SPEC.md#38-copy-from-frame) |
 | Restart a square wave | [Sync](doc/conformance/tunes/sync.json) | [Square sync](doc/square-sync.md) |

@@ -342,14 +342,15 @@ func TestEachHeardRowHasTheSamePeriod(t *testing.T) {
 }
 
 // generated returns a tune of 2 to 30 rows with random registers, syncs and
-// effects. Its sources all repeat, so that an effect runs up to a row that
-// stops it.
+// effects, also on a pitch target. Its sources all repeat, so that an effect
+// runs up to a row that stops it.
 func generated(random *rand.Rand) ymxs.Tune {
 	values := map[ymxs.Register][]int{ymxs.R7: {56, 57, 58, 7, 63, 0}, ymxs.R8: {0, 0, 9},
 		ymxs.R9: {0, 0, 9}, ymxs.R10: {0, 0, 9}}
 	targets := []ymxs.Target{ymxs.Setting(ymxs.R0), ymxs.Setting(ymxs.R3),
 		ymxs.Setting(ymxs.R6), ymxs.Setting(ymxs.R7), ymxs.Setting(ymxs.R8),
-		ymxs.Setting(ymxs.R8), ymxs.Setting(ymxs.R9), ymxs.SetTone{Voice: ymxs.VoiceA, Sync: true}}
+		ymxs.Setting(ymxs.R8), ymxs.Setting(ymxs.R9), ymxs.SetTone{Voice: ymxs.VoiceA, Sync: true},
+		ymxs.PitchTone{Voice: ymxs.VoiceB}, ymxs.PitchBuzzer{}}
 	rows := make([]ymxs.Row, 2+random.Intn(29))
 	for at := range rows {
 		one := row()
@@ -370,7 +371,9 @@ func generated(random *rand.Rand) ymxs.Tune {
 				one = with(one, timer, ymxs.Stop{})
 			} else {
 				target := targets[random.Intn(len(targets))]
-				if tone, ok := target.(ymxs.SetTone); ok {
+				if ymxs.IsPitch(target) {
+					one = with(one, timer, pitched(random, target))
+				} else if tone, ok := target.(ymxs.SetTone); ok {
 					one.Operations = copies(tone, nil, ymxs.Cut{}).Operations
 				} else if random.Intn(2) == 0 {
 					one.Operations = copies(target, nil, ymxs.Cut{}).Operations
@@ -382,6 +385,10 @@ func generated(random *rand.Rand) ymxs.Tune {
 		rows[at] = one
 	}
 	made := tune(rows, 50)
+	made.ToneScale = &ymxs.Scale{Period: 250478592, Octave: 512}
+	made.BuzzerScale = &ymxs.Scale{Period: 15654912, Octave: 512}
+	made.Detunes = []ymxs.Detune{{Name: "a", Entries: []int{0, 0, 0}},
+		{Name: "b", Entries: []int{-50, 0, 50}}}
 	switch random.Intn(3) {
 	case 0:
 		made.Table = ymxs.Once(made.Table.Rows)
@@ -389,6 +396,19 @@ func generated(random *rand.Rand) ymxs.Tune {
 		made.Table = ymxs.Repeating(made.Table.Rows, random.Intn(len(rows)))
 	}
 	return made
+}
+
+// pitched returns a start on a pitch target. The levels are 0 to 2. A note is
+// 100 to 16,099, so with each entry of a detune it is in the scale.
+func pitched(random *rand.Rand, target ymxs.Target) ymxs.Start {
+	plays := ymxs.RepeatingSource("levels", []int{0, 1, 2, 1}, 0)
+	if _, ok := target.(ymxs.PitchBuzzer); ok {
+		plays = ymxs.Source{Name: "shapes", Table: ymxs.Repeating([][]int{{0, 8}, {2, 10}}, 0)}
+	}
+	note, detune := 100+random.Intn(16000), 1+random.Intn(2)
+	out := struck(target, plays, ymxs.By4, 100)
+	out.Change.Note, out.Change.Detune = &note, &detune
+	return out
 }
 
 // A tune without silent periods is the same tune after the filter.

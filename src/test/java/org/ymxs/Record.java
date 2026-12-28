@@ -8,12 +8,15 @@ import java.util.Set;
 import java.util.StringJoiner;
 import org.ymxs.Tunes.Kept;
 import org.ymxs.YMXS.Change;
+import org.ymxs.YMXS.Detune;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
+import org.ymxs.YMXS.Scale;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
+import org.ymxs.YMXS.Target;
 import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Tune;
@@ -56,18 +59,35 @@ final class Record {
                     + (repeat.isPresent() ? String.valueOf(repeat.getAsInt()) : "null")
                     + "}");
         }
-        // each transformation is the list of its entries (7.3)
-        StringJoiner transformations = new StringJoiner(",", "[", "]");
-        for (Transformation transformation : tune.transformations()) {
+        // the scales and the detunes are there only where the tune has them,
+        // so the header of every other tune stays as it is (7.3)
+        return "{\"rate\":" + tune.rate() + ",\"timers\":" + timers
+                + ",\"sources\":" + sources + ",\"transformations\":"
+                + entries(tune.transformations().stream().map(Transformation::entries).toList())
+                + tune.toneScale().map(scale -> ",\"toneScale\":" + scale(scale)).orElse("")
+                + tune.buzzerScale().map(scale -> ",\"buzzerScale\":" + scale(scale)).orElse("")
+                + (tune.detunes().isEmpty() ? "" : ",\"detunes\":"
+                        + entries(tune.detunes().stream().map(Detune::entries).toList()))
+                + "}";
+    }
+
+    /** The entries of the transformations or of the detunes, each a list
+     *  (7.3). */
+    private static String entries(List<List<Integer>> lists) {
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for (List<Integer> list : lists) {
             StringJoiner entries = new StringJoiner(",", "[", "]");
-            for (int entry : transformation.entries()) {
+            for (int entry : list) {
                 entries.add(String.valueOf(entry));
             }
-            transformations.add(entries.toString());
+            out.add(entries.toString());
         }
-        return "{\"rate\":" + tune.rate() + ",\"timers\":" + timers
-                + ",\"sources\":" + sources + ",\"transformations\":" + transformations
-                + "}";
+        return out.toString();
+    }
+
+    /** A scale (7.3). */
+    private static String scale(Scale scale) {
+        return "{\"period\":" + scale.period() + ",\"octave\":" + scale.octave() + "}";
     }
 
     /** The line of a frame (7.4). {@code kept} has the values that each timer
@@ -119,21 +139,27 @@ final class Record {
     }
 
     /** An operation (7.4). {@code after} has the values that its timer keeps
-     *  after it. A start has all of them in the record, and a change only the
-     *  fields that it sets, with its two resets. */
+     *  after it. A start has those of its target in the record: the mapping,
+     *  or for a pitch target the note and the detune, with a mapping of 0. A
+     *  change has only the fields that it sets, with its two resets. */
     private static String operation(Tune tune, Operation effect, Kept after) {
         return switch (effect) {
-            case Start start -> "{\"start\":{\"target\":\""
-                    + Tunes.name(after.target().orElseThrow())
-                    + "\",\"source\":" + start.source()
-                    + ",\"prescaler\":" + Chip.divides(after.prescaler().orElseThrow())
-                    + ",\"count\":" + after.count().orElseThrow()
-                    + ",\"timerReset\":" + start.change().timerReset()
-                    + ",\"placeReset\":" + start.change().placeReset()
-                    + ",\"deferred\":" + start.deferred()
-                    + ",\"mapping\":" + parts(after.parts(after.target().orElseThrow()))
-                    + ",\"first\":" + Tunes.cut(tune, start).first()
-                    + ",\"last\":" + Tunes.cut(tune, start).last() + "}}";
+            case Start start -> {
+                Target target = after.target().orElseThrow();
+                yield "{\"start\":{\"target\":\"" + Tunes.name(target)
+                        + "\",\"source\":" + start.source()
+                        + ",\"prescaler\":" + Chip.divides(after.prescaler().orElseThrow())
+                        + ",\"count\":" + after.count().orElseThrow()
+                        + ",\"timerReset\":" + start.change().timerReset()
+                        + ",\"placeReset\":" + start.change().placeReset()
+                        + ",\"deferred\":" + start.deferred()
+                        + ",\"mapping\":" + (Tunes.isPitch(target)
+                                ? "0,\"note\":" + after.note().orElseThrow()
+                                        + ",\"detune\":" + after.detune().orElseThrow()
+                                : parts(after.parts(target)))
+                        + ",\"first\":" + Tunes.cut(tune, start).first()
+                        + ",\"last\":" + Tunes.cut(tune, start).last() + "}}";
+            }
             case Change change -> {
                 StringJoiner fields = new StringJoiner(",", "{\"change\":{", "}}");
                 change.prescaler().ifPresent(prescaler ->
@@ -144,6 +170,8 @@ final class Record {
                 if (!change.mapping().isEmpty()) {
                     fields.add("\"mapping\":" + mapping(change.mapping()));
                 }
+                change.note().ifPresent(note -> fields.add("\"note\":" + note));
+                change.detune().ifPresent(detune -> fields.add("\"detune\":" + detune));
                 change.cut().ifPresent(cut -> {
                     fields.add("\"first\":" + cut.first());
                     fields.add("\"last\":" + cut.last());

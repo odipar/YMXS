@@ -683,3 +683,9 @@ row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,l
 | 1 | A change of the count to 61. The line also sets the prescaler, to the same 50. The other cells are empty, so both resets are clear. |
 | 2 | The effect continues, and the timer has no line. The line in `registers` sets R0 and R1. |
 | 3 | A stop. Only `row` and `stop` are filled. |
+
+**8.3** [vibrato.csv](tunes/vibrato.csv) is the tune of
+[json.md 10.4](json.md#10-the-example). It has a `scale` block with the tone
+scale, and a `detune` and a `step` block for each detune (3.13 to 3.15). In
+`timerA` the lines of rows 16, 32 and 48 have only a `note`, and the line of
+row 56 has only a `detune`.

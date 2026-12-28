@@ -16,7 +16,8 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-var tunes = []string{"circus", "digidrum", "example", "retrigger", "turrican-2", "two-tunes"}
+var tunes = []string{"circus", "digidrum", "example", "retrigger", "turrican-2", "two-tunes",
+	"vibrato"}
 
 // A tune that is written as CSV and read again is the same tune, as its JSON
 // shows.
@@ -123,26 +124,29 @@ func TestAByteOrderMarkAtTheStartIsSkipped(t *testing.T) {
 	}
 }
 
-// doc/tunes/circus.csv is written exactly as it is in the repository.
+// circus.csv and vibrato.csv in doc/tunes are written exactly as they are in
+// the repository.
 func TestTheDocumentsTablesAreTheTablesThisWrites(t *testing.T) {
-	said, err := os.ReadFile("../../doc/tunes/circus.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tables, err := os.ReadFile("../../doc/tunes/circus.csv")
-	if err != nil {
-		t.Fatal(err)
-	}
-	multi, err := text.Read(string(said))
-	if err != nil {
-		t.Fatal(err)
-	}
-	written, err := csv.Write(multi)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if written != string(tables) {
-		t.Errorf("the tables moved:\n%s", written)
+	for _, tune := range []string{"circus", "vibrato"} {
+		said, err := os.ReadFile("../../doc/tunes/" + tune + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tables, err := os.ReadFile("../../doc/tunes/" + tune + ".csv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		multi, err := text.Read(string(said))
+		if err != nil {
+			t.Fatal(err)
+		}
+		written, err := csv.Write(multi)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if written != string(tables) {
+			t.Errorf("the tables of %s moved:\n%s", tune, written)
+		}
 	}
 }
 

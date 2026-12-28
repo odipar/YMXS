@@ -498,7 +498,7 @@ Check with `ymxs-check`. A round trip uses `ymxs-json-to-csv` then
 | `deferred` in either form | Version 4 skips it. Versions 10 and 12 require it on starts. Omission fails in 12 (json.md 6.8). |
 | `cut.json`, extra `Stop` before final cut change | Only the second `Stop` warns under rule 3. The timer remains idle after `Change` (SPEC.md 4.3, 6.5). |
 | Tune of version 16 with both scales, three detunes and the four pitch targets | Check and round trip. Merged after `example.json` it makes a multi of version 16. `example.json` marked as version 16 is written in version 15 (json.md 2.1). |
-| 400 generated tunes, `hydrophobic.ymxs` and `two-tunes.json` in one multi, with `-unheard` | Checking, merging and importing write one filtered multi, and the export writes its CSV (3.9). A second filter leaves out 0 values. |
+| 400 generated tunes, some with pitch targets, `hydrophobic.ymxs` and `two-tunes.json` in one multi, with `-unheard` | Checking, merging and importing write one filtered multi, and the export writes its CSV (3.9). A second filter leaves out 0 values. |
 
 ### Invalid input
 
@@ -579,7 +579,7 @@ Coverage includes json.md 8.1 and csv.md 5.1.
 | `note` is a number, `note` is one cell short, `detune` ends in `null` | Error of the column |
 | `note` or `detune` in the row of a stop | `a stop sets no field` |
 | Target 35 | `no target 35: a tune reaches 0 to 34` |
-| Version 15, then without `note`, then without `detune` too | `version 15 has no notes`, `version 15 has no detunes`, and the error for target 31 |
+| Version 15, then without `note`, then without `detune` too | Error of `note`, of `detune` and of target 31 |
 | Other tune of version 15, `toneScale` = `7`, `buzzerScale` = `null`, `detunes` = `{}` | Skipped. Exit 0 (json.md 2.4). |
 
 | CSV case | Result |

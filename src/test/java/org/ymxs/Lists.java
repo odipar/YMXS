@@ -84,13 +84,13 @@ final class Lists {
     }
 
     /** A start of {@code source} on {@code target}, with the prescaler, the
-     *  count and the resets of {@code rate}, and a cut of the whole source.
-     */
+     *  count, the note, the detune and the resets of {@code rate}, and a cut
+     *  of the whole source. */
     static Start start(Target target, Source source, Change rate, boolean deferred,
                        Map<Register, Integer> mapping) {
         return new Start(source(source), Optional.of(target), deferred, new Change(
                 rate.prescaler(), rate.count(), mapping, Optional.of(Tunes.whole(source)),
-                rate.timerReset(), rate.placeReset()));
+                rate.note(), rate.detune(), rate.timerReset(), rate.placeReset()));
     }
 
     /** A start of {@code source} on {@code target} that sets every field. */
@@ -141,9 +141,7 @@ final class Lists {
     /** {@code tune} with these rows, whose numbers are already those of its
      *  lists. {@link #tune} would read them as those of {@link #source}. */
     static Tune withRows(Tune tune, List<Row> rows) {
-        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(),
-                new Table<>(rows, tune.table().repeat()));
+        return Tunes.with(tune, rows);
     }
 
     /** The change with the numbers of its mapping in {@code transformations}. */
@@ -154,7 +152,7 @@ final class Lists {
                     : number(transformations, TRANSFORMATIONS.get(one.getValue() - 1)));
         }
         return new Change(change.prescaler(), change.count(), mapping, change.cut(),
-                change.timerReset(), change.placeReset());
+                change.note(), change.detune(), change.timerReset(), change.placeReset());
     }
 
     /** The number of {@code value} in {@code list}. A value that is not in

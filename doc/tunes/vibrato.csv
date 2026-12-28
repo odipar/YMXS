@@ -1,0 +1,106 @@
+### multi
+format,version,tunes
+ymxs,16,1
+
+### tune
+title,composer,writer,rate,rows,repeat
+Four notes with a vibrato,,by hand,50,64,0
+
+### source
+name,repeat
+sine,0
+
+### value
+row,value
+0,7
+1,8
+2,10
+3,11
+4,12
+5,13
+6,13
+7,14
+8,14
+9,14
+10,13
+11,13
+12,12
+13,11
+14,10
+15,8
+16,7
+17,6
+18,4
+19,3
+20,2
+21,1
+22,1
+23,0
+24,0
+25,0
+26,1
+27,1
+28,2
+29,3
+30,4
+31,6
+
+### scale
+target,period,octave
+tone,250478592,512
+
+### detune
+name
+narrow
+
+### step
+level,step
+0,-14
+1,-12
+2,-10
+3,-8
+4,-6
+5,-4
+6,-2
+7,0
+8,2
+9,4
+10,6
+11,8
+12,10
+13,12
+14,14
+
+### detune
+name
+wide
+
+### step
+level,step
+0,-28
+1,-24
+2,-20
+3,-16
+4,-12
+5,-8
+6,-4
+7,0
+8,4
+9,8
+10,12
+11,16
+12,20
+13,24
+14,28
+
+### registers
+row,r0,r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11,r12,r13
+0,,,,,,,,62,12,,,,,
+
+### timerA
+row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,note,detune,stop
+0,1,31,200,64,1,1,,,0,31,1536,1,
+16,,,,,,,,,,,1707,,
+32,,,,,,,,,,,1835,,
+48,,,,,,,,,,,2048,,
+56,,,,,,,,,,,,2,

@@ -255,3 +255,183 @@ func TestEachErrorOfAScaleOrADetuneIsItsLine(t *testing.T) {
 		}
 	}
 }
+
+// --------------- the level part and the shape part, version 17
+
+// seventeen is a tune of six rows with an effect on pitchToneA and one on
+// pitchBuzzer. The rows set a level part, a shape part, both with the part of
+// R8, and a part of 0. The Java TextTest has the same tune.
+const seventeen = `{"format":"ymxs","version":17,"tunes":[{"title":"parts","composer":"",
+	"writer":"t","rate":50,"rows":6,"repeat":0,
+	"sources":[{"name":"triangle","repeat":0,"values":[0,1,2,1]},
+	{"name":"buzzer","repeat":0,"values":[[0,0],[1,1],[2,0]]}],
+	"transformations":[{"name":"half","entries":[0,0,1]},
+	{"name":"shapes","entries":[8,10]}],
+	"toneScale":{"period":268369920,"octave":512},
+	"buzzerScale":{"period":2147483647,"octave":16384},
+	"detunes":[{"name":"two","entries":[0,12]},
+	{"name":"three","entries":[-1,0,1]}],
+	"registers":{"r7":[56,-5]},
+	"timerA":{"source":[1,-5],"target":[31,-5],"prescaler":[50,-5],
+	"count":[60,-5],"timerReset":[1,-5],"placeReset":[1,-5],
+	"mapping":{"r8":[-1,2,-4],"level":[1,1,0,-3],"shape":[-1,2,-2,0,-1]},
+	"note":[700,-5],"detune":[1,-1,2,-3],"stop":[-5,1]},
+	"timerD":{"source":[2,-5],"target":[34,-5],"prescaler":[50,-5],
+	"count":[61,-5],"timerReset":[1,-5],"placeReset":[1,-5],
+	"mapping":{"level":[-1,1,-4],"shape":[2,-5]},
+	"note":[5000,-5],"detune":[2,-5],"stop":[-5,1]}}]}`
+
+// The columns level and shape of mapping come after those of the registers. A
+// row that sets only one of the two is a change (json.md 6.2, 6.7).
+func TestTheLevelPartAndTheShapePartCrossTheForm(t *testing.T) {
+	multi, err := text.Read(seventeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const none = text.None
+	for _, one := range []struct {
+		row              int
+		timer            ymxs.Timer
+		r8, level, shape int
+	}{
+		{0, ymxs.TimerA, none, 1, none},
+		{0, ymxs.TimerD, none, none, 2},
+		{1, ymxs.TimerA, 2, 1, 2},
+		{1, ymxs.TimerD, none, 1, none},
+		{2, ymxs.TimerA, none, 0, none},
+		{4, ymxs.TimerA, none, none, 0},
+	} {
+		operation := multi.Tunes[0].Table.Rows[one.row].Operations[one.timer]
+		change, _ := operation.(ymxs.Change)
+		if start, ok := operation.(ymxs.Start); ok {
+			change = start.Change
+		}
+		r8, set := change.Mapping[ymxs.R8]
+		if !set {
+			r8 = none
+		}
+		if operation == nil || r8 != one.r8 || valueOf(change.LevelPart) != one.level ||
+			valueOf(change.ShapePart) != one.shape {
+			t.Errorf("row %d reads Timer %s as %#v", one.row, one.timer, operation)
+		}
+	}
+	if operations := multi.Tunes[0].Table.Rows[3].Operations; len(operations) != 0 {
+		t.Errorf("row 3 reads as %v", operations)
+	}
+	written := text.Write(multi)
+	if squeezed(written) != squeezed(seventeen) {
+		t.Errorf("the tune is written as\n%s", written)
+	}
+	if again, err := text.Read(written); err != nil || !reflect.DeepEqual(again, multi) ||
+		text.Write(again) != written {
+		t.Errorf("the text reads back as %v, %v", again, err)
+	}
+	if !strings.Contains(written, `
+        "mapping": {
+          "r8": [-1,2,-4],
+          "level": [1,1,0,-3],
+          "shape": [-1,2,-2,0,-1]
+        },
+`) {
+		t.Errorf("the mapping is written as\n%s", written)
+	}
+}
+
+// A multi is of version 17 where a row sets a level part or a shape part, also
+// to 0, and otherwise of version 15 or 16 (json.md 2.1). A file of version 17
+// without these reads as the same file of that version.
+func TestOnlyAMultiWithALevelPartOrAShapePartIsOfVersion17(t *testing.T) {
+	read := func(said string) ymxs.Multi {
+		multi, err := text.Read(said)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return multi
+	}
+	claims, pitches := read(fifteen), read(sixteen)
+	if text.Write(read(with(t, fifteen, `"version":15`, `"version":17`))) != text.Write(claims) ||
+		text.Write(read(with(t, sixteen, `"version":16`, `"version":17`))) !=
+			text.Write(pitches) {
+		t.Error("a file of version 17 without the two parts is written as another file")
+	}
+	alone := func(operation ymxs.Operation) ymxs.Tune {
+		tune := claims.Tunes[0]
+		tune.Table = ymxs.Once([]ymxs.Row{{Operations: map[ymxs.Timer]ymxs.Operation{
+			ymxs.TimerD: operation}}})
+		return tune
+	}
+	versionOf := func(tunes ...ymxs.Tune) int {
+		return text.VersionOf(ymxs.Multi{Tunes: tunes})
+	}
+	mapped := alone(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: 0}))
+	if version := versionOf(mapped); version != text.OneColumn {
+		t.Errorf("a multi with a part of a register is of version %d", version)
+	}
+	if version := versionOf(mapped, pitches.Tunes[0]); version != text.Pitches {
+		t.Errorf("a multi with a pitch target too is of version %d", version)
+	}
+	identity := 0
+	level, shape := ymxs.Change{LevelPart: &identity}, ymxs.Change{ShapePart: &identity}
+	for _, one := range []ymxs.Operation{level, shape,
+		ymxs.Start{Source: 1, Target: ymxs.Setting(ymxs.R8), Change: level},
+		ymxs.Start{Source: 1, Target: ymxs.PitchBuzzer{}, Change: shape}} {
+		multi := ymxs.Multi{Tunes: []ymxs.Tune{pitches.Tunes[0], alone(one), mapped}}
+		if text.VersionOf(multi) != text.PitchParts ||
+			!strings.Contains(text.Write(multi), `"version": 17,`) {
+			t.Errorf("a multi with %#v is written as\n%s", one, text.Write(multi))
+		}
+	}
+}
+
+// Before version 17 level and shape are unknown columns of mapping. A reader
+// skips them there, as each unknown key (json.md 2.2, 2.4).
+func TestAFileBeforeVersion17HasNoLevelPartAndNoShapePart(t *testing.T) {
+	const mapping = `"mapping":{"r8":[0,-2]},"stop"`
+	const parts = `"mapping":{"level":7,"r8":[0,-2],"shape":{}},"stop"`
+	for version := 13; version <= 17; version++ {
+		said := with(t, thirteen, `"version":13`, fmt.Sprintf(`"version":%d`, version))
+		plain, err := text.Read(with(t, said, `"stop"`, mapping))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if version == 17 {
+			wrong(t, with(t, said, `"stop"`, parts),
+				"Timer A's mapping level is 7, and this form requires a column")
+			continue
+		}
+		skipped, err := text.Read(with(t, said, `"stop"`, parts))
+		if err != nil || !reflect.DeepEqual(skipped, plain) {
+			t.Errorf("version %d reads the two parts as %v, %v", version, skipped, err)
+		}
+	}
+}
+
+// Each error of the form in a column level or shape. In a row they are read
+// after the registers, and in this order (json.md 6.7, 7.1, 8.1). A
+// transformation that the tune does not have is an error of the structure
+// (json.md 8.3). The lines are those of the Java TextTest.
+func TestEachErrorOfALevelPartOrAShapePartIsItsLine(t *testing.T) {
+	const whole = ", and this form requires a whole number"
+	for column, cells := range map[string]string{"level": "[1,1,0,-3]",
+		"shape": "[-1,2,-2,0,-1]"} {
+		key, named := `"`+column+`":`, "Timer A's mapping "+column
+		for to, line := range map[string]string{
+			"1":          named + " is 1, and this form requires a column",
+			"[2,-4]":     named + " is 5 values long, and the tune has 6 rows",
+			`[2,-4,"x"]`: named + ` at row 5 is "x"` + whole,
+			"[2,-4,0]":   "row 5 stops Timer A and sets mapping, and a stop sets no field",
+			"[1,-1,0,3,0,-1]": "tune 1: row 3: Timer A: a mapping through transformation 3, and" +
+				" the tune has 2",
+		} {
+			wrong(t, with(t, seventeen, key+cells, key+to), line)
+		}
+	}
+	const parts = `"r8":[-1,2,-4],"level":[1,1,0,-3],"shape":[-1,2,-2,0,-1]`
+	const row = "Timer A's mapping %s at row 1 is 1.5" + whole
+	wrong(t, with(t, seventeen, parts,
+		`"shape":[-1,1.5,-4],"level":[-1,1.5,-4],"r8":[-1,1.5,-4]`), fmt.Sprintf(row, "r8"))
+	wrong(t, with(t, seventeen, parts, `"shape":[-1,1.5,-4],"level":[-1,1.5,-4]`),
+		fmt.Sprintf(row, "level"))
+	wrong(t, with(t, seventeen, parts, `"shape":[-1,1.5,-4]`, `"note":[700,-5]`,
+		`"note":[-1,1.5,-4]`), fmt.Sprintf(row, "shape"))
+}

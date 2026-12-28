@@ -341,8 +341,8 @@ func TestATextThatIsNotThisFormIsRefused(t *testing.T) {
 	}
 	for said, want := range map[string]string{
 		`{"format":"ymxr","version":15,"tunes":[]}`: "a tree of ymxr, and this reads ymxs",
-		`{"format":"ymxs","version":17,"tunes":[]}`: "version 17, and this " +
-			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16",
+		`{"format":"ymxs","version":18,"tunes":[]}`: "version 18, and this " +
+			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17",
 	} {
 		if _, err := text.Read(said); err == nil || err.Error() != want {
 			t.Errorf("%s reports %v, and json.md 8.1 has %q", said, err, want)

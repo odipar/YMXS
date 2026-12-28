@@ -57,7 +57,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>An empty cell leaves its register or field as it is. A mapping is
  * written as pairs {@code rN:k}, transformation k for register N, with spaces
- * between them.
+ * between them. After these {@code level:k} is the level part and
+ * {@code shape:k} the shape part.
  */
 public final class Csv {
 
@@ -284,7 +285,7 @@ public final class Csv {
         change.count().ifPresent(count -> cells.set(3, count));
         cells.set(4, flag(change.timerReset()));
         cells.set(5, flag(change.placeReset()));
-        cells.set(7, mapping(change.mapping()));
+        cells.set(7, mapping(change));
         change.cut().ifPresent(cut -> {
             cells.set(8, cut.first());
             cells.set(9, cut.last());
@@ -306,13 +307,16 @@ public final class Csv {
         return set ? "1" : "";
     }
 
-    /** The cell of a mapping: {@code rN:k} for each register it lists, with a
-     *  space between them (3.10). */
-    private static String mapping(Map<Register, Integer> mapping) {
+    /** The cell of the mapping of a change: {@code rN:k} for each register it
+     *  lists, then the level part and the shape part, with a space between
+     *  them (3.10). */
+    private static String mapping(Change change) {
         List<String> pairs = new ArrayList<>();
-        for (Map.Entry<Register, Integer> one : Tunes.ordered(mapping).entrySet()) {
+        for (Map.Entry<Register, Integer> one : Tunes.ordered(change.mapping()).entrySet()) {
             pairs.add(Json.name(one.getKey()) + ":" + one.getValue());
         }
+        change.levelPart().ifPresent(part -> pairs.add(Json.LEVEL + ":" + part));
+        change.shapePart().ifPresent(part -> pairs.add(Json.SHAPE + ":" + part));
         return String.join(" ", pairs);
     }
 
@@ -671,7 +675,7 @@ public final class Csv {
         for (Block block : acts) {
             Timer timer = timer(block.name(), number);
             // 3.10: only version 14 has claim and restore, only later ones
-            // claimRestore, and only version 16 note and detune
+            // claimRestore, and only versions from 16 note and detune
             String wrong = Json.columnError(block.columns()::contains, timer, version);
             if (wrong != null) {
                 throw new IllegalArgumentException(wrong);
@@ -816,7 +820,14 @@ public final class Csv {
         boolean placeReset = set(acts, one, "placeReset", at, timer);
         boolean deferred = set(acts, one, "deferred", at, timer);
         String mapped = acts.of(one, "mapping");
-        Map<Register, Integer> mapping = mapped.isEmpty() ? Map.of() : pairs(mapped);
+        Map<String, Integer> parts = mapped.isEmpty() ? Map.of() : pairs(mapped, version);
+        Map<Register, Integer> mapping = new EnumMap<>(Register.class);
+        for (Register register : Register.values()) {
+            Integer part = parts.get(Json.name(register));
+            if (part != null) {
+                mapping.put(register, part);
+            }
+        }
         String first = acts.of(one, "first");
         int from = first.isEmpty() ? Json.NONE : number(first, "first");
         String last = acts.of(one, "last");
@@ -876,44 +887,60 @@ public final class Csv {
         }
         Change change = new Change(prescaler, count, mapping,
                 first.isEmpty() ? Optional.empty() : Optional.of(new Cut(from, to)),
-                note, detune, timerReset, placeReset);
+                note, detune, part(parts, Json.LEVEL), part(parts, Json.SHAPE), timerReset,
+                placeReset);
         if (said.isEmpty()) {
             return change;
         }
         return new Start(source, Optional.ofNullable(target), deferred, change);
     }
 
-    /** The mapping in a cell, from version 13: pairs {@code rN:k} with white
-     *  space between them, N from 0 to 13 (3.10). Another text, or a register
+    /** The parts in a cell by their names, from version 13: pairs {@code rN:k}
+     *  with white space between them, N from 0 to 13, and from version 17
+     *  {@code level:k} and {@code shape:k} too (3.10). Another text, or a name
      *  with two pairs, is an error (5.1). A transformation that the tune does
      *  not have is found later, with the tune. */
-    private static Map<Register, Integer> pairs(String cell) {
-        Map<Register, Integer> out = new EnumMap<>(Register.class);
+    private static Map<String, Integer> pairs(String cell, int version) {
+        Map<String, Integer> out = new HashMap<>();
         List<String> pairs = split(cell);
         if (pairs.isEmpty()) {
-            throw new IllegalArgumentException("mapping is \"" + cell + "\", and this form"
-                    + " requires pairs rN:k");
+            throw unpaired(cell, version);
         }
         for (String pair : pairs) {
             int colon = pair.indexOf(':');
-            Register register = colon < 0 ? null : register(pair.substring(0, colon));
+            String named = colon < 0 ? "" : pair.substring(0, colon);
+            boolean known = register(named) != null || version >= Json.PITCH_PARTS
+                    && List.of(Json.LEVEL, Json.SHAPE).contains(named);
             Integer part = null;
             try {
                 part = whole(pair.substring(colon + 1));
             } catch (NumberFormatException wrong) {
                 // the error is the same as for any other wrong pair, below
             }
-            if (register == null || part == null) {
-                throw new IllegalArgumentException("mapping is \"" + cell + "\", and this"
-                        + " form requires pairs rN:k");
+            if (!known || part == null) {
+                throw unpaired(cell, version);
             }
-            if (out.containsKey(register)) {
+            if (out.containsKey(named)) {
                 throw new IllegalArgumentException("mapping is \"" + cell + "\", and it sets "
-                        + Json.name(register) + " twice");
+                        + named + " twice");
             }
-            out.put(register, part);
+            out.put(named, part);
         }
         return out;
+    }
+
+    /** The error of a cell with a wrong pair, or without a pair (5.1). */
+    private static IllegalArgumentException unpaired(String cell, int version) {
+        return new IllegalArgumentException("mapping is \"" + cell + "\", and this form"
+                + " requires pairs rN:k"
+                + (version < Json.PITCH_PARTS ? "" : ", level:k or shape:k"));
+    }
+
+    /** The part with this name, which is empty where the cell does not set
+     *  it. */
+    private static OptionalInt part(Map<String, Integer> parts, String named) {
+        Integer part = parts.get(named);
+        return part == null ? OptionalInt.empty() : OptionalInt.of(part);
     }
 
     /** Whether a flag is set, from version 13: 1, or an empty cell (3.10). */

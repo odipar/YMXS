@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
@@ -51,7 +52,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Each timer has an object, {@code timerA} to {@code timerD}, if a row
  * uses it. Within it only the columns that a row sets are written.
- * {@code mapping} is an object with a column for each register.
+ * {@code mapping} is an object with a column for each register, one for the
+ * level part and one for the shape part.
  *
  * <p>Sources, transformations and detunes have numbers from 1, in the order of
  * the file. Source 0 is copy from frame, and transformation 0 the identity.
@@ -64,14 +66,19 @@ public final class Json {
 
     /** The newest version that can be read. {@link #version} is the one that
      *  is written. */
-    public static final int VERSION = 16;
+    public static final int VERSION = 17;
+
+    /** From this version a mapping can have the columns {@code level} and
+     *  {@code shape} (6.7). Each constant from here to {@link #SEVERAL} is
+     *  the version in which something changed. Reading a file of another
+     *  version is described in 2.4. */
+    public static final int PITCH_PARTS = 17;
 
     /** From this version a tune can have scales and detunes, a timer can have
      *  the columns {@code note} and {@code detune}, and there are the targets
      *  {@code pitchToneA} to {@code pitchToneC} and {@code pitchBuzzer}, 31
-     *  to 34. Each constant from here to {@link #SEVERAL} is the version in
-     *  which something changed. Reading a file of another version is
-     *  described in 2.4. */
+     *  to 34. A multi with one of these is written in it, unless it has a
+     *  level part or a shape part (2.1). */
     public static final int PITCHES = 16;
 
     /** From this version a timer has one column {@code claimRestore} (6.1).
@@ -141,10 +148,14 @@ public final class Json {
 
     // ---------------------------------------------------------------- out
 
-    /** The version that {@code multi} is written in (2.1): 16 where a tune
-     *  has a scale, a detune, a note or a pitch target, and otherwise 15. The
-     *  CSV writer uses it too. */
+    /** The version that {@code multi} is written in (2.1): 17 where a tune
+     *  has a level part or a shape part, 16 where one has a scale, a detune, a
+     *  note or a pitch target, and otherwise 15. The CSV writer uses it
+     *  too. */
     public static int version(Multi multi) {
+        if (multi.tunes().stream().anyMatch(Tunes::mapsPitches)) {
+            return PITCH_PARTS;
+        }
         return multi.tunes().stream().anyMatch(Tunes::pitches) ? PITCHES : ONE_COLUMN;
     }
 
@@ -386,9 +397,14 @@ public final class Json {
     /** The index of {@code mapping} in {@link #COLUMNS}. */
     private static final int MAPPING = COLUMNS.indexOf("mapping");
 
+    /** The names of the level part and the shape part in {@code mapping}
+     *  (6.7). The CSV form uses them too. */
+    static final String LEVEL = "level";
+    static final String SHAPE = "shape";
+
     /** Writes the object of one timer, unless no row uses the timer. Only the
      *  columns that some row sets are written (6.3), and {@code mapping} only
-     *  has the registers that some row sets (6.7). */
+     *  has the parts that some row sets (6.7). */
     private static void timer(ObjectNode out, Timer timer, List<Row> rows) {
         boolean any = false;
         for (Row row : rows) {
@@ -422,6 +438,10 @@ public final class Json {
                 return effect == null ? null : Tunes.mapping(effect).get(register);
             });
         }
+        column(parts, LEVEL, rows, row -> part(row.operations().get(timer),
+                Change::levelPart));
+        column(parts, SHAPE, rows, row -> part(row.operations().get(timer),
+                Change::shapePart));
         ObjectNode into = out.putObject("timer" + timer.name());
         for (int column = 0; column < COLUMNS.size(); column++) {
             if (column == MAPPING) {
@@ -432,6 +452,15 @@ public final class Json {
                 into.set(COLUMNS.get(column), runs(columns.get(column)));
             }
         }
+    }
+
+    /** The level part or the shape part that an operation sets, or null. */
+    private static @Nullable Integer part(@Nullable Operation effect,
+                                          Function<Change, OptionalInt> part) {
+        Change change = effect instanceof Start start ? start.change()
+                : effect instanceof Change one ? one : null;
+        OptionalInt number = change == null ? OptionalInt.empty() : part.apply(change);
+        return number.isPresent() ? number.getAsInt() : null;
     }
 
     /** The cells of a row that leaves the timer alone. */
@@ -728,7 +757,7 @@ public final class Json {
                         + " effect");
             }
             // 2.4: only version 14 has claim and restore, only later ones
-            // claimRestore, and only version 16 note and detune
+            // claimRestore, and only versions from 16 note and detune
             String wrong = columnError(columns::has, timer, version);
             if (wrong != null) {
                 throw new IllegalArgumentException(wrong);
@@ -922,32 +951,41 @@ public final class Json {
          *  transformation for each register it lists (6.7). */
         Map<Register, Integer> parts(int at) {
             Map<Register, Integer> out = new EnumMap<>(Register.class);
-            Columns parts = mapping;
-            if (parts == null) {
-                JsonNode written = object.get("mapping");
-                if (written == null) {
-                    return out;
-                }
-                String named = this.named + " mapping";
-                if (!written.isObject()) {
-                    throw new IllegalArgumentException(named + " is " + kind(written)
-                            + ", and this form requires a column a register");
-                }
-                parts = new Columns(written, timer, named, rows, runs);
-                mapping = parts;
-                for (Register register : Register.values()) {
-                    if (written.has(name(register))) {
-                        registers.add(register);
-                    }
-                }
-            }
+            Columns parts = mapping();
             for (Register register : registers) {
-                int part = parts.cell(name(register), at);
+                int part = parts == null ? NONE : parts.cell(name(register), at);
                 if (part != NONE) {
                     out.put(register, part);
                 }
             }
             return out;
+        }
+
+        /** The part {@link #LEVEL} or {@link #SHAPE} that row {@code at} sets,
+         *  or {@link #NONE} (6.7). */
+        int part(String key, int at) {
+            Columns parts = mapping();
+            return parts == null ? NONE : parts.cell(key, at);
+        }
+
+        /** The columns of the mapping, or null where the timer has none. */
+        private @Nullable Columns mapping() {
+            JsonNode written = object.get("mapping");
+            if (mapping != null || written == null) {
+                return mapping;
+            }
+            String named = this.named + " mapping";
+            if (!written.isObject()) {
+                throw new IllegalArgumentException(named + " is " + kind(written)
+                        + ", and this form requires a column a register");
+            }
+            for (Register register : Register.values()) {
+                if (written.has(name(register))) {
+                    registers.add(register);
+                }
+            }
+            mapping = new Columns(written, timer, named, rows, runs);
+            return mapping;
         }
     }
 
@@ -1075,6 +1113,8 @@ public final class Json {
         int placeReset = columns.flag("placeReset", at);
         int deferred = columns.flag("deferred", at);
         Map<Register, Integer> mapping = columns.parts(at);
+        int levelPart = version < PITCH_PARTS ? NONE : columns.part(LEVEL, at);
+        int shapePart = version < PITCH_PARTS ? NONE : columns.part(SHAPE, at);
         int first = columns.cell("first", at);
         int last = columns.cell("last", at);
         int note = columns.cell("note", at);
@@ -1103,8 +1143,8 @@ public final class Json {
         }
         List<Boolean> sets = List.of(source != NONE, target != NONE, divides != NONE,
                 count != NONE, timerReset != NONE, placeReset != NONE, deferred != NONE,
-                !mapping.isEmpty(), first != NONE, last != NONE, note != NONE,
-                detune != NONE);
+                !mapping.isEmpty() || levelPart != NONE || shapePart != NONE, first != NONE,
+                last != NONE, note != NONE, detune != NONE);
         if (stop != NONE) {
             int other = sets.indexOf(true);
             if (other >= 0) {
@@ -1130,7 +1170,8 @@ public final class Json {
         }
         Change change = new Change(prescaler, value(count), mapping,
                 first == NONE ? Optional.empty() : Optional.of(new Cut(first, last)),
-                value(note), value(detune), timerReset != NONE, placeReset != NONE);
+                value(note), value(detune), value(levelPart), value(shapePart),
+                timerReset != NONE, placeReset != NONE);
         if (source == NONE) {
             return change;
         }

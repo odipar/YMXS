@@ -68,7 +68,7 @@ have the comparisons, measurements and test counts of earlier releases.
 
 ### 0.19.5, 2026-12-28
 
-[v0.19.5](https://github.com/odipar/YMXS/releases/tag/v0.19.5) · 442 tests passed, 0 skipped
+[v0.19.5](https://github.com/odipar/YMXS/releases/tag/v0.19.5) · 432 tests passed, 0 skipped
 
 | Release | Structure |
 |---|---|

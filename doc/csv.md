@@ -193,7 +193,7 @@ column counts. In version 12 a length that is still empty then is 1
 (5.3).
 
 **3.9** `timerA` to `timerD` each have a line for every row with an
-operation, a claim or a restore on that timer (6.2). In versions 13 to 16
+operation, a claim or a restore on that timer (6.2). In versions 13 to 17
 an empty cell leaves its field out, and the empty cell of a flag is a
 clear flag.
 
@@ -212,7 +212,7 @@ cut in a change must fit every source that starts on T.
 | `timerReset` | `1` | Set `timerReset` |
 | `placeReset` | `1` | Set `placeReset` |
 | `deferred` | `1` | Defer start (SPEC.md 3.5) |
-| `mapping` | `rN:k` pairs (3.10) | Map Rn (N = 0 to 13) through transformation k (1 to M) or identity (0) (json.md 6.7) |
+| `mapping` | Pairs `rN:k`, `level:k` and `shape:k` (3.10) | Map Rn (N = 0 to 13), or the level or the shape of a pitch target, through transformation k (1 to M) or identity (0) (json.md 6.7) |
 | `first` | 0 to V - 1 | First cut row (SPEC.md 3.7.1) |
 | `last` | `first` to V - 1 | Last cut row |
 | `note` | 0 to 16,383 | Entry of the scale that the timer plays (SPEC.md 3.10.3) |
@@ -234,7 +234,7 @@ separate from it, and a line can have both (json.md 6.2).
 | Any field from `target` through `detune` filled | Change |
 | Otherwise | Leave the effect unchanged |
 
-**3.10** In versions 13 to 16 the cells of a line are checked in the order
+**3.10** In versions 13 to 17 the cells of a line are checked in the order
 of 3.9 (4.1 step 6). `timerReset`, `placeReset`, `deferred` and `stop` are
 exactly `1` or empty, and in version 14 so are `claim` and `restore`.
 `claimRestore` is exactly `1`, `2`, `3` or empty. These combinations are
@@ -247,12 +247,13 @@ errors, in this order (json.md 6.4).
 
 A `mapping` cell has one or more parts, separated by white space.
 
-- **Versions 13 to 16.** Each part is a pair such as `r8:6`: a register
-  `r0` to `r13`, a colon and a whole number (1.7). `r8:6 r10:6` sets the
-  part of two registers. An empty cell leaves every part as it is. A
-  malformed pair, a cell of white space alone and a register listed twice
-  are errors (5.1). A number outside 0 to M is an error of the structure
-  (SPEC.md 1.11).
+- **Versions 13 to 17.** Each part is a pair such as `r8:6`: a register
+  `r0` to `r13`, a colon and a whole number (1.7). In version 17 a pair
+  can have `level` or `shape` in place of the register, for the level part
+  or the shape part (SPEC.md 3.10.4). `r8:6 level:2` sets two parts. An
+  empty cell leaves every part as it is. A malformed pair, a cell of white
+  space alone and a part listed twice are errors (5.1). A number outside 0
+  to M is an error of the structure (SPEC.md 1.11).
 - **Versions 7 to 12.** The cell is `0` where every part is the identity.
   Otherwise it is a list of parts in target order (json.md 6.8). `0 0 6`
   maps the third value through transformation 6, for example. A list of
@@ -277,7 +278,8 @@ applies (5.1, json.md 2.4).
 
 | Version | Rule |
 |---|---|
-| 15 and 16 | Reject `claim` and `restore` columns. |
+| 15 to 17 | Reject `claim` and `restore` columns. |
+| 13 to 16 | Reject the pairs `level:k` and `shape:k` in `mapping`. |
 | Through 15 | Reject `note` and `detune` columns, targets 31 to 34 and unknown blocks `scale`, `detune` and `step` (4.1 step 5). |
 | 14 | Read `claim` and `restore` columns (3.9). Reject a `claimRestore` column. |
 | Through 13 | Reject `claim`, `restore` and `claimRestore` columns. |
@@ -351,7 +353,7 @@ which errors are found. The first error of the form ends the reading
    commas in names, missing column lines and nonblank lines before
    the first heading.
 2. Require `multi` first with one row line. Check `format` = `ymxs`,
-   then whole number `version` from 3 to 16 (json.md 2.4).
+   then whole number `version` from 3 to 17 (json.md 2.4).
 3. At end of file go to step 9. Otherwise require `tune` next.
    Apply steps 4 to 8 per tune from 1 (3.2).
 4. Require one `tune` row line. Read integer `rows` R. Above 1,048,576
@@ -377,9 +379,9 @@ which errors are found. The first error of the form ends the reading
 | `value` | Append to the latest source. Read `value` if filled, else `value1`, then filled `value2` and `value3`. Require whole numbers (3.6). |
 | `transformation` from version 7 | Require one row line. Open a transformation with `name`. |
 | `entry` from version 7 | Append each `entry` (a whole number) to the latest transformation (3.12). |
-| `scale` in version 16 | Per line require `target` `tone` or `buzzer`, and one that the tune does not have yet. Then read `period` and `octave` as whole numbers (3.13). |
-| `detune` in version 16 | Require one row line. Open a detune with `name`. |
-| `step` in version 16 | Append each `step` (a whole number) to the latest detune (3.15). |
+| `scale` from version 16 | Per line require `target` `tone` or `buzzer`, and one that the tune does not have yet. Then read `period` and `octave` as whole numbers (3.13). |
+| `detune` from version 16 | Require one row line. Open a detune with `name`. |
+| `step` from version 16 | Append each `step` (a whole number) to the latest detune (3.15). |
 | `registers` | Read `row` (0 to R - 1), filled registers and lengths as whole numbers. Require 1 for filled sync and even sync cells (3.7, 3.8). |
 | Names beginning `timer` | Save for step 6. |
 
@@ -393,10 +395,10 @@ and through version 15 `note`, then `detune`. Read `row` as a whole number
 from 0 to R - 1 per line. Require a listed prescaler whenever supplied
 (3.9).
 
-- **Versions 13 to 16.** Check filled cells in 3.9 order. Require
+- **Versions 13 to 17.** Check filled cells in 3.9 order. Require
   whole numbers except for flags, `claimRestore` and `mapping`. Require
-  targets 0 to 30, and in version 16 targets 0 to 34. Check combinations
-  last (3.10, json.md 6.4).
+  targets 0 to 30, and from version 16 targets 0 to 34. Check
+  combinations last (3.10, json.md 6.4).
 - **Through version 12.** Require `shape` 0 to 2, also allowing 3
   from version 7 and 4 from version 8. Require whole numbers for
   selected cells except `mapping` (3.10). Check sources 0 to S
@@ -443,19 +445,19 @@ in block order.
 | First block missing or other than `multi` | `the first table is not "### multi"` |
 | `multi` row count K ≠ 1 | `the multi table has K rows, and one row opens it` |
 | `format` other than `ymxs` | `a text of CELL, and this reads ymxs` |
-| `version` outside 3 to 16 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16` |
+| `version` outside 3 to 17 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17` |
 | Version 3. Filled `value2` or `value3` cell in a `value` block | `source NAME has a row of several values, and version 3 has one value a row` |
 | Block between `multi` and first `tune` | `a "### NAME" table before any tune opens` |
 | `tune` row count K ≠ 1 | `tune N is opened by K rows, and one row opens it` |
 | `rows` above 1,048,576 | `the tune has R rows, and a tune has 1 to 1048576` |
 | `source` row count K ≠ 1 | `tune N opens a source with K rows, and one row opens it` |
 | `value` before first `source` in tune | `tune N opens values before any source` |
-| Versions 7 to 16. `transformation` row count K ≠ 1 | `tune N opens a transformation with K rows, and one row opens it` |
-| Versions 7 to 16. `entry` before first `transformation` in tune | `tune N opens entries before any transformation` |
-| Version 16. `target` of a `scale` row other than `tone` and `buzzer` | `target is "CELL", and this form requires tone or buzzer` |
-| Version 16. Second `scale` row with the same `target` in tune | `tune N sets the CELL scale twice` |
-| Version 16. `detune` row count K ≠ 1 | `tune N opens a detune with K rows, and one row opens it` |
-| Version 16. `step` before first `detune` in tune | `tune N opens steps before any detune` |
+| Versions 7 to 17. `transformation` row count K ≠ 1 | `tune N opens a transformation with K rows, and one row opens it` |
+| Versions 7 to 17. `entry` before first `transformation` in tune | `tune N opens entries before any transformation` |
+| From version 16. `target` of a `scale` row other than `tone` and `buzzer` | `target is "CELL", and this form requires tone or buzzer` |
+| From version 16. Second `scale` row with the same `target` in tune | `tune N sets the CELL scale twice` |
+| From version 16. `detune` row count K ≠ 1 | `tune N opens a detune with K rows, and one row opens it` |
+| From version 16. `step` before first `detune` in tune | `tune N opens steps before any detune` |
 | Source row widths N ≠ K | `source NAME has rows of N and of K values, and a source has one shape` |
 | `registers` row X outside 0 to R - 1 | `tune N sets a row at row X, and the tune runs R rows` |
 | Through version 9. Column WHAT (`syncA` to `syncC`) present in `registers` | `WHAT, and version N has no syncs` |
@@ -467,8 +469,8 @@ in block order.
 | Block name beginning `timer` other than `timerA` to `timerD` | `tune N opens a "### NAME" table, and a timer is timerA to timerD` |
 | Through version 13. Timer column `claim` present | `timerT claim, and version N has no claims` |
 | Through version 13. Timer column `restore` present | `timerT restore, and version N has no restores` |
-| Versions 15 and 16. Timer column `claim` present | `timerT claim, and version N has claimRestore` |
-| Versions 15 and 16. Timer column `restore` present | `timerT restore, and version N has claimRestore` |
+| Versions 15 to 17. Timer column `claim` present | `timerT claim, and version N has claimRestore` |
+| Versions 15 to 17. Timer column `restore` present | `timerT restore, and version N has claimRestore` |
 | Through version 13. Timer column `claimRestore` present | `timerT claimRestore, and version N has no claims` |
 | Version 14. Timer column `claimRestore` present | `timerT claimRestore, and version 14 has claim and restore` |
 | Through version 15. Timer column `note` present | `timerT note, and version N has no notes` |
@@ -477,16 +479,18 @@ in block order.
 | Through version 6. `shape` outside 0 to 2 | `row I sets shape N of an effect, and a shape is 0, 1 or 2` |
 | Version 7. `shape` outside 0 to 3 | `row I sets shape N of an effect, and a shape is 0, 1, 2 or 3` |
 | Versions 8 to 12. `shape` outside 0 to 4 | `row I sets shape N of an effect, and a shape is 0, 1, 2, 3 or 4` |
-| Versions 13 to 16. Filled flag COL other than `1` (3.10) | `timerT COL at row I is CELL, and COL is 1 or empty` |
-| Versions 15 and 16. Filled `claimRestore` other than `1`, `2` and `3` (3.10) | `timerT claimRestore at row I is CELL, and claimRestore is 1, 2, 3 or empty` |
-| Versions 13 to 16. `stop` = `1` with another operation field COL, first in 3.9 order excluding `row` | `row I stops Timer T and sets COL, and a stop sets no field` |
-| Versions 13 to 16. Empty `source` with filled `target` or `deferred`. COL is the first filled | `row I sets COL on Timer T without a source, and COL is a field of a start` |
-| Versions 13 to 16. Cut bound COL filled without OTHER | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
+| Versions 13 to 17. Filled flag COL other than `1` (3.10) | `timerT COL at row I is CELL, and COL is 1 or empty` |
+| Versions 15 to 17. Filled `claimRestore` other than `1`, `2` and `3` (3.10) | `timerT claimRestore at row I is CELL, and claimRestore is 1, 2, 3 or empty` |
+| Versions 13 to 17. `stop` = `1` with another operation field COL, first in 3.9 order excluding `row` | `row I stops Timer T and sets COL, and a stop sets no field` |
+| Versions 13 to 17. Empty `source` with filled `target` or `deferred`. COL is the first filled | `row I sets COL on Timer T without a source, and COL is a field of a start` |
+| Versions 13 to 17. Cut bound COL filled without OTHER | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
 | `source` outside 1 to S through version 8 or 0 to S in versions 9 to 12 | `row I starts source N, and the tune runs S` |
 | Versions 7 to 12. Missing `mapping` number or part other than a whole number | `mapping is "CELL", and this form requires a whole number a part` |
 | Versions 7 to 12. Several `mapping` parts, all zero | `mapping is "CELL", and a mapping of the identity in every part is 0` |
 | Versions 13 to 16. Malformed `rN:k` pair (3.10) or white space alone in `mapping` | `mapping is "CELL", and this form requires pairs rN:k` |
-| Versions 13 to 16. Repeated register rN in `mapping` | `mapping is "CELL", and it sets rN twice` |
+| Version 17. Malformed pair (3.10) or white space alone in `mapping` | `mapping is "CELL", and this form requires pairs rN:k, level:k or shape:k` |
+| Versions 13 to 17. Repeated register rN in `mapping` | `mapping is "CELL", and it sets rN twice` |
+| Version 17. Repeated `level` or `shape` in `mapping`, COL its name | `mapping is "CELL", and it sets COL twice` |
 | Versions 7 to 12. `mapping` part outside 0 to M | `row I maps through transformation N, and the tune has M` |
 | Version 3. `target` > 13 | `target N, and version 3 reaches 0 to 13` |
 | Version K from 4 to 9. `target` > 24 | `target N, and version K reaches 0 to 24` |
@@ -514,7 +518,7 @@ version 12 it is `true or false`.
 | `scale` | `period` and `octave` |
 | `step` | `step` |
 | `registers` | `row`, filled `r0` to `r13` and `syncStepsA` to `syncStepsC` |
-| Timer, versions 13 to 16 | `row` and filled numeric fields (`source`, `target`, `prescaler`, `count`, `first`, `last`, `note`, `detune`). Check flags, `claimRestore` and `mapping` separately (3.10). |
+| Timer, versions 13 to 17 | `row` and filled numeric fields (`source`, `target`, `prescaler`, `count`, `first`, `last`, `note`, `detune`). Check flags, `claimRestore` and `mapping` separately (3.10). |
 | Timer, through version 12 | `row`, `shape` and selected fields except `mapping` (3.10) |
 
 A number that is missing or empty is an error at the first line that needs
@@ -570,7 +574,8 @@ column is filled. The lines are in the order of their `row` (3.7, 3.9).
 negative. A field that is left out, a clear flag, and the `repeat` of a
 table that plays once are empty cells. A set flag is `1`. A value that
 repeats the kept value is written. The pairs `rN:k` are in register order,
-with one space between them. 2.5 defines the quotes.
+and `level:k` and then `shape:k` come after them, with one space between
+two pairs. 2.5 defines the quotes.
 
 **6.4** A file that follows these rules, in the version of json.md 2.1 for
 its multi, is written again as the same text.
@@ -614,6 +619,8 @@ in a JSON key, `a` to `c`, is V in a CSV column, `A` to `C`.
 | `timerT` | Same block, omitted if absent |
 | Timer field | Same cell, empty for -1 |
 | `timerT.mapping.rN` | Include `rN:k` in `mapping` for k other than -1 (6.3) |
+| `timerT.mapping.level` | Include `level:k` in the same way |
+| `timerT.mapping.shape` | Include `shape:k` in the same way |
 
 **7.2** A file of the tools, converted to the other form and back, is the
 same text again, in the version of json.md 2.1 (6.4, json.md 9.9). A file

@@ -2540,6 +2540,59 @@ final class ParityTest {
                 .contains("\"version\": 15,"), "version 15 skips the three keys");
     }
 
+    /**
+     * Each error of a scale, a detune, and a start or a change on a pitch
+     * target (SPEC.md 1.11). The errors of a start are on Timer D, the only
+     * one with its source. In the last two cases a change is wrong for a start
+     * before it, once in the first pass and once in the loop alone.
+     */
+    @Test
+    void eachErrorOfTheStructureOfAPitchIsOneLineInBothTrees() throws Exception {
+        String at0 = "row 0: Timer D: ";
+        String on = at0 + "a source on pitchBuzzer whose row 1 is ";
+        String rows = "[[0,8],[1,8],[2,8]]";
+        String notes = "\"note\":[5000,-2,5100,-4]";
+        String detune = "\"detune\":[2,-7]";
+        String timer = "{\"source\":[2,-7],";
+        String outside = " of the scale, and a scale has entries 0 to 16383";
+        for (String[] one : new String[][] {
+            {"268369920", "268402688", "tone scale: a period of 268402688 for entry 0: a tone"
+                + " scale has 1 to 268402687, which is 65536 times the period"},
+            {"2147483647", "0", "buzzer scale: a period of 0 for entry 0: a buzzer scale has 1"
+                + " to 2147483647, which is 65536 times the period"},
+            {"\"octave\":512", "\"octave\":500", "tone scale: an octave of 500 entries: it has"
+                + " 128, 256, 512, 1024, 2048, 4096, 8192 or 16384"},
+            {"[0,0,0]", "[]", "detune 1, flat: the detune has 0 entries, and a detune has 1 to"
+                + " 16"},
+            {notes, "\"note\":[-3,5100,-4]", at0 + "a start of no note, and this timer keeps"
+                + " none"},
+            {detune, "\"detune\":[-8]", at0 + "a start of no detune, and this timer keeps"
+                + " none"},
+            {"\"buzzerScale\":{\"period\":2147483647,\"octave\":16384},", "",
+                at0 + "a start on pitchBuzzer, and the tune has no buzzer scale"},
+            {timer, "{\"source\":[0,-7],", at0 + "copy from frame on pitchBuzzer, which reads"
+                + " levels and not the values of a frame"},
+            {notes, "\"note\":[5000,-2,16384,-4]", "row 3: Timer D: a note of 16384: a note is"
+                + " an entry of a scale, 0 to 16383"},
+            {detune, "\"detune\":[4,-7]", at0 + "a detune of 4, and the tune has 3"},
+            {rows, "[[0,8],[-1,8],[2,8]]", at0 + "row 1 is -1, and a register is 0 upward"},
+            {rows, "[[0,8],[16,8],[2,8]]", on + "16, and a level is 0 to 15"},
+            {rows, "[[0,8],[1,16],[2,8]]", on + "16, and the target is 0 to 15"},
+            {rows, "[[0,8],[3,8],[2,8]]", on + "3, and the detune has levels 0 to 2"},
+            {"[-12,0,12]", "[-12,0,12000]", at0 + "level 2 of the source is entry 17000"
+                + outside + "\ntune 1: row 3: Timer D: start of row 0: level 2 of the source is"
+                + " entry 17100" + outside},
+            {"[-16383,-1,0]", "[-16383,-1]", "row 5: Timer A: start of row 0: a source on"
+                + " pitchToneA whose row 2 is 2, and the detune has levels 0 to 1"},
+            {"\"note\":[900,-3,901,-3]", "\"note\":[5,-1,900,-1,901,-3]", "row 0, after the wrap:"
+                + " Timer C: start of row 2: level 0 of the source is entry -7" + outside},
+        }) {
+            assertTrue(SIXTEEN.contains(one[0]), "the tune has " + one[0]);
+            wrongInBothTrees(new Wrong("ymxs-check", SIXTEEN.replace(one[0], one[1]),
+                    "tune 1: " + one[2]));
+        }
+    }
+
     /** The file with a byte order mark before it. */
     private static byte[] marked(byte[] file) {
         byte[] out = new byte[file.length + 3];

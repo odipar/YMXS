@@ -569,7 +569,7 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 ### Scales, detunes and pitch targets
 
 The cases are changes of the tune of version 16 above, unless marked.
-Coverage includes json.md 8.1 and csv.md 5.1.
+Coverage includes json.md 8.1, csv.md 5.1 and SPEC.md 1.11.
 
 | JSON case | Result |
 |---|---|
@@ -581,6 +581,7 @@ Coverage includes json.md 8.1 and csv.md 5.1.
 | Target 35 | `no target 35: a tune reaches 0 to 34` |
 | Version 15, then without `note`, then without `detune` too | Error of `note`, of `detune` and of target 31 |
 | Other tune of version 15, `toneScale` = `7`, `buzzerScale` = `null`, `detunes` = `{}` | Skipped. Exit 0 (json.md 2.4). |
+| Scale, detune, note, level or entry outside its range, or missing at a start | Each error of SPEC.md 1.11 with its prefixes. A shorter detune and a lower note are wrong for a start before the change, the note in the loop alone (SPEC.md 3.10.7). |
 
 | CSV case | Result |
 |---|---|

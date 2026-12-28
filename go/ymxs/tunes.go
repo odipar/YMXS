@@ -342,8 +342,8 @@ func TargetColumns(target Target) int {
 
 // TargetMosts returns the largest value of each column of a source for this
 // target, in order. For a pitch target that is the highest level and the
-// highest shape. For any other it is what the register accepts, and a source
-// can have larger values where a transformation maps them.
+// highest shape. For any other it is the largest value of the register, and a
+// source can have larger values where a transformation maps them.
 func TargetMosts(target Target) []int {
 	switch target.(type) {
 	case PitchTone:

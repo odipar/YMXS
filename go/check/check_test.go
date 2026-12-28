@@ -1707,9 +1707,9 @@ func TestTheTargetsOfASyncAre25To30(t *testing.T) {
 			t.Errorf("target %d is %v, %v", 28+int(voice), sync, err)
 		}
 	}
-	for _, number := range []int{31, -1} {
+	for _, number := range []int{35, -1} {
 		if _, err := ymxs.TargetAt(number); err == nil || err.Error() !=
-			fmt.Sprintf("no target %d: a tune reaches 0 to 30", number) {
+			fmt.Sprintf("no target %d: a tune reaches 0 to 34", number) {
 			t.Errorf("target %d reads %v", number, err)
 		}
 	}

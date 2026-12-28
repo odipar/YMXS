@@ -6,6 +6,8 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,11 +18,14 @@ import org.jspecify.annotations.Nullable;
 import org.ymxs.Unheard.Place;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Detune;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Multi;
+import org.ymxs.YMXS.PitchBuzzer;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
+import org.ymxs.YMXS.Scale;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
@@ -68,16 +73,17 @@ public final class Check {
     }
 
     /** The errors of {@code tune}, in the order of SPEC.md 1.12: the rate,
-     *  the table, the transformations, the rows, and then the rows of the
-     *  loop with the values kept across the wrap. An error of a
-     *  transformation starts with its number and name. */
+     *  the table, the scales, the transformations, the detunes, the rows, and
+     *  then the rows of the loop with the values kept across the wrap. An
+     *  error of a transformation or of a detune starts with its number and
+     *  name. */
     public static List<String> of(Tune tune) {
         return of(tune, new Work());
     }
 
     /** Counts the work of a check, for a test of its cost: the rows read to
-     *  find starts, the starts read, and the source rows read for the mapping
-     *  of a change. */
+     *  find starts, the starts read, and the source rows read for the
+     *  mapping, the note or the detune of a change. */
     static final class Work {
         int rows;
         int starts;
@@ -86,7 +92,7 @@ public final class Check {
 
     /** {@link #of(Tune)}, which also counts its work. To keep the cost low,
      *  the starts on a timer are read once, and so is each different mapping
-     *  and each different cut. */
+     *  and each different cut, and the levels of each source. */
     static List<String> of(Tune tune, Work work) {
         List<String> said = new ArrayList<>();
         if (tune.rate() < 1) {
@@ -97,11 +103,20 @@ public final class Check {
             said.add(tooManyRows(tune.table().rows().size()));
         }
         said.addAll(table(tune.table(), "the tune"));
+        tune.toneScale().ifPresent(scale -> said.addAll(tone(scale)));
+        tune.buzzerScale().ifPresent(scale -> said.addAll(buzzer(scale)));
         List<Transformation> transformations = tune.transformations();
         for (int at = 0; at < transformations.size(); at++) {
             for (String one : of(transformations.get(at))) {
                 said.add("transformation " + (at + 1) + ", "
                         + named(transformations.get(at).name()) + ": " + one);
+            }
+        }
+        List<Detune> detunes = tune.detunes();
+        for (int at = 0; at < detunes.size(); at++) {
+            for (String one : of(detunes.get(at))) {
+                said.add("detune " + (at + 1) + ", " + named(detunes.get(at).name()) + ": "
+                        + one);
             }
         }
         // a change is checked against every start on its timer, earlier and
@@ -110,7 +125,7 @@ public final class Check {
         List<Row> rows = tune.table().rows();
         List<Map<Timer, Kept>> kept = Tunes.kept(rows);
         List<Map<Timer, Waiting>> waiting = waiting(Map.of(), Map.of(), rows, kept);
-        Changes starts = new Changes(tune, kept);
+        Changes starts = new Changes(tune, kept, new Pitches(tune));
         // the host has each explicit timer before row 0, and then the claims
         // and restores of the rows move it (SPEC.md 1.11)
         Set<Timer> explicit = Tunes.explicit(tune);
@@ -118,7 +133,7 @@ public final class Check {
         List<Set<Timer>> before = new ArrayList<>();
         for (int at = 0; at < rows.size(); at++) {
             before.add(EnumSet.copyOf(claimed));
-            List<String> row = of(starts, rows.get(at), kept.get(at), waiting.get(at),
+            List<String> row = of(starts, at, rows.get(at), kept.get(at), waiting.get(at),
                     work);
             row.addAll(ownership(rows.get(at), explicit, claimed));
             for (String one : row) {
@@ -128,7 +143,8 @@ public final class Check {
         OptionalInt repeat = tune.table().repeat();
         if (repeat.isPresent() && repeat.getAsInt() >= 0 && repeat.getAsInt() < rows.size()) {
             if (said.isEmpty()) {
-                said.addAll(loop(tune, repeat.getAsInt(), kept, waiting, work));
+                said.addAll(loop(tune, repeat.getAsInt(), kept, waiting, starts.pitches,
+                        work));
             }
             Set<Timer> again = before.get(repeat.getAsInt());
             for (Timer timer : explicit) {
@@ -151,15 +167,18 @@ public final class Check {
      * its timer keeps across the wrap. Every later loop has the same values.
      *
      * <p>{@code first} is the values after each row in the first pass, and
-     * {@code before} those of {@link Waiting} before each row. Where the loop
-     * has the same values before and after the repeat row, it has them for
-     * every later row, and has no other errors. Otherwise an operation is
-     * checked again where its timer has other values than in the first pass.
-     * A change of the mapping is always checked again, because a start on its
-     * timer can have other values.
+     * {@code before} those of {@link Waiting} before each row. {@code pitches}
+     * has the effects on a pitch target after the last row. Where the loop
+     * has the same values before and after the repeat row, and starts without
+     * such an effect, it has the values of the first pass for every later
+     * row, and has no other errors. Otherwise an operation is checked again
+     * where its timer has other values than in the first pass. A change of the
+     * mapping, the note or the detune is always checked again, because a start
+     * on its timer can have other values.
      */
     private static List<String> loop(Tune tune, int repeat, List<Map<Timer, Kept>> first,
-                                     List<Map<Timer, Waiting>> before, Work work) {
+                                     List<Map<Timer, Waiting>> before, Pitches pitches,
+                                     Work work) {
         List<Row> rows = tune.table().rows();
         List<Row> again = rows.subList(repeat, rows.size());
         List<Map<Timer, Kept>> kept = new ArrayList<>(first.subList(0, repeat));
@@ -168,19 +187,20 @@ public final class Check {
         waiting.addAll(waiting(before.getLast(), first.getLast(), again,
                 kept.subList(repeat, rows.size())));
         if (kept.get(repeat).equals(first.get(repeat)) && waiting.subList(repeat, repeat + 2)
-                .equals(before.subList(repeat, repeat + 2))) {
+                .equals(before.subList(repeat, repeat + 2)) && pitches.isEmpty()) {
             return List.of();
         }
         List<String> said = new ArrayList<>();
-        Changes starts = new Changes(tune, kept);
+        Changes starts = new Changes(tune, kept, pitches);
         for (int at = repeat; at < rows.size(); at++) {
             for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(at)).entrySet()) {
                 Timer timer = one.getKey();
                 Kept after = kept.get(at).getOrDefault(timer, Kept.NONE);
-                boolean remaps = one.getValue() instanceof Change change
-                        && !change.mapping().isEmpty();
+                pitches.follow(at, timer, one.getValue(), after);
+                boolean checks = one.getValue() instanceof Change change
+                        && (!change.mapping().isEmpty() || setsPitch(change));
                 Waiting waits = waiting.get(at).getOrDefault(timer, Waiting.NONE);
-                if (!remaps && after.equals(first.get(at).get(timer))
+                if (!checks && after.equals(first.get(at).get(timer))
                         && waits.equals(before.get(at).getOrDefault(timer, Waiting.NONE))) {
                     continue;
                 }
@@ -188,6 +208,7 @@ public final class Check {
                     said.add("row " + at + ", after the wrap: Timer " + timer + ": " + wrong);
                 }
             }
+            pitches.restore(rows.get(at));
         }
         return said;
     }
@@ -310,12 +331,13 @@ public final class Check {
         return said;
     }
 
-    /** The errors of one row: its registers, the operation on each timer, and
-     *  the sync lengths. {@code starts} is the starts of the tune on each
-     *  timer, {@code kept} the values that each timer keeps after the row,
-     *  and {@code waiting} those beside them. A voice keeps its sync length,
-     *  so a wrong length is reported once, for the row that sets it. */
-    private static List<String> of(Changes starts, Row row, Map<Timer, Kept> kept,
+    /** The errors of row {@code at}: its registers, the operation on each
+     *  timer, and the sync lengths. {@code starts} is the starts of the tune
+     *  on each timer, {@code kept} the values that each timer keeps after the
+     *  row, and {@code waiting} those beside them. A voice keeps its sync
+     *  length, so a wrong length is reported once, for the row that sets
+     *  it. */
+    private static List<String> of(Changes starts, int at, Row row, Map<Timer, Kept> kept,
                                    Map<Timer, Waiting> waiting, Work work) {
         List<String> said = new ArrayList<>();
         for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
@@ -326,12 +348,14 @@ public final class Check {
             }
         }
         for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
-            for (String wrong : of(starts, one.getKey(), one.getValue(),
-                    kept.getOrDefault(one.getKey(), Kept.NONE),
+            Kept after = kept.getOrDefault(one.getKey(), Kept.NONE);
+            starts.pitches.follow(at, one.getKey(), one.getValue(), after);
+            for (String wrong : of(starts, one.getKey(), one.getValue(), after,
                     waiting.getOrDefault(one.getKey(), Waiting.NONE), work)) {
                 said.add("Timer " + one.getKey() + ": " + wrong);
             }
         }
+        starts.pitches.restore(row);
         for (Voice voice : Voice.values()) {
             Integer steps = row.syncSteps().get(voice);
             if (steps != null && (steps < 1 || steps > Tunes.MOST_STEPS)) {
@@ -346,8 +370,9 @@ public final class Check {
      *  1.12, per timer. {@code kept} is the values that the timer keeps
      *  after the row. A start is checked with these, since it may have left
      *  some of them out. The rate of a change is checked with {@code waits}
-     *  too, and its mapping and its cut against every start on the timer, in
-     *  {@code starts}. */
+     *  too, its mapping and its cut against every start on the timer, in
+     *  {@code starts}, and its note and its detune against the effects that
+     *  the timer can run. */
     private static List<String> of(Changes starts, Timer timer, Operation effect,
                                    Kept kept, Waiting waits, Work work) {
         Tune tune = starts.tune;
@@ -368,8 +393,15 @@ public final class Check {
                 if (kept.count().isEmpty()) {
                     said.add("a start of no count, and this timer keeps none");
                 }
+                boolean pitch = kept.target().isPresent()
+                        && Tunes.isPitch(kept.target().get());
+                if (pitch) {
+                    said.addAll(missing(tune, start, kept.target().get(), kept));
+                }
+                said.addAll(supplied(start.change(), tune));
                 said.addAll(rated(start.change(), kept, Waiting.NONE));
-                if (selects && kept.target().isPresent()) {
+                if (selects && kept.target().isPresent()
+                        && !(pitch && start.source() == Tunes.FRAME)) {
                     said.addAll(runs(tune, start, kept.target().get(), kept));
                 }
                 said.addAll(numbered(start.change(), tune));
@@ -379,9 +411,10 @@ public final class Check {
                 List<String> said = new ArrayList<>();
                 if (change.prescaler().isEmpty() && change.count().isEmpty()
                         && change.mapping().isEmpty() && change.cut().isEmpty()
-                        && !change.timerReset() && !change.placeReset()) {
+                        && !setsPitch(change) && !change.timerReset() && !change.placeReset()) {
                     said.add("a change of no field and no reset: a change sets one at least");
                 }
+                said.addAll(supplied(change, tune));
                 // the rate was reported already for the row that set it,
                 // where this change has only a mapping or a cut
                 if (change.prescaler().isPresent() || change.count().isPresent()) {
@@ -390,6 +423,9 @@ public final class Check {
                 said.addAll(numbered(change, tune));
                 if (!change.mapping().isEmpty()) {
                     said.addAll(starts.on(timer, work).ofMapping(change.mapping(), work));
+                }
+                if (setsPitch(change)) {
+                    said.addAll(starts.pitches.of(timer, change, work));
                 }
                 if (change.cut().isPresent()) {
                     said.addAll(starts.on(timer, work).ofCut(change.cut().get()));
@@ -400,21 +436,67 @@ public final class Check {
         };
     }
 
-    /** The errors of the rate of a change: its count, and then the ticks a
-     *  second of the prescaler and count that the timer keeps after it
-     *  (SPEC.md 1.11). For a field that the change leaves out the value in
-     *  {@code waits} counts too, and the highest rate is reported. */
-    private static List<String> rated(Change change, Kept kept, Waiting waits) {
+    /** Whether the change sets the note or the detune. */
+    private static boolean setsPitch(Change change) {
+        return change.note().isPresent() || change.detune().isPresent();
+    }
+
+    /** The errors of a start on a pitch target: a note, a detune or a scale
+     *  that is missing, and copy from frame (SPEC.md 1.11, 3.10). */
+    private static List<String> missing(Tune tune, Start start, Target target, Kept kept) {
+        List<String> said = new ArrayList<>();
+        if (kept.note().isEmpty()) {
+            said.add("a start of no note, and this timer keeps none");
+        }
+        if (kept.detune().isEmpty()) {
+            said.add("a start of no detune, and this timer keeps none");
+        }
+        if (Tunes.scale(tune, target).isEmpty()) {
+            said.add("a start on " + Tunes.name(target) + (target instanceof PitchBuzzer
+                    ? ", and the tune has no buzzer scale"
+                    : ", and the tune has no tone scale"));
+        }
+        if (start.source() == Tunes.FRAME) {
+            said.add("copy from frame on " + Tunes.name(target) + ", which reads levels and"
+                    + " not the values of a frame");
+        }
+        return said;
+    }
+
+    /** The errors of the count, the note and the detune that a change sets
+     *  (SPEC.md 1.11). */
+    private static List<String> supplied(Change change, Tune tune) {
         List<String> said = new ArrayList<>();
         change.count().ifPresent(count -> said.addAll(count(count)));
+        if (change.note().isPresent() && !entry(change.note().getAsInt())) {
+            said.add("a note of " + change.note().getAsInt() + ": a note is an entry of a"
+                    + " scale, 0 to " + Tunes.LAST_NOTE);
+        }
+        int most = tune.detunes().size();
+        if (change.detune().isPresent() && (change.detune().getAsInt() < 1
+                || change.detune().getAsInt() > most)) {
+            said.add("a detune of " + change.detune().getAsInt() + ", and the tune has "
+                    + most);
+        }
+        return said;
+    }
+
+    /** Whether a scale has this entry (SPEC.md 3.10.2). */
+    private static boolean entry(long number) {
+        return number >= 0 && number <= Tunes.LAST_NOTE;
+    }
+
+    /** The error of the rate of a change: the ticks a second of the prescaler
+     *  and count that the timer keeps after it (SPEC.md 1.11). For a field
+     *  that the change leaves out the value in {@code waits} counts too, and
+     *  the highest rate is reported. */
+    private static List<String> rated(Change change, Kept kept, Waiting waits) {
         Optional<Prescaler> prescaler = change.prescaler().isPresent() ? kept.prescaler()
                 : Waiting.faster(kept.prescaler(), waits.prescaler());
         OptionalInt count = change.count().isPresent() ? kept.count()
                 : Waiting.faster(kept.count(), waits.count());
-        if (prescaler.isPresent() && count.isPresent()) {
-            said.addAll(rate(prescaler.get(), count.getAsInt()));
-        }
-        return said;
+        return prescaler.isPresent() && count.isPresent()
+                ? rate(prescaler.get(), count.getAsInt()) : List.of();
     }
 
     /** An error for each number in the mapping of a change that no
@@ -496,6 +578,60 @@ public final class Check {
         }
         return said;
     }
+
+    /** The errors of a detune: its number of entries. An entry can be any
+     *  number, and the check adds it to each note that a timer has with it
+     *  (SPEC.md 3.10.7). */
+    public static List<String> of(Detune detune) {
+        return sized(detune) ? List.of() : List.of("the detune has " + detune.entries().size()
+                + " entries, and a detune has 1 to " + Tunes.MOST_LEVELS);
+    }
+
+    /** Whether the number of entries is allowed (SPEC.md 3.10.3). */
+    private static boolean sized(Detune detune) {
+        int entries = detune.entries().size();
+        return entries >= 1 && entries <= Tunes.MOST_LEVELS;
+    }
+
+    /** The errors of the tone scale. The highest period has entry 0 at 4,095,
+     *  the most of two registers, so each entry fits them (SPEC.md
+     *  3.10.2). */
+    private static List<String> tone(Scale scale) {
+        List<String> said = new ArrayList<>();
+        if (scale.period() < 1 || scale.period() > MOST_TONE) {
+            said.add("tone scale: a period of " + scale.period() + " for entry 0: a tone"
+                    + " scale has 1 to " + MOST_TONE + ", which is 65536 times the period");
+        }
+        octave(scale).forEach(one -> said.add("tone scale: " + one));
+        return said;
+    }
+
+    /** The errors of the buzzer scale. Each period above 0 is right, since the
+     *  envelope period has 16 bits (SPEC.md 3.10.2). */
+    private static List<String> buzzer(Scale scale) {
+        List<String> said = new ArrayList<>();
+        if (scale.period() < 1) {
+            said.add("buzzer scale: a period of " + scale.period() + " for entry 0: a buzzer"
+                    + " scale has 1 to " + Integer.MAX_VALUE + ", which is 65536 times the"
+                    + " period");
+        }
+        octave(scale).forEach(one -> said.add("buzzer scale: " + one));
+        return said;
+    }
+
+    /** The error of the number of entries in an octave. */
+    private static List<String> octave(Scale scale) {
+        return OCTAVES.contains(scale.octave()) ? List.of() : List.of("an octave of "
+                + scale.octave() + " entries: it has 128, 256, 512, 1024, 2048, 4096, 8192 or"
+                + " 16384");
+    }
+
+    /** The highest {@code period} of a tone scale (SPEC.md 3.10.2). */
+    private static final int MOST_TONE = 268_402_687;
+
+    /** The numbers of entries that an octave can have (SPEC.md 3.10.2). */
+    private static final List<Integer> OCTAVES = List.of(128, 256, 512, 1_024, 2_048, 4_096,
+            8_192, 16_384);
 
     /** The most entries of a transformation. A source value is a byte
      *  (SPEC.md 3.6.1, 3.6.5). */
@@ -653,11 +789,12 @@ public final class Check {
      *     This is skipped where the rows do not have the number of values
      *     that the target writes.
      * <li>Results of a transformation that are too large for the register.
+     *     For a pitch target {@link #pitched} has these checks.
      * <li>The cut.
      * </ul>
      *
-     * <p>{@code target} and {@code kept} are the target and the mapping that
-     * the timer keeps after the row.
+     * <p>{@code target} and {@code kept} are the target, the mapping, the note
+     * and the detune that the timer keeps after the row.
      */
     private static List<String> runs(Tune tune, Start start, Target target, Kept kept) {
         Source source = Tunes.source(tune, start.source());
@@ -671,7 +808,9 @@ public final class Check {
             fits = widths.isEmpty();
             said.addAll(below(source));
         }
-        if (fits) {
+        if (fits && Tunes.isPitch(target)) {
+            said.addAll(pitched(tune, start.source(), target, kept));
+        } else if (fits) {
             List<Integer> mosts = Tunes.mosts(target);
             List<Integer> parts = kept.parts(target);
             List<Read> rows = reads(tune, start.source(), target);
@@ -697,6 +836,100 @@ public final class Check {
             said.addAll(mapped(tune, target, copy, rows, parts, false));
         }
         said.addAll(cut(Tunes.cut(tune, start), Tunes.size(tune, start.source())));
+        return said;
+    }
+
+    /** The errors of the values of source {@code number} that a start plays on
+     *  a pitch target: the levels and the shapes above 15, the levels without
+     *  an entry in the detune, and the entries outside the scale (SPEC.md
+     *  1.12, source checks). */
+    private static List<String> pitched(Tune tune, int number, Target target, Kept kept) {
+        List<String> said = new ArrayList<>();
+        List<Integer> mosts = Tunes.mosts(target);
+        List<Read> rows = reads(tune, number, target);
+        for (Read row : rows) {
+            for (int value = 0; value < mosts.size(); value++) {
+                Integer read = row.values().get(value);
+                if (read != null && read > mosts.get(value)) {
+                    said.add("a source on " + Tunes.name(target) + " whose row " + row.at()
+                            + " is " + read + (value == 0 ? ", and a level is 0 to "
+                            : ", and the target is 0 to ") + mosts.get(value));
+                }
+            }
+        }
+        List<Integer> levels = levels(rows);
+        said.addAll(beyond(tune, number, target, levels, kept.detune()));
+        said.addAll(outside(tune, levels, kept.note(), kept.detune()));
+        return said;
+    }
+
+    /** The different levels in the rows of a source for a pitch target, in the
+     *  order of the first row with each. A value outside 0 to 15 has an error,
+     *  and is left out. */
+    private static List<Integer> levels(List<Read> rows) {
+        Set<Integer> levels = new LinkedHashSet<>();
+        for (Read row : rows) {
+            Integer level = row.values().get(0);
+            if (level != null && level >= 0 && level < Tunes.MOST_LEVELS) {
+                levels.add(level);
+            }
+        }
+        return List.copyOf(levels);
+    }
+
+    /** The detune with this number. It is null where the timer has none, for
+     *  a number that the tune does not have, and for a detune with a wrong
+     *  number of entries: each was reported before. */
+    private static @Nullable Detune detuned(Tune tune, OptionalInt number) {
+        if (number.isEmpty() || number.getAsInt() < 1
+                || number.getAsInt() > tune.detunes().size()) {
+            return null;
+        }
+        Detune detune = tune.detunes().get(number.getAsInt() - 1);
+        return sized(detune) ? detune : null;
+    }
+
+    /** An error for each row of source {@code number} with a level that the
+     *  detune does not have, in row order. {@code levels} is those of the
+     *  source. */
+    private static List<String> beyond(Tune tune, int number, Target target,
+                                       List<Integer> levels, OptionalInt detune) {
+        Detune with = detuned(tune, detune);
+        if (with == null || levels.stream().allMatch(one -> one < with.entries().size())) {
+            return List.of();
+        }
+        int last = with.entries().size() - 1;
+        List<String> said = new ArrayList<>();
+        for (Read row : reads(tune, number, target)) {
+            Integer level = row.values().get(0);
+            if (level != null && level > last && level < Tunes.MOST_LEVELS) {
+                said.add("a source on " + Tunes.name(target) + " whose row " + row.at()
+                        + " is " + level + ", and the detune has levels 0 to " + last);
+            }
+        }
+        return said;
+    }
+
+    /** An error for each level whose entry is outside the scale, with this
+     *  note and this detune (SPEC.md 3.10.3). A level that the detune does not
+     *  have is skipped, and so is each level where the note is wrong. */
+    private static List<String> outside(Tune tune, List<Integer> levels, OptionalInt note,
+                                        OptionalInt detune) {
+        Detune with = detuned(tune, detune);
+        if (with == null || note.isEmpty() || !entry(note.getAsInt())) {
+            return List.of();
+        }
+        List<String> said = new ArrayList<>();
+        for (int level : levels) {
+            if (level < with.entries().size()) {
+                long entry = (long) note.getAsInt() + with.entries().get(level);
+                if (!entry(entry)) {
+                    said.add("level " + level + " of the source is entry " + entry
+                            + " of the scale, and a scale has entries 0 to "
+                            + Tunes.LAST_NOTE);
+                }
+            }
+        }
         return said;
     }
 
@@ -761,18 +994,162 @@ public final class Check {
         return said;
     }
 
+    /** An effect on a pitch target: the source and the target of its start,
+     *  and the note and the detune that it has. */
+    private record Pitch(int source, Target target, OptionalInt note, OptionalInt detune) {
+
+        /** This effect after {@code change}. A field that the change leaves
+         *  out stays as it is. */
+        Pitch after(Change change) {
+            return new Pitch(source, target,
+                    change.note().isPresent() ? change.note() : note,
+                    change.detune().isPresent() ? change.detune() : detune);
+        }
+    }
+
+    /**
+     * The effects on a pitch target that each timer can run, for the check of
+     * a change of the note or the detune (SPEC.md 3.10.7). The check passes
+     * each operation on with {@link #follow}, in the order of the rows.
+     *
+     * <p>A deferred start begins at a row that the check does not know. The
+     * effect before it counts on, and the start counts with each change after
+     * it. A change before the switch leaves it as it is (SPEC.md 3.5.5), so
+     * it also counts with the values of its row, up to the next deferred
+     * start.
+     */
+    private static final class Pitches {
+
+        /** The effects on one timer, each with the row of the first start that
+         *  has it. */
+        private static final class Effects {
+            /** Those that can run, in the order of these rows. */
+            private Map<Pitch, Integer> running = new LinkedHashMap<>();
+            /** The last deferred start with the values of its row, or none. */
+            private Map<Pitch, Integer> pending = Map.of();
+        }
+
+        private final Tune tune;
+        // the timers with a start since their last stop or restore, each with
+        // its effects on a pitch target
+        private final Map<Timer, Effects> timers = new EnumMap<>(Timer.class);
+        // the levels of each source on each target, for the check of a change
+        private final Map<List<Object>, List<Integer>> levels = new HashMap<>();
+
+        Pitches(Tune tune) {
+            this.tune = tune;
+        }
+
+        /** Whether no timer can run an effect on a pitch target. */
+        boolean isEmpty() {
+            return timers.values().stream().allMatch(
+                    one -> one.running.isEmpty() && one.pending.isEmpty());
+        }
+
+        /** Follows the operation on {@code timer} in row {@code at}.
+         *  {@code kept} is the values that the timer keeps after the row. */
+        void follow(int at, Timer timer, Operation operation, Kept kept) {
+            switch (operation) {
+                case Start start -> {
+                    Map<Pitch, Integer> begins = kept.target().filter(Tunes::isPitch)
+                            .map(target -> Map.of(new Pitch(start.source(), target,
+                                    kept.note(), kept.detune()), at)).orElse(Map.of());
+                    Effects on = timers.get(timer);
+                    if (start.deferred() && on != null) {
+                        on.pending.forEach(on.running::putIfAbsent);
+                        on.pending = begins;
+                    } else {
+                        on = new Effects();
+                        on.running.putAll(begins);
+                        timers.put(timer, on);
+                    }
+                }
+                case Change change -> {
+                    Effects on = timers.get(timer);
+                    if (on != null && setsPitch(change)) {
+                        Map<Pitch, Integer> after = new LinkedHashMap<>();
+                        for (var effects : List.of(on.running, on.pending)) {
+                            effects.forEach((one, row) ->
+                                    after.putIfAbsent(one.after(change), row));
+                        }
+                        on.running = after;
+                    }
+                }
+                case Stop ignored -> timers.remove(timer);
+            }
+        }
+
+        /** A restore ends the effects of its timer after the operations of
+         *  the row (SPEC.md 4.7). */
+        void restore(Row row) {
+            timers.keySet().removeAll(row.restores());
+        }
+
+        /**
+         * The errors of {@code change} on {@code timer}, which was followed
+         * already. A new detune is checked against the levels of each source
+         * and target. Then each note and detune is checked for an entry
+         * outside the scale. An error begins with {@code start of row S: }
+         * (SPEC.md 1.12).
+         */
+        List<String> of(Timer timer, Change change, Work work) {
+            Effects on = timers.get(timer);
+            if (on == null) {
+                return List.of();
+            }
+            List<String> said = new ArrayList<>();
+            if (change.detune().isPresent()) {
+                Set<List<Object>> read = new HashSet<>();
+                on.running.forEach((one, row) -> {
+                    if (read.add(List.of(one.source(), one.target()))) {
+                        report(said, row, beyond(tune, one.source(), one.target(),
+                                levels(one, work), one.detune()));
+                    }
+                });
+            }
+            on.running.forEach((one, row) -> report(said, row,
+                    outside(tune, levels(one, work), one.note(), one.detune())));
+            return said;
+        }
+
+        /** The levels to check for an effect. There are none where its start
+         *  has an error in its source number, or in the number of values of
+         *  its source. The rows of a source are read once for each target. */
+        private List<Integer> levels(Pitch one, Work work) {
+            return levels.computeIfAbsent(List.of(one.source(), one.target()), key -> {
+                Source source = Tunes.selects(tune, one.source())
+                        ? Tunes.source(tune, one.source()) : null;
+                if (source == null || !widths(source, one.target()).isEmpty()) {
+                    return List.of();
+                }
+                List<Read> rows = reads(tune, one.source(), one.target());
+                work.sources += rows.size();
+                return Check.levels(rows);
+            });
+        }
+
+        private static void report(List<String> said, int row, List<String> lines) {
+            for (String line : lines) {
+                said.add("start of row " + row + ": " + line);
+            }
+        }
+    }
+
     /** The starts on each timer, for the check of a change. They are read
      *  only for a timer that has a change with a mapping or a cut, at the
-     *  first one. */
+     *  first one. {@code pitches} is for a change of the note or the
+     *  detune. */
     private static final class Changes {
 
         final Tune tune;
+        final Pitches pitches;
         private final List<Map<Timer, Kept>> kept;
         private final Map<Timer, Starts> timers = new EnumMap<>(Timer.class);
 
         /** {@code kept} is the values that each timer keeps after each row. */
-        Changes(Tune tune, List<Map<Timer, Kept>> kept) {
+        Changes(Tune tune, List<Map<Timer, Kept>> kept, Pitches pitches) {
             this.tune = tune;
+            this.pitches = pitches;
             this.kept = kept;
         }
 
@@ -819,14 +1196,18 @@ public final class Check {
         }
 
         /** Adds the start at {@code row}. It is left out where the tune does
-         *  not have its source, or the timer has no target: the start itself
-         *  has the error (SPEC.md 1.12). */
+         *  not have its source, where the timer has no target, and for copy
+         *  from frame on a pitch target: the start itself has the error
+         *  (SPEC.md 1.12). */
         void add(int row, Start start, Kept kept) {
             if (!Tunes.selects(tune, start.source()) || kept.target().isEmpty()) {
                 return;
             }
             Target target = kept.target().get();
             Source source = Tunes.source(tune, start.source());
+            if (source == null && Tunes.isPitch(target)) {
+                return;
+            }
             begun.add(new Begun(row, start.source(), target, kept,
                     source == null || widths(source, target).isEmpty()));
         }
@@ -881,13 +1262,14 @@ public final class Check {
          *
          * <p>Starts with the same source, target and parts are checked once,
          * for the first of them. A start is skipped where its source does not
-         * have the number of values that its target writes.
+         * have the number of values that its target writes, and on a pitch
+         * target, which uses no mapping (SPEC.md 3.10.4).
          */
         private List<String> read(Map<Register, Integer> mapping, Work work) {
             List<String> said = new ArrayList<>();
             Set<List<Object>> read = new HashSet<>();
             for (Begun one : begun) {
-                if (!one.fits()) {
+                if (!one.fits() || Tunes.isPitch(one.target())) {
                     continue;
                 }
                 List<Integer> parts = new ArrayList<>();

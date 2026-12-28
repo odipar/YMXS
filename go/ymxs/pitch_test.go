@@ -34,7 +34,7 @@ func TestPeriods(t *testing.T) {
 			t.Errorf("the entries of %v have the sum %d, not %d", one.scale, sum, one.sum)
 		}
 		if short := Periods(one.scale, 100); !reflect.DeepEqual(short, periods[:100]) {
-			t.Errorf("the first 100 entries of %v are other ones on their own", one.scale)
+			t.Errorf("the first 100 entries of %v are other ones alone", one.scale)
 		}
 	}
 }
@@ -83,7 +83,7 @@ func TestPitchFields(t *testing.T) {
 		{Operations: map[Timer]Operation{TimerA: Stop{}}},
 	}
 	tune := Tune{Rate: 50, Sources: []Source{{Name: "triangle", Table: Repeating(
-		[][]int{{0}, {1}, {2}, {1}}, 0)}}, ToneScale: &Scale{Period: 250478592, Octave: 768},
+		[][]int{{0}, {1}, {2}, {1}}, 0)}}, ToneScale: &Scale{Period: 250478592, Octave: 512},
 		Detunes: []Detune{{Name: "flat", Entries: []int{0, 0, 0}},
 			{Name: "up", Entries: []int{0, 20, 40}}},
 		Table: Repeating(rows, 0)}

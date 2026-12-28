@@ -92,7 +92,7 @@ final class PitchTest {
         Tune tune = new Tune("", "", "", 50,
                 List.of(Tunes.repeating("triangle", List.of(0, 1, 2, 1), 0)), List.of(),
                 Tunes.repeating(List.of(start, change, change, row(Tunes.STOP)), 0), "", "",
-                Optional.of(new Scale(250_478_592, 768)), Optional.empty(),
+                Optional.of(new Scale(250_478_592, 512)), Optional.empty(),
                 List.of(new Detune("flat", List.of(0, 0, 0)),
                         new Detune("up", List.of(0, 20, 40))));
         Tunes.Kept kept = Objects.requireNonNull(

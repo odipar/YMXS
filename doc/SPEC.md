@@ -15,8 +15,9 @@ This document defines the structure of a tune and its playback.
 [JSON](json.md) and [CSV](csv.md) are two files for that structure, and a
 player can define a binary one. A reader looks at the version of a file
 first, and reports an error for a version outside the **Read** range
-(json.md 2.4). The tools write a **Write** version in both forms: 16 for a
-multi that has pitches (json.md 2.1), and 15 for every other one.
+(json.md 2.4). The tools write one of the **Write** versions in both
+forms: 16 for a multi with a scale, a detune, a note or a pitch target
+(3.10, json.md 2.1), and 15 for every other one.
 
 | Structure | Write | Read |
 |---|---|---|
@@ -1045,7 +1046,7 @@ these periods.
     entry(o × S + j × n + i) = (v / 2^o + 32,768) / 65,536
 
 Each product and each sum here is below 2^32. v is below 2^31, so v / 2^o
-is 0 from o = 31 on. An octave of 128 entries has o up to 127.
+is 0 from o = 31 on. With 128 entries in an octave o goes up to 127.
 
 Entry 0 is at most 4,095 in the tone scale and 32,768 in the buzzer scale,
 and each entry is at most the one before it, so every period fits its

@@ -140,8 +140,8 @@ final class Record {
 
     /** An operation (7.4). {@code after} has the values that its timer keeps
      *  after it. A start has those of its target in the record: the mapping,
-     *  or for a pitch target the note and the detune, with a mapping of 0. A
-     *  change has only the fields that it sets, with its two resets. */
+     *  and for a pitch target the note and the detune. A change has only the
+     *  fields that it sets, with its two resets. */
     private static String operation(Tune tune, Operation effect, Kept after) {
         return switch (effect) {
             case Start start -> {
@@ -153,10 +153,9 @@ final class Record {
                         + ",\"timerReset\":" + start.change().timerReset()
                         + ",\"placeReset\":" + start.change().placeReset()
                         + ",\"deferred\":" + start.deferred()
-                        + ",\"mapping\":" + (Tunes.isPitch(target)
-                                ? "0,\"note\":" + after.note().orElseThrow()
-                                        + ",\"detune\":" + after.detune().orElseThrow()
-                                : parts(after.parts(target)))
+                        + ",\"mapping\":" + parts(parts(target, after))
+                        + (Tunes.isPitch(target) ? ",\"note\":" + after.note().orElseThrow()
+                                + ",\"detune\":" + after.detune().orElseThrow() : "")
                         + ",\"first\":" + Tunes.cut(tune, start).first()
                         + ",\"last\":" + Tunes.cut(tune, start).last() + "}}";
             }
@@ -167,8 +166,9 @@ final class Record {
                 change.count().ifPresent(count -> fields.add("\"count\":" + count));
                 fields.add("\"timerReset\":" + change.timerReset());
                 fields.add("\"placeReset\":" + change.placeReset());
-                if (!change.mapping().isEmpty()) {
-                    fields.add("\"mapping\":" + mapping(change.mapping()));
+                if (!change.mapping().isEmpty() || change.levelPart().isPresent()
+                        || change.shapePart().isPresent()) {
+                    fields.add("\"mapping\":" + mapping(change));
                 }
                 change.note().ifPresent(note -> fields.add("\"note\":" + note));
                 change.detune().ifPresent(detune -> fields.add("\"detune\":" + detune));
@@ -182,10 +182,19 @@ final class Record {
         };
     }
 
-    /**
-     * The mapping of a start: 0 where every part is the identity, and
-     * otherwise an array with the part of each register of its target (7.4).
-     */
+    /** The parts of a start: those of the registers of its target, or on a
+     *  pitch target the level part and on {@code pitchBuzzer} also the shape
+     *  part (7.4). */
+    private static List<Integer> parts(Target target, Kept kept) {
+        if (!Tunes.isPitch(target)) {
+            return kept.parts(target);
+        }
+        return List.of(kept.levelPart().orElse(Tunes.IDENTITY),
+                kept.shapePart().orElse(Tunes.IDENTITY)).subList(0, Tunes.columns(target));
+    }
+
+    /** The mapping of a start: 0 where every part is the identity, and
+     *  otherwise an array with all its parts (7.4). */
     private static String parts(List<Integer> parts) {
         if (Tunes.isIdentity(parts)) {
             return "0";
@@ -198,12 +207,15 @@ final class Record {
     }
 
     /** The mapping of a change: an object with the part of each register that
-     *  it lists, by the number of the register (7.4). */
-    private static String mapping(Map<Register, Integer> mapping) {
+     *  it lists, by the number of the register, and then the level part and the
+     *  shape part (7.4). */
+    private static String mapping(Change change) {
         StringJoiner out = new StringJoiner(",", "{", "}");
-        for (Map.Entry<Register, Integer> one : Tunes.ordered(mapping).entrySet()) {
+        for (Map.Entry<Register, Integer> one : Tunes.ordered(change.mapping()).entrySet()) {
             out.add("\"" + Chip.number(one.getKey()) + "\":" + one.getValue());
         }
+        change.levelPart().ifPresent(part -> out.add("\"level\":" + part));
+        change.shapePart().ifPresent(part -> out.add("\"shape\":" + part));
         return out.toString();
     }
 

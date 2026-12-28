@@ -441,7 +441,8 @@ characters escaped.
 4. For a repeat row in 0 to R - 1, and where steps 1 to 3 have no line,
    visit the rows of the loop with the values kept across the wrap
    (1.11). Prefix lines with `row N, after the wrap: `. Leave out step 4
-   of the row.
+   of the row. Visit the loop again until a visit has a line, or ends
+   with the same effects and waiting starts (1.11, 3.10.7) as it began.
 5. For repeat rows in 0 to R - 1 check explicit timers A to D for
    ownership mismatch at wrap.
 
@@ -603,7 +604,9 @@ exceptions.
   (3.9.2), and the note would be too high. A player can write 15 to the
   high bits, then the new low byte, and then the new high bits. The first
   of these writes may be left out if every row of the source has the same
-  high bits, and with copy from frame (3.8).
+  high bits, and with copy from frame (3.8). On a pitch target the period
+  before must have the same high bits too, because a new note can change
+  them.
 - `setBuzzer` and `pitchBuzzer` write the envelope period before the
   shape, because the shape restarts the envelope (2.5).
 - A *sync target*, `SetTone` or `SetVoice` with `sync` set, writes the
@@ -1083,10 +1086,9 @@ leaves the parts of the registers as they are (1.7).
 `placeReset`, write a period too, as their last step (4.3). It is the
 period of the source row before the place, with the note and the detune of
 the next tick. The row before the place is row place - 1. Where the place
-is the first row of the cut, it is the last row L if the source repeats
-from that first row, and otherwise the first row itself. The period
-registers are written as by a tick. The place stays as it is, and the
-shape is left to the ticks.
+is the first row F of the cut, it is the last row L if row F follows L
+(3.7.2), and otherwise row F itself. The period registers are written as
+by a tick. The place stays as it is, and the shape is left to the ticks.
 
 A deferred start that a tick performs leaves this write out (3.5.2). The
 registers then keep their values up to the next tick.

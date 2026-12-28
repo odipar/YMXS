@@ -541,6 +541,12 @@ final class PitchCheckTest {
                 "row 1" + wrap + "start of row 3: level 0 of the source is entry -50" + SCALE,
                 "row 1" + wrap + "start of row 3: level 1 of the source is entry -50" + SCALE,
                 "row 1" + wrap + "start of row 3: level 2 of the source is entry -50" + SCALE);
+        reports("the detune of a deferred start, found in the third pass", tune(
+                Tunes.repeating(List.of(on(start(TRIANGLE, 100, FLAT)), on(note(16_363)),
+                        on(note(100)), on(deferring(start(TRIANGLE, TONE,
+                                change(OptionalInt.empty(), OptionalInt.empty())))),
+                        on(deferring(start(SHAPES, BUZZER, detune(WIDE))))), 1)),
+                "row 1" + wrap + "start of row 3: level 2 of the source is entry 16403" + SCALE);
         reports("a deferred start that waits in the loop alone", plays(
                 deferred(TRIANGLE, 200, WIDE), note(300), detune(LOW)),
                 "row 2" + wrap + "start of row 0: level 0 of the source is entry -50" + SCALE,

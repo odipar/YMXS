@@ -164,17 +164,18 @@ public final class Check {
      * The errors of the rows from the repeat row on that appear only in the
      * loop, for a tune without an error in its first pass (SPEC.md 1.11,
      * 1.12). An operation that leaves a field out has the value there that
-     * its timer keeps across the wrap. Every later loop has the same values.
+     * its timer keeps across the wrap. Every later pass has the same kept
+     * values. A deferred start can have other values in the second pass than
+     * in the first, and a change can then find them in the third. So the loop
+     * is checked again up to a pass with an error, or one that ends with the
+     * effects and the waiting values that it began with.
      *
      * <p>{@code first} is the values after each row in the first pass, and
      * {@code before} those of {@link Waiting} before each row. {@code pitches}
      * has the effects on a pitch target after the last row. Where the loop
      * has the same values before and after the repeat row, and starts without
      * such an effect, it has the values of the first pass for every later
-     * row, and has no other errors. Otherwise an operation is checked again
-     * where its timer has other values than in the first pass. A change of the
-     * mapping, the note or the detune is always checked again, because a start
-     * on its timer can have other values.
+     * row, and has no other errors.
      */
     private static List<String> loop(Tune tune, int repeat, List<Map<Timer, Kept>> first,
                                      List<Map<Timer, Waiting>> before, Pitches pitches,
@@ -183,15 +184,39 @@ public final class Check {
         List<Row> again = rows.subList(repeat, rows.size());
         List<Map<Timer, Kept>> kept = new ArrayList<>(first.subList(0, repeat));
         kept.addAll(Tunes.kept(first.getLast(), again));
-        List<Map<Timer, Waiting>> waiting = new ArrayList<>(before.subList(0, repeat));
-        waiting.addAll(waiting(before.getLast(), first.getLast(), again,
-                kept.subList(repeat, rows.size())));
-        if (kept.get(repeat).equals(first.get(repeat)) && waiting.subList(repeat, repeat + 2)
+        List<Map<Timer, Waiting>> waiting = waiting(before.getLast(), first.getLast(), again,
+                kept.subList(repeat, rows.size()));
+        if (kept.get(repeat).equals(first.get(repeat)) && waiting.subList(0, 2)
                 .equals(before.subList(repeat, repeat + 2)) && pitches.isEmpty()) {
             return List.of();
         }
-        List<String> said = new ArrayList<>();
         Changes starts = new Changes(tune, kept, pitches);
+        while (true) {
+            Map<Timer, List<Set<Pitch>>> began = pitches.effects();
+            List<String> said = pass(starts, repeat, first, before, waiting, work);
+            if (!said.isEmpty() || pitches.effects().equals(began)
+                    && waiting.getLast().equals(waiting.getFirst())) {
+                return said;
+            }
+            waiting = waiting(waiting.getLast(), first.getLast(), again,
+                    kept.subList(repeat, rows.size()));
+        }
+    }
+
+    /**
+     * The errors of one pass of the loop. An operation is checked where its
+     * timer has other values than in the first pass. A change of the mapping,
+     * the note or the detune is always checked, because a start on its timer
+     * can have other values. {@code waiting} is the values before each row
+     * from the repeat row on.
+     */
+    private static List<String> pass(Changes starts, int repeat, List<Map<Timer, Kept>> first,
+                                     List<Map<Timer, Waiting>> before,
+                                     List<Map<Timer, Waiting>> waiting, Work work) {
+        List<String> said = new ArrayList<>();
+        List<Row> rows = starts.tune.table().rows();
+        List<Map<Timer, Kept>> kept = starts.kept;
+        Pitches pitches = starts.pitches;
         for (int at = repeat; at < rows.size(); at++) {
             for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(at)).entrySet()) {
                 Timer timer = one.getKey();
@@ -199,7 +224,7 @@ public final class Check {
                 pitches.follow(at, timer, one.getValue(), after);
                 boolean checks = one.getValue() instanceof Change change
                         && (!change.mapping().isEmpty() || setsPitch(change));
-                Waiting waits = waiting.get(at).getOrDefault(timer, Waiting.NONE);
+                Waiting waits = waiting.get(at - repeat).getOrDefault(timer, Waiting.NONE);
                 if (!checks && after.equals(first.get(at).get(timer))
                         && waits.equals(before.get(at).getOrDefault(timer, Waiting.NONE))) {
                     continue;
@@ -1038,6 +1063,14 @@ public final class Check {
 
         Pitches(Tune tune) {
             this.tune = tune;
+        }
+
+        /** The effects that each timer can run, and its waiting one. */
+        Map<Timer, List<Set<Pitch>>> effects() {
+            Map<Timer, List<Set<Pitch>>> out = new EnumMap<>(Timer.class);
+            timers.forEach((timer, on) -> out.put(timer, List.of(
+                    Set.copyOf(on.running.keySet()), Set.copyOf(on.pending.keySet()))));
+            return out;
         }
 
         /** Whether no timer can run an effect on a pitch target. */

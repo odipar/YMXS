@@ -477,6 +477,11 @@ func TestTheRowsOfTheLoopAreCheckedWithTheEffectsOfTheLastRow(t *testing.T) {
 		"row 1"+wrap+"start of row 3: level 0 of the source is entry -50"+ofScale,
 		"row 1"+wrap+"start of row 3: level 1 of the source is entry -50"+ofScale,
 		"row 1"+wrap+"start of row 3: level 2 of the source is entry -50"+ofScale)
+	reports(t, "the detune of a deferred start, found in the third pass", pitched(
+		ymxs.Repeating(each(toneOf(triangle, 100, flat), noteOf(16363), noteOf(100),
+			deferred(startOf(triangle, pitchTone, ymxs.Change{})),
+			deferred(startOf(shapes, pitchBuzzer, detuneOf(apart)))), 1)),
+		"row 1"+wrap+"start of row 3: level 2 of the source is entry 16403"+ofScale)
 	reports(t, "a deferred start that waits in the loop alone", plays(
 		deferred(toneOf(triangle, 200, apart)), noteOf(300), detuneOf(deep)),
 		"row 2"+wrap+"start of row 0: level 0 of the source is entry -50"+ofScale,

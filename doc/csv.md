@@ -164,10 +164,10 @@ block continues the same source.
 |---|---|---|
 | `row` | Whole number | Source row from 0, output only |
 | `value` | Whole number | Single value |
-| `value1` to `valueU` | Whole numbers | U = 2 or 3 values in target register order |
+| `value1` to `valueU` | Whole numbers | U = 2 or 3 values in target register order, or level and shape for `pitchBuzzer` |
 
-The values must fit the registers they are written to, or the keys of a
-transformation (json.md 4.3, SPEC.md 3.6.5).
+The values must fit the registers they are written to, the keys of a
+transformation or the levels of a detune (json.md 4.3).
 
 A source without rows is an error of the structure at each of its starts
 (5.3, SPEC.md 1.11). Up to version 12 an empty source counts as one value

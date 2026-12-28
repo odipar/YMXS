@@ -235,7 +235,7 @@ entries outside 1 to 16 is an error of the structure (8.3, SPEC.md 1.11).
 |---|---|---|
 | `name` | Text | Name for reports, ignored during playback |
 | `repeat` | Whole number from 0 to V - 1 or `null` | Repeat row or play once |
-| `values` | Array of V rows, V ≥ 1 | Row j at index j, in target register order (SPEC.md 3.1.1) |
+| `values` | Array of V rows, V ≥ 1 | Row j at index j, in target register order (SPEC.md 3.1.1). On a pitch target the level, and on `pitchBuzzer` then the shape (SPEC.md 3.10.1). |
 
 **4.2** `name` and `values` are required, and a source without `repeat`
 plays once. A row of one value is a whole number, and a row of two or
@@ -248,8 +248,9 @@ a row. On a wider target it is then an error of the form, at step 8 of
 7.1: `a source of 1 values a row on setRn, which reads U` (8.1).
 
 **4.3** The values of a source must fit the registers they are written to,
-or the keys of a transformation, as SPEC.md 3.6.5 defines. A value that
-does not is an error of the structure (8.3).
+the keys of a transformation, as SPEC.md 3.6.5 defines, or the levels of a
+detune (SPEC.md 3.10.3). A value that does not is an error of the
+structure (8.3).
 
 ---
 

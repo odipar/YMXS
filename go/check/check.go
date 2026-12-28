@@ -131,30 +131,52 @@ func tuneOf(tune ymxs.Tune, w *work) []string {
 // loop returns the errors of the rows from the repeat row on that appear only
 // in the loop, for a tune without an error in its first pass (SPEC.md 1.11,
 // 1.12). An operation that leaves a field out has the value there that its
-// timer keeps across the wrap. Every later loop has the same values.
+// timer keeps across the wrap. Every later pass has the same kept values. A
+// deferred start can have other values in the second pass than in the first,
+// and a change can then find them in the third. So the loop is checked again
+// up to a pass with an error, or one that ends with the effects and the waiting
+// values that it began with.
 //
 // first is the values after each row in the first pass, and before those of
 // waiting before each row. pitched has the effects on a pitch target after the
 // last row. Where the loop has the same values before and after the repeat
 // row, and starts without such an effect, it has the values of the first pass
-// for every later row, and has no other errors. Otherwise an operation is
-// checked again where its timer has other values than in the first pass. A
-// change of the mapping, the note or the detune is always checked again,
-// because a start on its timer can have other values.
+// for every later row, and has no other errors.
 func loop(tune ymxs.Tune, repeat int, first []map[ymxs.Timer]ymxs.Kept,
 	before []*[4]waiting, pitched *pitches, w *work) []string {
 	rows := tune.Table.Rows
 	last := first[len(rows)-1]
 	kept := slices.Concat(first[:repeat], ymxs.KeptFrom(last, rows[repeat:]))
-	waits := slices.Concat(before[:repeat],
-		waitsBefore(before[len(rows)], last, rows[repeat:], kept[repeat:]))
+	again := func(from *[4]waiting) []*[4]waiting {
+		return slices.Concat(before[:repeat],
+			waitsBefore(from, last, rows[repeat:], kept[repeat:]))
+	}
+	waits := again(before[len(rows)])
 	if maps.EqualFunc(kept[repeat], first[repeat], alike) &&
 		allWaitAlike(waits[repeat], before[repeat]) &&
 		allWaitAlike(waits[repeat+1], before[repeat+1]) && pitched.empty() {
 		return nil
 	}
-	var said []string
 	starts := &changes{tune: tune, kept: kept, pitches: pitched}
+	for {
+		began := pitched.copied()
+		said := pass(starts, repeat, first, before, waits, w)
+		if len(said) != 0 || pitched.same(began) &&
+			allWaitAlike(waits[len(rows)], waits[repeat]) {
+			return said
+		}
+		waits = again(waits[len(rows)])
+	}
+}
+
+// pass returns the errors of one pass of the loop. An operation is checked
+// where its timer has other values than in the first pass. A change of the
+// mapping, the note or the detune is always checked, because a start on its
+// timer can have other values.
+func pass(starts *changes, repeat int, first []map[ymxs.Timer]ymxs.Kept,
+	before, waits []*[4]waiting, w *work) []string {
+	var said []string
+	rows, kept, pitched := starts.tune.Table.Rows, starts.kept, starts.pitches
 	for at := repeat; at < len(rows); at++ {
 		for _, one := range ymxs.Operations(rows[at]) {
 			after, beside := kept[at][one.Timer], waits[at][one.Timer]
@@ -1052,6 +1074,29 @@ func (e *effects) add(more []pitchAt) {
 			e.running = append(e.running, one)
 		}
 	}
+}
+
+// copied returns the effects of each timer as they are now, without their
+// rows.
+func (p *pitches) copied() [4]*effects {
+	out := p.timers
+	for timer, on := range out {
+		if on != nil {
+			out[timer] = &effects{pending: on.pending, found: maps.Clone(on.found)}
+		}
+	}
+	return out
+}
+
+// same reports whether each timer has the effects of other.
+func (p *pitches) same(other [4]*effects) bool {
+	return slices.EqualFunc(p.timers[:], other[:], func(one, other *effects) bool {
+		if one == nil || other == nil {
+			return one == other
+		}
+		return maps.Equal(one.found, other.found) && slices.EqualFunc(one.pending,
+			other.pending, func(a, b pitchAt) bool { return a.pitch == b.pitch })
+	})
 }
 
 // empty reports whether no timer can run an effect on a pitch target.

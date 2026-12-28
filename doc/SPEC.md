@@ -1171,7 +1171,8 @@ On row 2 Timer C starts source 3, rows (0, 8) and (1, 12), on
 
 - **A vibrato.** The levels of a source go up and down around the note,
   and each detune is another width. A row with a new note needs only the
-  field `note`.
+  field `note`. [vibrato.json](tunes/vibrato.json) plays four notes with
+  one start (json.md 10.4).
 - **A chord.** At 512 entries an octave, a detune of 0, 171 and 299 has a
   major third and a fifth. A source of the levels 0, 1 and 2 plays the
   three notes in turn, as on Timer B in `pitch.json`.

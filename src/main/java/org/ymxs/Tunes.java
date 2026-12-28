@@ -17,7 +17,10 @@ import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
+import org.ymxs.YMXS.PitchBuzzer;
+import org.ymxs.YMXS.PitchTone;
 import org.ymxs.YMXS.Row;
+import org.ymxs.YMXS.Scale;
 import org.ymxs.YMXS.SetBuzzer;
 import org.ymxs.YMXS.SetEnvelope;
 import org.ymxs.YMXS.SetNoise;
@@ -258,12 +261,14 @@ public final class Tunes {
             case SetVoice voice -> List.of(Chip.fine(voice.voice()),
                     Chip.coarse(voice.voice()), Chip.volume(voice.voice()));
             case SetBuzzer ignored -> List.of(Register.R11, Register.R12, Register.R13);
+            case PitchTone tone -> List.of(Chip.fine(tone.voice()), Chip.coarse(tone.voice()));
+            case PitchBuzzer ignored -> List.of(Register.R11, Register.R12, Register.R13);
         };
     }
 
     /** The highest target number of this version. The numbers up to 127 are
      *  free for later versions (SPEC.md 3.1.2). */
-    public static final int LAST_TARGET = 30;
+    public static final int LAST_TARGET = 34;
 
     /** The target with this number.
      *
@@ -281,6 +286,8 @@ public final class Tunes {
             case 22, 23, 24 -> new SetNoise(voice(number - 22));
             case 25, 26, 27 -> new SetTone(voice(number - 25), true);
             case 28, 29, 30 -> new SetVoice(voice(number - 28), true);
+            case 31, 32, 33 -> new PitchTone(voice(number - 31));
+            case 34 -> new PitchBuzzer();
             default -> throw new IllegalArgumentException("no target " + number
                     + ": a tune reaches 0 to " + LAST_TARGET);
         };
@@ -299,11 +306,14 @@ public final class Tunes {
             case SetEnvelope ignored -> 20;
             case SetBuzzer ignored -> 21;
             case SetNoise noise -> 22 + noise.voice().ordinal();
+            case PitchTone tone -> 31 + tone.voice().ordinal();
+            case PitchBuzzer ignored -> 34;
         };
     }
 
-    /** The name of a target, as in {@code setR0}, {@code setToneA} or, for a
-     *  target with {@code sync} set, {@code syncToneA}. */
+    /** The name of a target, as in {@code setR0}, {@code setToneA},
+     *  {@code pitchToneA} or, for a target with {@code sync} set,
+     *  {@code syncToneA}. */
     public static String name(Target target) {
         return switch (target) {
             case SetRegister set -> "set" + set.register();
@@ -312,21 +322,107 @@ public final class Tunes {
             case SetEnvelope ignored -> "setEnvelope";
             case SetBuzzer ignored -> "setBuzzer";
             case SetNoise noise -> "setNoise" + noise.voice();
+            case PitchTone tone -> "pitchTone" + tone.voice();
+            case PitchBuzzer ignored -> "pitchBuzzer";
         };
     }
 
-    /** The number of values in a source row for this target. */
+    /** The number of values in a source row for this target: one for each
+     *  register, or for a pitch target the level and, with
+     *  {@link PitchBuzzer}, the shape (SPEC.md 1.8). */
     public static int columns(Target target) {
-        return registers(target).size();
+        return switch (target) {
+            case PitchTone ignored -> 1;
+            case PitchBuzzer ignored -> 2;
+            default -> registers(target).size();
+        };
     }
 
     /**
-     * The largest value each register of the target accepts, in order. A
-     * source can have larger values where a transformation maps them.
+     * The largest value of each column of a source for this target, in order.
+     * For a pitch target that is the highest level and the highest shape. For
+     * any other it is what the register accepts, and a source can have larger
+     * values where a transformation maps them.
      */
     public static List<Integer> mosts(Target target) {
-        return registers(target).stream().map(Chip::most).toList();
+        return switch (target) {
+            case PitchTone ignored -> List.of(MOST_LEVELS - 1);
+            case PitchBuzzer ignored -> List.of(MOST_LEVELS - 1, Chip.most(Register.R13));
+            default -> registers(target).stream().map(Chip::most).toList();
+        };
     }
+
+    // ------------------------------------------------------ a pitch target
+
+    /** The highest note, which is the last entry of a scale (SPEC.md
+     *  3.10). */
+    public static final int LAST_NOTE = 16_383;
+
+    /** The most entries of a detune, one for each level (SPEC.md 3.10). */
+    public static final int MOST_LEVELS = 16;
+
+    /** Whether a tick on this target reads its period in a scale (SPEC.md
+     *  3.10). */
+    public static boolean isPitch(Target target) {
+        return target instanceof PitchTone || target instanceof PitchBuzzer;
+    }
+
+    /** The scale of the tune for a pitch target, or empty where the tune does
+     *  not have it. It is empty for every other target. */
+    public static Optional<Scale> scale(Tune tune, Target target) {
+        return switch (target) {
+            case PitchTone ignored -> tune.toneScale();
+            case PitchBuzzer ignored -> tune.buzzerScale();
+            default -> Optional.empty();
+        };
+    }
+
+    /** Whether the tune has a scale, a detune, a start on a pitch target, or
+     *  a note or detune that a row sets. A file of such a tune has version 16
+     *  (json.md 2.1, csv.md 3.1). */
+    public static boolean pitches(Tune tune) {
+        return tune.toneScale().isPresent() || tune.buzzerScale().isPresent()
+                || !tune.detunes().isEmpty()
+                || rows(tune).stream().flatMap(row -> row.operations().values().stream())
+                        .anyMatch(Tunes::pitches);
+    }
+
+    private static boolean pitches(Operation operation) {
+        return switch (operation) {
+            case Start start -> start.target().isPresent() && isPitch(start.target().get())
+                    || pitches(start.change());
+            case Change change -> change.note().isPresent() || change.detune().isPresent();
+            case Stop ignored -> false;
+        };
+    }
+
+    /**
+     * The periods of entries 0 to {@code entries} - 1 of a scale, with the
+     * calculation of SPEC.md 3.10.2. Every program that follows it has the
+     * same whole numbers.
+     */
+    public static int[] periods(Scale scale, int entries) {
+        int[] out = new int[entries];
+        int octave = scale.octave();
+        int line = octave / 128;                // the entries of one straight line
+        long point = scale.period();            // where that line begins
+        for (int from = 0; from < Math.min(octave, entries); from += line) {
+            long step = ((point >> 16) * RATIO + ((point & 0xFFFF) * RATIO >> 16)) / octave;
+            for (int at = from; at < Math.min(from + line, entries); at++) {
+                long value = point - (at - from) * step;
+                for (int entry = at; entry < entries; entry += octave) {
+                    out[entry] = (int) (value + 0x8000 >> 16);
+                    value >>= 1;
+                }
+            }
+            point -= line * step;
+        }
+        return out;
+    }
+
+    /** 2 to the power 23, times 1 - 2^(-1/128), rounded: the part of a period
+     *  between two of the 128 points of an octave. */
+    private static final int RATIO = 45_303;
 
     // ----------------------------------------------------------- a source
 
@@ -405,18 +501,19 @@ public final class Tunes {
 
     /**
      * The values that a timer keeps between operations: a target, a
-     * prescaler, a count and the part for each register (SPEC.md 1.7). A
-     * start or a change sets the ones it has in its frame, also where the
-     * start is deferred or the timer is idle. A stop and the repeat of the
-     * tune leave them as they are.
+     * prescaler, a count, the part for each register, a note and a detune
+     * (SPEC.md 1.7). A start or a change sets the ones it has in its frame,
+     * also where the start is deferred or the timer is idle. A stop and the
+     * repeat of the tune leave them as they are.
      */
     public record Kept(Optional<Target> target, Optional<Prescaler> prescaler,
-                       OptionalInt count, Map<Register, Integer> parts) {
+                       OptionalInt count, Map<Register, Integer> parts,
+                       OptionalInt note, OptionalInt detune) {
 
         /** The values of a timer before the first frame: the identity for
          *  every register, and the rest empty. */
         public static final Kept NONE = new Kept(Optional.empty(), Optional.empty(),
-                OptionalInt.empty(), identity());
+                OptionalInt.empty(), identity(), OptionalInt.empty(), OptionalInt.empty());
 
         private static Map<Register, Integer> identity() {
             Map<Register, Integer> out = new EnumMap<>(Register.class);
@@ -442,7 +539,8 @@ public final class Tunes {
         public Kept after(Operation operation) {
             return switch (operation) {
                 case Start start -> new Kept(start.target().isPresent() ? start.target()
-                        : target, prescaler, count, parts).after(start.change());
+                        : target, prescaler, count, parts, note, detune)
+                        .after(start.change());
                 case Change change -> {
                     Map<Register, Integer> now = parts;
                     if (!change.mapping().isEmpty()) {
@@ -453,7 +551,9 @@ public final class Tunes {
                     }
                     yield new Kept(target,
                             change.prescaler().isPresent() ? change.prescaler() : prescaler,
-                            change.count().isPresent() ? change.count() : count, now);
+                            change.count().isPresent() ? change.count() : count, now,
+                            change.note().isPresent() ? change.note() : note,
+                            change.detune().isPresent() ? change.detune() : detune);
                 }
                 case Stop ignored -> this;
             };
@@ -488,9 +588,9 @@ public final class Tunes {
 
     /**
      * The same tune with fewer fields. An operation leaves out a target,
-     * prescaler, count or part that its timer keeps already, and a start
-     * leaves out a cut of the whole source (SPEC.md 1.7, 3.7.1). A change
-     * with no field and no reset left is dropped.
+     * prescaler, count, part, note or detune that its timer keeps already,
+     * and a start leaves out a cut of the whole source (SPEC.md 1.7, 3.7.1).
+     * A change with no field and no reset left is dropped.
      *
      * <p>From the repeat row on, the value must be the same both on the first
      * pass and in the loop, where the timer has the values of the last row. A
@@ -560,13 +660,15 @@ public final class Tunes {
     static Tune with(Tune tune, List<Row> rows) {
         return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
                 tune.sources(), tune.transformations(),
-                new Table<>(rows, tune.table().repeat()), tune.author(), tune.comments());
+                new Table<>(rows, tune.table().repeat()), tune.author(), tune.comments(),
+                tune.toneScale(), tune.buzzerScale(), tune.detunes());
     }
 
     /** The tune with another author and other comments (SPEC.md 1.3). */
     static Tune credited(Tune tune, String author, String comments) {
         return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(), tune.table(), author, comments);
+                tune.sources(), tune.transformations(), tune.table(), author, comments,
+                tune.toneScale(), tune.buzzerScale(), tune.detunes());
     }
 
     /** {@code operation} without the fields that the timer keeps in both
@@ -588,12 +690,14 @@ public final class Tunes {
                 }
                 yield new Start(start.source(), target, start.deferred(),
                         new Change(change.prescaler(), change.count(), change.mapping(), cut,
+                                change.note(), change.detune(),
                                 change.timerReset(), change.placeReset()));
             }
             case Change change -> {
                 Change lean = lean(change, once, twice, atRepeat);
                 yield lean.prescaler().isEmpty() && lean.count().isEmpty()
                         && lean.mapping().isEmpty() && lean.cut().isEmpty()
+                        && lean.note().isEmpty() && lean.detune().isEmpty()
                         && !lean.timerReset() && !lean.placeReset() ? null : lean;
             }
             case Stop stop -> stop;
@@ -616,7 +720,14 @@ public final class Tunes {
             }
         }
         return new Change(prescaler, count, Collections.unmodifiableMap(mapping), change.cut(),
+                other(change.note(), once.note(), twice.note()),
+                other(change.detune(), once.detune(), twice.detune()),
                 change.timerReset(), change.placeReset());
+    }
+
+    /** {@code value}, or empty where the timer keeps it in both passes. */
+    private static OptionalInt other(OptionalInt value, OptionalInt once, OptionalInt twice) {
+        return value.equals(once) && value.equals(twice) ? OptionalInt.empty() : value;
     }
 
     // ---------------------------------------------------------- a mapping

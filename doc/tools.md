@@ -157,8 +157,9 @@ first tune with such an error ends the check.
 
 **4.2.1 JSON** is checked in this order (json.md 7.1): `format`,
 `version`, `tunes`. Then for each tune: the row count, the sources, the
-transformations, the register and sync columns, timers A to D, the title,
-composer, writer, author and comments, the rate and the repeat row.
+transformations, the scales, the detunes, the register and sync columns,
+timers A to D, the title, composer, writer, author and comments, the rate
+and the repeat row.
 
 **4.2.2 CSV** is checked in this order (csv.md 4.1): the split into
 blocks, then `multi`. Then for each tune: the blocks other than timer
@@ -179,8 +180,9 @@ allowed (json.md 6.9).
 that no start and no remap uses is an error too, reported after those of
 4.4 and in file order. A transformation equal to a used one is allowed
 (json.md 6.9). From version 13 on, unused sources and transformations are
-valid and are kept. An empty list of transformations is
-`"transformations": []` in JSON, and in CSV its blocks are left out.
+valid and are kept, and so are unused detunes. An empty list of
+transformations is `"transformations": []` in JSON, and in CSV its blocks
+are left out.
 
 ---
 
@@ -209,7 +211,7 @@ ymxs-check: warning: row 6: Timer C stops an effect this timer has not started
 
 **6.1** `ymxs-check` checks a JSON multi for errors (4) and warnings (5),
 and writes its input on unchanged. With `-unheard` (3.9) it writes the
-filtered multi, in the version the tools write.
+filtered multi, in the version of json.md 2.1.
 
 **6.2** It checks the first JSON value of the input only. Text after that
 value is written on unread, so check a file of several multis with
@@ -221,7 +223,7 @@ the number of warnings (6.5).
 
 **6.4** The totals are `N tunes, R rows, S sources`, for all tunes
 together. S counts the sources in the lists, and so includes the unused
-sources of versions 13 to 15.
+sources of versions 13 to 16.
 
 **6.5** The last line is `W warnings`, or `every rule of SPEC.md 6 is
 satisfied` where there are none.
@@ -260,7 +262,7 @@ ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 
 **7.3 Does a round trip change a file?** Its tunes stay the same. The
 bytes stay the same too for a file that these tools wrote (csv.md 7.2). A
-file in an older version becomes the current one: with the [0.19.3
+file of an older version gets a later one (json.md 2.1): with the [0.19.3
 tools][release], the version 13 [RhYMe](https://rhyme.st/) export of
 [*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) becomes version 15 on the
 way to CSV, and stays at 15 on the way back.
@@ -268,8 +270,9 @@ way to CSV, and stays at 15 on the way back.
 [release]: https://github.com/odipar/YMXS/releases/tag/v0.19.3
 
 **7.4** CSV cannot encode every line break. An LF or CR in the title,
-author, composer, writer or the name of a source or transformation is an
-error, and so is a CR in the comments. It is reported before any warning.
+author, composer, writer or the name of a source, transformation or detune
+is an error, and so is a CR in the comments. It is reported before any
+warning.
 
     ymxs-json-to-csv: a value with a line feed or a carriage return in it, which this form cannot write: <value>
 
@@ -309,7 +312,7 @@ ymxs-merge: 2 files with 2 tunes
 ## 9. ym-to-ymxs
 
 **9.1** `ym-to-ymxs` converts a YM3!, YM3b, YM5! or YM6! dump to JSON, in
-the [version the tools write](SPEC.md#the-ymxs-format) (json.md 2.4).
+the [version the tools write](SPEC.md#the-ymxs-format) (json.md 2.1).
 Every start in the output has an empty mapping (SPEC.md 3.6.3). A timer
 field is left out where the timer already keeps its value (ym.md 8.4).
 A dump can also have [errors][errors].

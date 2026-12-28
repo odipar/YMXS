@@ -90,6 +90,8 @@ final class SpecTest {
             "a tree of one\\ntwo, and this reads ymxs",
             "claim, and version",
             "restore, and version",
+            "note, and version",
+            "detune, and version",
             "syncs, and version",
             "syncSteps, and version",
             "evenSyncs, and version",

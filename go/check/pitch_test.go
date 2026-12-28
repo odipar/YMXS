@@ -95,7 +95,7 @@ func bothOf(note, detune int) ymxs.Change {
 }
 
 // startOf returns a start at 819 ticks a second with both resets, and with the
-// note and the detune of the change.
+// note, the detune and the parts of the change.
 func startOf(source int, target ymxs.Target, change ymxs.Change) ymxs.Start {
 	by, count := ymxs.By50, 60
 	change.Prescaler, change.Count = &by, &count
@@ -332,9 +332,10 @@ func TestANoteOrADetuneWithAnErrorIsReportedOnce(t *testing.T) {
 		"detune 2, none: the detune has 0 entries, and a detune has 1 to 16")
 }
 
-// A pitch target uses no mapping (SPEC.md 3.10.4), so its levels are no keys.
-// The number of a part is checked as for any target.
-func TestTheLevelsAreNotReadThroughAMapping(t *testing.T) {
+// A pitch target leaves out the parts of its registers (SPEC.md 3.10.4), so its
+// levels are not keys of them. The number of a part is checked as for any
+// target.
+func TestTheLevelsAreNotReadThroughThePartsOfTheRegisters(t *testing.T) {
 	mapped := bothOf(100, down)
 	mapped.Mapping = map[ymxs.Register]int{ymxs.R0: 1}
 	tune := plays(startOf(stairs, pitchTone, mapped),
@@ -442,6 +443,252 @@ func TestAChangeIsCheckedAgainstTheDeferredStartsToo(t *testing.T) {
 		detuneOf(down), noteOf(0)),
 		"row 4: Timer A: start of row 0: level 1 of the source is entry -1"+ofScale,
 		"row 4: Timer A: start of row 0: level 2 of the source is entry -2"+ofScale)
+}
+
+// ------------------------------------------- the level part and the shape part
+
+// The transformations of the tunes with these parts, and their numbers. The
+// first one maps the six levels of the stairs to 0, 1 and 2.
+const (
+	small = 1 + iota
+	two
+	high
+	others
+	large
+)
+
+var pitchParts = []ymxs.Transformation{
+	{Name: "small", Entries: []int{0, 1, 2, 2, 1, 0}},
+	{Name: "two", Entries: []int{1, 0}},
+	{Name: "high", Entries: []int{0, 3, 1, 7, 2, 2}},
+	{Name: "other shapes", Entries: []int{0, 1, 2, 3, 4, 5, 6, 7, 12, 9, 14}},
+	{Name: "large", Entries: []int{0, 1, 2, 3, 4, 5, 6, 7, 16, 9, 200}},
+}
+
+// mapped returns the tune of plays with these transformations.
+func mapped(operations ...ymxs.Operation) ymxs.Tune {
+	return transformed(pitchParts, plays(operations...))
+}
+
+func transformed(transformations []ymxs.Transformation, tune ymxs.Tune) ymxs.Tune {
+	tune.Transformations = transformations
+	return tune
+}
+
+func levelOf(part int) ymxs.Change {
+	return ymxs.Change{LevelPart: &part}
+}
+
+func shapeOf(part int) ymxs.Change {
+	return ymxs.Change{ShapePart: &part}
+}
+
+// parted returns the change with this level part and this shape part.
+func parted(change ymxs.Change, level, shape int) ymxs.Change {
+	change.LevelPart, change.ShapePart = &level, &shape
+	return change
+}
+
+// A source with more levels than the detune plays through a level part, and the
+// shape part maps the shapes. A tone leaves out the shape part, and every other
+// target leaves out both (SPEC.md 3.10.4).
+func TestASourcePlaysThroughTheLevelPartAndTheShapePart(t *testing.T) {
+	reports(t, "six levels and a detune of three", mapped(
+		startOf(stairs, pitchTone, parted(bothOf(3000, apart), small, 0)), noteOf(3010),
+		detuneOf(flat), startOf(shapes, pitchBuzzer, parted(bothOf(100, apart), two, others)),
+		shapeOf(0), levelOf(0)))
+	reports(t, "a part that the target leaves out", mapped(
+		startOf(triangle, pitchTone, parted(bothOf(100, apart), 0, two)), shapeOf(large),
+		startOf(stairs, ymxs.Setting(ymxs.R8), parted(noteOf(1), two, two)), levelOf(high),
+		shapeOf(large)))
+	const tone = "row 0: Timer A: a source on pitchToneA whose row "
+	reports(t, "a level part of 0", mapped(startOf(stairs, pitchTone,
+		parted(bothOf(100, apart), 0, 0))),
+		tone+"0 is 5, and the detune has levels 0 to 2",
+		tone+"1 is 4, and the detune has levels 0 to 2",
+		tone+"2 is 3, and the detune has levels 0 to 2")
+}
+
+// The order of the errors with both parts (SPEC.md 1.12, source checks): levels
+// and shapes above 15 or above the last key, levels that the detune does not
+// have, shapes above 15 after the shape part, and entries outside the scale. A
+// level that maps to one with a wrong entry is reported with its number in the
+// source.
+func TestTheLevelsAndTheShapesOfASourceAreKeysOfTheParts(t *testing.T) {
+	const at = "row 0: Timer A: "
+	const tone = at + "a source on pitchToneA whose row "
+	wrong := func(start ymxs.Start) ymxs.Tune {
+		tune := mapped(start)
+		tune.Sources = []ymxs.Source{
+			ymxs.RepeatingSource("wrong", []int{16, 5, -1, 2, 5, 1, 2}, 0),
+			pairs([]int{16, 17}, []int{-1, 15}, []int{1, 16}, []int{3, 10}, []int{2, 8},
+				[]int{1, 11})}
+		return tune
+	}
+	reports(t, "levels above the last key", wrong(startOf(1, pitchTone,
+		parted(bothOf(16370, apart), two, 0))),
+		at+"row 2 is -1, and a register is 0 upward",
+		tone+"0 is 16, and a level is 0 to 15",
+		tone+"1 is 5, and a key is 0 to 1",
+		tone+"3 is 2, and a key is 0 to 1",
+		tone+"4 is 5, and a key is 0 to 1",
+		tone+"6 is 2, and a key is 0 to 1")
+	reports(t, "levels that the detune does not have", wrong(startOf(1, pitchTone,
+		parted(bothOf(16370, apart), high, 0))),
+		at+"row 2 is -1, and a register is 0 upward",
+		tone+"0 is 16, and a level is 0 to 15",
+		at+"value 0 of row 5 maps to 3 on pitchToneA, and the detune has levels 0 to 2",
+		at+"level 5 of the source is entry 16410"+ofScale,
+		at+"level 2 of the source is entry 16390"+ofScale)
+	const buzzer = at + "a source on pitchBuzzer whose row "
+	reports(t, "levels and shapes", wrong(startOf(2, pitchBuzzer,
+		parted(bothOf(100, deep), two, large))),
+		at+"row 1 is -1, and a register is 0 upward",
+		buzzer+"0 is 16, and a level is 0 to 15",
+		buzzer+"0 is 17, and the target is 0 to 15",
+		buzzer+"1 is 15, and a key is 0 to 10",
+		buzzer+"2 is 16, and the target is 0 to 15",
+		buzzer+"3 is 3, and a key is 0 to 1",
+		buzzer+"4 is 2, and a key is 0 to 1",
+		buzzer+"5 is 11, and a key is 0 to 10",
+		at+"value 1 of row 3 maps to 200 on pitchBuzzer, and the target is 0 to 15",
+		at+"value 1 of row 4 maps to 16 on pitchBuzzer, and the target is 0 to 15",
+		at+"level 1 of the source is entry -150"+ofScale)
+}
+
+// The number of each part is checked in the row that sets it, those of the
+// registers first. A part with an error is not used for the levels and the
+// shapes, and neither is a key with a wrong entry.
+func TestAPartWithAnErrorIsReportedOnce(t *testing.T) {
+	const most = ", and the tune has 5"
+	all := parted(ymxs.Remap(map[ymxs.Register]int{ymxs.R0: -1}), -2, 8)
+	reports(t, "the number of a part", mapped(
+		startOf(stairs, pitchTone, parted(bothOf(100, apart), 6, 7)), all,
+		toneOf(stairs, 100, apart), startOf(shapes, pitchBuzzer, bothOf(100, apart))),
+		"row 0: Timer A: a mapping through transformation 6"+most,
+		"row 0: Timer A: a mapping through transformation 7"+most,
+		"row 1: Timer A: a mapping through transformation -1"+most,
+		"row 1: Timer A: a mapping through transformation -2"+most,
+		"row 1: Timer A: a mapping through transformation 8"+most)
+	bytes := ymxs.Transformation{Name: "bytes", Entries: []int{0, 300, -1}}
+	reports(t, "a transformation with an error", transformed([]ymxs.Transformation{{Name: "none"},
+		bytes}, plays(startOf(triangle, pitchTone, parted(bothOf(0, deep), 1, 0)), noteOf(300),
+		levelOf(2), startOf(shapes, pitchBuzzer, parted(bothOf(300, deep), 0, 1)), shapeOf(0),
+		shapeOf(1))),
+		"transformation 1, none: the transformation has 0 entries, and a transformation has 1"+
+			" to 256",
+		"transformation 2, bytes: entry 1 is 300, and an entry is 0 to 255",
+		"transformation 2, bytes: entry 2 is -1, and an entry is 0 to 255")
+	reports(t, "a key with a wrong entry", transformed([]ymxs.Transformation{bytes}, plays(
+		startOf(triangle, pitchTone, parted(bothOf(0, deep), 1, 0)))),
+		"transformation 1, bytes: entry 1 is 300, and an entry is 0 to 255",
+		"transformation 1, bytes: entry 2 is -1, and an entry is 0 to 255",
+		"row 0: Timer A: level 0 of the source is entry -250"+ofScale)
+}
+
+// A change of the level part or the shape part is checked with the effect that
+// runs, and so is a new note or detune with the parts of the effect (SPEC.md
+// 1.12, per timer, step 7). Each of the two parts is a field of a change.
+func TestAChangeOfAPartIsCheckedAgainstTheEffectThatRuns(t *testing.T) {
+	const at = "Timer A: start of row 0: "
+	const tone = at + "a source on pitchToneA whose row "
+	reports(t, "the level part", mapped(toneOf(stairs, 100, down), levelOf(two), levelOf(high),
+		noteOf(2), detuneOf(apart), levelOf(small), levelOf(0), shapeOf(two)),
+		"row 1: "+tone+"0 is 5, and a key is 0 to 1",
+		"row 1: "+tone+"1 is 4, and a key is 0 to 1",
+		"row 1: "+tone+"2 is 3, and a key is 0 to 1",
+		"row 1: "+tone+"3 is 2, and a key is 0 to 1",
+		"row 2: "+at+"value 0 of row 2 maps to 7 on pitchToneA, and the detune has levels 0 to 5",
+		"row 3: "+at+"level 1 of the source is entry -1"+ofScale,
+		"row 4: "+at+"value 0 of row 2 maps to 7 on pitchToneA, and the detune has levels 0 to 2",
+		"row 4: "+at+"value 0 of row 4 maps to 3 on pitchToneA, and the detune has levels 0 to 2",
+		"row 6: "+tone+"0 is 5, and the detune has levels 0 to 2",
+		"row 6: "+tone+"1 is 4, and the detune has levels 0 to 2",
+		"row 6: "+tone+"2 is 3, and the detune has levels 0 to 2")
+	const buzzer = at + "a source on pitchBuzzer whose row "
+	const first = at + "value 1 of row 0 maps to 16 on pitchBuzzer, and the target is 0 to 15"
+	const second = at + "value 1 of row 1 maps to 200 on pitchBuzzer, and the target is 0 to 15"
+	reports(t, "the shape part", mapped(startOf(shapes, pitchBuzzer, bothOf(100, apart)),
+		shapeOf(two), shapeOf(large), shapeOf(others), noteOf(110),
+		parted(bothOf(16380, apart), two, large), noteOf(200)),
+		"row 1: "+buzzer+"0 is 8, and a key is 0 to 1",
+		"row 1: "+buzzer+"1 is 10, and a key is 0 to 1",
+		"row 2: "+first, "row 2: "+second,
+		"row 5: "+first, "row 5: "+second,
+		"row 5: "+at+"level 0 of the source is entry 16400"+ofScale)
+	all := levelOf(two)
+	all.Mapping = map[ymxs.Register]int{ymxs.R0: 9}
+	all.Cut = &ymxs.Cut{First: 0, Last: 6}
+	reports(t, "after the mapping, and before the cut", mapped(toneOf(triangle, 100, apart), all),
+		"row 1: Timer A: a mapping through transformation 9, and the tune has 5",
+		"row 1: "+tone+"2 is 2, and a key is 0 to 1",
+		"row 1: "+at+"the source has 4 rows and the cut ends at row 6")
+	reports(t, "an effect that has ended, and an idle timer", mapped(levelOf(two), shapeOf(large),
+		startOf(stairs, pitchTone, parted(bothOf(100, down), 0, 0)), ymxs.Stop{}, levelOf(two),
+		startOf(stairs, ymxs.Setting(ymxs.R8), noteOf(1)), levelOf(high)))
+}
+
+// The effects that a deferred start leaves in doubt can have different parts
+// (SPEC.md 3.5, 3.10.7). A shape part does not make two effects of one on a
+// tone.
+func TestAChangeOfAPartIsCheckedAgainstTheDeferredStartsToo(t *testing.T) {
+	const second = "Timer A: start of row 1: "
+	const tone = second + "a source on pitchToneA whose row "
+	reports(t, "another part and another detune", mapped(toneOf(stairs, 100, down),
+		deferred(startOf(stairs, pitchTone, parted(bothOf(100, apart), small, 0))), levelOf(0),
+		noteOf(3)),
+		"row 2: "+tone+"0 is 5, and the detune has levels 0 to 2",
+		"row 2: "+tone+"1 is 4, and the detune has levels 0 to 2",
+		"row 2: "+tone+"2 is 3, and the detune has levels 0 to 2",
+		"row 3: Timer A: start of row 0: level 5 of the source is entry -2"+ofScale,
+		"row 3: Timer A: start of row 0: level 4 of the source is entry -1"+ofScale)
+	reports(t, "the part of its row, with a later note", mapped(toneOf(triangle, 100, down),
+		deferred(startOf(triangle, pitchTone, parted(bothOf(100, down), small, 0))),
+		levelOf(others), noteOf(1)),
+		"row 3: Timer A: start of row 0: level 2 of the source is entry -1"+ofScale,
+		"row 3: "+second+"level 2 of the source is entry -1"+ofScale)
+	reports(t, "another shape part", mapped(startOf(shapes, pitchBuzzer, bothOf(100, apart)),
+		deferred(startOf(shapes, pitchBuzzer, parted(bothOf(100, apart), 0, others))),
+		shapeOf(large), noteOf(16370)),
+		"row 2: Timer A: start of row 0: value 1 of row 0 maps to 16 on pitchBuzzer, and the"+
+			" target is 0 to 15",
+		"row 2: Timer A: start of row 0: value 1 of row 1 maps to 200 on pitchBuzzer, and the"+
+			" target is 0 to 15",
+		"row 3: Timer A: start of row 0: level 1 of the source is entry 16390"+ofScale)
+	reports(t, "the shape part of a tone", mapped(toneOf(triangle, 100, apart),
+		deferred(startOf(triangle, pitchTone, parted(bothOf(100, apart), 0, others))),
+		shapeOf(large), noteOf(16370)),
+		"row 3: Timer A: start of row 0: level 1 of the source is entry 16390"+ofScale,
+		"row 3: Timer A: start of row 0: level 2 of the source is entry 16410"+ofScale)
+}
+
+// A timer keeps both parts across the wrap, and so does an effect that goes on
+// (SPEC.md 1.7, 1.12).
+func TestThePartsAreKeptAcrossTheWrap(t *testing.T) {
+	const wrap = "row 1, after the wrap: Timer A: "
+	const tone = "a source on pitchToneA whose row "
+	loops := func(operations ...ymxs.Operation) ymxs.Tune {
+		return transformed(pitchParts, pitched(ymxs.Repeating(each(operations...), 1)))
+	}
+	reports(t, "a start with the level part of the last row", loops(levelOf(small),
+		toneOf(stairs, 100, apart), ymxs.Stop{}, levelOf(0)),
+		wrap+tone+"0 is 5, and the detune has levels 0 to 2",
+		wrap+tone+"1 is 4, and the detune has levels 0 to 2",
+		wrap+tone+"2 is 3, and the detune has levels 0 to 2")
+	reports(t, "a start with the shape part of the last row", loops(shapeOf(others),
+		startOf(shapes, pitchBuzzer, bothOf(100, apart)), ymxs.Stop{}, shapeOf(two)),
+		wrap+"a source on pitchBuzzer whose row 0 is 8, and a key is 0 to 1",
+		wrap+"a source on pitchBuzzer whose row 1 is 10, and a key is 0 to 1")
+	reports(t, "an effect that goes on", loops(toneOf(triangle, 100, apart), levelOf(0),
+		startOf(stairs, pitchTone, parted(bothOf(100, apart), small, 0))),
+		wrap+"start of row 2: "+tone+"0 is 5, and the detune has levels 0 to 2",
+		wrap+"start of row 2: "+tone+"1 is 4, and the detune has levels 0 to 2",
+		wrap+"start of row 2: "+tone+"2 is 3, and the detune has levels 0 to 2")
+	reports(t, "the part of a deferred start that waits across the wrap", loops(
+		toneOf(triangle, 100, flat), noteOf(16350), noteOf(100), levelOf(small),
+		deferred(startOf(stairs, pitchTone, parted(bothOf(100, apart), small, 0)))),
+		wrap+"start of row 4: level 3 of the source is entry 16390"+ofScale,
+		wrap+"start of row 4: level 2 of the source is entry 16390"+ofScale)
 }
 
 // ------------------------------------------------------------------- the loop

@@ -170,9 +170,9 @@ func loop(tune ymxs.Tune, repeat int, first []map[ymxs.Timer]ymxs.Kept,
 }
 
 // pass returns the errors of one pass of the loop. An operation is checked
-// where its timer has other values than in the first pass. A change of the
-// mapping, the note or the detune is always checked, because a start on its
-// timer can have other values.
+// where its timer has other values than in the first pass. A change of a part,
+// the note or the detune is always checked, because a start on its timer can
+// have other values.
 func pass(starts *changes, repeat int, first []map[ymxs.Timer]ymxs.Kept,
 	before, waits []*[4]waiting, w *work) []string {
 	var said []string
@@ -198,8 +198,8 @@ func pass(starts *changes, repeat int, first []map[ymxs.Timer]ymxs.Kept,
 	return said
 }
 
-// alike reports whether two timers keep the same values. A register that is
-// not in the parts of a timer has the identity.
+// alike reports whether two timers keep the same values. A part that is
+// missing is the identity.
 func alike(one, other ymxs.Kept) bool {
 	for _, register := range ymxs.Registers {
 		if one.Part(register) != other.Part(register) {
@@ -208,7 +208,9 @@ func alike(one, other ymxs.Kept) bool {
 	}
 	return one.Target == other.Target && equal(one.Prescaler, other.Prescaler) &&
 		equal(one.Count, other.Count) && equal(one.Note, other.Note) &&
-		equal(one.Detune, other.Detune)
+		equal(one.Detune, other.Detune) &&
+		ymxs.PartOf(one.LevelPart) == ymxs.PartOf(other.LevelPart) &&
+		ymxs.PartOf(one.ShapePart) == ymxs.PartOf(other.ShapePart)
 }
 
 // equal reports whether two fields have the same value, or are both unset.
@@ -475,9 +477,10 @@ func rowOf(starts *changes, at int, row ymxs.Row, kept map[ymxs.Timer]ymxs.Kept,
 // operationIn returns the errors of the operation on one timer, in the order
 // of SPEC.md 1.12, per timer. kept is the values that the timer keeps after
 // the row. A start is checked with these, since it may have left some of them
-// out. The rate of a change is checked with beside too, its mapping and its cut
-// against every start on the timer, in starts, and its note and its detune
-// against the effects that the timer can run.
+// out. The rate of a change is checked with beside too, the parts of registers
+// and its cut against every start on the timer, in starts, and its note, its
+// detune, its level part and its shape part against the effects that the timer
+// can run.
 func operationIn(starts *changes, timer ymxs.Timer, effect ymxs.Operation, kept ymxs.Kept,
 	beside waiting, w *work) []string {
 	tune := starts.tune
@@ -538,9 +541,11 @@ func operationIn(starts *changes, timer ymxs.Timer, effect ymxs.Operation, kept 
 	panic(fmt.Sprintf("no effect %T", effect))
 }
 
-// setsPitch reports whether the change sets the note or the detune.
+// setsPitch reports whether the change sets the note, the detune, the level
+// part or the shape part.
 func setsPitch(change ymxs.Change) bool {
-	return change.Note != nil || change.Detune != nil
+	return change.Note != nil || change.Detune != nil || change.LevelPart != nil ||
+		change.ShapePart != nil
 }
 
 // missing returns the errors of a start on a pitch target: a note, a detune or
@@ -611,14 +616,24 @@ func rated(change ymxs.Change, kept ymxs.Kept, beside waiting) []string {
 }
 
 // numbered returns an error for each number in the mapping of a change that
-// no transformation of the tune has, in register order (SPEC.md 1.11, 1.12).
+// no transformation of the tune has: the parts of the registers in order, the
+// level part and the shape part (SPEC.md 1.11, 1.12).
 func numbered(change ymxs.Change, tune ymxs.Tune) []string {
 	var said []string
 	most := len(tune.Transformations)
+	var parts []int
 	for _, one := range ymxs.Ordered(change.Mapping) {
-		if one.Value < 0 || one.Value > most {
+		parts = append(parts, one.Value)
+	}
+	for _, part := range []*int{change.LevelPart, change.ShapePart} {
+		if part != nil {
+			parts = append(parts, *part)
+		}
+	}
+	for _, part := range parts {
+		if part < 0 || part > most {
 			said = append(said, fmt.Sprintf("a mapping through transformation %d, and the"+
-				" tune has %d", one.Value, most))
+				" tune has %d", part, most))
 		}
 	}
 	return said
@@ -806,8 +821,8 @@ func key(target ymxs.Target, copies bool, at, i, value, last int) string {
 //     pitch target pitchedOf has these checks.
 //   - The cut.
 //
-// target and kept are the target, the mapping, the note and the detune that
-// the timer keeps after the row.
+// target is the target that the timer keeps after the row, and kept has the
+// parts, the note and the detune.
 func runs(tune ymxs.Tune, start ymxs.Start, target ymxs.Target, kept ymxs.Kept) []string {
 	source, ok := ymxs.SourceAt(tune, start.Source)
 	copies := !ok
@@ -822,7 +837,7 @@ func runs(tune ymxs.Tune, start ymxs.Start, target ymxs.Target, kept ymxs.Kept) 
 		said = append(said, below(source)...)
 	}
 	if fits && ymxs.IsPitch(target) {
-		said = append(said, pitchedOf(tune, start.Source, target, kept)...)
+		said = append(said, pitchedOf(tune, pitchOf(start.Source, target, kept))...)
 	} else if fits {
 		mosts := ymxs.TargetMosts(target)
 		parts := kept.PartsOf(target)
@@ -848,45 +863,55 @@ func runs(tune ymxs.Tune, start ymxs.Start, target ymxs.Target, kept ymxs.Kept) 
 	return append(said, cutOf(ymxs.StartCut(tune, start), ymxs.SizeOf(tune, start.Source))...)
 }
 
-// pitchedOf returns the errors of the values of the source with this number
-// that a start plays on a pitch target: the levels and the shapes above 15, the
-// levels without an entry in the detune, and the entries outside the scale
-// (SPEC.md 1.12, source checks).
-func pitchedOf(tune ymxs.Tune, number int, target ymxs.Target, kept ymxs.Kept) []string {
+// pitchedOf returns the errors of the values of the source of effect, a start
+// on a pitch target: the levels and the shapes above 15 or above the last key
+// of their part, the levels without an entry in the detune, the mapped shapes
+// above 15, and the entries outside the scale (SPEC.md 1.12, source checks).
+func pitchedOf(tune ymxs.Tune, effect pitch) []string {
 	var said []string
-	mosts := ymxs.TargetMosts(target)
-	rows := reads(tune, number, target)
+	mosts := ymxs.TargetMosts(effect.target)
+	rows := reads(tune, effect.source, effect.target)
 	for _, row := range rows {
 		for i, value := range row.values {
-			if value <= mosts[i] {
-				continue
-			}
-			if i == 0 {
-				said = append(said, fmt.Sprintf("a source on %s whose row %d is %d, and a"+
-					" level is 0 to %d", ymxs.TargetName(target), row.at, value, mosts[i]))
-			} else {
-				said = append(said, fmt.Sprintf("a source on %s whose row %d is %d, and the"+
-					" target is 0 to %d", ymxs.TargetName(target), row.at, value, mosts[i]))
+			if value > mosts[i] {
+				format := "a source on %s whose row %d is %d, and the target is 0 to %d"
+				if i == levelAt {
+					format = "a source on %s whose row %d is %d, and a level is 0 to %d"
+				}
+				said = append(said, fmt.Sprintf(format, ymxs.TargetName(effect.target), row.at,
+					value, mosts[i]))
+			} else if transformation, ok := through(tune, effect.part(i)); ok {
+				if last, sized := ymxs.LastKey(transformation); sized && value > last {
+					said = append(said, key(effect.target, false, row.at, i, value, last))
+				}
 			}
 		}
 	}
-	levels, detune := levelsOf(rows), numberOr(kept.Detune, unset)
-	said = append(said, beyond(tune, number, target, levels, detune)...)
-	return append(said, outside(tune, levels, numberOr(kept.Note, unset), detune)...)
+	for i := range mosts {
+		said = append(said, beyond(tune, effect, i, different(rows, i), false)...)
+	}
+	return append(said, outside(tune, effect, different(rows, levelAt))...)
 }
 
-// levelsOf returns the different levels in the rows of a source for a pitch
-// target, in the order of the first row with each. A value outside 0 to 15 has
-// an error, and is left out.
-func levelsOf(rows []read) []int {
-	var levels []int
+// The index of the level in a row of a pitch source, and that of the shape
+// (SPEC.md 3.10.1).
+const (
+	levelAt = 0
+	shapeAt = 1
+)
+
+// different returns the different levels in the rows of a pitch source, or the
+// different shapes, in the order of the first row with each. A value outside 0
+// to 15 has an error, and is left out.
+func different(rows []read, i int) []int {
+	var out []int
 	for _, row := range rows {
-		level := row.values[0]
-		if level >= 0 && level < ymxs.MostLevels && !slices.Contains(levels, level) {
-			levels = append(levels, level)
+		value := row.values[i]
+		if value >= 0 && value < ymxs.MostLevels && !slices.Contains(out, value) {
+			out = append(out, value)
 		}
 	}
-	return levels
+	return out
 }
 
 // detuned returns the detune with this number, and true. It returns false
@@ -899,40 +924,90 @@ func detuned(tune ymxs.Tune, number int) (ymxs.Detune, bool) {
 	return tune.Detunes[number-1], sized(tune.Detunes[number-1])
 }
 
-// beyond returns an error for each row of the source with this number that has
-// a level without an entry in the detune, in row order. levels is those of the
-// source.
-func beyond(tune ymxs.Tune, number int, target ymxs.Target, levels []int,
-	detune int) []string {
-	with, ok := detuned(tune, detune)
-	last := len(with.Entries) - 1
-	if !ok || len(levels) == 0 || slices.Max(levels) <= last {
+// mapsTo returns the level or the shape that value maps to through part, and
+// true. It returns false where another line has the error: for a part that the
+// tune does not have, and for a transformation with a wrong number of entries,
+// without this key, or with an entry outside a byte.
+func mapsTo(tune ymxs.Tune, part, value int) (int, bool) {
+	if part == ymxs.Identity {
+		return value, true
+	}
+	transformation, ok := through(tune, part)
+	if last, sized := ymxs.LastKey(transformation); !ok || !sized || value > last {
+		return 0, false
+	}
+	written := transformation.Entries[value]
+	return written, written >= 0 && written <= ymxs.MostEntry
+}
+
+// beyond returns an error for each row of the source of effect with a level
+// that the detune does not have after the level part, or with a shape above 15
+// after the shape part, in row order. i is levelAt or shapeAt, and values is
+// the different ones of the source. With keys there is also an error for each
+// one above the last key of the part.
+func beyond(tune ymxs.Tune, effect pitch, i int, values []int, keys bool) []string {
+	if !slices.ContainsFunc(values, func(value int) bool {
+		return beyondOf(tune, effect, i, 0, value, keys) != ""
+	}) {
 		return nil
 	}
 	var said []string
-	for _, row := range reads(tune, number, target) {
-		if level := row.values[0]; level > last && level < ymxs.MostLevels {
-			said = append(said, fmt.Sprintf("a source on %s whose row %d is %d, and the"+
-				" detune has levels 0 to %d", ymxs.TargetName(target), row.at, level, last))
+	for _, row := range reads(tune, effect.source, effect.target) {
+		if value := row.values[i]; value >= 0 && value < ymxs.MostLevels {
+			if wrong := beyondOf(tune, effect, i, row.at, value, keys); wrong != "" {
+				said = append(said, wrong)
+			}
 		}
 	}
 	return said
 }
 
-// outside returns an error for each level whose entry is outside the scale,
-// with this note and this detune (SPEC.md 3.10.3). A level that the detune does
-// not have is skipped, and so is each level where the note is wrong.
-func outside(tune ymxs.Tune, levels []int, note, detune int) []string {
-	with, ok := detuned(tune, detune)
-	if !ok || !entry(note) {
+// beyondOf returns the error of one level or shape, that of row at. It is empty
+// where there is none.
+func beyondOf(tune ymxs.Tune, effect pitch, i, at, value int, keys bool) string {
+	part := effect.part(i)
+	if transformation, ok := through(tune, part); ok && keys {
+		if last, sized := ymxs.LastKey(transformation); sized && value > last {
+			return key(effect.target, false, at, i, value, last)
+		}
+	}
+	most, limit := ymxs.Most(ymxs.R13), "the target is 0 to"
+	if i == levelAt {
+		detune, ok := detuned(tune, effect.detune)
+		if !ok {
+			return ""
+		}
+		most, limit = len(detune.Entries)-1, "the detune has levels 0 to"
+	}
+	mapped, ok := mapsTo(tune, part, value)
+	if !ok || mapped <= most {
+		return ""
+	}
+	name := ymxs.TargetName(effect.target)
+	if part == ymxs.Identity {
+		return fmt.Sprintf("a source on %s whose row %d is %d, and %s %d", name, at, value,
+			limit, most)
+	}
+	return fmt.Sprintf("value %d of row %d maps to %d on %s, and %s %d", i, at, mapped, name,
+		limit, most)
+}
+
+// outside returns an error for each level of the source whose entry is outside
+// the scale, with the level part, the detune and the note of effect (SPEC.md
+// 3.10.3, 3.10.4). A level that the detune does not have is skipped, and so is
+// each level where the note is wrong.
+func outside(tune ymxs.Tune, effect pitch, levels []int) []string {
+	detune, ok := detuned(tune, effect.detune)
+	if !ok || !entry(effect.note) {
 		return nil
 	}
 	var said []string
 	for _, level := range levels {
-		if level >= len(with.Entries) {
+		mapped, ok := mapsTo(tune, effect.levelPart, level)
+		if !ok || mapped >= len(detune.Entries) {
 			continue
 		}
-		if at := note + with.Entries[level]; !entry(at) {
+		if at := effect.note + detune.Entries[mapped]; !entry(at) {
 			said = append(said, fmt.Sprintf("level %d of the source is entry %d of the"+
 				" scale, and a scale has entries 0 to %d", level, at, ymxs.LastNote))
 		}
@@ -996,13 +1071,24 @@ func mapped(tune ymxs.Tune, target ymxs.Target, copies bool, rows []read, parts 
 }
 
 // pitch is an effect on a pitch target: the source and the target of its
-// start, and the note and the detune that it has. One that is missing is
-// unset.
+// start, and the note, the detune, the level part and the shape part that it
+// has. A note or a detune that is missing is unset. A tone has no shape, and
+// its shape part is always the identity.
 type pitch struct {
-	source int
-	target ymxs.Target
-	note   int
-	detune int
+	source    int
+	target    ymxs.Target
+	note      int
+	detune    int
+	levelPart int
+	shapePart int
+}
+
+// pitchOf returns the effect of a start of the source with this number on a
+// pitch target. kept is the values that its timer keeps after the row.
+func pitchOf(source int, target ymxs.Target, kept ymxs.Kept) pitch {
+	p := pitch{source: source, target: target, note: unset, detune: unset}
+	return p.after(ymxs.Change{Note: kept.Note, Detune: kept.Detune,
+		LevelPart: kept.LevelPart, ShapePart: kept.ShapePart})
 }
 
 // unset is the note or the detune of a timer that keeps none. It is a number
@@ -1022,12 +1108,25 @@ func numberOr(field *int, other int) int {
 func (p pitch) after(change ymxs.Change) pitch {
 	p.note = numberOr(change.Note, p.note)
 	p.detune = numberOr(change.Detune, p.detune)
+	p.levelPart = numberOr(change.LevelPart, p.levelPart)
+	if _, ok := p.target.(ymxs.PitchBuzzer); ok {
+		p.shapePart = numberOr(change.ShapePart, p.shapePart)
+	}
 	return p
 }
 
+// part returns the part for a value of a source row, levelAt or shapeAt.
+func (p pitch) part(i int) int {
+	if i == levelAt {
+		return p.levelPart
+	}
+	return p.shapePart
+}
+
 // pitches has the effects on a pitch target that each timer can run, for the
-// check of a change of the note or the detune (SPEC.md 3.10.7). The check
-// passes each operation on with follow, in the order of the rows.
+// check of a change of the note, the detune, the level part or the shape part
+// (SPEC.md 3.10.7). The check passes each operation on with follow, in the
+// order of the rows.
 //
 // A deferred start begins at a row that the check does not know. The effect
 // before it counts on, and the start counts with each change after it. A
@@ -1038,8 +1137,9 @@ type pitches struct {
 	// the timers with a start since their last stop or restore, each with its
 	// effects on a pitch target
 	timers [4]*effects
-	// the levels of each source on each target, for the check of a change
-	levels map[played][]int
+	// the different levels of each source on each target, and then the
+	// different shapes, for the check of a change
+	values map[played][][]int
 }
 
 // effects has the effects on one timer, each with the row of the first start
@@ -1118,8 +1218,7 @@ func (p *pitches) follow(at int, timer ymxs.Timer, operation ymxs.Operation,
 	case ymxs.Start:
 		var start []pitchAt
 		if ymxs.IsPitch(kept.Target) {
-			start = []pitchAt{{row: at, pitch: pitch{source: o.Source, target: kept.Target,
-				note: numberOr(kept.Note, unset), detune: numberOr(kept.Detune, unset)}}}
+			start = []pitchAt{{row: at, pitch: pitchOf(o.Source, kept.Target, kept)}}
 		}
 		if o.Deferred && on != nil {
 			on.add(on.pending)
@@ -1153,66 +1252,105 @@ func (p *pitches) restore(row ymxs.Row) {
 }
 
 // of returns the errors of a change on the timer, which was followed already.
-// A new detune is checked against the levels of each source and target. Then
-// each note and detune is checked for an entry outside the scale. An error
-// begins with "start of row S: " (SPEC.md 1.12).
+// A new detune or level part is checked against the levels of the source, and a
+// new shape part against its shapes. With a new note, detune or level part the
+// entries are checked too. Each check visits the effects that differ in a value
+// that it reads. An error begins with "start of row S: " (SPEC.md 1.12).
 func (p *pitches) of(timer ymxs.Timer, change ymxs.Change, w *work) []string {
 	on := p.timers[timer]
 	if on == nil {
 		return nil
 	}
 	var said []string
-	report := func(row int, lines []string) {
-		for _, line := range lines {
-			said = append(said, fmt.Sprintf("start of row %d: ", row)+line)
-		}
+	if change.LevelPart != nil || change.Detune != nil {
+		said = append(said, on.report(func(one pitch) pitch {
+			one.note, one.shapePart = unset, ymxs.Identity
+			return one
+		}, func(one pitch) []string {
+			return beyond(p.tune, one, levelAt, p.valuesOf(one, levelAt, w),
+				change.LevelPart != nil)
+		})...)
 	}
-	if change.Detune != nil {
-		read := map[played]bool{}
-		for _, one := range on.running {
-			source := played{source: one.pitch.source, target: one.pitch.target}
-			if !read[source] {
-				read[source] = true
-				report(one.row, beyond(p.tune, source.source, source.target,
-					p.levelsOf(source, w), one.pitch.detune))
-			}
-		}
+	if change.ShapePart != nil {
+		said = append(said, on.report(func(one pitch) pitch {
+			one.note, one.detune, one.levelPart = unset, unset, ymxs.Identity
+			return one
+		}, func(one pitch) []string {
+			return beyond(p.tune, one, shapeAt, p.valuesOf(one, shapeAt, w), true)
+		})...)
 	}
-	for _, one := range on.running {
-		source := played{source: one.pitch.source, target: one.pitch.target}
-		report(one.row, outside(p.tune, p.levelsOf(source, w), one.pitch.note,
-			one.pitch.detune))
+	if change.LevelPart != nil || change.Detune != nil || change.Note != nil {
+		said = append(said, on.report(func(one pitch) pitch {
+			one.shapePart = ymxs.Identity
+			return one
+		}, func(one pitch) []string {
+			return outside(p.tune, one, p.valuesOf(one, levelAt, w))
+		})...)
 	}
 	return said
 }
 
-// levelsOf returns the levels to check for an effect. There are none where its
-// start has an error in its source number, or in the number of values of its
-// source. The rows of a source are read once for each target.
-func (p *pitches) levelsOf(one played, w *work) []int {
-	if levels, ok := p.levels[one]; ok {
-		return levels
-	}
-	var levels []int
-	if one.source != ymxs.Frame && ymxs.Selects(p.tune, one.source) {
-		source, _ := ymxs.SourceAt(p.tune, one.source)
-		if len(widthsOn(source, one.target)) == 0 {
-			rows := reads(p.tune, one.source, one.target)
-			w.sources += len(rows)
-			levels = levelsOf(rows)
+// report returns the errors of the effects that can run, each with the row of
+// its start. of returns an effect with only the values that the check reads,
+// and the first effect with the same ones is checked.
+func (e *effects) report(of func(one pitch) pitch, check func(one pitch) []string) []string {
+	var said []string
+	read := map[pitch]bool{}
+	for _, effect := range e.running {
+		one := of(effect.pitch)
+		if read[one] {
+			continue
+		}
+		read[one] = true
+		for _, line := range check(one) {
+			said = append(said, fmt.Sprintf("start of row %d: ", effect.row)+line)
 		}
 	}
-	if p.levels == nil {
-		p.levels = map[played][]int{}
+	return said
+}
+
+// valuesOf returns the different levels or shapes to check for an effect. A
+// tone has no shapes. The rows of a source are read once for each target.
+func (p *pitches) valuesOf(one pitch, i int, w *work) []int {
+	source := played{source: one.source, target: one.target}
+	found, ok := p.values[source]
+	if !ok {
+		found = p.read(source, w)
+		if p.values == nil {
+			p.values = map[played][][]int{}
+		}
+		p.values[source] = found
 	}
-	p.levels[one] = levels
-	return levels
+	if i >= len(found) {
+		return nil
+	}
+	return found[i]
+}
+
+// read returns the different levels in a source, and then the different
+// shapes. There are none where its start has an error in its source number, or
+// in the number of values of its source.
+func (p *pitches) read(one played, w *work) [][]int {
+	if one.source == ymxs.Frame || !ymxs.Selects(p.tune, one.source) {
+		return nil
+	}
+	source, _ := ymxs.SourceAt(p.tune, one.source)
+	if len(widthsOn(source, one.target)) != 0 {
+		return nil
+	}
+	rows := reads(p.tune, one.source, one.target)
+	w.sources += len(rows)
+	var out [][]int
+	for i := range ymxs.TargetColumns(one.target) {
+		out = append(out, different(rows, i))
+	}
+	return out
 }
 
 // changes has the starts on each timer, for the check of a change. They are
 // read only for a timer that has a change with a mapping or a cut, at the
-// first one. pitches is for a change of the note or the detune. kept is the
-// values that each timer keeps after each row.
+// first one. pitches is for a change of the note, the detune, the level part or
+// the shape part. kept is the values that each timer keeps after each row.
 type changes struct {
 	tune    ymxs.Tune
 	kept    []map[ymxs.Timer]ymxs.Kept

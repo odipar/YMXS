@@ -84,6 +84,14 @@ final class ReleaseTest {
         return out;
     }
 
+    /** The versions that the tools of a release write, as a document lists
+     *  them. From version 16 on there are two, since a multi without pitches
+     *  is version 15 (json.md 2.1). */
+    private static String written(int version) {
+        return version < Json.PITCHES ? Integer.toString(version)
+                : Json.ONE_COLUMN + " or " + version;
+    }
+
     @Test
     void theVersionsOfTheStructureListedAreThoseOfTheNewestRelease() throws IOException {
         String releases = read(RELEASES);
@@ -91,14 +99,14 @@ final class ReleaseTest {
         int version = Math.toIntExact(Figures.value(releases, "Release", newest(), 0));
         assertTrue(version >= Json.OLDEST && version <= Json.VERSION);
         assertEquals(List.of("`v" + released() + "`", "`go/v" + released() + "`",
-                Integer.toString(version), Json.OLDEST + " to " + version), row);
+                written(version), Json.OLDEST + " to " + version), row);
         assertTrue(read(Path.of("doc/tools.md")).contains("(RELEASES.md)"));
     }
 
     @Test
     void theVersionsTheSpecificationsListAreTheVersionsOfTheJavaTree() throws IOException {
         String spec = read(Path.of("doc/SPEC.md"));
-        assertEquals(List.of(Integer.toString(Json.VERSION), Json.OLDEST + " to " + Json.VERSION),
+        assertEquals(List.of(written(Json.VERSION), Json.OLDEST + " to " + Json.VERSION),
                 Figures.row(spec, "Structure", "YMXS"));
         assertTrue(read(Path.of("doc/json.md")).contains("(SPEC.md#the-ymxs-format)"));
         String csv = read(Path.of("doc/csv.md"));

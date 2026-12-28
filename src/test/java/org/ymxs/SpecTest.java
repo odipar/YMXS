@@ -1,20 +1,33 @@
 package org.ymxs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.ymxs.YMXS.Register;
+import org.ymxs.YMXS.Scale;
+import org.ymxs.YMXS.Start;
+import org.ymxs.YMXS.Target;
+import org.ymxs.YMXS.Timer;
+import org.ymxs.YMXS.Tune;
 
 /**
  * Compares doc/SPEC.md and the other documents with the code.
@@ -256,6 +269,196 @@ final class SpecTest {
         }
         assertTrue(identity, "3.6.5's table has a row for the identity");
         assertTrue(rows >= 4, "3.6.5's table read as " + rows + " rows");
+    }
+
+    /**
+     * Calculates every entry of a few scales with the rule of 3.10.2, and
+     * compares them with those of {@link Tunes#periods}. For each octave that
+     * the clause lists there are two scales, each with the highest
+     * {@code period} of its row. The other numbers of the clause are read too:
+     * the limits, the highest first periods and the distance from the curve.
+     */
+    @Test
+    void theEntriesOfAScaleFollowTheRule() throws IOException {
+        String clause = section(SPEC, "**3.10.2", "**3.10.3");
+        String said = clause.replaceAll("\\s+", " ");
+        int tone = most(clause, "`period`, tone scale");
+        int buzzer = most(clause, "`period`, buzzer scale");
+        assertEquals(List.of(), scaled(new Scale(tone, 128)));
+        assertEquals(1, scaled(new Scale(tone + 1, 128)).size(), "a higher period is an error");
+        assertEquals(Integer.MAX_VALUE, buzzer);
+        String octaves = Figures.row(clause, "Field", "`octave`").getLast();
+        assertEquals(List.of("tone scale: an octave of 3 entries: it has "
+                + octaves.replaceAll("(\\d),(\\d)", "$1$2")), scaled(new Scale(tone, 3)));
+
+        Matcher distance = Pattern.compile("differs by less than ([\\d.]+) from the curve")
+                .matcher(said);
+        assertTrue(distance.find(), "3.10.2 has the distance from the curve");
+        for (String octave : octaves.split(", | or ")) {
+            for (int period : List.of(tone, buzzer)) {
+                Scale scale = new Scale(period, Integer.parseInt(octave.replace(",", "")));
+                int[] periods = Tunes.periods(scale, Tunes.LAST_NOTE + 1);
+                for (int k = 0; k < periods.length; k++) {
+                    assertEquals(entry(scale, k)[5], periods[k], "entry " + k + " of " + scale);
+                    assertTrue(k == 0 || periods[k] <= periods[k - 1], "entry " + k);
+                    double curve = period / 65_536.0 * Math.pow(2, -(double) k / scale.octave());
+                    assertTrue(Math.abs(curve - periods[k])
+                            < Double.parseDouble(distance.group(1)), "entry " + k);
+                }
+            }
+        }
+        assertTrue(said.contains("Entry 0 is at most "
+                + number(Tunes.periods(new Scale(tone, 128), 1)[0]) + " in the tone scale and "
+                + number(Tunes.periods(new Scale(buzzer, 128), 1)[0]) + " in the buzzer scale"));
+        assertTrue(said.contains(number((long) (8_388_608 * (1 - Math.pow(2, -1 / 128.0))))
+                + " is 8,388,608 × (1 - 2^(-1 / 128)), rounded down"));
+    }
+
+    /** The highest {@code period} in the row of 3.10.2 with this label. */
+    private static int most(String clause, String label) {
+        String values = Figures.row(clause, "Field", label).getLast();
+        assertTrue(values.startsWith("1 to "), label);
+        return Integer.parseInt(values.substring("1 to ".length()).replace(",", ""));
+    }
+
+    /** The errors of a tune with this tone scale. */
+    private static List<String> scaled(Scale scale) {
+        return Check.of(new Tune("", "", "", 50, List.of(), List.of(),
+                Tunes.once(List.of(Tunes.EMPTY)), "", "", Optional.of(scale),
+                Optional.empty(), List.of()));
+    }
+
+    /** The numbers of 3.10.2 for entry {@code k}: o, j, i, D(j), v and the
+     *  period. */
+    private static long[] entry(Scale scale, int k) {
+        long octave = scale.octave();
+        long n = octave / 128;
+        long o = k / octave;
+        long j = k % octave / n;
+        long i = k % octave % n;
+        long p = scale.period();
+        long down = down(p, octave);
+        for (long line = 0; line < j; line++) {
+            p -= n * down;
+            down = down(p, octave);
+        }
+        long v = p - i * down;
+        return new long[] {o, j, i, down, v, ((o < 31 ? v >> o : 0) + 32_768) / 65_536};
+    }
+
+    /** D(j) of 3.10.2, for a line that begins at {@code p}. */
+    private static long down(long p, long octave) {
+        long low = p % 65_536 * 45_303;
+        long sum = p / 65_536 * 45_303 + low / 65_536;
+        assertTrue(p < 1L << 31 && low < 1L << 32 && sum < 1L << 32, "the limits of 3.10.2");
+        return sum / octave;
+    }
+
+    /** A number as the documents have it, with a comma for each thousand. */
+    private static String number(long value) {
+        return String.format(Locale.ROOT, "%,d", value);
+    }
+
+    /** Numbers as a sentence has them, such as {@code 0, 1 and 2}. */
+    private static String list(List<Integer> values) {
+        List<String> said = values.stream().map(SpecTest::number).toList();
+        return String.join(", ", said.subList(0, said.size() - 1)) + " and " + said.getLast();
+    }
+
+    /**
+     * Calculates the tables of 3.10.8 from the tune {@code pitch.json} of the
+     * conformance kit: a few entries of its tone scale, and the writes of two
+     * starts. The numbers in the sentences of 3.10.8 and 3.10.9 are those of
+     * the tune too.
+     */
+    @Test
+    void theExampleOfThePitchTargetsFollowsTheRule() throws IOException {
+        Tune tune = Tunes.tune(Text.read(Files.readString(
+                Path.of("doc/conformance/tunes/pitch.json"))), 1);
+        String clause = section(SPEC, "**3.10.8", "\n---\n");
+        String said = clause.replaceAll("\\s+", " ");
+        Scale tone = tune.toneScale().orElseThrow();
+        int[] periods = Tunes.periods(tone, Tunes.LAST_NOTE + 1);
+        var entries = Figures.rows(clause, "Entry");
+        assertTrue(entries.size() >= 4, "3.10.8 has " + entries.size() + " entries");
+        entries.forEach((label, cells) -> {
+            int k = Integer.parseInt(label.replace(",", ""));
+            assertEquals(Arrays.stream(entry(tone, k)).mapToObj(SpecTest::number).toList(),
+                    cells, "entry " + k);
+            assertEquals(number(periods[k]), cells.getLast(), "entry " + k);
+        });
+        assertEquals(writes(tune, 0, Timer.A, clause), Figures.rows(clause, "Timer A"));
+        assertEquals(writes(tune, 2, Timer.C, clause), Figures.rows(clause, "Timer C"));
+
+        Tunes.Kept a = kept(tune, 0, Timer.A);
+        Tunes.Kept c = kept(tune, 2, Timer.C);
+        Scale buzzer = tune.buzzerScale().orElseThrow();
+        for (String sentence : List.of(
+                "a tone scale with `period` " + number(tone.period()) + " and `octave` "
+                        + number(tone.octave()) + ". Its first period is " + number(periods[0])
+                        + ", and n is " + tone.octave() / 128 + ".",
+                "On row 0 Timer A starts source 1, levels " + list(rows(tune, 1).stream()
+                        .map(List::getFirst).toList()) + ", on `pitchToneA` with both resets."
+                        + " The note is " + number(a.note().orElseThrow()) + ", and detune "
+                        + a.detune().orElseThrow() + " has the entries "
+                        + list(steps(tune, a)) + ".",
+                "On row 2 Timer C starts source 3, rows " + String.join(" and ",
+                        rows(tune, 3).stream().map(row -> "(" + row.get(0) + ", " + row.get(1)
+                                + ")").toList()) + ", on `pitchBuzzer`. The buzzer scale has"
+                        + " `period` " + number(buzzer.period()) + " and `octave` "
+                        + number(buzzer.octave()) + ", the note is "
+                        + number(c.note().orElseThrow()) + ", and detune "
+                        + c.detune().orElseThrow() + " has the entries " + list(steps(tune, c))
+                        + ".",
+                "At " + tone.octave() + " entries an octave, a detune of "
+                        + list(steps(tune, kept(tune, 1, Timer.B))) + " has")) {
+            assertTrue(said.contains(sentence), "3.10.8 and 3.10.9 lack: " + sentence);
+        }
+    }
+
+    /** The values that a timer keeps after this row. */
+    private static Tunes.Kept kept(Tune tune, int row, Timer timer) {
+        return Objects.requireNonNull(Tunes.kept(Tunes.rows(tune)).get(row).get(timer));
+    }
+
+    /** The entries of the detune that a timer keeps. */
+    private static List<Integer> steps(Tune tune, Tunes.Kept kept) {
+        return tune.detunes().get(kept.detune().orElseThrow() - 1).entries();
+    }
+
+    private static List<List<Integer>> rows(Tune tune, int source) {
+        return Objects.requireNonNull(Tunes.source(tune, source)).table().rows();
+    }
+
+    /** The lines of a table of 3.10.8, for the start of {@code timer} on this
+     *  row: the write at its frame (3.10.5), and those of its ticks up to the
+     *  end of the source (3.10.4). */
+    private static Map<String, List<String>> writes(Tune tune, int row, Timer timer,
+            String clause) {
+        Tunes.Kept kept = kept(tune, row, timer);
+        Start start = assertInstanceOf(Start.class,
+                Tunes.rows(tune).get(row).operations().get(timer));
+        Target target = kept.target().orElseThrow();
+        List<Register> registers = Tunes.registers(target);
+        assertTrue(clause.contains("| Timer " + timer + " | Source row | Level | Entry | Period"
+                + " | " + registers.get(1) + " | " + registers.get(0)), "the header of a table");
+        int[] periods = Tunes.periods(Tunes.scale(tune, target).orElseThrow(),
+                Tunes.LAST_NOTE + 1);
+        List<List<Integer>> rows = rows(tune, start.source());
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        for (int tick = 0; tick <= rows.size(); tick++) {
+            int at = tick == 0 ? rows.size() - 1 : tick - 1;
+            List<Integer> values = rows.get(at);
+            int entry = kept.note().orElseThrow() + steps(tune, kept).get(values.get(0));
+            List<String> cells = new ArrayList<>(List.of(number(at), number(values.get(0)),
+                    number(entry), number(periods[entry]), number(periods[entry] / 256),
+                    number(periods[entry] % 256)));
+            if (values.size() > 1) {
+                cells.add(tick == 0 ? "-" : number(values.get(1)));
+            }
+            out.put(tick == 0 ? "Frame " + row : "Tick " + tick, cells);
+        }
+        return out;
     }
 
     /** The Java code in the document, without its fences. */

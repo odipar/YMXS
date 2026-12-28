@@ -16,7 +16,7 @@ files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.19.4` | `go/v0.19.4` | 15 or 16 | 3 to 16 |
+| YMXS | `v0.19.5` | `go/v0.19.5` | 15, 16 or 17 | 3 to 17 |
 
 See [release notes and the archive](#published).
 
@@ -30,6 +30,7 @@ last one they write. The rules for older files are in
 
 | Structure | Change affecting readers |
 |---|---|
+| 17 | A mapping can have a level part and a shape part, for the pitch targets. A file whose tunes do not use them is written as 15 or 16. |
 | 16 | Pitch targets 31 to 34, scales and detunes, and a note and a detune for each timer. A file whose tunes do not use them is written as 15. |
 | 15 | `claimRestore` replaces `claim` and `restore`: 1 claims a timer, 2 restores it, 3 claims and restores it. |
 | 14 | `claim` and `restore` allow explicit timer ownership. Through version 13 all tune timers are implicit. |
@@ -64,6 +65,32 @@ without a message. They reject the `comments` block in CSV.
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 have the comparisons, measurements and test counts of earlier releases.
+
+### 0.19.5, 2026-12-28
+
+[v0.19.5](https://github.com/odipar/YMXS/releases/tag/v0.19.5) · 442 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 0.19.5 | 17 |
+
+A mapping can now change what a pitch source plays. A file whose tunes do
+not use this has the same bytes as from 0.19.4.
+
+**Level part and shape part.** A mapping had a part for each register, and
+a pitch target used none of them. It now has two parts for the pitch
+targets (SPEC.md 3.10.4).
+
+- The *level part* maps the level of a row before the detune is read. With
+  another part the same source can play a narrower vibrato.
+- The *shape part* maps the envelope shape of a row on `pitchBuzzer`.
+
+A row can change a part while the source plays. The source goes on at its
+place and its rate.
+[pitch-mapping.json](conformance/tunes/pitch-mapping.json) is an example.
+
+**Which player reads it?** YMXR from 0.48.0 on. The tools of 0.19.4 and
+earlier report version 17 as an error.
 
 ### 0.19.4, 2026-12-28
 

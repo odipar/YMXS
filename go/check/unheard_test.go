@@ -372,7 +372,7 @@ func generated(random *rand.Rand) ymxs.Tune {
 			} else {
 				target := targets[random.Intn(len(targets))]
 				if ymxs.IsPitch(target) {
-					one = with(one, timer, pitched(random, target))
+					one = with(one, timer, randomPitch(random, target))
 				} else if tone, ok := target.(ymxs.SetTone); ok {
 					one.Operations = copies(tone, nil, ymxs.Cut{}).Operations
 				} else if random.Intn(2) == 0 {
@@ -398,9 +398,9 @@ func generated(random *rand.Rand) ymxs.Tune {
 	return made
 }
 
-// pitched returns a start on a pitch target. The levels are 0 to 2. A note is
-// 100 to 16,099, so with each entry of a detune it is in the scale.
-func pitched(random *rand.Rand, target ymxs.Target) ymxs.Start {
+// randomPitch returns a start on a pitch target. The levels are 0 to 2. A note
+// is 100 to 16,099, so with each entry of a detune it is in the scale.
+func randomPitch(random *rand.Rand, target ymxs.Target) ymxs.Start {
 	plays := ymxs.RepeatingSource("levels", []int{0, 1, 2, 1}, 0)
 	if _, ok := target.(ymxs.PitchBuzzer); ok {
 		plays = ymxs.Source{Name: "shapes", Table: ymxs.Repeating([][]int{{0, 8}, {2, 10}}, 0)}

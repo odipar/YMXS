@@ -45,7 +45,7 @@ func Write(multi ymxs.Multi) (said string, err error) {
 	}()
 	var out strings.Builder
 	table(&out, "multi", "format", "version", "tunes")
-	row(&out, text.Format, text.Version, len(multi.Tunes))
+	row(&out, text.Format, text.VersionOf(multi), len(multi.Tunes))
 	for _, tune := range multi.Tunes {
 		written(&out, tune)
 	}
@@ -173,74 +173,94 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	}
 }
 
+// whereUsed is the timer columns that a block has only where some row has a
+// value in it (csv.md 3.9).
+var whereUsed = []string{"note", "detune", "claimRestore"}
+
 // acts writes the block of one timer, unless no row uses it. It has the
-// columns of text.Columns, with claimRestore only where some row claims or
-// restores the timer. A cell is empty where JSON has -1 (csv.md 6.2, 6.3).
+// columns of text.Columns, without the unused ones of whereUsed (csv.md 6.2,
+// 6.3).
 func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row) {
-	acted, explicit := false, false
-	for _, row := range rows {
-		acted = acted || text.Acts(row, timer)
-		explicit = explicit || row.Claims[timer] || row.Restores[timer]
+	acted := false
+	used := make([]bool, len(text.Columns))
+	for _, one := range rows {
+		if text.Acts(one, timer) {
+			acted = true
+			for column, cell := range cellsOf(one, timer) {
+				used[column] = used[column] || cell != ""
+			}
+		}
 	}
 	if !acted {
 		return
 	}
-	columns := text.Columns
-	if !explicit {
-		columns = text.Columns[:text.ClaimRestore]
-	}
 	named := []any{"timer" + timer.String(), "row"}
-	for _, column := range columns {
-		named = append(named, column)
+	var columns []int
+	for column, name := range text.Columns {
+		if used[column] || !slices.Contains(whereUsed, name) {
+			named = append(named, name)
+			columns = append(columns, column)
+		}
 	}
 	table(out, named...)
 	for line, one := range rows {
-		if !text.Acts(one, timer) {
-			continue
-		}
-		cells := make([]any, 1+len(columns))
-		cells[0] = line
-		for at := 1; at < len(cells); at++ {
-			cells[at] = ""
-		}
-		if cell := text.ClaimRestoreOf(one, timer); cell != text.None {
-			cells[1+text.ClaimRestore] = cell
-		}
-		effect, on := one.Operations[timer]
-		if !on {
-			row(out, cells...)
-			continue
-		}
-		var change ymxs.Change
-		switch e := effect.(type) {
-		case ymxs.Start:
-			cells[1] = e.Source
-			if e.Target != nil {
-				cells[2] = ymxs.TargetNumber(e.Target)
+		if text.Acts(one, timer) {
+			cells := cellsOf(one, timer)
+			said := []any{line}
+			for _, column := range columns {
+				said = append(said, cells[column])
 			}
-			cells[7] = flagOf(e.Deferred)
-			change = e.Change
-		case ymxs.Change:
-			change = e
-		case ymxs.Stop:
-			cells[11] = flagOf(true)
-			row(out, cells...)
-			continue
+			row(out, said...)
 		}
-		if change.Prescaler != nil {
-			cells[3] = ymxs.Divides(*change.Prescaler)
-		}
-		if change.Count != nil {
-			cells[4] = *change.Count
-		}
-		cells[5] = flagOf(change.TimerReset)
-		cells[6] = flagOf(change.PlaceReset)
-		cells[8] = mappingCell(change.Mapping)
-		if change.Cut != nil {
-			cells[9], cells[10] = change.Cut.First, change.Cut.Last
-		}
-		row(out, cells...)
 	}
+}
+
+// cellsOf returns the cells of one row on a timer, in the order of
+// text.Columns. A cell is empty where JSON has -1 (csv.md 6.3).
+func cellsOf(row ymxs.Row, timer ymxs.Timer) []any {
+	cells := make([]any, len(text.Columns))
+	for at := range cells {
+		cells[at] = ""
+	}
+	if cell := text.ClaimRestoreOf(row, timer); cell != text.None {
+		cells[text.ClaimRestore] = cell
+	}
+	var change ymxs.Change
+	switch e := row.Operations[timer].(type) {
+	case ymxs.Start:
+		cells[0] = e.Source
+		if e.Target != nil {
+			cells[1] = ymxs.TargetNumber(e.Target)
+		}
+		cells[6] = flagOf(e.Deferred)
+		change = e.Change
+	case ymxs.Change:
+		change = e
+	case ymxs.Stop:
+		cells[12] = flagOf(true)
+		return cells
+	default:
+		return cells
+	}
+	if change.Prescaler != nil {
+		cells[2] = ymxs.Divides(*change.Prescaler)
+	}
+	if change.Count != nil {
+		cells[3] = *change.Count
+	}
+	cells[4] = flagOf(change.TimerReset)
+	cells[5] = flagOf(change.PlaceReset)
+	cells[7] = mappingCell(change.Mapping)
+	if change.Cut != nil {
+		cells[8], cells[9] = change.Cut.First, change.Cut.Last
+	}
+	if change.Note != nil {
+		cells[10] = *change.Note
+	}
+	if change.Detune != nil {
+		cells[11] = *change.Detune
+	}
+	return cells
 }
 
 // mappingCell returns the cell of a mapping: rN:k for each register it lists,
@@ -612,9 +632,9 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 		if err != nil {
 			return ymxs.Tune{}, err
 		}
-		// csv.md 3.10: only version 14 has claim and restore, and only later
-		// ones claimRestore
-		if err := text.ClaimError(one.columns, timer, version); err != nil {
+		// csv.md 3.10: only version 14 has claim and restore, only later ones
+		// claimRestore, and only version 16 note and detune
+		if err := text.ColumnError(one.columns, timer, version); err != nil {
 			return ymxs.Tune{}, err
 		}
 		for _, line := range one.rows {
@@ -847,7 +867,7 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 		if err != nil {
 			return nil, err
 		}
-		if run, err = text.TargetOf(number, text.Version); err != nil {
+		if run, err = text.TargetOf(number, version); err != nil {
 			return nil, err
 		}
 	}
@@ -859,12 +879,9 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 		}
 		change.Prescaler = &by
 	}
-	if counted := acts.of(one, "count"); counted != "" {
-		count, err := whole(counted, "count")
-		if err != nil {
-			return nil, err
-		}
-		change.Count = &count
+	var err error
+	if change.Count, err = optional(acts, one, "count"); err != nil {
+		return nil, err
 	}
 	flags := make([]bool, 3)
 	for i, named := range []string{"timerReset", "placeReset", "deferred"} {
@@ -899,6 +916,12 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 		}
 		cut.Last = to
 	}
+	if change.Note, err = optional(acts, one, "note"); err != nil {
+		return nil, err
+	}
+	if change.Detune, err = optional(acts, one, "detune"); err != nil {
+		return nil, err
+	}
 	stop, err := setOf(acts, one, "stop", at, timer)
 	if err != nil {
 		return nil, err
@@ -907,7 +930,8 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 		return nil, err
 	}
 	sets := []bool{said != "", run != nil, change.Prescaler != nil, change.Count != nil,
-		flags[0], flags[1], flags[2], mapped != "", first != "", last != ""}
+		flags[0], flags[1], flags[2], mapped != "", first != "", last != "",
+		change.Note != nil, change.Detune != nil}
 	if err := text.RowError(at, timer, sets, stop); err != nil {
 		return nil, err
 	}
@@ -1088,6 +1112,17 @@ func whole(said, what string) (int, error) {
 
 func number(said, what string) (int, error) {
 	return whole(said, what)
+}
+
+// optional returns the whole number in the column named, or nil for an empty
+// cell.
+func optional(acts *block, one []string, named string) (*int, error) {
+	cell := acts.of(one, named)
+	if cell == "" {
+		return nil, nil
+	}
+	at, err := whole(cell, named)
+	return &at, err
 }
 
 // flag returns whether a flag is set, up to version 12: 1 sets it, and any

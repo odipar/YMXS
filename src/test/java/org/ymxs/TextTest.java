@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,8 +24,10 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Detune;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
+import org.ymxs.YMXS.Scale;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Timer;
@@ -163,9 +166,9 @@ final class TextTest {
         assertEquals("a tree of ymxr, and this reads ymxs",
                 assertThrows(IllegalArgumentException.class, () -> Text.read(
                         "{\"format\":\"ymxr\",\"version\":15,\"tunes\":[]}")).getMessage());
-        assertEquals("version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
-                assertThrows(IllegalArgumentException.class, () -> Text.read(
-                        "{\"format\":\"ymxs\",\"version\":16,\"tunes\":[]}")).getMessage());
+        assertEquals("version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
+                + " or 16", assertThrows(IllegalArgumentException.class, () -> Text.read(
+                        "{\"format\":\"ymxs\",\"version\":17,\"tunes\":[]}")).getMessage());
     }
 
     /** The rows of a source are arrays where they have two or three values,
@@ -217,8 +220,8 @@ final class TextTest {
         Multi read = Text.read(three);
         assertEquals(1, Tunes.columns(read.tunes().get(0).sources().get(0)),
                 "a source of version 3 is one value a row");
-        assertTrue(Text.write(read).contains("\"version\": " + Json.VERSION),
-                "a writer writes this version: " + Text.write(read));
+        assertTrue(Text.write(read).contains("\"version\": " + Json.ONE_COLUMN),
+                "a writer writes version 15: " + Text.write(read));
         String wide = three.replace("\"values\":[13,0]", "\"values\":[[13,1],[0,1]]")
                 .replace("\"target\":[8,-1]", "\"target\":[14,-1]");
         String said = String.valueOf(assertThrows(IllegalArgumentException.class,
@@ -228,11 +231,11 @@ final class TextTest {
         String on = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(target)).getMessage());
         assertTrue(on.contains("target 14, and version 3 reaches 0 to 13"), on);
-        String later = three.replace("\"version\":3", "\"version\":16");
+        String later = three.replace("\"version\":3", "\"version\":17");
         String other = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(later)).getMessage());
-        assertEquals("version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
-                other);
+        assertEquals("version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
+                + " or 16", other);
     }
 
     /** {@code deferred} came with version 5. In a file of version 4 the
@@ -1015,7 +1018,7 @@ final class TextTest {
         assertEquals("row 0 sets last on Timer A without first, and a cut is the two"
                 + " together", wrong(THIRTEEN.replace("\"stop\"",
                         "\"last\":[1,-1,-1],\"stop\"")));
-        assertEquals("no target 31: a tune reaches 0 to 30",
+        assertEquals("target 31, and version 13 reaches 0 to 30",
                 wrong(THIRTEEN.replace("[8,-1,-1]", "[31,-1,-1]")));
         assertEquals("tune 1: row 0: Timer A: a source of 1 values a row on syncVoiceA, which"
                 + " reads 3", wrong(THIRTEEN.replace("[8,-1,-1]", "[28,-1,-1]")),
@@ -1319,7 +1322,8 @@ final class TextTest {
         assertTrue(text.contains("\"c\": [0,0,1]"), text);
         assertTrue(text.contains("\"target\": [-1,25,-1],"), text);
         assertEquals(Tunes.multi(syncs()), Text.read(text), "the text reads back");
-        String nine = expanded(text).replace("\"version\": " + Json.VERSION, "\"version\": 9");
+        String nine = expanded(text).replace("\"version\": " + Json.ONE_COLUMN,
+                "\"version\": 9");
         assertEquals("syncs, and version 9 has no syncs", String.valueOf(assertThrows(
                 IllegalArgumentException.class, () -> Text.read(nine)).getMessage()));
         String targets = """
@@ -1375,7 +1379,7 @@ final class TextTest {
         assertTrue(one.contains("\"a\": [-1,1,-1]"), one);
         assertEquals(Tunes.multi(ones), Text.read(one),
                 "a row that sets a sync length of 1 reads back as one that sets it");
-        String eleven = expanded(text).replace("\"version\": " + Json.VERSION,
+        String eleven = expanded(text).replace("\"version\": " + Json.ONE_COLUMN,
                 "\"version\": 11");
         assertEquals("syncSteps, and version 11 has no sync lengths", String.valueOf(
                 assertThrows(IllegalArgumentException.class, () -> Text.read(eleven))
@@ -1643,6 +1647,8 @@ final class TextTest {
                 wrong(FOURTEEN.replace("\"version\":14", "\"version\":15")));
         assertEquals("timerA restore, and version 15 has claimRestore",
                 wrong(FIFTEEN.replace("\"claimRestore\":[1,-1,2]", both)));
+        assertEquals("timerA claim, and version 16 has claimRestore",
+                wrong(FOURTEEN.replace("\"version\":14", "\"version\":16")));
     }
 
     /** A cell of {@code claimRestore} is 1, 2, 3 or -1, and is checked after
@@ -1687,4 +1693,270 @@ final class TextTest {
                 "\"composer\":\"\"", "\"composer\":\"\",\"comments\":null")));
     }
 
+    // -------------------- scales, detunes and pitch targets, version 16
+
+    /** A tune of eight rows with both scales, three detunes and an effect on
+     *  each pitch target. Its starts set a note, a detune, both or neither. A
+     *  run of empty cells is as long as it can be, as a writer has it. */
+    private static final String SIXTEEN = """
+            {"format":"ymxs","version":16,"tunes":[{"title":"pitches","composer":"",
+            "writer":"t","rate":50,"rows":8,"repeat":0,
+            "sources":[{"name":"triangle","repeat":0,"values":[0,1,2,1]},
+            {"name":"buzzer","repeat":0,"values":[[0,8],[1,8],[2,8]]}],
+            "transformations":[],
+            "toneScale":{"period":268369920,"octave":512},
+            "buzzerScale":{"period":2147483647,"octave":16384},
+            "detunes":[{"name":"flat","entries":[0,0,0]},
+            {"name":"down, up","entries":[-12,0,12]},
+            {"name":"","entries":[-16383,-1,0]}],
+            "registers":{"r7":[56,-7]},
+            "timerA":{"source":[1,-7],"target":[31,-7],"prescaler":[4,-7],
+            "count":[100,-2,90,-4],"timerReset":[1,-7],"placeReset":[1,-3,1,-3],
+            "first":[-5,1,-2],"last":[-5,3,-2],"note":[700,-2,712,-1,16383,-2],
+            "detune":[1,-3,2,3,-2],"stop":[-7,1]},
+            "timerB":{"source":[-1,1,-2,1,1,1,-1],"target":[-1,32,-6],
+            "prescaler":[-1,10,-6],"count":[-1,0,-6],"placeReset":[-2,1,-5],
+            "note":[-1,0,-2,24,-3],"detune":[-1,1,-3,2,-2]},
+            "timerC":{"source":[-2,1,-5],"target":[-2,33,-5],
+            "prescaler":[-2,200,-5],"count":[255,-7],"timerReset":[-4,1,-3],
+            "placeReset":[-4,1,-3],"first":[-4,1,-3],"last":[-4,3,-3],
+            "note":[900,-3,901,-3],"detune":[-2,2,-5]},
+            "timerD":{"source":[2,-7],"target":[34,-7],"prescaler":[50,-7],
+            "count":[60,-2,61,-4],"timerReset":[1,-7],"placeReset":[1,-7],
+            "note":[5000,-2,5100,-4],"detune":[2,-7],"stop":[-7,1]}}]}""";
+
+    /** The tune of {@link #SIXTEEN}. */
+    static Tune pitches() {
+        Cut late = new Cut(1, 3);
+        Source triangle = Tunes.repeating("triangle", List.of(0, 1, 2, 1), 0);
+        Source buzzer = new Source("buzzer", Tunes.repeating(List.of(List.of(0, 8),
+                List.of(1, 8), List.of(2, 8)), 0));
+        return new Tune("pitches", "", "t", 50, List.of(triangle, buzzer), List.of(),
+                Tunes.repeating(List.of(
+                        acting(Map.of(Register.R7, 56), Map.of(
+                                Timer.A, starts(1, 31, change(Prescaler.BY_4, 100, null, 700,
+                                        1, true, true)),
+                                Timer.C, change(null, 255, null, 900, -1, false, false),
+                                Timer.D, starts(2, 34, change(Prescaler.BY_50, 60, null, 5000,
+                                        2, true, true)))),
+                        acting(Map.of(), Map.of(Timer.B, starts(1, 32, change(Prescaler.BY_10,
+                                0, null, 0, 1, false, false)))),
+                        acting(Map.of(), Map.of(
+                                Timer.B, change(null, -1, null, -1, -1, false, true),
+                                Timer.C, starts(1, 33, change(Prescaler.BY_200, -1, null, -1,
+                                        2, false, false)))),
+                        acting(Map.of(), Map.of(
+                                Timer.A, change(null, 90, null, 712, -1, false, false),
+                                Timer.D, change(null, 61, null, 5100, -1, false, false))),
+                        acting(Map.of(), Map.of(
+                                Timer.A, change(null, -1, null, -1, 2, false, true),
+                                Timer.B, starts(1, -1, change(null, -1, null, 24, -1, false,
+                                        false)),
+                                Timer.C, change(null, -1, late, 901, -1, true, true))),
+                        acting(Map.of(), Map.of(
+                                Timer.A, change(null, -1, late, 16_383, 3, false, false),
+                                Timer.B, starts(1, -1, change(null, -1, null, -1, 2, false,
+                                        false)))),
+                        acting(Map.of(), Map.of(Timer.B, starts(1, -1, change(null, -1, null,
+                                -1, -1, false, false)))),
+                        acting(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.D, Tunes.STOP))),
+                        0), "", "",
+                Optional.of(new Scale(268_369_920, 512)),
+                Optional.of(new Scale(2_147_483_647, 16_384)),
+                List.of(new Detune("flat", List.of(0, 0, 0)),
+                        new Detune("down, up", List.of(-12, 0, 12)),
+                        new Detune("", List.of(-16_383, -1, 0))));
+    }
+
+    private static Row acting(Map<Register, Integer> registers,
+                              Map<Timer, Operation> operations) {
+        return new Row(registers, operations, Set.of(), Map.of(), Set.of(), Set.of());
+    }
+
+    /** A start of source {@code source}, on the target with that number or,
+     *  for -1, on the one that the timer keeps. */
+    private static Start starts(int source, int target, Change change) {
+        return new Start(source, target < 0 ? Optional.empty()
+                : Optional.of(Tunes.target(target)), false, change);
+    }
+
+    /** A change without a mapping. A null or -1 leaves the field out. */
+    private static Change change(@Nullable Prescaler prescaler, int count, @Nullable Cut cut,
+            int note, int detune, boolean timerReset, boolean placeReset) {
+        return new Change(Optional.ofNullable(prescaler), value(count), Map.of(),
+                Optional.ofNullable(cut), value(note), value(detune), timerReset, placeReset);
+    }
+
+    private static OptionalInt value(int cell) {
+        return cell < 0 ? OptionalInt.empty() : OptionalInt.of(cell);
+    }
+
+    /** The scales and the detunes come after the transformations, and
+     *  {@code note} and {@code detune} between {@code last} and {@code stop}.
+     *  A negative entry of a detune is one entry and no run (json.md 1.9, 3.9,
+     *  3.10, 6.1, 9.2). */
+    @Test
+    void scalesDetunesAndPitchTargetsCrossTheForm() {
+        assertEquals(Tunes.multi(pitches()), Text.read(SIXTEEN));
+        String text = Text.write(Tunes.multi(pitches()));
+        assertEquals(SIXTEEN.replaceAll("\\s+", ""), text.replaceAll("\\s+", ""));
+        assertEquals(text, Text.write(Text.read(text)));
+        assertTrue(text.contains("""
+                      "transformations": [],
+                      "toneScale": {
+                        "period": 268369920,
+                        "octave": 512
+                      },
+                      "buzzerScale": {
+                        "period": 2147483647,
+                        "octave": 16384
+                      },
+                      "detunes": [
+                        {"name": "flat", "entries": [0,0,0]},
+                        {"name": "down, up", "entries": [-12,0,12]},
+                        {"name": "", "entries": [-16383,-1,0]}
+                      ],
+                      "registers": {
+                """), text);
+    }
+
+    /** A row can set the note alone, the detune alone or both, without another
+     *  field. That is a change, and not a row without an operation (json.md
+     *  6.2). This reads the tune without the check of the structure. */
+    @Test
+    void aNoteOrADetuneAloneIsAChange() throws IOException {
+        List<Row> rows = Tunes.rows(Json.tune(new ObjectMapper().readTree("""
+                {"title":"","composer":"","writer":"t","rate":50,"rows":4,"repeat":0,
+                "sources":[],"transformations":[],
+                "timerA":{"note":[700,-1,712,-1],"detune":[-1,2,3,-1]}}""")));
+        assertEquals(Map.of(Timer.A, change(null, -1, null, 700, -1, false, false)),
+                rows.get(0).operations());
+        assertEquals(Map.of(Timer.A, change(null, -1, null, -1, 2, false, false)),
+                rows.get(1).operations());
+        assertEquals(Map.of(Timer.A, change(null, -1, null, 712, 3, false, false)),
+                rows.get(2).operations());
+        assertEquals(Map.of(), rows.get(3).operations());
+    }
+
+    /** A multi is of version 16 where a tune has a scale, a detune, a note or
+     *  a pitch target, and otherwise of version 15 (json.md 2.1). A file of
+     *  version 16 without these reads as the same file of version 15. */
+    @Test
+    void onlyAMultiWithPitchesIsOfVersion16() {
+        Tune plain = claims();
+        assertEquals(Json.ONE_COLUMN, Json.version(Tunes.multi(plain)));
+        assertTrue(Text.write(Tunes.multi(plain)).contains("\"version\": 15,"));
+        assertEquals(Text.write(Text.read(FIFTEEN)), Text.write(Text.read(FIFTEEN.replace(
+                "\"version\":15", "\"version\":16"))));
+        Optional<Scale> scale = Optional.of(new Scale(65_536, 128));
+        for (Tune one : List.of(
+                scaled(plain, scale, Optional.empty(), List.of()),
+                scaled(plain, Optional.empty(), scale, List.of()),
+                scaled(plain, Optional.empty(), Optional.empty(),
+                        List.of(new Detune("", List.of(0)))),
+                Lists.withRows(plain, List.of(acting(Map.of(), Map.of(Timer.D,
+                        change(null, -1, null, 0, -1, false, false))))),
+                Lists.withRows(plain, List.of(acting(Map.of(), Map.of(Timer.D,
+                        change(null, -1, null, -1, 1, false, false))))),
+                Lists.withRows(plain, List.of(acting(Map.of(), Map.of(Timer.D,
+                        starts(1, 34, change(null, -1, null, -1, -1, false, false)))))))) {
+            Multi multi = new Multi(List.of(plain, one));
+            assertEquals(Json.PITCHES, Json.version(multi), one.toString());
+            assertTrue(Text.write(multi).contains("\"version\": 16,"), one.toString());
+        }
+    }
+
+    private static Tune scaled(Tune tune, Optional<Scale> toneScale,
+                               Optional<Scale> buzzerScale, List<Detune> detunes) {
+        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
+                tune.sources(), tune.transformations(), tune.table(), tune.author(),
+                tune.comments(), toneScale, buzzerScale, detunes);
+    }
+
+    /** A file before version 16 has no pitches. The keys of the scales and
+     *  the detunes are skipped there, as each unknown key is. A column
+     *  {@code note} or {@code detune} is an error of the form, after the
+     *  columns for claims, and so is a target above 30 (json.md 2.2, 2.4,
+     *  7.1, 8.1). */
+    @Test
+    void aFileBeforeVersion16HasNoPitches() {
+        String keys = "\"toneScale\":7,\"buzzerScale\":null,\"detunes\":{},\"registers\"";
+        assertEquals(Text.read(SEVEN), Text.read(SEVEN.replace("\"registers\"", keys)));
+        for (int version : List.of(13, 14, 15)) {
+            String text = THIRTEEN.replace("\"version\":13", "\"version\":" + version);
+            assertEquals(Text.read(THIRTEEN), Text.read(text.replace("\"registers\"", keys)));
+            for (String column : List.of("note", "detune")) {
+                assertEquals("timerA " + column + ", and version " + version + " has no "
+                        + column + "s", wrong(text.replace("\"stop\"", "\"" + column
+                        + "\":[-3],\"stop\"")));
+            }
+            for (int target : List.of(31, 34, 35)) {
+                assertEquals("target " + target + ", and version " + version
+                        + " reaches 0 to 30", wrong(text.replace("[8,-1,-1]",
+                                "[" + target + ",-1,-1]")));
+            }
+        }
+        assertEquals("timerA note, and version 7 has no notes", wrong(SEVEN.replace(
+                "\"deferred\"", "\"detune\":[1,1],\"note\":[1,1],\"deferred\"")),
+                "the note, then the detune");
+        assertEquals("timerA claim, and version 13 has no claims", wrong(FOURTEEN.replace(
+                "\"version\":14", "\"version\":13").replace("\"stop\"",
+                        "\"note\":[-3],\"stop\"")));
+        assertEquals("no target 35: a tune reaches 0 to 34", wrong(SIXTEEN.replace(
+                "[31,-7]", "[35,-7]")));
+    }
+
+    /** Each error of the form in a scale, a detune, or a column of a note or a
+     *  detune, in the order in which they are read: the tone scale, the buzzer
+     *  scale, the detunes and then the registers (json.md 7.1, 8.1, 8.2). */
+    @Test
+    void eachErrorOfAScaleOrADetuneIsItsLine() {
+        String tone = "{\"period\":268369920,\"octave\":512}";
+        String buzzer = "{\"period\":2147483647,\"octave\":16384}";
+        String pair = ", and this form requires a period and an octave";
+        String whole = ", and this form requires a whole number";
+        assertEquals("toneScale is null" + pair, wrong(SIXTEEN.replace(tone, "null")));
+        assertEquals("toneScale is an array" + pair, wrong(SIXTEEN.replace(tone, "[1,128]")
+                .replace(buzzer, "2")), "the tone scale, then the buzzer scale");
+        assertEquals("buzzerScale is \"2\"" + pair, wrong(SIXTEEN.replace(buzzer, "\"2\"")
+                .replace("\"detunes\":[", "\"detunes\":2,\"x\":[")),
+                "the scales, then the detunes");
+        assertEquals("period is null" + whole, wrong(SIXTEEN.replace(tone, "{}")));
+        assertEquals("period is 1.5" + whole, wrong(SIXTEEN.replace(buzzer,
+                "{\"octave\":\"x\",\"period\":1.5}")), "the period, then the octave");
+        assertEquals("octave is null" + whole, wrong(SIXTEEN.replace(",\"octave\":512", "")));
+        assertEquals("octave is \"x\"" + whole, wrong(SIXTEEN.replace("16384", "\"x\"")));
+        String array = ", and this form requires an array";
+        assertEquals("detunes is null" + array, wrong(SIXTEEN.replace("\"detunes\":[",
+                "\"detunes\":null,\"x\":[").replace("\"registers\":{",
+                        "\"registers\":3,\"y\":{")), "the detunes, then the registers");
+        assertEquals("detunes is {\"name\":\"x\"}" + array, wrong(SIXTEEN.replace(
+                "\"detunes\":[", "\"detunes\":{\"name\": \"x\"},\"x\":[")));
+        assertEquals("entries is null" + array, wrong(SIXTEEN.replace(
+                "{\"name\":\"flat\",\"entries\":[0,0,0]}", "4")));
+        assertEquals("entries is 0" + array, wrong(SIXTEEN.replace("[0,0,0]", "0")));
+        assertEquals("name is 5, and this form requires a text", wrong(SIXTEEN.replace(
+                "\"down, up\"", "5").replace("[-12,0,12]", "[\"x\"]")),
+                "the name, then the entries");
+        assertEquals("a\\nb at entry 1 is null" + whole, wrong(SIXTEEN.replace("down, up",
+                "a\\nb").replace("[-12,0,12]", "[-12,null,1.5]")));
+        for (String column : List.of("note", "detune")) {
+            String cells = column.equals("note") ? "[5000,-2,5100,-4]" : "[2,-7]";
+            String key = "\"" + column + "\":";
+            String named = "Timer D's " + column;
+            assertEquals(named + " is 1, and this form requires a column",
+                    wrong(SIXTEEN.replace(key + cells, key + "1")));
+            assertEquals(named + " is 7 values long, and the tune has 8 rows",
+                    wrong(SIXTEEN.replace(key + cells, key + "[2,-6]")));
+            assertEquals(named + " at row 7 is \"x\"" + whole,
+                    wrong(SIXTEEN.replace(key + cells, key + "[2,-6,\"x\"]")));
+            assertEquals("row 7 stops Timer D and sets " + column
+                    + ", and a stop sets no field", wrong(SIXTEEN.replace(key + cells,
+                            key + "[2,-6,0]")));
+        }
+        assertEquals("Timer D's note at row 0 is 1.5" + whole, wrong(SIXTEEN.replace(
+                "[5000,-2,5100,-4],\"detune\":[2,-7],\"stop\":[-7,1]",
+                "[1.5,-7],\"detune\":[1.5,-7],\"stop\":[2,-7]")), "the note, the detune and"
+                + " then the stop");
+    }
 }

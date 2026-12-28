@@ -233,9 +233,32 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	// as it is (json.md 2.4)
 	var transformations []ymxs.Transformation
 	if version >= Mapped {
-		transformations, err = transformationsOf(at)
+		err := lists(at, "transformations", func(name string, entries []int) {
+			transformations = append(transformations,
+				ymxs.Transformation{Name: name, Entries: entries})
+		})
 		if err != nil {
 			return ymxs.Tune{}, err
+		}
+	}
+	// json.md 2.4: a file before version 16 has no scales and no detunes, and
+	// such a key is skipped there
+	var toneScale, buzzerScale *ymxs.Scale
+	var detunes []ymxs.Detune
+	if version >= Pitches {
+		if toneScale, err = scaleOf(at, "toneScale"); err != nil {
+			return ymxs.Tune{}, err
+		}
+		if buzzerScale, err = scaleOf(at, "buzzerScale"); err != nil {
+			return ymxs.Tune{}, err
+		}
+		if _, set := at.get("detunes"); set {
+			err := lists(at, "detunes", func(name string, entries []int) {
+				detunes = append(detunes, ymxs.Detune{Name: name, Entries: entries})
+			})
+			if err != nil {
+				return ymxs.Tune{}, err
+			}
 		}
 	}
 	// A count below 1 is an error of the structure, and is found later
@@ -332,9 +355,9 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 			return ymxs.Tune{}, fmt.Errorf("timer%s is %s, and this form requires a"+
 				" column a part of an effect", timer, other(written))
 		}
-		// json.md 2.4: only version 14 has claim and restore, and only later
-		// ones claimRestore
-		if err := ClaimError(object.names, timer, version); err != nil {
+		// json.md 2.4: only version 14 has claim and restore, only later ones
+		// claimRestore, and only version 16 note and detune
+		if err := ColumnError(object.names, timer, version); err != nil {
 			return ymxs.Tune{}, err
 		}
 		columns := columnsOf(object, timer, fmt.Sprintf("Timer %s's", timer), rows,
@@ -406,7 +429,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 	}
 	return ymxs.Tune{Title: title, Author: author, Composer: composer, Writer: writer,
 		Comments: comments, Rate: rate, Sources: sources, Transformations: transformations,
-		Table: table}, nil
+		ToneScale: toneScale, BuzzerScale: buzzerScale, Detunes: detunes, Table: table}, nil
 }
 
 func sourcesOf(at *members, version int) ([]ymxs.Source, error) {
@@ -473,36 +496,58 @@ func sourcesOf(at *members, version int) ([]ymxs.Source, error) {
 	return out, nil
 }
 
-// transformationsOf reads the transformations, each in the order of json.md
-// 7.1 step 6. This checks only that the entries are whole numbers. Their
-// number and size are checked later, with the tune.
-func transformationsOf(at *members) ([]ymxs.Transformation, error) {
-	written, err := array(at, "transformations")
+// lists reads the transformations or the detunes, each in the order of json.md
+// 7.1 step 6, and adds each with add. This checks only that the entries are
+// whole numbers. Their number and size are checked later, with the tune.
+func lists(at *members, key string, add func(name string, entries []int)) error {
+	written, err := array(at, key)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var out []ymxs.Transformation
 	for _, one := range written {
-		transformation := object(one)
-		entries, err := array(transformation, "entries")
+		list := object(one)
+		entries, err := array(list, "entries")
 		if err != nil {
-			return nil, err
+			return err
 		}
-		name, err := text(transformation, "name")
+		name, err := text(list, "name")
 		if err != nil {
-			return nil, err
+			return err
 		}
 		reported := ymxs.Reported(name)
 		made := make([]int, len(entries))
-		for key, entry := range entries {
-			made[key], err = whole(entry, reported, "entry", key)
+		for entry, value := range entries {
+			made[entry], err = whole(value, reported, "entry", entry)
 			if err != nil {
-				return nil, err
+				return err
 			}
 		}
-		out = append(out, ymxs.Transformation{Name: name, Entries: made})
+		add(name, made)
 	}
-	return out, nil
+	return nil
+}
+
+// scaleOf reads the scale key, or nil where the tune does not have it (json.md
+// 3.9). The size of its two numbers is checked later, with the tune.
+func scaleOf(at *members, key string) (*ymxs.Scale, error) {
+	written, set := at.get(key)
+	if !set {
+		return nil, nil
+	}
+	scale, ok := written.(*members)
+	if !ok {
+		return nil, fmt.Errorf("%s is %s, and this form requires a period and an octave", key,
+			other(written))
+	}
+	period, err := number(scale, "period")
+	if err != nil {
+		return nil, err
+	}
+	octave, err := number(scale, "octave")
+	if err != nil {
+		return nil, err
+	}
+	return &ymxs.Scale{Period: period, Octave: octave}, nil
 }
 
 // reading has what is needed to read the operations of a timer: the sources
@@ -704,10 +749,24 @@ func Fits(source ymxs.Source, target ymxs.Target) error {
 	return nil
 }
 
-// ClaimError returns the error of a claim or restore column that this version
-// of the file cannot have, or nil (json.md 2.4). columns is the names of the
-// columns of the timer. The CSV reader uses it too.
-func ClaimError(columns []string, timer ymxs.Timer, version int) error {
+// ColumnError returns the error of a timer column that this version of the file
+// cannot have, or nil (json.md 2.4): one for claims and restores, and then note
+// or detune. columns is the names of the columns of the timer. The CSV reader
+// uses it too.
+func ColumnError(columns []string, timer ymxs.Timer, version int) error {
+	if err := claimError(columns, timer, version); err != nil || version >= Pitches {
+		return err
+	}
+	for _, column := range []string{"note", "detune"} {
+		if slices.Contains(columns, column) {
+			return fmt.Errorf("timer%s %s, and version %d has no %ss", timer, column,
+				version, column)
+		}
+	}
+	return nil
+}
+
+func claimError(columns []string, timer ymxs.Timer, version int) error {
 	for _, column := range []string{"claim", "restore"} {
 		if version == Claims || !slices.Contains(columns, column) {
 			continue
@@ -749,7 +808,7 @@ func (r reading) operationOf(columns *timerColumns, at int, claims,
 	}
 	var run ymxs.Target
 	if target != None {
-		if run, err = TargetOf(target, Version); err != nil {
+		if run, err = TargetOf(target, r.version); err != nil {
 			return nil, false, err
 		}
 	}
@@ -790,6 +849,14 @@ func (r reading) operationOf(columns *timerColumns, at int, claims,
 	if err != nil {
 		return nil, false, err
 	}
+	note, err := columns.cell("note", at)
+	if err != nil {
+		return nil, false, err
+	}
+	detune, err := columns.cell("detune", at)
+	if err != nil {
+		return nil, false, err
+	}
 	stop, err := columns.flag("stop", at)
 	if err != nil {
 		return nil, false, err
@@ -799,7 +866,7 @@ func (r reading) operationOf(columns *timerColumns, at int, claims,
 	}
 	sets := []bool{source != None, target != None, divides != None, count != None,
 		flags[0], flags[1], flags[2], len(change.Mapping) != 0, first != None,
-		last != None}
+		last != None, note != None, detune != None}
 	if err := RowError(at, timer, sets, stop); err != nil {
 		return nil, false, err
 	}
@@ -811,6 +878,12 @@ func (r reading) operationOf(columns *timerColumns, at int, claims,
 	}
 	if first != None {
 		change.Cut = &ymxs.Cut{First: first, Last: last}
+	}
+	if note != None {
+		change.Note = &note
+	}
+	if detune != None {
+		change.Detune = &detune
 	}
 	if source == None {
 		return change, true, nil
@@ -1023,6 +1096,10 @@ func TargetOf(number, version int) (ymxs.Target, error) {
 	}
 	if version < Change && number > 27 {
 		return nil, fmt.Errorf("target %d, and version %d reaches 0 to 27", number,
+			version)
+	}
+	if version < Pitches && number > 30 {
+		return nil, fmt.Errorf("target %d, and version %d reaches 0 to 30", number,
 			version)
 	}
 	return ymxs.TargetAt(number)

@@ -374,9 +374,9 @@ final class CsvTest {
         assertEquals("a text of ymxr, and this reads ymxs",
                 assertThrows(IllegalArgumentException.class, () -> Csv.read(
                         "### multi\nformat,version,tunes\nymxr,15,1\n")).getMessage());
-        assertEquals("version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
-                assertThrows(IllegalArgumentException.class, () -> Csv.read(
-                        "### multi\nformat,version,tunes\nymxs,16,1\n")).getMessage());
+        assertEquals("version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
+                + " or 16", assertThrows(IllegalArgumentException.class, () -> Csv.read(
+                        "### multi\nformat,version,tunes\nymxs,17,1\n")).getMessage());
     }
 
     /** Three errors: a file with the name and the columns on one line, as an
@@ -887,7 +887,7 @@ final class CsvTest {
         assertEquals(Tunes.multi(TextTest.copies()), Csv.read(csv), "the form reads back");
         assertEquals(Tunes.multi(TextTest.copies()), Text.read(Text.write(Csv.read(csv))),
                 "and crosses to JSON");
-        String nine = csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,9,1").replace("""
+        String nine = csv.replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,9,1").replace("""
                 ### timerA
                 row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
                 0,0,18,4,100,1,1,,r2:0 r3:0 r9:1,0,0,
@@ -937,7 +937,7 @@ final class CsvTest {
     @Test
     void aFileOfVersion7ReadsEveryStartUnderTheWholeTable() throws IOException {
         String seven = Files.readString(Path.of("doc/tunes/example.csv"))
-                .replace("ymxs," + Json.VERSION + ",1", "ymxs,7,1")
+                .replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,7,1")
                 .replace("""
                         row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
                         0,1,8,50,60,1,1,,r8:0,0,1,
@@ -1081,7 +1081,7 @@ final class CsvTest {
         assertEquals(Tunes.multi(TextTest.syncs()), Csv.read(csv), "the form reads back");
         assertEquals(Tunes.multi(TextTest.syncs()), Text.read(Text.write(Csv.read(csv))),
                 "the two forms read one tune");
-        String nine = csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,9,1");
+        String nine = csv.replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,9,1");
         assertEquals("syncA, and version 9 has no syncs", String.valueOf(assertThrows(
                 IllegalArgumentException.class, () -> Csv.read(nine)).getMessage()));
         String two = csv.replace("\n0,100,1,,,,,,56,,,,,,,1,,\n", "\n0,100,1,,,,,,56,,,,,,,2,,\n");
@@ -1109,7 +1109,7 @@ final class CsvTest {
                 "a cell of 1 sets a sync length of 1");
         assertEquals(Map.of(), row(csv, 0).syncSteps(), "an empty cell leaves the length");
         assertEquals(one, Csv.write(Csv.read(one)), "a length of 1 is written as 1");
-        String eleven = csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,11,1");
+        String eleven = csv.replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,11,1");
         assertEquals("syncStepsA, and version 11 has no sync lengths", String.valueOf(
                 assertThrows(IllegalArgumentException.class, () -> Csv.read(eleven))
                         .getMessage()));
@@ -1134,10 +1134,10 @@ final class CsvTest {
         assertEquals(Tunes.multi(TextTest.syncVoice()), Csv.read(csv), "the form reads back");
         assertEquals(Tunes.multi(TextTest.syncVoice()), Text.read(Text.write(Csv.read(csv))),
                 "the two forms read one tune");
-        assertEquals("no target 31: a tune reaches 0 to 30",
+        assertEquals("target 31, and version 15 reaches 0 to 30",
                 wrong(csv.replace("\n0,1,28,", "\n0,1,31,")));
         String twelve = Csv.write(Tunes.multi(TextTest.syncs()))
-                .replace("ymxs," + Json.VERSION + ",1", "ymxs,12,1")
+                .replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,12,1")
                 .replace("""
                         row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
                         1,0,25,4,100,1,1,,r0:0 r1:0,0,0,
@@ -1192,7 +1192,7 @@ final class CsvTest {
     @Test
     void anEvenSyncOfVersionElevenReadsAsTwoSteps() {
         String csv = Csv.write(Tunes.multi(TextTest.syncSteps()))
-                .replace("ymxs," + Json.VERSION + ",1", "ymxs,11,1")
+                .replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,11,1")
                 .replace("""
                         row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,stop
                         1,0,25,4,100,1,1,,r0:0 r1:0,0,0,
@@ -1242,9 +1242,9 @@ final class CsvTest {
         assertEquals(later(), Csv.read(csv.replace("1,,,,,,,,,,,,3\n",
                 "1,,,,,,,,,,,,3\n1,,,,,,,,,,,,\n")), "the later row line of row 1");
         assertEquals("timerA claimRestore, and version 13 has no claims", wrong(csv.replace(
-                "ymxs," + Json.VERSION + ",1", "ymxs,13,1")));
+                "ymxs," + Json.ONE_COLUMN + ",1", "ymxs,13,1")));
         assertEquals("timerA claimRestore, and version 14 has claim and restore",
-                wrong(csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,14,1")));
+                wrong(csv.replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,14,1")));
         for (String cell : List.of("0", "4", "-1", " 1", "+1")) {
             assertEquals("timerA claimRestore at row 0 is " + cell + ", and claimRestore is 1,"
                     + " 2, 3 or empty", wrong(csv.replace("0,1,8,50,60,1,1,,,,,,1\n",
@@ -1268,7 +1268,7 @@ final class CsvTest {
     @Test
     void aFileOfVersion14HasTheClaimsAndTheRestoresInTwoCells() {
         Multi claims = Tunes.multi(TextTest.claims());
-        String csv = Csv.write(claims).replace("ymxs," + Json.VERSION + ",1", "ymxs,14,1")
+        String csv = Csv.write(claims).replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,14,1")
                 .replace("stop,claimRestore\n", "stop,claim,restore\n")
                 .replace("0,1,8,50,60,1,1,,,,,,1\n", "0,1,8,50,60,1,1,,,,,,1,\n")
                 .replace("2,,,,,,,,,,,1,2\n", "2,,,,,,,,,,,1,,1\n")
@@ -1285,6 +1285,8 @@ final class CsvTest {
         assertEquals("timerA claim, and version 15 has claimRestore", wrong(fifteen));
         assertEquals("timerA restore, and version 15 has claimRestore", wrong(fifteen
                 .replace("stop,claim,restore\n", "stop,other,restore\n")));
+        assertEquals("timerA claim, and version 16 has claimRestore", wrong(csv.replace(
+                "ymxs,14,1", "ymxs,16,1")));
     }
 
     /** doc/tunes/example.json with an author, and with comments of four

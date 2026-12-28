@@ -42,7 +42,8 @@ class ConformanceTest {
             new Source("even-syncs", 1, 17),
             new Source("sync-steps", 1, 17),
             new Source("kept", 1, 17),
-            new Source("claims", 1, 11));
+            new Source("claims", 1, 11),
+            new Source("pitch", 1, 16));
 
     /** The tune of this case, read from the kit. */
     private static Tune tune(Source source) throws IOException {

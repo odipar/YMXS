@@ -1082,10 +1082,11 @@ leaves the parts of the registers as they are (1.7).
 **3.10.5 At a frame.** A `Start` at its frame, and a `Change` with
 `placeReset`, write a period too, as their last step (4.3). It is the
 period of the source row before the place, with the note and the detune of
-the next tick. The row before the place is row place - 1, or the last row
-L of the cut where the place is its first row. The period registers are
-written as by a tick. The place stays as it is, and the shape is left to
-the ticks.
+the next tick. The row before the place is row place - 1. Where the place
+is the first row of the cut, it is the last row L if the source repeats
+from that first row, and otherwise the first row itself. The period
+registers are written as by a tick. The place stays as it is, and the
+shape is left to the ticks.
 
 A deferred start that a tick performs leaves this write out (3.5.2). The
 registers then keep their values up to the next tick.

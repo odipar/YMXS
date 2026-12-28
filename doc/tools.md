@@ -157,8 +157,9 @@ first tune with such an error ends the check.
 
 **4.2.1 JSON** is checked in this order (json.md 7.1): `format`,
 `version`, `tunes`. Then for each tune: the row count, the sources, the
-transformations, the register and sync columns, timers A to D, the title,
-composer, writer, author and comments, the rate and the repeat row.
+transformations, the scales, the detunes, the register and sync columns,
+timers A to D, the title, composer, writer, author and comments, the rate
+and the repeat row.
 
 **4.2.2 CSV** is checked in this order (csv.md 4.1): the split into
 blocks, then `multi`. Then for each tune: the blocks other than timer
@@ -179,8 +180,9 @@ allowed (json.md 6.9).
 that no start and no remap uses is an error too, reported after those of
 4.4 and in file order. A transformation equal to a used one is allowed
 (json.md 6.9). From version 13 on, unused sources and transformations are
-valid and are kept. An empty list of transformations is
-`"transformations": []` in JSON, and in CSV its blocks are left out.
+valid and are kept, and so are unused detunes. An empty list of
+transformations is `"transformations": []` in JSON, and in CSV its blocks
+are left out.
 
 ---
 
@@ -209,7 +211,7 @@ ymxs-check: warning: row 6: Timer C stops an effect this timer has not started
 
 **6.1** `ymxs-check` checks a JSON multi for errors (4) and warnings (5),
 and writes its input on unchanged. With `-unheard` (3.9) it writes the
-filtered multi, in the version the tools write.
+filtered multi, in the version of json.md 2.1.
 
 **6.2** It checks the first JSON value of the input only. Text after that
 value is written on unread, so check a file of several multis with
@@ -221,7 +223,7 @@ the number of warnings (6.5).
 
 **6.4** The totals are `N tunes, R rows, S sources`, for all tunes
 together. S counts the sources in the lists, and so includes the unused
-sources of versions 13 to 15.
+sources of versions 13 to 16.
 
 **6.5** The last line is `W warnings`, or `every rule of SPEC.md 6 is
 satisfied` where there are none.
@@ -260,7 +262,7 @@ ymxs-csv-to-json: 1 tune, 4 rows, 511 characters in and 821 out
 
 **7.3 Does a round trip change a file?** Its tunes stay the same. The
 bytes stay the same too for a file that these tools wrote (csv.md 7.2). A
-file in an older version becomes the current one: with the [0.19.3
+file of an older version gets a later one (json.md 2.1): with the [0.19.3
 tools][release], the version 13 [RhYMe](https://rhyme.st/) export of
 [*Hydrophobic Sealant*](tunes/hydrophobic.ymxs) becomes version 15 on the
 way to CSV, and stays at 15 on the way back.
@@ -268,8 +270,9 @@ way to CSV, and stays at 15 on the way back.
 [release]: https://github.com/odipar/YMXS/releases/tag/v0.19.3
 
 **7.4** CSV cannot encode every line break. An LF or CR in the title,
-author, composer, writer or the name of a source or transformation is an
-error, and so is a CR in the comments. It is reported before any warning.
+author, composer, writer or the name of a source, transformation or detune
+is an error, and so is a CR in the comments. It is reported before any
+warning.
 
     ymxs-json-to-csv: a value with a line feed or a carriage return in it, which this form cannot write: <value>
 
@@ -309,7 +312,7 @@ ymxs-merge: 2 files with 2 tunes
 ## 9. ym-to-ymxs
 
 **9.1** `ym-to-ymxs` converts a YM3!, YM3b, YM5! or YM6! dump to JSON, in
-the [version the tools write](SPEC.md#the-ymxs-format) (json.md 2.4).
+the [version the tools write](SPEC.md#the-ymxs-format) (json.md 2.1).
 Every start in the output has an empty mapping (SPEC.md 3.6.3). A timer
 field is left out where the timer already keeps its value (ym.md 8.4).
 A dump can also have [errors][errors].
@@ -494,6 +497,7 @@ Check with `ymxs-check`. A round trip uses `ymxs-json-to-csv` then
 | `deferred.json`, R8 set on rows 5 and 6 | Rule 1 warns for the square until row 6 and the deferred start from row 6 (SPEC.md 6.3). |
 | `deferred` in either form | Version 4 skips it. Versions 10 and 12 require it on starts. Omission fails in 12 (json.md 6.8). |
 | `cut.json`, extra `Stop` before final cut change | Only the second `Stop` warns under rule 3. The timer remains idle after `Change` (SPEC.md 4.3, 6.5). |
+| Tune of version 16 with both scales, three detunes and the four pitch targets | Check and round trip. Merged after `example.json` it makes a multi of version 16. `example.json` marked as version 16 is written in version 15 (json.md 2.1). |
 | 400 generated tunes, `hydrophobic.ymxs` and `two-tunes.json` in one multi, with `-unheard` | Checking, merging and importing write one filtered multi, and the export writes its CSV (3.9). A second filter leaves out 0 values. |
 
 ### Invalid input
@@ -511,6 +515,7 @@ Default exit is 1. Field cases use `example.json` with `ymxs-check`
 | `format` with a line feed | `a tree of one\ntwo, and this reads ymxs`, on one line |
 | Either form, version 3 | Reject multi-value rows and targets above 13. |
 | Either form, version 4 | `target 30, and version 4 reaches 0 to 24` |
+| Either form, version 15 | `target 31, and version 15 reaches 0 to 30` |
 | Title with the byte E9 alone | `this is not UTF-8: line L has the byte E9` from the four tools that read text |
 | `rows` = 1,048,577 or 2,147,483,647 | `the tune has R rows, and a tune has 1 to 1048576` |
 | `rows` = -1 or -2,147,483,648, also -1 without columns | Original R or `the tune has no rows: a clock reads one` |
@@ -560,6 +565,32 @@ and SPEC.md 1.11, including mapping changes checked against a later `Start`.
 | 257 rows or absent block | `the transformation has E entries`, E = 257 or 0 (csv.md 3.12, SPEC.md 1.11) |
 | Versions 6 and 4, `transformation` and `entry` alone or in either order, also `entry` alone with `x` | First unknown block as in 0.6.0 (csv.md 3.10, 4.1 step 5, 5.1) |
 | Version 6 without either block | Ignore `mapping` = `x`. Exit 0 without remap. Remap fails on `shape` = 3 (csv.md 5.1). |
+
+### Scales, detunes and pitch targets
+
+The cases are changes of the tune of version 16 above, unless marked.
+Coverage includes json.md 8.1 and csv.md 5.1.
+
+| JSON case | Result |
+|---|---|
+| `toneScale` = `null`, `buzzerScale` = `[1, 2]` | Error about the period and the octave |
+| Scale without `period`, `octave` = `1.50` | Whole-number error, X = `null` and `1.50` |
+| `detunes` is an object, a detune is `7`, `name` = `null`, one entry is `"x"` | First value read (json.md 8.2) |
+| `note` is a number, `note` is one cell short, `detune` ends in `null` | Error of the column |
+| `note` or `detune` in the row of a stop | `a stop sets no field` |
+| Target 35 | `no target 35: a tune reaches 0 to 34` |
+| Version 15, then without `note`, then without `detune` too | `version 15 has no notes`, `version 15 has no detunes`, and the error for target 31 |
+| Other tune of version 15, `toneScale` = `7`, `buzzerScale` = `null`, `detunes` = `{}` | Skipped. Exit 0 (json.md 2.4). |
+
+| CSV case | Result |
+|---|---|
+| Scale with `target` = `noise`, two rows with `tone` | Error of the `target` cell |
+| `period` is empty, `octave` = `1 2`, `step` = `x`, `note` = `5.0`, an Arabic-Indic digit in `detune` | Whole-number error |
+| `detune` block without a row, `step` block without a `detune` block | Error of the block |
+| `note` in the row of a stop | `a stop sets no field` |
+| Target -1 | `no target -1: a tune reaches 0 to 34` |
+| Version 15, then without `scale`, then without `detune` too | The first unknown block |
+| Version 15 without the three blocks, then without `note`, then without `detune` too | As in JSON |
 
 **Both forms**
 

@@ -237,8 +237,8 @@ func TestAHeadingThisDoesNotReadIsNamed(t *testing.T) {
 func TestATextOfAnotherFormatOrVersionIsTurnedAway(t *testing.T) {
 	for said, want := range map[string]string{
 		"### multi\nformat,version,tunes\nymxr,15,1\n": "a text of ymxr, and this reads ymxs",
-		"### multi\nformat,version,tunes\nymxs,16,1\n": "version 16, and this " +
-			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
+		"### multi\nformat,version,tunes\nymxs,17,1\n": "version 17, and this " +
+			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16",
 	} {
 		if _, err := csv.Read(said); err == nil || err.Error() != want {
 			t.Errorf("%q reports %v, and csv.md 5.1 has %q", said, err, want)
@@ -1079,7 +1079,7 @@ var shaped = []string{"shape", "target", "source", "prescaler", "count", "timerR
 // mapping are in the order of the target that the row starts, or of the first
 // start on its timer (parted).
 func shapes(tables string, version int) string {
-	this := fmt.Sprintf("ymxs,%d,", text.Version)
+	this := fmt.Sprintf("ymxs,%d,", text.OneColumn)
 	var out []string
 	var header []string
 	naming := false
@@ -1332,7 +1332,7 @@ func TestASyncVoiceTargetCrossesTheTables(t *testing.T) {
 		t.Errorf("the tables read back as\n%s", text.Write(back))
 	}
 	if _, err := csv.Read(strings.Replace(written, "\n0,1,28,", "\n0,1,31,", 1)); err == nil ||
-		err.Error() != "no target 31: a tune reaches 0 to 30" {
+		err.Error() != "target 31, and version 15 reaches 0 to 30" {
 		t.Errorf("a target of 31 reads as %v", err)
 	}
 	said, err := os.ReadFile("../../doc/conformance/tunes/sync.json")
@@ -1535,6 +1535,7 @@ func TestAClaimAndARestoreCrossTheTables(t *testing.T) {
 		{fourteen, "ymxs,14,1", "ymxs,15,1", "timerA claim, and version 15 has claimRestore"},
 		{strings.Replace(fourteen, "ymxs,14,1", "ymxs,15,1", 1), "stop,claim,restore\n",
 			"stop,other,restore\n", "timerA restore, and version 15 has claimRestore"},
+		{fourteen, "ymxs,14,1", "ymxs,16,1", "timerA claim, and version 16 has claimRestore"},
 		{fifteen, "ymxs,15,1", "ymxs,13,1",
 			"timerA claimRestore, and version 13 has no claims"},
 		{fifteen, "ymxs,15,1", "ymxs,14,1",

@@ -6,8 +6,8 @@
 // number -n (json.md 1.9). The mapping of a timer is an object with a column
 // for each register.
 //
-// Sources and transformations have numbers from 1, in the order of the file.
-// Source 0 is copy from frame, and transformation 0 the identity.
+// Sources, transformations and detunes have numbers from 1, in the order of the
+// file. Source 0 is copy from frame, and transformation 0 the identity.
 //
 // json.md 9 defines the layout: each field of an outer object is on a
 // separate line, and a long column has Wrap values on a line.
@@ -24,13 +24,19 @@ import (
 // Format is the value of the format key.
 const Format = "ymxs"
 
-// Version is the version that is written.
-const Version = 15
+// Version is the newest version that can be read. VersionOf returns the one
+// that is written.
+const Version = 16
+
+// Pitches is the version from which a tune can have scales and detunes, a
+// timer can have the columns note and detune, and there are the targets
+// pitchToneA to pitchToneC and pitchBuzzer, 31 to 34. Each constant from here
+// to Several is the version in which something changed. Reading a file of
+// another version is described in json.md 2.4.
+const Pitches = 16
 
 // OneColumn is the version from which a timer has one column claimRestore
-// (json.md 6.1). Each constant from here to Several is the version in which
-// something changed. Reading a file of another version is described in
-// json.md 2.4.
+// (json.md 6.1). A multi without pitches is written in it (json.md 2.1).
 const OneColumn = 15
 
 // Claims is the only version with the columns claim and restore. Earlier
@@ -127,12 +133,22 @@ const Wrap = 20
 
 const indent = "  "
 
+// VersionOf returns the version that the multi is written in (json.md 2.1): 16
+// where a tune has a scale, a detune, a note or a pitch target, and otherwise
+// 15. The CSV writer uses it too.
+func VersionOf(multi ymxs.Multi) int {
+	if slices.ContainsFunc(multi.Tunes, ymxs.Pitches) {
+		return Pitches
+	}
+	return OneColumn
+}
+
 // Write returns the multi as JSON text, with a line feed at the end.
 func Write(multi ymxs.Multi) string {
 	var w writer
 	w.object(1, func(o *entries) {
 		o.text("format", Format)
-		o.number("version", Version)
+		o.number("version", VersionOf(multi))
 		o.field("tunes", func() {
 			w.array(2, len(multi.Tunes), func(at int) {
 				w.tune(multi.Tunes[at], 3)
@@ -176,15 +192,20 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 		// json.md 3.4: in the order of their numbers (SPEC.md 1.9)
 		o.field("transformations", func() {
 			w.array(depth+1, len(transformations), func(at int) {
-				transformation := transformations[at]
-				w.object(depth+2, func(t *entries) {
-					t.text("name", transformation.Name)
-					t.field("entries", func() {
-						w.values(depth+3, transformation.Entries)
-					})
-				})
+				w.list(depth+2, transformations[at].Name, transformations[at].Entries)
 			})
 		})
+		// json.md 3.9, 3.10: these are left out where the tune does not have
+		// them
+		o.scale("toneScale", tune.ToneScale)
+		o.scale("buzzerScale", tune.BuzzerScale)
+		if detunes := tune.Detunes; len(detunes) != 0 {
+			o.field("detunes", func() {
+				w.array(depth+1, len(detunes), func(at int) {
+					w.list(depth+2, detunes[at].Name, detunes[at].Entries)
+				})
+			})
+		}
 		o.field("registers", func() {
 			w.object(depth+1, func(sets *entries) {
 				for _, register := range ymxs.Registers {
@@ -229,10 +250,22 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 	})
 }
 
+// list writes a transformation or a detune: a name and a list of entries
+// (json.md 3.7, 3.10).
+func (w *writer) list(depth int, name string, numbers []int) {
+	w.object(depth, func(o *entries) {
+		o.text("name", name)
+		o.field("entries", func() {
+			w.values(depth+1, numbers)
+		})
+	})
+}
+
 // Columns is the columns of a timer object, in the order in which they are
 // written and read (json.md 6.1). CSV has the same columns.
 var Columns = []string{"source", "target", "prescaler", "count", "timerReset",
-	"placeReset", "deferred", "mapping", "first", "last", "stop", "claimRestore"}
+	"placeReset", "deferred", "mapping", "first", "last", "note", "detune", "stop",
+	"claimRestore"}
 
 // mapping is the index of "mapping" in Columns.
 var mapping = slices.Index(Columns, "mapping")
@@ -329,7 +362,7 @@ func cellsOf(effect ymxs.Operation) []int {
 	case ymxs.Change:
 		change = e
 	case ymxs.Stop:
-		out[10] = 1
+		out[12] = 1
 		return out
 	default:
 		return out
@@ -344,6 +377,12 @@ func cellsOf(effect ymxs.Operation) []int {
 	out[5] = flagged(change.PlaceReset)
 	if change.Cut != nil {
 		out[8], out[9] = change.Cut.First, change.Cut.Last
+	}
+	if change.Note != nil {
+		out[10] = *change.Note
+	}
+	if change.Detune != nil {
+		out[11] = *change.Detune
 	}
 	return out
 }
@@ -609,6 +648,19 @@ func (o *entries) text(named, said string) {
 func (o *entries) number(named string, value int) {
 	o.before(named)
 	o.w.b.WriteString(strconv.Itoa(value))
+}
+
+// scale writes a scale, unless the tune does not have it (json.md 3.9).
+func (o *entries) scale(named string, scale *ymxs.Scale) {
+	if scale == nil {
+		return
+	}
+	o.field(named, func() {
+		o.w.object(o.depth+1, func(s *entries) {
+			s.number("period", scale.Period)
+			s.number("octave", scale.Octave)
+		})
+	})
 }
 
 // repeat writes the repeat row of a table, or null where it plays once.

@@ -12,6 +12,7 @@ file is a list of blocks. Each block has a heading such as
 | What a frame writes to the sound chip | The line with that `row` under `### registers` (3.7) |
 | An effect on a timer | The line with that `row` under `### timerA` to `### timerD` (3.9) |
 | The waveform or sample of an effect | The rows under the `### value` of its `### source` (3.6) |
+| How far each level of a pitch effect is from its note | The rows under the `### step` of its `### detune` (3.15) |
 
 **Why are some rows missing?** A row of the tune has a line only in the
 blocks where it does something. An empty cell leaves its register or field
@@ -53,20 +54,20 @@ before them, from -2,147,483,648 to 2,147,483,647. White space around it
 is dropped.
 
 **1.8** Tunes are numbered from 1. In each tune the sources are numbered
-from 1, and so are the transformations, both in block order. In
-`registers` and the timer blocks, `row` is the number of a tune row, from
-0. In `comments`, `value` and `entry` the order of the lines counts, from
-0. The `row` and `key` cells there are for people, and a reader ignores
-them.
+from 1, and so are the transformations and the detunes, each in block
+order. In `registers` and the timer blocks, `row` is the number of a tune
+row, from 0. In `comments`, `value`, `entry` and `step` the order of the
+lines counts, from 0. The `row`, `key` and `level` cells there are for
+people, and a reader ignores them.
 
 ---
 
 ## 2. Lines and cells
 
-**2.1** A reader skips a blank line, with one exception. In a `source` or
-`transformation` block without a row yet, a blank line with a comma is a
-row of empty cells. It is a source without a name that plays once, for
-example.
+**2.1** A reader skips a blank line, with one exception. In a `source`,
+`transformation` or `detune` block without a row yet, a blank line with a
+comma is a row of empty cells. It is a source without a name that plays
+once, for example.
 
 **2.2** The first line that is not blank is a heading. After a heading come
 the column line and the rows, up to the next heading or the end of the
@@ -94,8 +95,8 @@ double quotes around the cell and doubles each `"` inside. A line of one
 empty cell is written as `""` (2.1). Any other cell is written as it is.
 Note: an unquoted `###` at the start of a line would open a block. A
 spreadsheet can leave these quotes out when it saves the file. A tune
-title, or the name of a source or a transformation, that starts with `###`
-is then read as a heading line.
+title, or the name of a source, a transformation or a detune, that starts
+with `###` is then read as a heading line.
 
 **2.6** A line feed ends the line, also inside quotes, so a cell cannot
 have a line feed or a carriage return in it (5.4). The comments of a tune
@@ -112,13 +113,15 @@ these blocks in this order.
 2. `comments` for a tune with comments
 3. `source` then `value` for each source in number order (SPEC.md 1.9)
 4. `transformation` then `entry` for each transformation in number order
-5. `registers`
-6. `timerA` through `timerD` for timers used, claimed or restored
+5. `scale` for a tune with a scale
+6. `detune` then `step` for each detune in number order
+7. `registers`
+8. `timerA` through `timerD` for timers used, claimed or restored
 
 **3.2** A tune ends at the next `tune` block or at the end of the file. A
 reader allows its other blocks in any order, as long as a `value` comes
-after its `source`, and an `entry` after its `transformation`. It reads
-the timers last (4.1 step 6).
+after its `source`, an `entry` after its `transformation` and a `step`
+after its `detune`. It reads the timers last (4.1 step 6).
 
 **3.3** `multi` has one row. A number in a cell is always a whole number
 (1.7).
@@ -190,20 +193,20 @@ column counts. In version 12 a length that is still empty then is 1
 (5.3).
 
 **3.9** `timerA` to `timerD` each have a line for every row with an
-operation, a claim or a restore on that timer (6.2). In versions 13 to 15
+operation, a claim or a restore on that timer (6.2). In versions 13 to 16
 an empty cell leaves its field out, and the empty cell of a flag is a
 clear flag.
 
 In this table T is the timer and R the number of rows of the tune. S is
-the number of sources and M the number of transformations. V is the number
-of rows of the source, 1 for copy from frame. A cut in a change must fit
-every source that starts on T.
+the number of sources, M the number of transformations and G the number of
+detunes. V is the number of rows of the source, 1 for copy from frame. A
+cut in a change must fit every source that starts on T.
 
 | Column | Filled cell | Meaning |
 |---|---|---|
 | `row` | 0 to R - 1 (required) | Tune row |
 | `source` | 0 to S | Start source. Use 0 for copy from frame (SPEC.md 3.8). |
-| `target` | 0 to 30 | Start target (SPEC.md 3.1.2). Use 0 to 13 for `setRn`, 14 to 24 for two or three registers, 25 to 30 for sync. |
+| `target` | 0 to 34 | Start target (SPEC.md 3.1.2). Use 0 to 13 for `setRn`, 14 to 24 for two or three registers, 25 to 30 for sync, 31 to 34 for pitch. |
 | `prescaler` | 4, 10, 16, 50, 64, 100 or 200 | Prescaler divisor |
 | `count` | 0 to 255 | Timer data register |
 | `timerReset` | `1` | Set `timerReset` |
@@ -212,6 +215,8 @@ every source that starts on T.
 | `mapping` | `rN:k` pairs (3.10) | Map Rn (N = 0 to 13) through transformation k (1 to M) or identity (0) (json.md 6.7) |
 | `first` | 0 to V - 1 | First cut row (SPEC.md 3.7.1) |
 | `last` | `first` to V - 1 | Last cut row |
+| `note` | 0 to 16,383 | Entry of the scale that the timer plays (SPEC.md 3.10) |
+| `detune` | 1 to G | Detune number (SPEC.md 3.10) |
 | `stop` | `1` | Stop |
 | `claimRestore` | `1`, `2` or `3` | `1` claims Timer T, `2` restores it, `3` claims and restores it (SPEC.md 1.6, 4.7) |
 
@@ -226,10 +231,10 @@ separate from it, and a line can have both (json.md 6.2).
 |---|---|
 | `stop` = `1` | Stop |
 | `source` filled | Start |
-| Any field from `target` through `last` filled | Change |
+| Any field from `target` through `detune` filled | Change |
 | Otherwise | Leave the effect unchanged |
 
-**3.10** In versions 13 to 15 the cells of a line are checked in the order
+**3.10** In versions 13 to 16 the cells of a line are checked in the order
 of 3.9 (4.1 step 6). `timerReset`, `placeReset`, `deferred` and `stop` are
 exactly `1` or empty, and in version 14 so are `claim` and `restore`.
 `claimRestore` is exactly `1`, `2`, `3` or empty. These combinations are
@@ -242,7 +247,7 @@ errors, in this order (json.md 6.4).
 
 A `mapping` cell has one or more parts, separated by white space.
 
-- **Versions 13 to 15.** Each part is a pair such as `r8:6`: a register
+- **Versions 13 to 16.** Each part is a pair such as `r8:6`: a register
   `r0` to `r13`, a colon and a whole number (1.7). `r8:6 r10:6` sets the
   part of two registers. An empty cell leaves every part as it is. A
   malformed pair, a cell of white space alone and a register listed twice
@@ -272,7 +277,8 @@ applies (5.1, json.md 2.4).
 
 | Version | Rule |
 |---|---|
-| 15 | Reject `claim` and `restore` columns. |
+| 15 and 16 | Reject `claim` and `restore` columns. |
+| Through 15 | Reject `note` and `detune` columns, targets 31 to 34 and unknown blocks `scale`, `detune` and `step` (4.1 step 5). |
 | 14 | Read `claim` and `restore` columns (3.9). Reject a `claimRestore` column. |
 | Through 13 | Reject `claim`, `restore` and `claimRestore` columns. |
 | Through 12 | Reject targets 28 to 30. |
@@ -307,6 +313,32 @@ section 5.3).
 | `key` | Whole number | Entry index from 0, output only |
 | `entry` | 0 to 255 | Value written for this key (SPEC.md 3.6.1) |
 
+**3.13** `scale` has one row for each scale of the tune, the tone scale
+first. A second row with the same `target`, also in another `scale` block,
+is an error (5.1).
+
+| Column | Cell | Meaning |
+|---|---|---|
+| `target` | `tone` or `buzzer` | Scale of `pitchToneA` to `pitchToneC`, or scale of `pitchBuzzer` (SPEC.md 3.10) |
+| `period` | Whole number, in the range of json.md 3.9 | Period of entry 0, times 65,536 |
+| `octave` | 128, 256, 512, 1024, 2048, 4096, 8192 or 16384 | Number of entries in an octave |
+
+**3.14** `detune` has one row. The nth `detune` block of a tune is detune
+n.
+
+| Column | Cell | Meaning |
+|---|---|---|
+| `name` | Text | Display and reports only |
+
+**3.15** `step` has the entries of the detune before it. A second `step`
+block continues the same detune. A number of entries outside 1 to 16 is an
+error of the structure (SPEC.md 1.11 and section 5.3).
+
+| Column | Cell | Meaning |
+|---|---|---|
+| `level` | Whole number | Level from 0, output only |
+| `step` | Whole number | Distance of this level from the note, in entries of the scale (SPEC.md 3.10) |
+
 ---
 
 ## 4. Reading
@@ -319,7 +351,7 @@ which errors are found. The first error of the form ends the reading
    commas in names, missing column lines and nonblank lines before
    the first heading.
 2. Require `multi` first with one row line. Check `format` = `ymxs`,
-   then whole number `version` from 3 to 15 (json.md 2.4).
+   then whole number `version` from 3 to 16 (json.md 2.4).
 3. At end of file go to step 9. Otherwise require `tune` next.
    Apply steps 4 to 8 per tune from 1 (3.2).
 4. Require one `tune` row line. Read integer `rows` R. Above 1,048,576
@@ -345,6 +377,9 @@ which errors are found. The first error of the form ends the reading
 | `value` | Append to the latest source. Read `value` if filled, else `value1`, then filled `value2` and `value3`. Require whole numbers (3.6). |
 | `transformation` from version 7 | Require one row line. Open a transformation with `name`. |
 | `entry` from version 7 | Append each `entry` (a whole number) to the latest transformation (3.12). |
+| `scale` in version 16 | Per line require `target` `tone` or `buzzer`, and one that the tune does not have yet. Then read `period` and `octave` as whole numbers (3.13). |
+| `detune` in version 16 | Require one row line. Open a detune with `name`. |
+| `step` in version 16 | Append each `step` (a whole number) to the latest detune (3.15). |
 | `registers` | Read `row` (0 to R - 1), filled registers and lengths as whole numbers. Require 1 for filled sync and even sync cells (3.7, 3.8). |
 | Names beginning `timer` | Save for step 6. |
 
@@ -353,13 +388,15 @@ each row report a width K other than the width N of row 0 (5.1), and then,
 in version 3, a row of two or three values.
 
 **Step 6.** Allow only `timerA` to `timerD`. Except in version 14 reject
-`claim`, then `restore`. Through version 14 then reject `claimRestore`.
-Read `row` as a whole number from 0 to R - 1 per line. Require a listed
-prescaler whenever supplied (3.9).
+`claim`, then `restore`. Through version 14 then reject `claimRestore`,
+and through version 15 `note`, then `detune`. Read `row` as a whole number
+from 0 to R - 1 per line. Require a listed prescaler whenever supplied
+(3.9).
 
-- **Versions 13 to 15.** Check filled cells in 3.9 order. Require
+- **Versions 13 to 16.** Check filled cells in 3.9 order. Require
   whole numbers except for flags, `claimRestore` and `mapping`. Require
-  targets 0 to 30. Check combinations last (3.10, json.md 6.4).
+  targets 0 to 30, and in version 16 targets 0 to 34. Check combinations
+  last (3.10, json.md 6.4).
 - **Through version 12.** Require `shape` 0 to 2, also allowing 3
   from version 7 and 4 from version 8. Require whole numbers for
   selected cells except `mapping` (3.10). Check sources 0 to S
@@ -406,15 +443,19 @@ in block order.
 | First block missing or other than `multi` | `the first table is not "### multi"` |
 | `multi` row count K ≠ 1 | `the multi table has K rows, and one row opens it` |
 | `format` other than `ymxs` | `a text of CELL, and this reads ymxs` |
-| `version` outside 3 to 15 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15` |
+| `version` outside 3 to 16 | `version N, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16` |
 | Version 3. Filled `value2` or `value3` cell in a `value` block | `source NAME has a row of several values, and version 3 has one value a row` |
 | Block between `multi` and first `tune` | `a "### NAME" table before any tune opens` |
 | `tune` row count K ≠ 1 | `tune N is opened by K rows, and one row opens it` |
 | `rows` above 1,048,576 | `the tune has R rows, and a tune has 1 to 1048576` |
 | `source` row count K ≠ 1 | `tune N opens a source with K rows, and one row opens it` |
 | `value` before first `source` in tune | `tune N opens values before any source` |
-| Versions 7 to 15. `transformation` row count K ≠ 1 | `tune N opens a transformation with K rows, and one row opens it` |
-| Versions 7 to 15. `entry` before first `transformation` in tune | `tune N opens entries before any transformation` |
+| Versions 7 to 16. `transformation` row count K ≠ 1 | `tune N opens a transformation with K rows, and one row opens it` |
+| Versions 7 to 16. `entry` before first `transformation` in tune | `tune N opens entries before any transformation` |
+| Version 16. `target` of a `scale` row other than `tone` and `buzzer` | `target is "CELL", and this form requires tone or buzzer` |
+| Version 16. Second `scale` row with the same `target` in tune | `tune N sets the CELL scale twice` |
+| Version 16. `detune` row count K ≠ 1 | `tune N opens a detune with K rows, and one row opens it` |
+| Version 16. `step` before first `detune` in tune | `tune N opens steps before any detune` |
 | Source row widths N ≠ K | `source NAME has rows of N and of K values, and a source has one shape` |
 | `registers` row X outside 0 to R - 1 | `tune N sets a row at row X, and the tune runs R rows` |
 | Through version 9. Column WHAT (`syncA` to `syncC`) present in `registers` | `WHAT, and version N has no syncs` |
@@ -426,29 +467,32 @@ in block order.
 | Block name beginning `timer` other than `timerA` to `timerD` | `tune N opens a "### NAME" table, and a timer is timerA to timerD` |
 | Through version 13. Timer column `claim` present | `timerT claim, and version N has no claims` |
 | Through version 13. Timer column `restore` present | `timerT restore, and version N has no restores` |
-| Version 15. Timer column `claim` present | `timerT claim, and version 15 has claimRestore` |
-| Version 15. Timer column `restore` present | `timerT restore, and version 15 has claimRestore` |
+| Versions 15 and 16. Timer column `claim` present | `timerT claim, and version N has claimRestore` |
+| Versions 15 and 16. Timer column `restore` present | `timerT restore, and version N has claimRestore` |
 | Through version 13. Timer column `claimRestore` present | `timerT claimRestore, and version N has no claims` |
 | Version 14. Timer column `claimRestore` present | `timerT claimRestore, and version 14 has claim and restore` |
+| Through version 15. Timer column `note` present | `timerT note, and version N has no notes` |
+| Through version 15. Timer column `detune` present | `timerT detune, and version N has no detunes` |
 | Timer row X outside 0 to R - 1 | `tune N sets an effect at row X, and the tune runs R rows` |
 | Through version 6. `shape` outside 0 to 2 | `row I sets shape N of an effect, and a shape is 0, 1 or 2` |
 | Version 7. `shape` outside 0 to 3 | `row I sets shape N of an effect, and a shape is 0, 1, 2 or 3` |
 | Versions 8 to 12. `shape` outside 0 to 4 | `row I sets shape N of an effect, and a shape is 0, 1, 2, 3 or 4` |
-| Versions 13 to 15. Filled flag COL other than `1` (3.10) | `timerT COL at row I is CELL, and COL is 1 or empty` |
-| Version 15. Filled `claimRestore` other than `1`, `2` and `3` (3.10) | `timerT claimRestore at row I is CELL, and claimRestore is 1, 2, 3 or empty` |
-| Versions 13 to 15. `stop` = `1` with another operation field COL, first in 3.9 order excluding `row` | `row I stops Timer T and sets COL, and a stop sets no field` |
-| Versions 13 to 15. Empty `source` with filled `target` or `deferred`. COL is the first filled | `row I sets COL on Timer T without a source, and COL is a field of a start` |
-| Versions 13 to 15. Cut bound COL filled without OTHER | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
+| Versions 13 to 16. Filled flag COL other than `1` (3.10) | `timerT COL at row I is CELL, and COL is 1 or empty` |
+| Versions 15 and 16. Filled `claimRestore` other than `1`, `2` and `3` (3.10) | `timerT claimRestore at row I is CELL, and claimRestore is 1, 2, 3 or empty` |
+| Versions 13 to 16. `stop` = `1` with another operation field COL, first in 3.9 order excluding `row` | `row I stops Timer T and sets COL, and a stop sets no field` |
+| Versions 13 to 16. Empty `source` with filled `target` or `deferred`. COL is the first filled | `row I sets COL on Timer T without a source, and COL is a field of a start` |
+| Versions 13 to 16. Cut bound COL filled without OTHER | `row I sets COL on Timer T without OTHER, and a cut is the two together` |
 | `source` outside 1 to S through version 8 or 0 to S in versions 9 to 12 | `row I starts source N, and the tune runs S` |
 | Versions 7 to 12. Missing `mapping` number or part other than a whole number | `mapping is "CELL", and this form requires a whole number a part` |
 | Versions 7 to 12. Several `mapping` parts, all zero | `mapping is "CELL", and a mapping of the identity in every part is 0` |
-| Versions 13 to 15. Malformed `rN:k` pair (3.10) or white space alone in `mapping` | `mapping is "CELL", and this form requires pairs rN:k` |
-| Versions 13 to 15. Repeated register rN in `mapping` | `mapping is "CELL", and it sets rN twice` |
+| Versions 13 to 16. Malformed `rN:k` pair (3.10) or white space alone in `mapping` | `mapping is "CELL", and this form requires pairs rN:k` |
+| Versions 13 to 16. Repeated register rN in `mapping` | `mapping is "CELL", and it sets rN twice` |
 | Versions 7 to 12. `mapping` part outside 0 to M | `row I maps through transformation N, and the tune has M` |
 | Version 3. `target` > 13 | `target N, and version 3 reaches 0 to 13` |
 | Version K from 4 to 9. `target` > 24 | `target N, and version K reaches 0 to 24` |
 | Version K from 10 to 12. `target` > 27 | `target N, and version K reaches 0 to 27` |
-| Otherwise `target` outside 0 to 30 | `no target N: a tune reaches 0 to 30` |
+| Version K from 13 to 15. `target` > 30 | `target N, and version K reaches 0 to 30` |
+| Otherwise timer `target` outside 0 to 34 | `no target N: a tune reaches 0 to 34` |
 | `prescaler` outside the seven divisors | `no prescaler divides by N: a timer's are 4, 10, 16, 50, 64, 100 and 200` |
 | Through version 12. Start with source width W ≠ target width U | `a source of W values a row on setRn, which reads U` |
 | Invalid whole number (5.2) | `WHAT is "CELL", and this form requires a whole number` |
@@ -467,17 +511,19 @@ version 12 it is `true or false`.
 | `source` | Filled `repeat` |
 | `value` | `value` or, if empty, `value1`. Also filled `value2` and `value3` (4.1 step 5). |
 | `entry` | `entry` |
+| `scale` | `period` and `octave` |
+| `step` | `step` |
 | `registers` | `row`, filled `r0` to `r13` and `syncStepsA` to `syncStepsC` |
-| Timer, versions 13 to 15 | `row` and filled numeric fields (`source`, `target`, `prescaler`, `count`, `first`, `last`). Check flags, `claimRestore` and `mapping` separately (3.10). |
+| Timer, versions 13 to 16 | `row` and filled numeric fields (`source`, `target`, `prescaler`, `count`, `first`, `last`, `note`, `detune`). Check flags, `claimRestore` and `mapping` separately (3.10). |
 | Timer, through version 12 | `row`, `shape` and selected fields except `mapping` (3.10) |
 
 A number that is missing or empty is an error at the first line that needs
 it (2.4).
 
 - `version`, `rows` and `rate` are needed by the one row of their block.
-- `row`, `shape`, `entry` and the values of a source are needed by every
-  line. Where `value` and `value1` are both empty, the error is about
-  `value1`.
+- `row`, `shape`, `entry`, `step`, the two numbers of a scale and the
+  values of a source are needed by every line. Where `value` and `value1`
+  are both empty, the error is about `value1`.
 - A field of a timer up to version 12 is needed by the first line whose
   `shape` uses it. A missing `mapping` is `mapping is "", and this form
   requires a whole number a part`.
@@ -485,9 +531,9 @@ it (2.4).
 **5.3** Step 9 of 4.1 reports every error of the structure (SPEC.md 1.11)
 in the order of SPEC.md 1.12. A file without a `tune` block is an empty
 multi. The line of a tune starts with `tune N: `, and an error of a source
-is reported at each of its starts. In `transformation P, NAME: `, P is the
-number in the list of the tune (3.11), after json.md 6.9 for a version up
-to 12.
+is reported at each of its starts. In `transformation P, NAME: ` and
+`detune P, NAME: `, P is the number in that list of the tune (3.11, 3.14),
+after json.md 6.9 for a version up to 12.
 
 **5.4** An emitter goes through the blocks in the order of 3.1, and stops
 at the first text with a line feed or a carriage return in it. This
@@ -516,9 +562,9 @@ its last row.
 **6.2** `registers` is always there, also without rows. It has a column
 for every register, and for a sync or a sync length only the columns that
 are used. A timer has a block where a row has an operation, a claim or a
-restore on it. That block has every column of 3.9 up to `stop`, and also
-`claimRestore` where a row claims or restores the timer. The lines are in
-the order of their `row` (3.7, 3.9).
+restore on it. That block has every column of 3.9, except that `note`,
+`detune` and `claimRestore` are each there only where a cell of that
+column is filled. The lines are in the order of their `row` (3.7, 3.9).
 
 **6.3** A number is a decimal integer, with a sign only where it is
 negative. A field that is left out, a clear flag, and the `repeat` of a
@@ -526,18 +572,18 @@ table that plays once are empty cells. A set flag is `1`. A value that
 repeats the kept value is written. The pairs `rN:k` are in register order,
 with one space between them. 2.5 defines the quotes.
 
-**6.4** A file that follows these rules, in the version the tools write,
-is written again as the same text.
+**6.4** A file that follows these rules, in the version of json.md 2.1 for
+its multi, is written again as the same text.
 
 ---
 
 ## 7. The two forms
 
 **7.1** Both files have the same structure, so a conversion reads one and
-writes the other, in the [write version](SPEC.md#the-ymxs-format). A file
-of an older version is first read by the rules for that version, which
-include the new numbers of json.md 6.9 up to version 12. The numbers and
-texts of the tune stay the same.
+writes the other, in the version of json.md 2.1. A file of an older
+version is first read by the rules for that version, which include the new
+numbers of json.md 6.9 up to version 12. The numbers and texts of the tune
+stay the same.
 
 Cell i of a JSON column, after the runs are expanded, is the cell at `row`
 i in the CSV. A -1 there is an empty cell here. A row of the tune that
@@ -547,7 +593,7 @@ in a JSON key, `a` to `c`, is V in a CSV column, `A` to `C`.
 | JSON (json.md) | CSV |
 |---|---|
 | `format` | `format` in `multi` (`ymxs`) |
-| `version` | `version` in `multi` (write version) |
+| `version` | `version` in `multi` (json.md 2.1) |
 | Length of `tunes` | `tunes` in `multi` (output only) |
 | `tunes[n - 1]` | Tune n and its blocks |
 | `title`, `composer`, `writer`, `rate`, `rows` | Same cells in `tune` |
@@ -558,6 +604,9 @@ in a JSON key, `a` to `c`, is V in a CSV column, `A` to `C`.
 | `values[j]` | `value` at row j (3.6) |
 | `transformations[n - 1]` | Transformation n with `name` and following `entry` block |
 | `entries[k]` | `entry` at key k |
+| `toneScale`, `buzzerScale` | Row of `scale` with `target` `tone`, `buzzer` |
+| `detunes[n - 1]` | Detune n with `name` and following `step` block |
+| `entries[k]` of a detune | `step` at level k |
 | Register `rn` | `rn`, empty for -1 or an absent column |
 | `syncs.v` | `syncV`, 1 for 1, empty for 0 |
 | `syncSteps.v` | `syncStepsV`, empty for -1 |
@@ -567,7 +616,7 @@ in a JSON key, `a` to `c`, is V in a CSV column, `A` to `C`.
 | `timerT.mapping.rN` | Include `rN:k` in `mapping` for k other than -1 (6.3) |
 
 **7.2** A file of the tools, converted to the other form and back, is the
-same text again, in the version the tools write (6.4, json.md 9.9). A file
+same text again, in the version of json.md 2.1 (6.4, json.md 9.9). A file
 from elsewhere has the same structure afterwards. A tune whose text has a
 line feed or a carriage return in it cannot be converted to CSV (5.4).
 

@@ -2,8 +2,10 @@ package org.ymxs;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,11 +14,13 @@ import java.util.OptionalInt;
 import java.util.Set;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Detune;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
+import org.ymxs.YMXS.Scale;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
@@ -48,8 +52,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The place of a block decides what it belongs to. The blocks after a
  * {@code tune} block are part of that tune, a value block has the rows of the
- * source before it, and an entry block the entries of the transformation
- * before it.
+ * source before it, an entry block the entries of the transformation before
+ * it, and a step block those of the detune before it.
  *
  * <p>An empty cell leaves its register or field as it is. A mapping is
  * written as pairs {@code rN:k}, transformation k for register N, with spaces
@@ -60,6 +64,11 @@ public final class Csv {
     /** The beginning of a line with the name of a block. */
     public static final String TABLE = "### ";
 
+    /** The {@code target} cell of a tone scale, and of a buzzer scale
+     *  (3.13). */
+    private static final String TONE = "tone";
+    private static final String BUZZER = "buzzer";
+
     private Csv() {
     }
 
@@ -69,7 +78,7 @@ public final class Csv {
     public static String write(Multi multi) {
         StringBuilder out = new StringBuilder();
         table(out, "multi", "format", "version", "tunes");
-        row(out, Json.FORMAT, Json.VERSION, multi.tunes().size());
+        row(out, Json.FORMAT, Json.version(multi), multi.tunes().size());
         for (Tune tune : multi.tunes()) {
             tune(out, tune);
         }
@@ -133,6 +142,25 @@ public final class Csv {
             }
         }
 
+        // 3.13 to 3.15: one block has the scales of the tune, and a detune is
+        // two blocks, as a transformation is
+        if (tune.toneScale().isPresent() || tune.buzzerScale().isPresent()) {
+            table(out, "scale", "target", "period", "octave");
+            tune.toneScale().ifPresent(scale -> row(out, TONE, scale.period(),
+                    scale.octave()));
+            tune.buzzerScale().ifPresent(scale -> row(out, BUZZER, scale.period(),
+                    scale.octave()));
+        }
+        for (Detune detune : tune.detunes()) {
+            table(out, "detune", "name");
+            row(out, detune.name());
+            table(out, "step", "level", "step");
+            List<Integer> entries = detune.entries();
+            for (int level = 0; level < entries.size(); level++) {
+                row(out, level, entries.get(level));
+            }
+        }
+
         List<Row> rows = Tunes.rows(tune);
         // a voice has a sync column where some row syncs it, and a length
         // column where some row sets its length (3.7)
@@ -182,70 +210,88 @@ public final class Csv {
         }
     }
 
+    /** The timer columns that a block has only where some row has a value in
+     *  it (3.9). */
+    private static final List<String> WHERE_USED = List.of("note", "detune", "claimRestore");
+
     /** Writes the block of one timer, unless no row uses it. It has the
-     *  columns of {@link Json#COLUMNS}, with {@code claimRestore} only where
-     *  some row claims or restores the timer. A cell is empty where JSON has
-     *  -1 (6.2, 6.3). */
+     *  columns of {@link Json#COLUMNS}, without the unused ones of
+     *  {@link #WHERE_USED} (6.2, 6.3). */
     private static void timer(StringBuilder out, Timer timer, List<Row> rows) {
         boolean any = false;
-        boolean explicit = false;
+        boolean[] used = new boolean[Json.COLUMNS.size()];
         for (Row row : rows) {
-            any = any || acts(row, timer);
-            explicit = explicit || row.claims().contains(timer)
-                    || row.restores().contains(timer);
+            if (acts(row, timer)) {
+                any = true;
+                List<Object> cells = cells(row, timer);
+                for (int column = 0; column < used.length; column++) {
+                    used[column] = used[column] || !cells.get(column).equals("");
+                }
+            }
         }
         if (!any) {
             return;
         }
-        List<String> columns = explicit ? Json.COLUMNS
-                : Json.COLUMNS.subList(0, Json.CLAIM_RESTORE);
         List<Object> named = new ArrayList<>(List.of("timer" + timer.name(), "row"));
-        named.addAll(columns);
+        List<Integer> columns = new ArrayList<>();
+        for (int column = 0; column < used.length; column++) {
+            String name = Json.COLUMNS.get(column);
+            if (used[column] || !WHERE_USED.contains(name)) {
+                named.add(name);
+                columns.add(column);
+            }
+        }
         table(out, named.toArray());
         for (int line = 0; line < rows.size(); line++) {
-            Row row = rows.get(line);
-            if (!acts(row, timer)) {
-                continue;
-            }
-            List<Object> cells = new ArrayList<>(List.of((Object) line));
-            for (int at = 0; at < columns.size(); at++) {
-                cells.add("");
-            }
-            int claimRestore = Json.claimRestore(row, timer);
-            if (claimRestore != Json.NONE) {
-                cells.set(1 + Json.CLAIM_RESTORE, claimRestore);
-            }
-            Operation effect = row.operations().get(timer);
-            if (effect == null) {
-                row(out, cells.toArray());
-                continue;
-            }
-            Change change;
-            switch (effect) {
-                case Start start -> {
-                    cells.set(1, start.source());
-                    start.target().ifPresent(target -> cells.set(2, Tunes.number(target)));
-                    cells.set(7, flag(start.deferred()));
-                    change = start.change();
+            if (acts(rows.get(line), timer)) {
+                List<Object> cells = cells(rows.get(line), timer);
+                List<Object> said = new ArrayList<>(List.of((Object) line));
+                for (int column : columns) {
+                    said.add(cells.get(column));
                 }
-                case Change one -> change = one;
-                case Stop ignored -> {
-                    cells.set(11, flag(true));
-                    row(out, cells.toArray());
-                    continue;
-                }
+                row(out, said.toArray());
             }
-            change.prescaler().ifPresent(prescaler -> cells.set(3, Chip.divides(prescaler)));
-            change.count().ifPresent(count -> cells.set(4, count));
-            cells.set(5, flag(change.timerReset()));
-            cells.set(6, flag(change.placeReset()));
-            cells.set(8, mapping(change.mapping()));
-            change.cut().ifPresent(cut -> {
-                cells.set(9, cut.first());
-                cells.set(10, cut.last());
-            });
-            row(out, cells.toArray());
         }
+    }
+
+    /** The cells of one row on a timer, in the order of {@link Json#COLUMNS}.
+     *  A cell is empty where JSON has -1 (6.3). */
+    private static List<Object> cells(Row row, Timer timer) {
+        List<Object> cells = new ArrayList<>(Collections.nCopies(Json.COLUMNS.size(), ""));
+        int claimRestore = Json.claimRestore(row, timer);
+        if (claimRestore != Json.NONE) {
+            cells.set(Json.CLAIM_RESTORE, claimRestore);
+        }
+        Operation effect = row.operations().get(timer);
+        if (effect == null) {
+            return cells;
+        }
+        Change change;
+        switch (effect) {
+            case Start start -> {
+                cells.set(0, start.source());
+                start.target().ifPresent(target -> cells.set(1, Tunes.number(target)));
+                cells.set(6, flag(start.deferred()));
+                change = start.change();
+            }
+            case Change one -> change = one;
+            case Stop ignored -> {
+                cells.set(12, flag(true));
+                return cells;
+            }
+        }
+        change.prescaler().ifPresent(prescaler -> cells.set(2, Chip.divides(prescaler)));
+        change.count().ifPresent(count -> cells.set(3, count));
+        cells.set(4, flag(change.timerReset()));
+        cells.set(5, flag(change.placeReset()));
+        cells.set(7, mapping(change.mapping()));
+        change.cut().ifPresent(cut -> {
+            cells.set(8, cut.first());
+            cells.set(9, cut.last());
+        });
+        change.note().ifPresent(note -> cells.set(10, note));
+        change.detune().ifPresent(detune -> cells.set(11, detune));
+        return cells;
     }
 
     /** Whether the row has an operation, a claim or a restore on the timer,
@@ -411,6 +457,9 @@ public final class Csv {
         List<List<List<Integer>>> values = new ArrayList<>();
         List<String> mapped = new ArrayList<>();
         List<List<Integer>> entries = new ArrayList<>();
+        Map<String, Scale> scales = new HashMap<>();
+        List<String> detuned = new ArrayList<>();
+        List<List<Integer>> levels = new ArrayList<>();
         List<Map<Register, Integer>> registers = empty(count, Register.class);
         List<Map<Timer, Operation>> operations = empty(count, Timer.class);
         List<Map<Timer, Shape>> shapes = empty(count, Timer.class);
@@ -495,6 +544,51 @@ public final class Csv {
                         last.add(number(block.of(line, "entry"), "entry"));
                     }
                 }
+                // and before version 16 so is a block of one of these names
+                case "scale" -> {
+                    if (version < Json.PITCHES) {
+                        throw absent(number, block);
+                    }
+                    for (List<String> line : block.rows()) {
+                        String target = block.of(line, "target");
+                        if (!target.equals(TONE) && !target.equals(BUZZER)) {
+                            throw new IllegalArgumentException("target is \"" + target
+                                    + "\", and this form requires tone or buzzer");
+                        }
+                        if (scales.containsKey(target)) {
+                            throw new IllegalArgumentException("tune " + number + " sets the "
+                                    + target + " scale twice");
+                        }
+                        int period = number(block.of(line, "period"), "period");
+                        scales.put(target, new Scale(period,
+                                number(block.of(line, "octave"), "octave")));
+                    }
+                }
+                case "detune" -> {
+                    if (version < Json.PITCHES) {
+                        throw absent(number, block);
+                    }
+                    if (block.rows().size() != 1) {
+                        throw new IllegalArgumentException("tune " + number + " opens a"
+                                + " detune with " + block.rows().size() + " rows, and"
+                                + " one row opens it");
+                    }
+                    detuned.add(block.of(block.rows().get(0), "name"));
+                    levels.add(new ArrayList<>());
+                }
+                case "step" -> {
+                    if (version < Json.PITCHES) {
+                        throw absent(number, block);
+                    }
+                    if (levels.isEmpty()) {
+                        throw new IllegalArgumentException("tune " + number + " opens steps"
+                                + " before any detune");
+                    }
+                    List<Integer> last = levels.get(levels.size() - 1);
+                    for (List<String> line : block.rows()) {
+                        last.add(number(block.of(line, "step"), "step"));
+                    }
+                }
                 case "registers" -> {
                     for (Voice voice : Voice.values()) {
                         if (version < Json.SYNC && block.columns().contains(name(voice))) {
@@ -570,11 +664,15 @@ public final class Csv {
         for (int at = 0; at < mapped.size(); at++) {
             transformations.add(new Transformation(mapped.get(at), entries.get(at)));
         }
+        List<Detune> detunes = new ArrayList<>();
+        for (int at = 0; at < detuned.size(); at++) {
+            detunes.add(new Detune(detuned.get(at), levels.get(at)));
+        }
         for (Block block : acts) {
             Timer timer = timer(block.name(), number);
-            // 3.10: only version 14 has claim and restore, and only later
-            // ones claimRestore
-            String wrong = Json.claimError(block.columns()::contains, timer, version);
+            // 3.10: only version 14 has claim and restore, only later ones
+            // claimRestore, and only version 16 note and detune
+            String wrong = Json.columnError(block.columns()::contains, timer, version);
             if (wrong != null) {
                 throw new IllegalArgumentException(wrong);
             }
@@ -613,7 +711,9 @@ public final class Csv {
                     lengths.get(at), claims.get(at), restores.get(at)));
         }
         return new Tune(title, composer, writer, rate, sources, transformations,
-                new Table<>(rows, repeat), author, comments);
+                new Table<>(rows, repeat), author, comments,
+                Optional.ofNullable(scales.get(TONE)),
+                Optional.ofNullable(scales.get(BUZZER)), detunes);
     }
 
     /** The error of a block with an unknown name in tune {@code number} (4.1
@@ -707,13 +807,11 @@ public final class Csv {
         int source = said.isEmpty() ? Json.NONE : number(said, "source");
         String targetCell = acts.of(one, "target");
         @Nullable Target target = targetCell.isEmpty() ? null
-                : Json.target(number(targetCell, "target"), Json.VERSION);
+                : Json.target(number(targetCell, "target"), version);
         String divides = acts.of(one, "prescaler");
         Optional<Prescaler> prescaler = divides.isEmpty() ? Optional.empty()
                 : Optional.of(Chip.prescaler(number(divides, "prescaler")));
-        String counted = acts.of(one, "count");
-        OptionalInt count = counted.isEmpty() ? OptionalInt.empty()
-                : OptionalInt.of(number(counted, "count"));
+        OptionalInt count = optional(acts.of(one, "count"), "count");
         boolean timerReset = set(acts, one, "timerReset", at, timer);
         boolean placeReset = set(acts, one, "placeReset", at, timer);
         boolean deferred = set(acts, one, "deferred", at, timer);
@@ -723,6 +821,8 @@ public final class Csv {
         int from = first.isEmpty() ? Json.NONE : number(first, "first");
         String last = acts.of(one, "last");
         int to = last.isEmpty() ? Json.NONE : number(last, "last");
+        OptionalInt note = optional(acts.of(one, "note"), "note");
+        OptionalInt detune = optional(acts.of(one, "detune"), "detune");
         boolean stop = set(acts, one, "stop", at, timer);
         claims.remove(timer);
         restores.remove(timer);
@@ -748,7 +848,7 @@ public final class Csv {
         }
         List<Boolean> sets = List.of(!said.isEmpty(), target != null, prescaler.isPresent(),
                 count.isPresent(), timerReset, placeReset, deferred, !mapped.isEmpty(),
-                !first.isEmpty(), !last.isEmpty());
+                !first.isEmpty(), !last.isEmpty(), note.isPresent(), detune.isPresent());
         if (stop) {
             int other = sets.indexOf(true);
             if (other >= 0) {
@@ -776,7 +876,7 @@ public final class Csv {
         }
         Change change = new Change(prescaler, count, mapping,
                 first.isEmpty() ? Optional.empty() : Optional.of(new Cut(from, to)),
-                timerReset, placeReset);
+                note, detune, timerReset, placeReset);
         if (said.isEmpty()) {
             return change;
         }
@@ -998,7 +1098,12 @@ public final class Csv {
     }
 
     private static OptionalInt maybe(String said) {
-        return said.isEmpty() ? OptionalInt.empty() : OptionalInt.of(number(said, "repeat"));
+        return optional(said, "repeat");
+    }
+
+    /** The whole number in a cell, or an empty value for an empty cell. */
+    private static OptionalInt optional(String said, String what) {
+        return said.isEmpty() ? OptionalInt.empty() : OptionalInt.of(number(said, what));
     }
 
     /** The blocks of the text, in order. */
@@ -1057,11 +1162,11 @@ public final class Csv {
     }
 
     /** Whether a line of only commas and white space is a row. It is the
-     *  first row of a source or a transformation, since every cell of such a
-     *  row can be empty (2.1). Elsewhere the line is skipped. */
+     *  first row of a source, a transformation or a detune, since every cell
+     *  of such a row can be empty (2.1). Elsewhere the line is skipped. */
     private static boolean rowOfEmptyCells(@Nullable Block here, String line) {
         return here != null && here.rows().isEmpty() && line.indexOf(',') >= 0
-                && (here.name().equals("source") || here.name().equals("transformation"));
+                && List.of("source", "transformation", "detune").contains(here.name());
     }
 
     /** The error of a block that ends after its name. */

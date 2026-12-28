@@ -520,8 +520,12 @@ of a volume selects the envelope (2.3).
 A player chooses the order of the writes within a tick, with three
 exceptions.
 
-- The low byte of a tone period comes first. For a moment the voice then
-  has the new low byte with the old high bits (2.2).
+- Between two writes of a tick, the tone period of a voice must not be
+  below both the old one and the new one. The wave would flip early
+  (3.9.2), and the note would be too high. A player can write 15 to the
+  high bits, then the new low byte, and then the new high bits. The first
+  of these writes may be left out if every row of the source has the same
+  high bits, and with copy from frame (3.8).
 - `setBuzzer` writes the envelope period before the shape, because the
   shape restarts the envelope (2.5).
 - A *sync target*, `SetTone` or `SetVoice` with `sync` set, writes the

@@ -1244,8 +1244,8 @@ map to 1, so each tick writes the period of entry 2,048. The shapes map to
 - **A narrower vibrato.** A level part maps the levels to ones nearer to
   the note, and part 0 brings the full width back. The source and the
   detune stay as they are.
-- **Other shapes.** With a shape part one source of `pitchBuzzer` plays
-  with each shape of the envelope.
+- **Other shapes.** With another shape part the same source on
+  `pitchBuzzer` plays other shapes of the envelope.
 
 ---
 

@@ -416,6 +416,44 @@ final class SpecTest {
         }
     }
 
+    /** Calculates the numbers of the last paragraph of 3.10.8 from the tune
+     *  {@code pitch-mapping.json} of the conformance kit: the mapped levels of
+     *  Timer A, and the mapped levels, the entry and the mapped shapes of
+     *  Timer C (3.10.4). */
+    @Test
+    void theExampleOfTheTwoPartsFollowsTheRule() throws IOException {
+        Tune tune = Tunes.tune(Text.read(Files.readString(
+                Path.of("doc/conformance/tunes/pitch-mapping.json"))), 1);
+        String said = section(SPEC, "[pitch-mapping.json]", "**3.10.9").replaceAll("\\s+", " ");
+        Tunes.Kept a = kept(tune, 4, Timer.A);
+        Tunes.Kept c = kept(tune, 4, Timer.C);
+        List<List<Integer>> levels = rows(tune, 1);
+        List<List<Integer>> shapes = rows(tune, 3);
+        List<Integer> different = levels.stream().map(List::getFirst).distinct().sorted()
+                .toList();
+        assertEquals(3, steps(tune, a).size());
+        List<Integer> mapped = shapes.stream().map(row -> Tunes.level(tune, c, row)).distinct()
+                .toList();
+        assertEquals(1, mapped.size(), "one level for Timer C");
+        for (String sentence : List.of(
+                "On row 4 Timer A plays the levels " + list(levels.stream().map(List::getFirst)
+                        .toList()) + " with a detune of three entries. Level part "
+                        + a.levelPart().orElseThrow() + " maps the levels " + different.getFirst()
+                        + " to " + different.getLast() + " to " + list(different.stream()
+                                .map(one -> Tunes.level(tune, a, List.of(one))).toList()) + ".",
+                "Timer C plays the rows " + String.join(" and ", shapes.stream().map(row -> "("
+                        + row.get(0) + ", " + row.get(1) + ")").toList()) + " on `pitchBuzzer`"
+                        + " with note " + number(c.note().orElseThrow()) + ", level part "
+                        + c.levelPart().orElseThrow() + " and shape part "
+                        + c.shapePart().orElseThrow() + ". Both levels map to "
+                        + mapped.getFirst() + ", so each tick writes the period of entry "
+                        + number(c.note().orElseThrow() + steps(tune, c).get(mapped.getFirst()))
+                        + ". The shapes map to " + list(shapes.stream()
+                                .map(row -> Tunes.shape(tune, c, row)).toList()) + ".")) {
+            assertTrue(said.contains(sentence), "3.10.8 lacks: " + sentence);
+        }
+    }
+
     /** The values that a timer keeps after this row. */
     private static Tunes.Kept kept(Tune tune, int row, Timer timer) {
         return Objects.requireNonNull(Tunes.kept(Tunes.rows(tune)).get(row).get(timer));

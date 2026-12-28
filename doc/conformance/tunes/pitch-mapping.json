@@ -1,0 +1,89 @@
+{
+  "format": "ymxs",
+  "version": 17,
+  "tunes": [
+    {
+      "title": "Level part and shape part",
+      "composer": "",
+      "writer": "by hand",
+      "rate": 50,
+      "rows": 8,
+      "repeat": 1,
+      "sources": [
+        {"name": "triangle", "repeat": 0, "values": [0,1,2,3,4,3,2,1]},
+        {"name": "chord", "repeat": 0, "values": [0,1,2,1,0]},
+        {"name": "buzzer", "repeat": 0, "values": [[0,0],[1,1]]}
+      ],
+      "transformations": [
+        {"name": "narrow", "entries": [1,1,2,3,3,3,3,3,3,3,3,3,3,3,3,3]},
+        {"name": "still", "entries": [2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2]},
+        {"name": "five to three", "entries": [0,0,1,2,2,2,2,2,2,2,2,2,2,2,2,2]},
+        {"name": "down", "entries": [2,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0]},
+        {"name": "saws", "entries": [8,12,8,12,8,12,8,12,8,12,8,12,8,12,8,12]},
+        {"name": "triangles", "entries": [10,14,10,14,10,14,10,14,10,14,10,14,10,14,10,14]}
+      ],
+      "toneScale": {
+        "period": 250478592,
+        "octave": 512
+      },
+      "buzzerScale": {
+        "period": 15654912,
+        "octave": 1024
+      },
+      "detunes": [
+        {"name": "around", "entries": [-28,-14,0,14,28]},
+        {"name": "major", "entries": [0,171,299]},
+        {"name": "octave", "entries": [0,1024]}
+      ],
+      "registers": {
+        "r7": [56,-7],
+        "r8": [12,-7],
+        "r9": [0,10,-6],
+        "r10": [0,-1,16,-2,0,-2]
+      },
+      "timerA": {
+        "source": [1,1,-6],
+        "target": [31,-7],
+        "prescaler": [200,-7],
+        "count": [123,-7],
+        "timerReset": [1,1,-6],
+        "placeReset": [1,1,-6],
+        "mapping": {
+          "level": [1,-1,2,0,3,-1,1,-1]
+        },
+        "note": [1536,-3,1579,-1,1536,-1],
+        "detune": [1,-3,2,-1,1,-1]
+      },
+      "timerB": {
+        "source": [-1,2,-1,1,-4],
+        "target": [-1,32,-6],
+        "prescaler": [-1,200,-6],
+        "count": [-1,246,-6],
+        "timerReset": [-1,1,-6],
+        "placeReset": [-1,1,-1,1,-4],
+        "deferred": [-3,1,-4],
+        "mapping": {
+          "level": [-1,0,-1,3,4,-3]
+        },
+        "note": [-1,2048,-6],
+        "detune": [-1,1,-1,2,-4]
+      },
+      "timerC": {
+        "source": [-2,3,-5],
+        "target": [-2,34,-5],
+        "prescaler": [-2,64,-5],
+        "count": [-2,96,-1,90,-3],
+        "timerReset": [-2,1,-5],
+        "placeReset": [-2,1,-5],
+        "mapping": {
+          "r13": [1,-7],
+          "level": [-4,1,-3],
+          "shape": [5,-3,6,-3]
+        },
+        "note": [-2,1024,-5],
+        "detune": [-2,3,-5],
+        "stop": [-5,1,-2]
+      }
+    }
+  ]
+}

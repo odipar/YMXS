@@ -798,3 +798,21 @@ fit every start on its timer, so the fade on `setR8` and the chord on
 `setVoiceA` needed two. The example keeps them. From version 13 on one
 timer can do both, because a change sets the part of R8 alone (SPEC.md
 3.6.6).
+
+**10.4 A vibrato.** [vibrato.json](tunes/vibrato.json) plays four notes on
+voice A with one effect, which moves the pitch around each note. Its source
+`sine` has 32 rows with levels 0 to 14. Level 7 is the note itself, because
+both detunes have 0 for it, and `wide` has twice the distances of `narrow`.
+The tone scale has 512 entries in an octave, so note 2048 is an octave above
+note 1536 (SPEC.md 3.10).
+
+| Row | Operation | Note | Period of the note | Detune |
+|---|---|---|---|---|
+| 0 | Timer A starts `sine` on `pitchToneA` | 1536 | 478 | `narrow` |
+| 16 | Change of the note | 1707 | 379 | `narrow` |
+| 32 | Change of the note | 1835 | 319 | `narrow` |
+| 48 | Change of the note | 2048 | 239 | `narrow` |
+| 56 | Change of the detune | 2048 | 239 | `wide` |
+
+The source plays on from its place at each change. No row sets R0 or R1,
+because the start and the ticks write them.

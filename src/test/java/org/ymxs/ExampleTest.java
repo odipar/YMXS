@@ -9,10 +9,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.ymxs.YMXS.Scale;
 
 /**
  * Compares the example tune with the documents that quote it. json.md 10.1
@@ -144,6 +147,93 @@ final class ExampleTest {
         }
         assertEquals(operations(tune), listed.stream().sorted().toList(),
                 "json.md 10.3 lists each operation of doc/tunes/fade.json");
+    }
+
+    /** Compares the table of json.md 10.4 with the tune, and the numbers in
+     *  the text above it. Each row is one operation, with the note and the
+     *  detune that the timer keeps after it, and the period of the note. */
+    @Test
+    void theVibratoTableMatchesTheTuneFile() throws IOException {
+        String document = Files.readString(Path.of("doc/json.md"));
+        String section = document.substring(document.indexOf("**10.4"));
+        String file = Files.readString(Path.of("doc/tunes/vibrato.json"));
+        JsonNode tune = new ObjectMapper().readTree(file).get("tunes").get(0);
+        JsonNode cells = new ObjectMapper().readTree(TextTest.expanded(file)).get("tunes")
+                .get(0);
+        JsonNode timer = cells.get("timerA");
+        Scale scale = new Scale(tune.get("toneScale").get("period").intValue(),
+                tune.get("toneScale").get("octave").intValue());
+        int[] periods = Tunes.periods(scale, Tunes.LAST_NOTE + 1);
+        List<Integer> notes = new ArrayList<>();
+        List<String> listed = new ArrayList<>();
+        int detune = 0;
+        Matcher rows = Pattern.compile("^\\| (\\d+) \\| ([^|]+) \\| (\\d+) \\| (\\d+) \\|"
+                + " `([^`]+)` \\|$", Pattern.MULTILINE).matcher(section);
+        while (rows.find()) {
+            String line = rows.group();
+            int row = Integer.parseInt(rows.group(1));
+            String operation = rows.group(2);
+            listed.add("Timer A at row " + row);
+            List<String> set = new ArrayList<>();
+            timer.fields().forEachRemaining(column -> {
+                if (column.getValue().get(row).intValue() != -1) {
+                    set.add(column.getKey());
+                }
+            });
+            notes.add(set.contains("note") ? timer.get("note").get(row).intValue()
+                    : notes.getLast());
+            detune = set.contains("detune") ? timer.get("detune").get(row).intValue() : detune;
+            if (set.contains("source")) {
+                assertEquals(List.of(tune.get("sources").get(timer.get("source").get(row)
+                        .intValue() - 1).get("name").asText(), Tunes.name(Tunes.target(
+                        timer.get("target").get(row).intValue()))),
+                        all("`([^`]+)`", operation), "the source and the target of " + line);
+            } else {
+                assertEquals("Change of the " + String.join(" and the ", set), operation, line);
+            }
+            assertEquals(List.of("" + notes.getLast(), "" + periods[notes.getLast()],
+                    tune.get("detunes").get(detune - 1).get("name").asText()),
+                    List.of(rows.group(3), rows.group(4), rows.group(5)), line);
+        }
+        assertEquals(operations(cells), listed, "json.md 10.4 lists each operation");
+
+        List<Integer> levels = numbers(tune.get("sources").get(0).get("values"));
+        List<Integer> narrow = numbers(tune.get("detunes").get(0).get("entries"));
+        List<Integer> wide = numbers(tune.get("detunes").get(1).get("entries"));
+        assertEquals(narrow.stream().map(one -> 2 * one).toList(), wide, "twice the distances");
+        assertEquals(scale.octave(), notes.getLast() - notes.getFirst(), "an octave");
+        assertEquals("`sine` has " + levels.size() + " rows with levels "
+                + Collections.min(levels) + " to " + Collections.max(levels) + ". Level "
+                + narrow.indexOf(0) + " is the note itself, because both detunes have 0 for it,"
+                + " and `wide` has twice the distances of `narrow`. The tone scale has "
+                + scale.octave() + " entries in an octave, so note " + notes.getLast()
+                + " is an octave above note " + notes.getFirst() + " (SPEC.md 3.10).",
+                section.substring(section.indexOf("`sine`"), section.indexOf("\n\n|"))
+                        .replace('\n', ' '), "the text of json.md 10.4");
+    }
+
+    /** The rows that csv.md 8.3 lists are those of the lines in the
+     *  {@code timerA} block of {@code doc/tunes/vibrato.csv} with only a note,
+     *  and with only a detune. */
+    @Test
+    void theVibratoLinesTheDocumentListsAreThoseOfTheFile() throws IOException {
+        String file = Files.readString(Path.of("doc/tunes/vibrato.csv"));
+        String timer = file.substring(file.indexOf("### timerA\n"));
+        String document = Files.readString(Path.of("doc/csv.md"));
+        String section = document.substring(document.indexOf("**8.3**")).replace('\n', ' ');
+        List<String> rows = all("(\\d+)", section.substring(section.indexOf("the lines of rows"),
+                section.indexOf("have only a `note`")));
+        assertEquals(all("(?m)^(\\d+),{11}\\d+,,$", timer), rows, "the lines with a note");
+        rows = all("(\\d+)", section.substring(section.indexOf("the line of row"),
+                section.indexOf("has only a `detune`")));
+        assertEquals(all("(?m)^(\\d+),{12}\\d+,$", timer), rows, "the lines with a detune");
+        assertEquals(2, all("(?m)^(### step)$", file).size(), "a step block for each detune");
+    }
+
+    /** The numbers of a JSON array. */
+    private static List<Integer> numbers(JsonNode array) {
+        return IntStream.range(0, array.size()).mapToObj(at -> array.get(at).intValue())
+                .toList();
     }
 
     /** The first group of each match of {@code pattern} in {@code cell}. */

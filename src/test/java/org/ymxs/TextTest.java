@@ -42,14 +42,16 @@ import org.ymxs.YMXS.Voice;
 final class TextTest {
 
     /** How many operations the tunes in {@code doc/tunes} have: starts,
-     *  changes of the prescaler and the count, of the mapping and of the cut,
-     *  and stops. A new tune or a change of the format changes these figures.
-     */
-    private static final int STARTS = 185;
+     *  changes of the prescaler and the count, of the mapping, of the cut, of
+     *  the note and of the detune, and stops. A new tune or a change of the
+     *  format changes these figures. */
+    private static final int STARTS = 186;
     private static final int RETUNES = 77;
     private static final int STOPS = 170;
     private static final int REMAPS = 15;
     private static final int RECUTS = 10;
+    private static final int NOTES = 3;
+    private static final int DETUNES = 1;
 
     private static List<Path> tunes() throws IOException {
         try (Stream<Path> at = Files.list(Path.of("doc/tunes"))) {
@@ -94,6 +96,8 @@ final class TextTest {
         long stops = 0;
         long remaps = 0;
         long recuts = 0;
+        long notes = 0;
+        long detunes = 0;
         for (Path at : tunes()) {
             for (Tune tune : Text.read(Files.readString(at)).tunes()) {
                 rows += Tunes.size(tune.table());
@@ -105,6 +109,8 @@ final class TextTest {
                                 retunes += change.count().isPresent() ? 1 : 0;
                                 remaps += change.mapping().isEmpty() ? 0 : 1;
                                 recuts += change.cut().isPresent() ? 1 : 0;
+                                notes += change.note().isPresent() ? 1 : 0;
+                                detunes += change.detune().isPresent() ? 1 : 0;
                             }
                             case YMXS.Stop ignored -> stops++;
                         }
@@ -112,12 +118,14 @@ final class TextTest {
                 }
             }
         }
-        assertEquals(3336, rows, "the rows of the tunes under doc/tunes");
+        assertEquals(3400, rows, "the rows of the tunes under doc/tunes");
         assertEquals(STARTS, starts, "their starts");
         assertEquals(RETUNES, retunes, "their changes of the count");
         assertEquals(STOPS, stops, "their stops");
         assertEquals(REMAPS, remaps, "their changes of the mapping");
         assertEquals(RECUTS, recuts, "their changes of the cut");
+        assertEquals(NOTES, notes, "their changes of the note");
+        assertEquals(DETUNES, detunes, "their changes of the detune");
     }
 
     /** A tune with a start, a change and a stop, written and read back. */

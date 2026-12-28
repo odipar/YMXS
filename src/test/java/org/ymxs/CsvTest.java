@@ -120,11 +120,12 @@ final class CsvTest {
 
     @Test
     void theCsvFormReadsBackAsItStands() throws IOException {
-        Path at = Path.of("doc/tunes/circus.csv");
-        String csv = Files.readString(at);
-        assertEquals(csv, Csv.write(Csv.read(csv)), at + " does not write back as it reads");
-        assertEquals(Text.read(Files.readString(Path.of("doc/tunes/circus.json"))),
-                Csv.read(csv), "the two forms of one tune read into one structure");
+        for (String tune : List.of("circus", "vibrato")) {
+            String csv = Files.readString(Path.of("doc/tunes/" + tune + ".csv"));
+            assertEquals(csv, Csv.write(Csv.read(csv)), tune + " does not write back as it reads");
+            assertEquals(Text.read(Files.readString(Path.of("doc/tunes/" + tune + ".json"))),
+                    Csv.read(csv), "the two forms of " + tune + " read into one structure");
+        }
     }
 
     @Test

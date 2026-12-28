@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
@@ -28,7 +29,8 @@ import org.ymxs.YMXS.Tune;
  * {@link #tune} then makes a tune with only those that its rows select,
  * numbered from 1 in the order of first use. That order is by row, then
  * Timers A to D, then the source of a start, then the parts of a mapping in
- * the order of the registers. Copy from frame and the identity are always 0.
+ * the order of the registers, the level part and the shape part. Copy from
+ * frame and the identity are always 0.
  */
 final class Lists {
 
@@ -83,14 +85,15 @@ final class Lists {
         return out;
     }
 
-    /** A start of {@code source} on {@code target}, with the prescaler, the
-     *  count, the note, the detune and the resets of {@code rate}, and a cut
-     *  of the whole source. */
+    /** A start of {@code source} on {@code target}, with {@code mapping} for
+     *  the registers, a cut of the whole source, and every other field of
+     *  {@code rate}. */
     static Start start(Target target, Source source, Change rate, boolean deferred,
                        Map<Register, Integer> mapping) {
         return new Start(source(source), Optional.of(target), deferred, new Change(
                 rate.prescaler(), rate.count(), mapping, Optional.of(Tunes.whole(source)),
-                rate.note(), rate.detune(), rate.timerReset(), rate.placeReset()));
+                rate.note(), rate.detune(), rate.levelPart(), rate.shapePart(),
+                rate.timerReset(), rate.placeReset()));
     }
 
     /** A start of {@code source} on {@code target} that sets every field. */
@@ -148,11 +151,24 @@ final class Lists {
     private static Change change(Change change, List<Transformation> transformations) {
         Map<Register, Integer> mapping = new EnumMap<>(Register.class);
         for (Map.Entry<Register, Integer> one : Tunes.ordered(change.mapping()).entrySet()) {
-            mapping.put(one.getKey(), one.getValue() == Tunes.IDENTITY ? Tunes.IDENTITY
-                    : number(transformations, TRANSFORMATIONS.get(one.getValue() - 1)));
+            mapping.put(one.getKey(), part(one.getValue(), transformations));
         }
+        OptionalInt levelPart = part(change.levelPart(), transformations);
         return new Change(change.prescaler(), change.count(), mapping, change.cut(),
-                change.note(), change.detune(), change.timerReset(), change.placeReset());
+                change.note(), change.detune(), levelPart,
+                part(change.shapePart(), transformations), change.timerReset(),
+                change.placeReset());
+    }
+
+    private static OptionalInt part(OptionalInt part, List<Transformation> transformations) {
+        return part.isEmpty() ? part
+                : OptionalInt.of(part(part.getAsInt(), transformations));
+    }
+
+    /** The number in {@code transformations} for a part of a mapping. */
+    private static int part(int part, List<Transformation> transformations) {
+        return part == Tunes.IDENTITY ? part
+                : number(transformations, TRANSFORMATIONS.get(part - 1));
     }
 
     /** The number of {@code value} in {@code list}. A value that is not in

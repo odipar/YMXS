@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -18,20 +19,24 @@ import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Detune;
 import org.ymxs.YMXS.Operation;
+import org.ymxs.YMXS.PitchBuzzer;
 import org.ymxs.YMXS.PitchTone;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.Scale;
 import org.ymxs.YMXS.SetTone;
+import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Target;
 import org.ymxs.YMXS.Timer;
+import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
-/** Tests the scales, the pitch targets and their two fields (SPEC.md 3.10).
- *  The Go test {@code ymxs/pitch_test.go} has the same numbers. */
+/** Tests the scales, the pitch targets, their two fields and their two parts of
+ *  a mapping (SPEC.md 3.10). The Go test {@code ymxs/pitch_test.go} has the
+ *  same numbers. */
 final class PitchTest {
 
     /** Compares every entry of a few scales with the curve, and their sum
@@ -108,6 +113,59 @@ final class PitchTest {
         assertTrue(Tunes.pitches(tune));
         assertTrue(Tunes.pitches(plain(change)));
         assertFalse(Tunes.pitches(plain(row(Tunes.STOP))));
+    }
+
+    /** Follows the level part and the shape part of a timer through a start,
+     *  three changes and a stop, and leaves out the ones that it has already.
+     *  Both are the identity before a row sets them. */
+    @Test
+    void parts() {
+        Row start = row(new Start(1, Optional.of(new PitchBuzzer()), false,
+                new Change(Optional.of(Prescaler.BY_4), OptionalInt.of(100), Map.of(),
+                        Optional.empty(), OptionalInt.of(700), OptionalInt.of(1),
+                        OptionalInt.of(0), OptionalInt.of(2), false, true)));
+        List<Row> rows = List.of(start, row(parts(OptionalInt.of(1), OptionalInt.empty())),
+                row(parts(OptionalInt.of(1), OptionalInt.of(2))),
+                row(parts(OptionalInt.of(0), OptionalInt.empty())), row(Tunes.STOP));
+        Tune tune = new Tune("", "", "", 50,
+                List.of(new Source("buzzer", Tunes.repeating(List.of(List.of(0, 1)), 0))),
+                List.of(new Transformation("down", List.of(2, 1, 0)),
+                        new Transformation("other", List.of(8, 10))),
+                Tunes.repeating(rows, 0), "", "", Optional.empty(),
+                Optional.of(new Scale(15_654_912, 512)),
+                List.of(new Detune("up", List.of(0, 20, 40))));
+        List<Integer> levels = new ArrayList<>();
+        List<Integer> shapes = new ArrayList<>();
+        for (Map<Timer, Tunes.Kept> row : Tunes.kept(rows)) {
+            Tunes.Kept kept = Objects.requireNonNull(row.get(Timer.A));
+            levels.add(Tunes.level(tune, kept, List.of(0, 1)));
+            shapes.add(Tunes.shape(tune, kept, List.of(0, 1)));
+        }
+        assertEquals(List.of(0, 2, 2, 0, 0), levels, "through the parts 0, 1, 1, 0 and 0");
+        assertEquals(List.of(10, 10, 10, 10, 10), shapes, "through part 2");
+        assertEquals(1, Tunes.shape(tune, Tunes.Kept.NONE, List.of(0, 1)));
+        List<Row> lean = Tunes.rows(Tunes.lean(tune));
+        Change first = assertInstanceOf(Start.class,
+                lean.get(0).operations().get(Timer.A)).change();
+        assertEquals(OptionalInt.empty(), first.levelPart(), "the identity in both passes");
+        assertEquals(OptionalInt.of(2), first.shapePart());
+        assertEquals(parts(OptionalInt.of(1), OptionalInt.empty()),
+                lean.get(1).operations().get(Timer.A));
+        assertNull(lean.get(2).operations().get(Timer.A),
+                "row 2 sets two parts that the timer has already");
+        assertEquals(parts(OptionalInt.of(0), OptionalInt.empty()),
+                lean.get(3).operations().get(Timer.A));
+        assertTrue(Tunes.mapsPitches(tune));
+        assertTrue(Tunes.mapsPitches(plain(rows.get(3))) && Tunes.pitches(plain(rows.get(3))),
+                "a change of the level part to 0 is one");
+        Change note = new Change(Optional.empty(), OptionalInt.empty(), Map.of(),
+                Optional.empty(), OptionalInt.of(710), OptionalInt.empty(), false, false);
+        assertFalse(Tunes.mapsPitches(plain(row(note))));
+    }
+
+    private static Change parts(OptionalInt level, OptionalInt shape) {
+        return new Change(Optional.empty(), OptionalInt.empty(), Map.of(), Optional.empty(),
+                OptionalInt.empty(), OptionalInt.empty(), level, shape, false, false);
     }
 
     private static Tune plain(Row row) {

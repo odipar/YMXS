@@ -110,7 +110,9 @@ public interface YMXS {
      * <p>{@code mapping} has the number of a transformation for each
      * register, 0 for the identity. {@code note} is an entry of a scale and
      * {@code detune} the number of a detune of the tune, both for a pitch
-     * target (SPEC.md 3.10). The two resets are those of a start (3.4).
+     * target (SPEC.md 3.10). A mapping has two more parts for a pitch target:
+     * {@code levelPart} for the level of a row and {@code shapePart} for its
+     * shape (3.10.4). The two resets are those of a start (3.4).
      *
      * <p>To bend a note, change the count, or on a pitch target the note. To
      * start the source again at the same rate, set only {@code placeReset}.
@@ -118,10 +120,21 @@ public interface YMXS {
     record Change(Optional<Prescaler> prescaler, OptionalInt count,
                   Map<Register, Integer> mapping, Optional<Cut> cut,
                   OptionalInt note, OptionalInt detune,
+                  OptionalInt levelPart, OptionalInt shapePart,
                   boolean timerReset, boolean placeReset)
             implements Operation {
 
-        /** A change that leaves the note and the detune as they are. */
+        /** A change that leaves the level part and the shape part as they
+         *  are. */
+        public Change(Optional<Prescaler> prescaler, OptionalInt count,
+                      Map<Register, Integer> mapping, Optional<Cut> cut,
+                      OptionalInt note, OptionalInt detune,
+                      boolean timerReset, boolean placeReset) {
+            this(prescaler, count, mapping, cut, note, detune, OptionalInt.empty(),
+                    OptionalInt.empty(), timerReset, placeReset);
+        }
+
+        /** A change that also leaves the note and the detune as they are. */
         public Change(Optional<Prescaler> prescaler, OptionalInt count,
                       Map<Register, Integer> mapping, Optional<Cut> cut,
                       boolean timerReset, boolean placeReset) {
@@ -146,7 +159,7 @@ public interface YMXS {
      * The registers that a tick writes, one, two or three. The source has one
      * value for each, and each value goes through the mapping of its register
      * (SPEC.md 3.1.1). A pitch target reads a level in place of a period, and
-     * uses no mapping (3.10).
+     * its mapping is the level part and the shape part (3.10.4).
      */
     sealed interface Target permits SetRegister, SetTone, SetNoise,
             SetEnvelope, SetVoice, SetBuzzer, PitchTone, PitchBuzzer { }
@@ -182,14 +195,14 @@ public interface YMXS {
     record SetBuzzer() implements Target { }
 
     /** The tone period of a voice, which a tick reads in the tone scale. A
-     *  row of the source has a level, 0 to 15. The entry of the scale is the
-     *  note of the timer plus the entry of its detune for that level
-     *  (SPEC.md 3.10). */
+     *  row of the source has a level, 0 to 15, which goes through the level
+     *  part. The entry of the scale is the note of the timer plus the entry
+     *  of its detune for that level (SPEC.md 3.10). */
     record PitchTone(Voice voice) implements Target { }
 
     /** The envelope period, which a tick reads in the buzzer scale, and the
-     *  envelope shape. A row of the source has a level and the shape
-     *  (SPEC.md 3.10). */
+     *  envelope shape. A row of the source has a level and the shape, which
+     *  goes through the shape part (SPEC.md 3.10). */
     record PitchBuzzer() implements Target { }
 
     /**
@@ -204,7 +217,8 @@ public interface YMXS {
      * A lookup table for source values: value k is written as
      * {@code entries.get(k)}. It has 1 to 256 entries of 0 to 255. With one a
      * tune can play a sample at another volume without a second copy of it
-     * (SPEC.md 3.6).
+     * (SPEC.md 3.6). On a pitch target it maps a level to another level, or a
+     * shape to another shape (3.10.4).
      */
     record Transformation(String name, List<Integer> entries) { }
 

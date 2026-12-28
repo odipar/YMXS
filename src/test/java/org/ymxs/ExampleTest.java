@@ -207,7 +207,7 @@ final class ExampleTest {
                 + narrow.indexOf(0) + " is the note itself, because both detunes have 0 for it,"
                 + " and `wide` has twice the distances of `narrow`. The tone scale has "
                 + scale.octave() + " entries in an octave, so note " + notes.getLast()
-                + " is an octave above note " + notes.getFirst() + " (SPEC.md 3.10).",
+                + " is an octave above note " + notes.getFirst() + " (SPEC.md 3.10.2).",
                 section.substring(section.indexOf("`sine`"), section.indexOf("\n\n|"))
                         .replace('\n', ' '), "the text of json.md 10.4");
     }

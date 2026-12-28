@@ -223,15 +223,17 @@ func TargetRegisters(target Target) []Register {
 		return []Register{R11, R12}
 	case SetVoice:
 		return []Register{Fine(t.Voice), Coarse(t.Voice), Volume(t.Voice)}
-	case SetBuzzer:
+	case SetBuzzer, PitchBuzzer:
 		return []Register{R11, R12, R13}
+	case PitchTone:
+		return []Register{Fine(t.Voice), Coarse(t.Voice)}
 	}
 	panic(fmt.Sprintf("no target %T", target))
 }
 
 // LastTarget is the highest target number of this version. The numbers up to
 // 127 are free for later versions (SPEC.md 3.1.2).
-const LastTarget = 30
+const LastTarget = 34
 
 // TargetAt returns the target with this number, or an error where this
 // version has no such target.
@@ -258,6 +260,10 @@ func TargetAt(number int) (Target, error) {
 		return SetTone{Voice: Voice(number - 25), Sync: true}, nil
 	case 28, 29, 30:
 		return SetVoice{Voice: Voice(number - 28), Sync: true}, nil
+	case 31, 32, 33:
+		return PitchTone{Voice: Voice(number - 31)}, nil
+	case 34:
+		return PitchBuzzer{}, nil
 	}
 	return nil, fmt.Errorf("no target %d: a tune reaches 0 to %d", number, LastTarget)
 }
@@ -283,12 +289,16 @@ func TargetNumber(target Target) int {
 		return 21
 	case SetNoise:
 		return 22 + int(t.Voice)
+	case PitchTone:
+		return 31 + int(t.Voice)
+	case PitchBuzzer:
+		return 34
 	}
 	panic(fmt.Sprintf("no target %T", target))
 }
 
-// TargetName returns the name of a target, as in setR0, setToneA or, for a
-// target with Sync set, syncToneA.
+// TargetName returns the name of a target, as in setR0, setToneA, pitchToneA
+// or, for a target with Sync set, syncToneA.
 func TargetName(target Target) string {
 	switch t := target.(type) {
 	case SetRegister:
@@ -309,18 +319,38 @@ func TargetName(target Target) string {
 		return "setBuzzer"
 	case SetNoise:
 		return "setNoise" + t.Voice.String()
+	case PitchTone:
+		return "pitchTone" + t.Voice.String()
+	case PitchBuzzer:
+		return "pitchBuzzer"
 	}
 	panic(fmt.Sprintf("no target %T", target))
 }
 
-// TargetColumns returns the number of values in a source row for this target.
+// TargetColumns returns the number of values in a source row for this target:
+// one for each register, or for a pitch target the level and, with
+// PitchBuzzer, the shape (SPEC.md 1.8).
 func TargetColumns(target Target) int {
+	switch target.(type) {
+	case PitchTone:
+		return 1
+	case PitchBuzzer:
+		return 2
+	}
 	return len(TargetRegisters(target))
 }
 
-// TargetMosts returns the largest value each register of the target accepts,
-// in order. A source can have larger values where a transformation maps them.
+// TargetMosts returns the largest value of each column of a source for this
+// target, in order. For a pitch target that is the highest level and the
+// highest shape. For any other it is the largest value of the register, and a
+// source can have larger values where a transformation maps them.
 func TargetMosts(target Target) []int {
+	switch target.(type) {
+	case PitchTone:
+		return []int{MostLevels - 1}
+	case PitchBuzzer:
+		return []int{MostLevels - 1, Most(R13)}
+	}
 	var out []int
 	for _, register := range TargetRegisters(target) {
 		out = append(out, Most(register))
@@ -334,6 +364,86 @@ func TargetEqual(a, b Target) bool {
 		return a == b
 	}
 	return a == b
+}
+
+// ------------------------------------------------------ a pitch target
+
+// LastNote is the highest note, which is the last entry of a scale, and
+// MostLevels the most entries of a detune, one for each level (SPEC.md 3.10).
+const (
+	LastNote   = 16383
+	MostLevels = 16
+)
+
+// IsPitch reports whether a tick on this target reads its period in a scale
+// (SPEC.md 3.10).
+func IsPitch(target Target) bool {
+	switch target.(type) {
+	case PitchTone, PitchBuzzer:
+		return true
+	}
+	return false
+}
+
+// ScaleOf returns the scale of the tune for a pitch target, or nil where the
+// tune does not have it. It is nil for every other target.
+func ScaleOf(tune Tune, target Target) *Scale {
+	switch target.(type) {
+	case PitchTone:
+		return tune.ToneScale
+	case PitchBuzzer:
+		return tune.BuzzerScale
+	}
+	return nil
+}
+
+// Pitches reports whether the tune has a scale, a detune, a start on a pitch
+// target, or a note or detune that a row sets. A file of such a tune has
+// version 16 (json.md 2.1, csv.md 3.1).
+func Pitches(tune Tune) bool {
+	if tune.ToneScale != nil || tune.BuzzerScale != nil || len(tune.Detunes) != 0 {
+		return true
+	}
+	for _, row := range tune.Table.Rows {
+		for _, one := range row.Operations {
+			change, _ := one.(Change)
+			if start, ok := one.(Start); ok {
+				change = start.Change
+				if IsPitch(start.Target) {
+					return true
+				}
+			}
+			if change.Note != nil || change.Detune != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ratio is 2 to the power 23, times 1 - 2^(-1/128), rounded: the part of a
+// period between two of the 128 points of an octave.
+const ratio = 45303
+
+// Periods returns the periods of entries 0 to entries - 1 of a scale, with the
+// calculation of SPEC.md 3.10.2. Every program that follows it has the same
+// whole numbers.
+func Periods(scale Scale, entries int) []int {
+	out := make([]int, entries)
+	line := scale.Octave / 128   // the entries of one straight line
+	point := int64(scale.Period) // where that line begins
+	for from := 0; from < min(scale.Octave, entries); from += line {
+		step := ((point>>16)*ratio + (point&0xFFFF)*ratio>>16) / int64(scale.Octave)
+		for at := from; at < min(from+line, entries); at++ {
+			value := point - int64(at-from)*step
+			for entry := at; entry < entries; entry += scale.Octave {
+				out[entry] = int((value + 0x8000) >> 16)
+				value >>= 1
+			}
+		}
+		point -= int64(line) * step
+	}
+	return out
 }
 
 // ------------------------------------------------------------ a source
@@ -463,9 +573,9 @@ func MappingOf(effect Operation) []RegisterValue {
 }
 
 // Kept is the values that a timer keeps between operations: a target, a
-// prescaler, a count and the part for each register (SPEC.md 1.7). A nil
-// field has no value yet, and a register that is not in Parts has the
-// identity.
+// prescaler, a count, the part for each register, a note and a detune (SPEC.md
+// 1.7). A nil field has no value yet, and a register that is not in Parts has
+// the identity.
 //
 // A start or a change sets the ones it has in its frame, also where the start
 // is deferred or the timer is idle. A stop and the repeat of the tune leave
@@ -475,6 +585,8 @@ type Kept struct {
 	Prescaler *Prescaler
 	Count     *int
 	Parts     map[Register]int
+	Note      *int
+	Detune    *int
 }
 
 // KeptNone is the values of a timer before the first frame: the identity for
@@ -519,6 +631,12 @@ func (k Kept) After(operation Operation) Kept {
 	}
 	if change.Count != nil {
 		k.Count = change.Count
+	}
+	if change.Note != nil {
+		k.Note = change.Note
+	}
+	if change.Detune != nil {
+		k.Detune = change.Detune
 	}
 	if len(change.Mapping) != 0 {
 		parts := make(map[Register]int, len(k.Parts)+len(change.Mapping))
@@ -588,9 +706,9 @@ func Bend(prescaler Prescaler, count int) Change {
 }
 
 // Lean returns the same tune with fewer fields. An operation leaves out a
-// target, prescaler, count or part that its timer keeps already, and a start
-// leaves out a cut of the whole source (SPEC.md 1.7, 3.7.1). A change with no
-// field and no reset left is dropped.
+// target, prescaler, count, part, note or detune that its timer keeps already,
+// and a start leaves out a cut of the whole source (SPEC.md 1.7, 3.7.1). A
+// change with no field and no reset left is dropped.
 //
 // From the repeat row on, the value must be the same both on the first pass
 // and in the loop, where the timer has the values of the last row. A change
@@ -693,7 +811,8 @@ func leanOperation(tune Tune, operation Operation, once, twice Kept,
 	case Change:
 		change := leanChange(o, once, twice, atRepeat)
 		if change.Prescaler == nil && change.Count == nil && len(change.Mapping) == 0 &&
-			change.Cut == nil && !change.TimerReset && !change.PlaceReset {
+			change.Cut == nil && change.Note == nil && change.Detune == nil &&
+			!change.TimerReset && !change.PlaceReset {
 			return nil, false
 		}
 		return change, true
@@ -709,9 +828,14 @@ func leanChange(change Change, once, twice Kept, atRepeat bool) Change {
 		*change.Prescaler == *twice.Prescaler {
 		change.Prescaler = nil
 	}
-	if !atRepeat && change.Count != nil && once.Count != nil && twice.Count != nil &&
-		*change.Count == *once.Count && *change.Count == *twice.Count {
+	if !atRepeat && keeps(change.Count, once.Count, twice.Count) {
 		change.Count = nil
+	}
+	if keeps(change.Note, once.Note, twice.Note) {
+		change.Note = nil
+	}
+	if keeps(change.Detune, once.Detune, twice.Detune) {
+		change.Detune = nil
 	}
 	if len(change.Mapping) != 0 {
 		mapping := map[Register]int{}
@@ -723,6 +847,11 @@ func leanChange(change Change, once, twice Kept, atRepeat bool) Change {
 		change.Mapping = mapping
 	}
 	return change
+}
+
+// keeps reports whether the timer has this value in both passes already.
+func keeps(value, once, twice *int) bool {
+	return value != nil && once != nil && twice != nil && *value == *once && *value == *twice
 }
 
 // ---------------------------------------------------------- a mapping

@@ -341,8 +341,8 @@ func TestATextThatIsNotThisFormIsRefused(t *testing.T) {
 	}
 	for said, want := range map[string]string{
 		`{"format":"ymxr","version":15,"tunes":[]}`: "a tree of ymxr, and this reads ymxs",
-		`{"format":"ymxs","version":16,"tunes":[]}`: "version 16, and this " +
-			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15",
+		`{"format":"ymxs","version":17,"tunes":[]}`: "version 17, and this " +
+			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16",
 	} {
 		if _, err := text.Read(said); err == nil || err.Error() != want {
 			t.Errorf("%s reports %v, and json.md 8.1 has %q", said, err, want)
@@ -1011,7 +1011,7 @@ func TestEachErrorOfARowOfVersion13IsItsLine(t *testing.T) {
 			" last, and a cut is the two together"},
 		{with(`"stop"`, `"last":[1,-1,-1],"stop"`), "row 0 sets last on Timer A without" +
 			" first, and a cut is the two together"},
-		{with("[8,-1,-1]", "[31,-1,-1]"), "no target 31: a tune reaches 0 to 30"},
+		{with("[8,-1,-1]", "[31,-1,-1]"), "target 31, and version 13 reaches 0 to 30"},
 		{with("[8,-1,-1]", "[28,-1,-1]"), "tune 1: row 0: Timer A: a source of 1 values a" +
 			" row on syncVoiceA, which reads 3"},
 		{with("[50,-1,-1]", "[50,3,-1]"),
@@ -1427,7 +1427,7 @@ func TestASyncCrossesTheForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	same := strings.Replace(string(said), `"version": 10,`,
-		fmt.Sprintf(`"version": %d,`, text.Version), 1)
+		fmt.Sprintf(`"version": %d,`, text.OneColumn), 1)
 	if written := text.Write(read); squeezed(expanded(before(written, "timerA"))) !=
 		squeezed(before(same, "timerA")) || !strings.Contains(written,
 		"\"source\": [-1,0,-6],\n        \"target\": [-1,25,-6],") {
@@ -1473,7 +1473,7 @@ func TestASyncLengthCrossesTheForm(t *testing.T) {
 		t.Fatalf("the kit's tune has no %s", twelve)
 	}
 	same := strings.Replace(strings.Replace(string(said), `"version": 12,`,
-		fmt.Sprintf(`"version": %d,`, text.Version), 1), twelve, thirteen, 1)
+		fmt.Sprintf(`"version": %d,`, text.OneColumn), 1), twelve, thirteen, 1)
 	written := text.Write(read)
 	if squeezed(expanded(before(written, "timerA"))) != squeezed(before(same, "timerA")) {
 		t.Errorf("the kit's tune of sync lengths writes back as\n%s", written)
@@ -1799,6 +1799,8 @@ func TestAClaimColumnOfAnotherVersionIsAnError(t *testing.T) {
 			"timerA claim, and version 15 has claimRestore"},
 		{with(t, fifteen, `"claimRestore":[1,-1,2]`, both),
 			"timerA restore, and version 15 has claimRestore"},
+		{with(t, fourteen, `"version":14`, `"version":16`),
+			"timerA claim, and version 16 has claimRestore"},
 		{with(t, fourteen, `"claim":[1,-1,-1]`, `"claim":[2,-1,-1]`),
 			"timerA claim at row 0 is 2, and claim is 1 or -1"},
 		{with(t, fourteen, `"restore":[-1,1,-1]`, `"restore":[-1,0,-1]`),

@@ -8,9 +8,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.ymxs.YMXS.Change;
+import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Tune;
+import org.ymxs.YMXS.Voice;
 
 /**
  * Compares the record of {@code doc/tunes/example.json}, as {@link Record}
@@ -252,4 +258,86 @@ final class RecordTest {
                 + "{\"stop\":{}}}}", lines.get(3));
     }
 
+    /**
+     * The header has the scales and the detunes after the transformations. A
+     * start on a pitch target has the note and the detune that its timer keeps
+     * after the row, and a mapping of 0 also where the timer keeps a part for
+     * a register of the target. A change has the note and the detune that it
+     * sets, after its mapping and before its cut. The start in row 1 has the
+     * note of row 3 after the wrap (SPEC.md 7.3, 7.4).
+     */
+    @Test
+    void aStartOnAPitchTargetRecordsItsNoteAndItsDetune() {
+        Change note = pitch(OptionalInt.of(900), OptionalInt.empty());
+        Tune tune = new Tune("", "", "", 50, List.of(Tunes.repeating("levels", List.of(0, 1), 0),
+                new YMXS.Source("shapes", Tunes.repeating(List.of(List.of(1, 8)), 0))),
+                List.of(new YMXS.Transformation("none", List.of(0))),
+                Tunes.repeating(List.of(
+                        on(new Change(Optional.of(YMXS.Prescaler.BY_4), OptionalInt.of(100),
+                                Map.of(Register.R0, 1), Optional.of(new YMXS.Cut(0, 0)),
+                                OptionalInt.of(700), OptionalInt.of(2), false, false)),
+                        on(start(1, new YMXS.PitchTone(Voice.A), pitch(OptionalInt.empty(),
+                                OptionalInt.empty()))),
+                        on(start(2, new YMXS.PitchBuzzer(), pitch(OptionalInt.of(0),
+                                OptionalInt.of(1)))),
+                        on(note), on(pitch(OptionalInt.empty(), OptionalInt.of(2))),
+                        on(start(1, Tunes.setting(Register.R1), pitch(OptionalInt.empty(),
+                                OptionalInt.empty())))), 1), "", "",
+                Optional.of(new YMXS.Scale(250_478_592, 512)),
+                Optional.of(new YMXS.Scale(15_654_912, 1_024)),
+                List.of(new YMXS.Detune("flat", List.of(0, 0)),
+                        new YMXS.Detune("down", List.of(12, -3))));
+        assertEquals(List.of(), Check.of(tune));
+        String begins = "\",\"source\":1,\"prescaler\":4,\"count\":100,\"timerReset\":true,"
+                + "\"placeReset\":true,\"deferred\":false,\"mapping\":0,";
+        assertEquals(List.of(
+                "{\"rate\":50,\"timers\":[\"A\"],\"sources\":[{\"rows\":[0,1],\"repeat\":0},"
+                        + "{\"rows\":[1,8],\"repeat\":0}],\"transformations\":[[0]],"
+                        + "\"toneScale\":{\"period\":250478592,\"octave\":512},"
+                        + "\"buzzerScale\":{\"period\":15654912,\"octave\":1024},"
+                        + "\"detunes\":[[0,0],[12,-3]]}",
+                "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"change\":{\"prescaler\":4,"
+                        + "\"count\":100,\"timerReset\":false,\"placeReset\":false,"
+                        + "\"mapping\":{\"0\":1},\"note\":700,\"detune\":2,\"first\":0,"
+                        + "\"last\":0}}}}",
+                "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"start\":{\"target\":\"pitchToneA"
+                        + begins + "\"note\":700,\"detune\":2,\"first\":0,\"last\":1}}}}",
+                "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"start\":{\"target\":\"pitchBuzzer"
+                        + begins.replace("\"source\":1", "\"source\":2")
+                        + "\"note\":0,\"detune\":1,\"first\":0,\"last\":0}}}}",
+                "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"change\":{\"timerReset\":false,"
+                        + "\"placeReset\":false,\"note\":900}}}}",
+                "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"change\":{\"timerReset\":false,"
+                        + "\"placeReset\":false,\"detune\":2}}}}",
+                "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"start\":{\"target\":\"setR1"
+                        + begins + "\"first\":0,\"last\":1}}}}",
+                "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"start\":{\"target\":\"pitchToneA"
+                        + begins + "\"note\":900,\"detune\":2,\"first\":0,\"last\":1}}}}"),
+                Record.record(tune, 8));
+        Tune tone = new Tune("", "", "", 50, tune.sources(), List.of(),
+                Tunes.once(List.of(Tunes.EMPTY)), "", "", tune.toneScale(), Optional.empty(),
+                List.of());
+        assertEquals("{\"rate\":50,\"timers\":[],\"sources\":[{\"rows\":[0,1],\"repeat\":0},"
+                + "{\"rows\":[1,8],\"repeat\":0}],\"transformations\":[],\"toneScale\":"
+                + "{\"period\":250478592,\"octave\":512}}", Record.record(tone).get(0),
+                "a tune with one scale alone");
+    }
+
+    private static Change pitch(OptionalInt note, OptionalInt detune) {
+        return new Change(Optional.empty(), OptionalInt.empty(), Map.of(), Optional.empty(),
+                note, detune, false, false);
+    }
+
+    /** A start with both resets, and with the note and the detune of
+     *  {@code change}. */
+    private static YMXS.Start start(int source, YMXS.Target target, Change change) {
+        return new YMXS.Start(source, Optional.of(target), false, new Change(Optional.empty(),
+                OptionalInt.empty(), Map.of(), Optional.empty(), change.note(), change.detune(),
+                true, true));
+    }
+
+    private static YMXS.Row on(YMXS.Operation operation) {
+        return new YMXS.Row(Map.of(), Map.of(YMXS.Timer.A, operation), Set.of(), Map.of(),
+                Set.of(), Set.of());
+    }
 }

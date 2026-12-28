@@ -15,11 +15,13 @@ This document defines the structure of a tune and its playback.
 [JSON](json.md) and [CSV](csv.md) are two files for that structure, and a
 player can define a binary one. A reader looks at the version of a file
 first, and reports an error for a version outside the **Read** range
-(json.md 2.4). The tools write the **Write** version in both forms.
+(json.md 2.4). The tools write one of the **Write** versions in both
+forms: 16 for a multi with a scale, a detune, a note or a pitch target
+(3.10, json.md 2.1), and 15 for every other one.
 
 | Structure | Write | Read |
 |---|---|---|
-| YMXS | 15 | 3 to 15 |
+| YMXS | 15 or 16 | 3 to 16 |
 
 **Conventions.** A clause is cited by its number (4.3 or 3.2.1), and a
 rule of section 6 as rule 1, or rule 1(a) for one of its conditions. Text
@@ -30,7 +32,7 @@ remainder.
 | Placeholder in a report | Meaning |
 |---|---|
 | `Rn` | Register |
-| `setRn`, `setRm` | Target names from 3.1.2, including `setToneA` |
+| `setRn`, `setRm` | Target names from 3.1.2, including `setToneA` and `pitchToneA` |
 | `NAME` | Text |
 | Letter after `Timer` or `voice` | Timer or voice identifier |
 | Other capital letters and `i` | Decimal numbers defined beside the report |
@@ -65,8 +67,9 @@ ticks per second (3.3.1).
 | *Warning* | A breach of a rule of section 6 (6.5) |
 
 Other terms are defined where they are used: *copy from frame* and *frame
-value* in 3.8, *sync*, *step* and *sync length* in 3.9, *running*, *idle*
-and *run out* in 6.2, and a *run* in 6.3.
+value* in 3.8, *sync*, *step* and *sync length* in 3.9, *pitch target*,
+*level*, *scale*, *note* and *detune* in 3.10, *running*, *idle* and
+*run out* in 6.2, and a *run* in 6.3.
 
 ---
 
@@ -104,7 +107,16 @@ public interface YMXS {
 
     record Tune(String title, String composer, String writer, int rate,
                 List<Source> sources, List<Transformation> transformations,
-                Table<Row> table, String author, String comments) {
+                Table<Row> table, String author, String comments,
+                Optional<Scale> toneScale, Optional<Scale> buzzerScale,
+                List<Detune> detunes) {
+
+        public Tune(String title, String composer, String writer, int rate,
+                    List<Source> sources, List<Transformation> transformations,
+                    Table<Row> table, String author, String comments) {
+            this(title, composer, writer, rate, sources, transformations, table,
+                    author, comments, Optional.empty(), Optional.empty(), List.of());
+        }
 
         public Tune(String title, String composer, String writer, int rate,
                     List<Source> sources, List<Transformation> transformations,
@@ -127,15 +139,24 @@ public interface YMXS {
 
     record Change(Optional<Prescaler> prescaler, OptionalInt count,
                   Map<Register, Integer> mapping, Optional<Cut> cut,
+                  OptionalInt note, OptionalInt detune,
                   boolean timerReset, boolean placeReset)
-            implements Operation { }
+            implements Operation {
+
+        public Change(Optional<Prescaler> prescaler, OptionalInt count,
+                      Map<Register, Integer> mapping, Optional<Cut> cut,
+                      boolean timerReset, boolean placeReset) {
+            this(prescaler, count, mapping, cut, OptionalInt.empty(),
+                    OptionalInt.empty(), timerReset, placeReset);
+        }
+    }
 
     record Stop() implements Operation { }
 
     record Cut(int first, int last) { }
 
     sealed interface Target permits SetRegister, SetTone, SetNoise,
-            SetEnvelope, SetVoice, SetBuzzer { }
+            SetEnvelope, SetVoice, SetBuzzer, PitchTone, PitchBuzzer { }
 
     record SetRegister(Register register) implements Target { }
 
@@ -149,9 +170,17 @@ public interface YMXS {
 
     record SetBuzzer() implements Target { }
 
+    record PitchTone(Voice voice) implements Target { }
+
+    record PitchBuzzer() implements Target { }
+
     record Source(String name, Table<List<Integer>> table) { }
 
     record Transformation(String name, List<Integer> entries) { }
+
+    record Scale(int period, int octave) { }
+
+    record Detune(String name, List<Integer> entries) { }
 
     enum Register {
         R0, R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13
@@ -180,7 +209,10 @@ its number, from 1. An error in one tune is an error of the whole multi
   (U+000A). They may be empty too.
 - The rate is the number of host calls per second, from 1 to
   2,147,483,647.
-- The sources and transformations are numbered lists (1.9).
+- The sources, transformations and detunes are numbered lists (1.9).
+- The tone scale and the buzzer scale have the periods for the pitch
+  targets (3.10.2). Each is optional: a start on a pitch target needs the
+  one of its target (1.11).
 - The table has one row for each frame.
 
 **1.4 A table** has R rows, at least 1, numbered from 0. The player reads
@@ -214,7 +246,8 @@ across the wrap. A frame sync and a start on this row use the new length
 of a target, one row at each tick of a timer. Each of the four timers runs
 at most one effect. The prescaler and the count of the timer set the rate
 (3.3), a mapping changes the values on their way (3.6), and a cut selects
-the rows that play (3.7).
+the rows that play (3.7). On a pitch target a row has a level, and the
+note and the detune of the timer select a period for it (3.10).
 
 | `Operation` (1.1) | Action (4.3) |
 |---|---|
@@ -224,15 +257,15 @@ the rows that play (3.7).
 
 A `Start` has a source, an optional `target`, a `deferred` flag and a
 `change`. The `change` of a `Start`, and a `Change` by itself, have an
-optional `prescaler`, `count` and `cut`, the `mapping` parts to set, and
-two reset flags (3.4).
+optional `prescaler`, `count`, `cut`, `note` and `detune`, the `mapping`
+parts to set, and two reset flags (3.4).
 
 A later operation can leave out a field that stays the same, because the
 timer keeps these values, apart from the running effect.
 
 | Field | Initial value |
 |---|---|
-| Target, prescaler, count | Unset |
+| Target, prescaler, count, note, detune | Unset |
 | Mapping part per register | Identity (0) |
 
 A `Start` or `Change` replaces the values it sets, at its frame, also on
@@ -241,26 +274,28 @@ through a `Stop` and across the wrap. The values *after row N* include the
 updates of row N, and a start on that row uses them. The cut is the
 exception: a start that leaves it out plays the whole source (3.7.1).
 
-**1.8 Targets, sources and mappings.** A target is one to three registers,
-and the number of registers is its width. Each row of a source has a value
-for each of them, so the two widths are equal (3.1, 3.2). The mapping has
-a part for each register, and value i goes through the part of register i
-(3.6).
+**1.8 Targets, sources and mappings.** A target is one to three registers.
+Its width is the number of values it reads from a source row: one for each
+register, except on a pitch target (3.10.1). The width of a source is the
+number of values in each of its rows, and the two widths are equal (3.1,
+3.2). The mapping has a part for each register, and value i goes through
+the part of register i (3.6). A pitch target does not use it (3.10.4).
 
 | Width | Target |
 |---|---|
-| 1 | `SetRegister` |
-| 2 | `SetTone`, `SetNoise`, `SetEnvelope` |
+| 1 | `SetRegister`, `PitchTone` |
+| 2 | `SetTone`, `SetNoise`, `SetEnvelope`, `PitchBuzzer` |
 | 3 | `SetVoice`, `SetBuzzer` |
 
 With `sync` set, `SetTone` and `SetVoice` restart the square wave of the
 voice as they write its period (3.9).
 
-**1.9 Sources and transformations** are each numbered from 1, in list
-order. Unused entries and equal entries count too. A `Start` selects a
-source by its number, and a part of a mapping selects a transformation.
-Two numbers have a fixed meaning: source 0 copies the values of the frame
-(3.8), and part 0 is the identity, which leaves a value as it is.
+**1.9 Sources, transformations and detunes** are each numbered from 1, in
+list order. Unused entries and equal entries count too. A `Start` selects
+a source by its number, a part of a mapping selects a transformation, and
+the field `detune` selects a detune. Two numbers have a fixed meaning:
+source 0 copies the values of the frame (3.8), and part 0 is the identity,
+which leaves a value as it is.
 
 **1.10 Timers.** The first owner of a timer depends on the operations the
 tune has on it.
@@ -286,8 +321,9 @@ check reports the line of every condition that applies, in the order of
 - H is frames per second, T ticks per second and C a timer count.
 - R counts rows. N is a tune row, J a source row and X a repeat row.
   F and L are the first and last rows of a cut.
-- S counts sources and G transformations. Q is a source number and P a
-  transformation number. E counts entries and K is a key.
+- S counts sources, G transformations and B detunes. Q is a source number,
+  P a transformation number and A a detune number. E counts entries.
+- K is a key or a level, and I a note or another entry of a scale.
 - W and Y are source row widths. U is the target width. Index i, from 0,
   identifies a value in a row and its corresponding target register.
 - V is a value, M the register maximum (2.1) and D a sync length.
@@ -299,15 +335,26 @@ check reports the line of every condition that applies, in the order of
 | Empty tune table | `the tune has no rows: a clock reads one` |
 | Tune table of R > 1,048,576 rows | `the tune has R rows, and a tune has 1 to 1048576` |
 | Tune repeat row X outside 0 to R - 1 | `the tune has R rows and repeats to row X` |
+| Tone scale, `period` V outside 1 to 268,402,687 (3.10.2) | `a period of V for entry 0: a tone scale has 1 to 268402687, which is 65536 times the period` |
+| Buzzer scale, `period` V < 1 | `a period of V for entry 0: a buzzer scale has 1 to 2147483647, which is 65536 times the period` |
+| Either scale, `octave` E not in 3.10.2 | `an octave of E entries: it has 128, 256, 512, 1024, 2048, 4096, 8192 or 16384` |
 | Transformation length E outside 1 to 256 | `the transformation has E entries, and a transformation has 1 to 256` |
 | Transformation entry K has V outside 0 to 255 | `entry K is V, and an entry is 0 to 255` |
+| Detune length E outside 1 to 16 (3.10.3) | `the detune has E entries, and a detune has 1 to 16` |
 | Register value V outside 0 to M | `Rn is 0 to M, and this row sets it to V` |
 | `Start` missing kept prescaler (1.7) | `a start of no prescaler, and this timer keeps none` |
 | `Start` missing kept count | `a start of no count, and this timer keeps none` |
-| `Change` without prescaler, count, mapping, cut or either reset | `a change of no field and no reset: a change sets one at least` |
+| `Start` on a pitch target (3.10.1) missing kept note | `a start of no note, and this timer keeps none` |
+| `Start` on a pitch target missing kept detune | `a start of no detune, and this timer keeps none` |
+| `Start` on `pitchToneA`, `pitchToneB` or `pitchToneC`, tone scale absent | `a start on setRn, and the tune has no tone scale` |
+| `Start` on `pitchBuzzer`, buzzer scale absent | `a start on setRn, and the tune has no buzzer scale` |
+| `Start` of source 0 on a pitch target | `copy from frame on setRn, which reads levels and not the values of a frame` |
+| `Change` without prescaler, count, mapping, cut, note, detune or either reset | `a change of no field and no reset: a change sets one at least` |
 | `Start` source Q outside 0 to S (1.9) | `a start of source Q, and the tune has S` |
 | `Start` missing kept target (1.7) | `a start of no target, and this timer keeps none` |
 | `Start` or `Change` count C outside 0 to 255 | `a count of C: a timer's data register is a byte, 0 to 255, and 0 counts 256` |
+| `Start` or `Change` note I outside 0 to 16,383 (3.10.3) | `a note of I: a note is an entry of a scale, 0 to 16383` |
+| `Start` or `Change` detune A outside 1 to B (1.9) | `a detune of A, and the tune has B` |
 | T > 125,000 on `Start` or `Change` supplying prescaler or count, kept count 0 to 255 (3.3.4) | `a rate of T ticks a second: a 68000 at 8 MHz enters an interrupt and leaves it in 64 cycles, so 125000 a second is every cycle it has` |
 | `Start` with empty source | `the source has no rows: a clock reads one` |
 | `Start` source repeat X outside 0 to R - 1 | `the source has R rows and repeats to row X` |
@@ -319,6 +366,10 @@ check reports the line of every condition that applies, in the order of
 | `Start` part i, row J key V > K (3.6.5) | `a source on setRn whose row J is V, and a key is 0 to K` |
 | `Start` or `Change` part i selects P outside 0 to G (1.9) | `a mapping through transformation P, and the tune has G` |
 | `Start` part i, row J maps to V > M | `value i of row J maps to V on setRn, and the target is 0 to M` |
+| `Start` on a pitch target, row J level V > 15 | `a source on setRn whose row J is V, and a level is 0 to 15` |
+| `Start` on `pitchBuzzer`, row J shape V > 15 | `a source on setRn whose row J is V, and the target is 0 to 15` |
+| `Start` on a pitch target, row J level V > last level K of its detune (3.10.3) | `a source on setRn whose row J is V, and the detune has levels 0 to K` |
+| `Start` on a pitch target, level K at entry I outside 0 to 16,383 | `level K of the source is entry I of the scale, and a scale has entries 0 to 16383` |
 | Copy from frame on setRm (3.8.4). Row N sets Rn to V > last key K of part i | `row N sets Rn to V, which copy from frame on setRm reads, and a key is 0 to K` |
 | Copy from frame on setRm. Row N sets Rn to K mapping through part i to V > M | `row N sets Rn to K, which maps to V on setRm, and the target is 0 to M` |
 | `Start` on nonempty source, F outside 0 to R - 1 | `the source has R rows and the cut begins at row F` |
@@ -326,6 +377,8 @@ check reports the line of every condition that applies, in the order of
 | `Start` on nonempty source, L < F | `a cut of rows F to L: a cut ends at or after the row it begins at` |
 | Mapping `Change` part i, source row J key V > K | `a source on setRn whose row J is V, and a key is 0 to K` |
 | Mapping `Change` part i, source row J maps to V > M | `value i of row J maps to V on setRn, and the target is 0 to M` |
+| Detune `Change`, source row J level V > last level K (3.10.7) | `a source on setRn whose row J is V, and the detune has levels 0 to K` |
+| Note or detune `Change`, level K at entry I outside 0 to 16,383 | `level K of the source is entry I of the scale, and a scale has entries 0 to 16383` |
 | Cut `Change` with F < 0 | `a cut of rows F to L: a cut begins at row 0 or after it` |
 | Cut `Change` with L < F | `a cut of rows F to L: a cut ends at or after the row it begins at` |
 | Cut `Change` on nonempty source, F outside 0 to R - 1 | `the source has R rows and the cut begins at row F` |
@@ -353,12 +406,14 @@ can then also have the value kept before the deferred start or, once a
 `Change` has set the field, that of the deferred start. The rate is the
 highest one of these values.
 
-- A start is checked with its source, its cut, and the target and parts
-  kept after its row.
+- A start is checked with its source, its cut, and the target, parts, note
+  and detune kept after its row.
 - A change of the mapping or the cut is checked against every start on its
   timer, earlier or later. For a mapping, only the changed parts are
   replaced (3.6.5). A cut is checked against each source (3.7.1), and one
   below row 0 is an error on any timer.
+- A change of the note or the detune is checked against the effects that
+  its timer can run at its row (3.10.7).
 - Copy from frame is checked as a source of one row, with the values of
   3.8.4.
 
@@ -375,15 +430,19 @@ characters escaped.
 **Per tune**
 
 1. Check rate, empty table, row count above 1,048,576, then repeat row.
+   Then check the period and the octave of the tone scale, and those of
+   the buzzer scale. Prefix lines with `tone scale: ` or `buzzer scale: `.
 2. Visit transformations in number order (1.9). Prefix lines with
    `transformation P, NAME: ` (number and escaped name). Check entry
-   count, then entries outside 0 to 255 in key order.
+   count, then entries outside 0 to 255 in key order. Visit detunes in
+   number order. Prefix lines with `detune A, NAME: `. Check entry count.
 3. Visit rows in order. Prefix lines with `row N: `. Use the tune
    number for N in the tune prefix and row number here.
 4. For a repeat row in 0 to R - 1, and where steps 1 to 3 have no line,
    visit the rows of the loop with the values kept across the wrap
    (1.11). Prefix lines with `row N, after the wrap: `. Leave out step 4
-   of the row.
+   of the row. Visit the loop again until a visit has a line, or ends
+   with the same effects and waiting starts (1.11, 3.10.7) as it began.
 5. For repeat rows in 0 to R - 1 check explicit timers A to D for
    ownership mismatch at wrap.
 
@@ -400,24 +459,34 @@ characters escaped.
 **Per timer**
 
 1. Report an empty `Change`. For `Start` check source 0 to S, then
-   missing kept target, prescaler and count in order.
-2. Check supplied count.
+   missing kept target, prescaler and count in order. On a pitch target
+   (3.10.1) then check missing kept note and detune, an absent scale,
+   and source 0.
+2. Check supplied count, note and detune in order.
 3. Check rate on every `Start` and on `Change` supplying prescaler
    or count. Skip unless both are kept and count is in 0 to 255.
 4. For `Start` with source 0 to S and kept target, check source below.
+   Skip source 0 on a pitch target.
 5. Check parts outside 0 to G in R0 to R13 order. Skip value checks
    through invalid parts.
 6. For a mapping `Change` visit each distinct combination of source,
-   target and parts started on this timer with matching width.
-   In source row order check keys above the last key and mapped
-   values above the register maximum.
-7. For a cut `Change` check F below 0, then L below F. For each
+   target and parts started on this timer with matching width, except
+   on a pitch target. In source row order check keys above the last key
+   and mapped values above the register maximum.
+7. For a note or detune `Change` visit the effects in the list of
+   3.10.7 with matching width. Where it sets the detune, visit each
+   distinct combination of source and target, and check levels above the
+   last level in source row order. Then visit each distinct combination
+   of source, target, note and detune, and check entries outside the
+   scale as for a `Start`.
+8. For a cut `Change` check F below 0, then L below F. For each
    distinct nonempty source started on this timer check F then L
    against 0 to R - 1.
 
-In steps 6 and 7 consider only starts with source 0 to S and a kept
-target. Visit combinations or sources in first start order. Prefix
-their errors with `start of row Z: ` using that first start's row Z.
+In steps 6 to 8 consider only starts with source 0 to S and a kept
+target, and skip source 0 on a pitch target. Visit combinations or
+sources in first start order. Prefix their errors with `start of row Z: `
+using that first start's row Z.
 
 **Source checks for step 4**
 
@@ -427,7 +496,10 @@ their errors with `start of row Z: ` using that first start's row Z.
 3. Check negative values in row order.
 4. If all width checks pass, check identity values above the register
    maximum or keys above the last key, then mapped values above the
-   register maximum, in row order.
+   register maximum, in row order. On a pitch target the checks are:
+   levels and shapes above 15 in row order, then levels above the last
+   level of the detune in row order, then entries outside the scale, once
+   for each distinct level in the order of its first row.
 5. For a nonempty source, check F, then L, against 0 to R - 1, then
    check L below F.
 
@@ -438,6 +510,10 @@ A negative value is reported once, and the later checks skip it. A
 transformation is looked up only where it has 1 to 256 entries, and only
 with a key it has: a higher key is reported. An entry is compared with the
 maximum of the register only where it is 0 to 255.
+
+A level above 15 is reported once too. A detune is looked up only where
+its number is 1 to B and it has 1 to 16 entries, and only with a level it
+has. The entry of a level is checked only for a note of 0 to 16,383.
 
 ---
 
@@ -500,7 +576,8 @@ where copy from frame leaves the write to the ticks (3.8.3). Each tick of
 
 **3.1.1** Each tick writes one row of the source to the registers of the
 target. Value i of the row goes to register i in this table, through the
-part of the mapping for that register (3.6).
+part of the mapping for that register (3.6). The last four are pitch
+targets, whose rows have a level in place of a period (3.10).
 
 | Target | Number | Registers in source order | Width |
 |---|---|---|---|
@@ -512,6 +589,8 @@ part of the mapping for that register (3.6).
 | `setNoiseA`, `setNoiseB`, `setNoiseC` | 22 to 24 | R6 R8, R6 R9, R6 R10 | 2 |
 | `syncToneA`, `syncToneB`, `syncToneC` | 25 to 27 | R0 R1, R2 R3, R4 R5 | 2 |
 | `syncVoiceA`, `syncVoiceB`, `syncVoiceC` | 28 to 30 | R0 R1 R8, R2 R3 R9, R4 R5 R10 | 3 |
+| `pitchToneA`, `pitchToneB`, `pitchToneC` | 31 to 33 | R0 R1, R2 R3, R4 R5 | 1 |
+| `pitchBuzzer` | 34 | R11 R12 R13 | 2 |
 
 `setR7` keeps bits 7 and 6 of the register (2.4). The three voices share
 one noise period, so the last write of R6 sets it for all of them. Bit 4
@@ -525,15 +604,17 @@ exceptions.
   (3.9.2), and the note would be too high. A player can write 15 to the
   high bits, then the new low byte, and then the new high bits. The first
   of these writes may be left out if every row of the source has the same
-  high bits, and with copy from frame (3.8).
-- `setBuzzer` writes the envelope period before the shape, because the
-  shape restarts the envelope (2.5).
+  high bits, and with copy from frame (3.8). On a pitch target the period
+  before must have the same high bits too, because a new note can change
+  them.
+- `setBuzzer` and `pitchBuzzer` write the envelope period before the
+  shape, because the shape restarts the envelope (2.5).
 - A *sync target*, `SetTone` or `SetVoice` with `sync` set, writes the
   period in the five writes of 3.9.1. `SetVoice` writes the volume last.
 
 **3.1.2** The numbers follow the order of the table, and within a group
 voice A comes first. The number of `setRn` is the number of its register.
-Numbers 31 to 127 are reserved (8.2).
+Numbers 35 to 127 are reserved (8.2).
 
 ### 3.2 The sources
 
@@ -543,9 +624,10 @@ width of the source, and it is equal to the width of each target that
 reads the source (1.11).
 
 **3.2.2** The values of a source must fit the registers they are written
-to, or the keys of a transformation (1.11). A check reads every row of the
-source for this, at each start and for each change of the mapping on that
-timer (3.6.5).
+to, the keys of a transformation, or the levels of a detune (1.11). A
+check reads every row of the source for this, at each start and for each
+change of the mapping, the note or the detune on that timer (3.6.5,
+3.10.7).
 
 **3.2.3** Several timers can play one source. Each has a separate place in
 it and a separate cut.
@@ -923,6 +1005,182 @@ gwEm ([Alive 9](https://alive.atari.org/alive9/ymsamp.php), 2005) and
 Tattersall describe the 1-step technique. Hard sync on a sync target
 produces gwEm's sync square.
 
+### 3.10 Pitch targets
+
+On a *pitch target* a source row has a level in place of a period. The
+period is an entry of a scale of the tune: the note of the timer plus the
+entry of its detune for that level. One source can therefore play each
+note with each detune.
+
+**3.10.1 The targets.** A *level* is a number from 0 to 15, and a shape is
+a value of R13 (2.1).
+
+| Target | Period registers | Scale | Source row |
+|---|---|---|---|
+| `pitchToneA`, `pitchToneB`, `pitchToneC` | R0 R1, R2 R3, R4 R5 | Tone scale | Level |
+| `pitchBuzzer` | R11 R12 | Buzzer scale | Level, shape |
+
+Copy from frame on a pitch target is an error (1.11), because the rows of
+a tune set registers and not levels (3.8).
+
+**3.10.2 A scale** is a list of periods, with the entries 0 to 16,383.
+Each octave of entries halves the period. A tune has two numbers for a
+scale, and every entry follows from them.
+
+| Field | Meaning | Values |
+|---|---|---|
+| `period`, tone scale | Period of entry 0, times 65,536 | 1 to 268,402,687 |
+| `period`, buzzer scale | Period of entry 0, times 65,536 | 1 to 2,147,483,647 |
+| `octave` | S, the number of entries in an octave | 128, 256, 512, 1,024, 2,048, 4,096, 8,192 or 16,384 |
+
+Every player calculates the same entries, with integer divisions. The
+first octave is 128 lines of n = S / 128 entries. Line j, from 0 to 127,
+begins at P(j) and goes down by D(j) at each entry. Both are periods times
+65,536, and P(0) is `period`.
+
+    D(j) = (h × 45,303 + l × 45,303 / 65,536) / S
+    P(j + 1) = P(j) - n × D(j)
+
+Here h is P(j) / 65,536, and l is the remainder of that division. Entry i
+of line j, from 0 to n - 1, and the same entry o octaves further have
+these periods.
+
+    v = P(j) - i × D(j)
+    entry(o × S + j × n + i) = (v / 2^o + 32,768) / 65,536
+
+Each product and each sum here is below 2^32. v is below 2^31, so v / 2^o
+is 0 from o = 31 on. With 128 entries in an octave o goes up to 127.
+
+Entry 0 is at most 4,095 in the tone scale and 32,768 in the buzzer scale,
+and each entry is at most the one before it, so every period fits its
+registers. Entry k differs by less than 0.8 from the curve
+`period / 65,536 × 2^(-k / S)`.
+
+Note: 45,303 is 8,388,608 × (1 - 2^(-1 / 128)), rounded down. So 128
+lines halve the period, apart from the rounding.
+
+**3.10.3 The note and the detune.** The *note* is an entry of the scale, 0
+to 16,383. A *detune* has a name, for display and reports, and a list of 1
+to 16 entries, each a whole number. Entry l is the distance of level l
+from the note, so level l plays entry k of the scale.
+
+    k = note + entries[l]
+
+k is 0 to 16,383 too, and each level of a source is one of its detune: 0
+to E - 1 for a detune of E entries (1.11). A higher k is a shorter period,
+and so a higher pitch.
+
+A timer keeps a note and the number of a detune (1.7, 1.9). A `Start` uses
+those kept after its row. A `Change` of one or both applies from the next
+tick on, and leaves the source, target, rate, cut and place as they are
+(4.3). Under an effect on another target it updates the kept values only.
+
+**3.10.4 At a tick.** A tick reads the level l of its source row, and
+writes the period p of entry k: p modulo 256 to the first period register
+and p / 256 to the second. For a tone the two writes have an order of
+3.1.1. On `pitchBuzzer` the tick then writes the shape of the row to R13,
+which restarts the envelope (2.5). A tick does not use the mapping, and
+leaves the parts of the registers as they are (1.7).
+
+**3.10.5 At a frame.** A `Start` at its frame, and a `Change` with
+`placeReset`, write a period too, as their last step (4.3). It is the
+period of the source row before the place, with the note and the detune of
+the next tick. The row before the place is row place - 1. Where the place
+is the first row F of the cut, it is the last row L if row F follows L
+(3.7.2), and otherwise row F itself. The period registers are written as
+by a tick. The place stays as it is, and the shape is left to the ticks.
+
+A deferred start that a tick performs leaves this write out (3.5.2). The
+registers then keep their values up to the next tick.
+
+Note: without the write at the frame a voice would keep its old period
+until the first tick.
+
+**3.10.6 What a player can leave out.** A player can leave out the write
+of a period that the registers have already. This is the case where the
+level, the note and the detune are those of the write before it, and that
+was the last write to these registers (rules 1 and 2). The shape is always
+written.
+
+After a `Change` of the note or the detune, the level of the last tick has
+another period. A player can write that one at the frame of the change, or
+leave its write out up to the first tick whose row has another level than
+the row before it. In a cut with a single level the period is then written
+at the frame.
+
+**3.10.7 Checks.** The check reads every row of a source, also those
+outside the cut. A start is checked with the note and the detune kept
+after its row.
+
+A `Change` of the note or the detune is checked with each effect on a
+pitch target that its timer can run after it. The check does not count
+ticks, so after a deferred start the effect before it can still run. For
+each timer the check has a list of these effects, in the order of their
+starts, and at most one *waiting* effect: the last deferred start with the
+values of its row, which a `Change` leaves as they are (3.5.5).
+
+| Operation | List after it | Waiting effect after it |
+|---|---|---|
+| `Start` that is not deferred, or on a timer without a start since its last `Stop` or restore | This start | None |
+| Any other `Start` | The list, and then the waiting effect | This start |
+| `Change` of the note or the detune | The list, and then the waiting effect, each with the values that the change sets | As before |
+| `Stop` or restore | Empty | None |
+
+The change is checked with each effect in the list after it. A start on
+another target is left out of both. Before row 0 both are empty, and the
+wrap leaves them as they are.
+
+Note: a detune needs only the levels of the sources that play with it. A
+check with every start on the timer, as for a mapping (3.6.5), would
+report a short detune where another source has more levels.
+
+**3.10.8 The example.** [pitch.json](conformance/tunes/pitch.json) has a
+tone scale with `period` 250,478,592 and `octave` 512. Its first period is
+3,822, and n is 4. The table has the calculation of some entries.
+
+| Entry | o | j | i | D(j) | v | Period |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 0 | 0 | 0 | 338,179 | 250,478,592 | 3,822 |
+| 1 | 0 | 0 | 1 | 338,179 | 250,140,413 | 3,817 |
+| 4 | 0 | 1 | 0 | 336,353 | 249,125,876 | 3,801 |
+| 512 | 1 | 0 | 0 | 338,179 | 250,478,592 | 1,911 |
+| 1,522 | 2 | 124 | 2 | 172,793 | 127,636,886 | 487 |
+| 1,536 | 3 | 0 | 0 | 338,179 | 250,478,592 | 478 |
+| 1,550 | 3 | 3 | 2 | 332,730 | 245,776,860 | 469 |
+
+On row 0 Timer A starts source 1, levels 0, 1, 2 and 1, on `pitchToneA`
+with both resets. The note is 1,536, and detune 1 has the entries -14, 0
+and 14. The place is 0, so the frame writes the period of row 3, and the
+first tick that of row 0.
+
+| Timer A | Source row | Level | Entry | Period | R1 | R0 |
+|---|---:|---:|---:|---:|---:|---:|
+| Frame 0 | 3 | 1 | 1,536 | 478 | 1 | 222 |
+| Tick 1 | 0 | 0 | 1,522 | 487 | 1 | 231 |
+| Tick 2 | 1 | 1 | 1,536 | 478 | 1 | 222 |
+| Tick 3 | 2 | 2 | 1,550 | 469 | 1 | 213 |
+| Tick 4 | 3 | 1 | 1,536 | 478 | 1 | 222 |
+
+On row 2 Timer C starts source 3, rows (0, 8) and (1, 12), on
+`pitchBuzzer`. The buzzer scale has `period` 15,654,912 and `octave`
+1,024, the note is 1,024, and detune 4 has the entries 0 and 1,024.
+
+| Timer C | Source row | Level | Entry | Period | R12 | R11 | R13 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Frame 2 | 1 | 1 | 2,048 | 60 | 0 | 60 | - |
+| Tick 1 | 0 | 0 | 1,024 | 119 | 0 | 119 | 8 |
+| Tick 2 | 1 | 1 | 2,048 | 60 | 0 | 60 | 12 |
+
+**3.10.9 Uses (informative).**
+
+- **A vibrato.** The levels of a source go up and down around the note,
+  and each detune is another width. A row with a new note needs only the
+  field `note`. [vibrato.json](tunes/vibrato.json) plays four notes with
+  one start (json.md 10.4).
+- **A chord.** At 512 entries an octave, a detune of 0, 171 and 299 has a
+  major third and a fifth. A source of the levels 0, 1 and 2 plays the
+  three notes in turn, as on Timer B in `pitch.json`.
+
 ---
 
 ## 4. What a frame does
@@ -966,30 +1224,33 @@ switch, which performs the saved start once (5.2 step 4). The kept values
 are updated at the frame only.
 
 **A start, at a frame or at the switch.** The timer has no pending start
-from here on. The target, prescaler, count and parts are those kept after
-the row of the `Start` (1.7).
+from here on. The target, prescaler, count, parts, note and detune are
+those kept after the row of the `Start` (1.7).
 
 1. If `timerReset` is set, stop the timer.
-2. Connect source, target, mapping and cut (3.6, 3.7). Ticks use
-   them from this step (5).
+2. Connect source, target, mapping, cut, note and detune (3.6, 3.7,
+   3.10.3). Ticks use them from this step (5).
 3. Write prescaler and count. Start a full period if stopped,
    otherwise continue the current period (3.3.5).
 4. With `placeReset` set use the cut's first row. Otherwise use place
    modulo new source length, or the first row if outside (3.4.3).
 5. If step 3 started a full period on a sync target, sync the voice
    (3.1.1, 3.9.5).
+6. At a frame, on a pitch target, write the period of the source row
+   before the place (3.10.5).
 
 **Change.** A pending start stays pending (3.5.5). On an idle timer a
 change updates the kept values only. On a running timer it has these
 steps.
 
 1. Apply step 1 of `Start`.
-2. Replace only supplied mapping parts and cut.
+2. Replace only supplied mapping parts, cut, note and detune.
 3. If prescaler, count or `timerReset` is set, apply step 3 of
    `Start`. A field that the change leaves out has the value of the
    running effect: that of its `Start`, or of the last `Change` since
    the effect began.
-4. Apply steps 4 and 5 of `Start` in order.
+4. Apply steps 4 and 5 of `Start` in order. If `placeReset` is set,
+   apply step 6 too.
 
 This version leaves open whether a tick can come between these steps, or
 between them and 4.4 (8.5).
@@ -1046,7 +1307,8 @@ comes once a period (3.3.1).
 **5.2** A tick of a running effect has these steps, in order.
 
 1. Read the source row at the place.
-2. Apply the mapping and write the target registers (3.6.4, 3.1.1).
+2. Apply the mapping and write the target registers (3.6.4, 3.1.1). On
+   a pitch target write the period of the level (3.10.4).
 3. Advance to the next row under the cut and return if one exists.
    At L a pending `Start` prevents a repeat (3.7.2).
 4. At L with a pending start, set the place to L + 1 and perform the
@@ -1078,8 +1340,8 @@ ticks of a tune with warnings are those of sections 4 and 5.
   or the last tick of a source that does not repeat (5.2 step 4). A source
   has *run out* at that last tick. A pending start also ends a source that
   repeats (3.5.2). A `Change` leaves the effect running.
-- (b) An effect runs on every register of its target, for any mapping
-  (3.1.1, 3.6.4).
+- (b) An effect runs on every register of its target, for any mapping and
+  any width (3.1.1, 3.6.4).
 - (c) A timer without a running effect is *idle*.
 - (d) At step 4 of a frame (4.2) the effects that this row started are
   running, and those it stopped have ended. Restores follow at step 5. A
@@ -1345,7 +1607,8 @@ comparison of records tests a player.
 
 **7.1** A record is of one tune (1.2) and of section 4: the registers and
 operations of each row. It leaves out the ticks and their writes, and the
-writes of a sync at a start (3.9.5).
+writes of an operation: a sync at a start (3.9.5) and the period of a
+pitch target (3.10.5).
 
 **7.2 The record** is lines of JSON, one object a line: a header (7.3),
 and then the frames (7.4). The keys are in the order below. Numbers are
@@ -1354,7 +1617,8 @@ are only inside strings. Each line ends with byte 10, a line feed.
 
 **7.3 The first line** is
 `{"rate":H,"timers":[...],"sources":[...],"transformations":[...]}`. An
-empty list is `[]`.
+empty list is `[]`. The last three fields of this table follow them, in
+this order, and only where the tune has a value for them.
 
 | Field | Contents |
 |---|---|
@@ -1362,6 +1626,9 @@ empty list is `[]`.
 | `timers` | Timers of the tune (1.10), in order `"A"` to `"D"` |
 | `sources` | All sources in number order (1.9), each `{"rows":[...],"repeat":RR}` |
 | `transformations` | All transformations in number order (1.9), each an array of entries in key order |
+| `toneScale` | Tone scale (3.10.2), `{"period":V,"octave":E}` |
+| `buzzerScale` | Buzzer scale, `{"period":V,"octave":E}` |
+| `detunes` | All detunes in number order (1.9), each an array of entries in level order |
 
 `rows` has the values of all rows of a source in one list, one to three a
 row (3.2.1). For example, rows (200, 1) and (100, 2) are
@@ -1399,20 +1666,23 @@ also where the timer is idle.
 
 | operation | object |
 |---|---|
-| `Start` | `{"start":{"target":"setRn","source":S,"prescaler":P,"count":C,"timerReset":B,"placeReset":B,"deferred":B,"mapping":M,"first":F,"last":L}}` |
-| `Change` | `{"change":{"prescaler":P,"count":C,"timerReset":B,"placeReset":B,"mapping":{...},"first":F,"last":L}}` |
+| `Start` | `{"start":{"target":"setRn","source":S,"prescaler":P,"count":C,"timerReset":B,"placeReset":B,"deferred":B,"mapping":M,"note":I,"detune":A,"first":F,"last":L}}` |
+| `Change` | `{"change":{"prescaler":P,"count":C,"timerReset":B,"placeReset":B,"mapping":{...},"note":I,"detune":A,"first":F,"last":L}}` |
 | `Stop` | `{"stop":{}}` |
 
 The target is a name of 3.1.2. S is the number of the source, 0 for copy
 from frame (1.9). P is the divisor of the prescaler (3.3.2), C the count
 (3.3.3), and F and L are the first and last row of the cut (3.7). Each B
 is `true` or `false` (3.4, 3.5). A part is 0 for the identity and n for
-transformation n (3.6.3).
+transformation n (3.6.3). I is the note and A the number of the detune
+(3.10.3).
 
-- `start` has every field. The target, prescaler, count and parts are
-  those kept after this row (1.7), and a start without a cut has the
-  bounds of the whole source. M is 0 where every part is the identity, and
-  otherwise a list of all parts in target order, zeros included (3.1.1).
+- `start` has every field, with `note` and `detune` on a pitch target
+  only. The target, prescaler, count, parts, note and detune are those
+  kept after this row (1.7), and a start without a cut has the bounds of
+  the whole source. M is 0 where every part is the identity and on a pitch
+  target, and otherwise a list of all parts in target order, zeros
+  included (3.1.1).
 - `change` always has the two resets, and any other field only where the
   change sets it. Its mapping has the parts it sets, by register in
   numeric order, such as `{"8":6,"10":6}`.
@@ -1454,10 +1724,10 @@ are eight frames (7.5).
 
 This version leaves the following choices open.
 
-**8.1** What a reader does after it has reported a version outside 3 to 15
+**8.1** What a reader does after it has reported a version outside 3 to 16
 (json.md 8.1, csv.md 5.1).
 
-**8.2** Targets 31 to 127, including MC68901 writes, other groups
+**8.2** Targets 35 to 127, including MC68901 writes, other groups
 of YM2149 registers and reads wider than one byte (3.1.2).
 
 **8.3** Sources with more than three values per row (3.2.1).

@@ -441,7 +441,7 @@ final class ReadTest {
         assertEquals(1, starts, "the square starts once");
         assertEquals(List.of(), tune.transformations());
         String text = Text.write(Tunes.multi(tune)).replaceAll("\\s+", " ");
-        assertTrue(text.contains("\"version\": " + Json.VERSION + ","), text);
+        assertTrue(text.contains("\"version\": " + Json.ONE_COLUMN + ","), text);
         assertTrue(text.contains("\"transformations\": [],"), text);
         assertTrue(!text.contains("\"mapping\""), text);
     }

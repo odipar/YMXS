@@ -7,7 +7,8 @@
 //
 // The place of a block decides what it belongs to. The blocks after a tune
 // block are part of that tune, a value block has the rows of the source
-// before it, and an entry block the entries of the transformation before it.
+// before it, an entry block the entries of the transformation before it, and a
+// step block those of the detune before it.
 //
 // An empty cell leaves its register or field as it is. A mapping is written
 // as pairs rN:k, transformation k for register N, with spaces between them.
@@ -29,6 +30,12 @@ import (
 // Table is the beginning of a line with the name of a block.
 const Table = "### "
 
+// The target cell of a tone scale, and of a buzzer scale (csv.md 3.13).
+const (
+	tone   = "tone"
+	buzzer = "buzzer"
+)
+
 // --------------------------------------------------------------- out
 
 // Write returns the text of the multi. It returns an error where a text in it
@@ -45,7 +52,7 @@ func Write(multi ymxs.Multi) (said string, err error) {
 	}()
 	var out strings.Builder
 	table(&out, "multi", "format", "version", "tunes")
-	row(&out, text.Format, text.Version, len(multi.Tunes))
+	row(&out, text.Format, text.VersionOf(multi), len(multi.Tunes))
 	for _, tune := range multi.Tunes {
 		written(&out, tune)
 	}
@@ -107,6 +114,26 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 		table(out, "entry", "key", "entry")
 		for key, entry := range transformation.Entries {
 			row(out, key, entry)
+		}
+	}
+
+	// one block has the scales of the tune, and a detune is two blocks, as a
+	// transformation is (csv.md 3.13 to 3.15)
+	if tune.ToneScale != nil || tune.BuzzerScale != nil {
+		table(out, "scale", "target", "period", "octave")
+		if scale := tune.ToneScale; scale != nil {
+			row(out, tone, scale.Period, scale.Octave)
+		}
+		if scale := tune.BuzzerScale; scale != nil {
+			row(out, buzzer, scale.Period, scale.Octave)
+		}
+	}
+	for _, detune := range tune.Detunes {
+		table(out, "detune", "name")
+		row(out, detune.Name)
+		table(out, "step", "level", "step")
+		for level, entry := range detune.Entries {
+			row(out, level, entry)
 		}
 	}
 
@@ -173,74 +200,94 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 	}
 }
 
+// whereUsed is the timer columns that a block has only where some row has a
+// value in it (csv.md 3.9).
+var whereUsed = []string{"note", "detune", "claimRestore"}
+
 // acts writes the block of one timer, unless no row uses it. It has the
-// columns of text.Columns, with claimRestore only where some row claims or
-// restores the timer. A cell is empty where JSON has -1 (csv.md 6.2, 6.3).
+// columns of text.Columns, without the unused ones of whereUsed (csv.md 6.2,
+// 6.3).
 func acts(out *strings.Builder, timer ymxs.Timer, rows []ymxs.Row) {
-	acted, explicit := false, false
-	for _, row := range rows {
-		acted = acted || text.Acts(row, timer)
-		explicit = explicit || row.Claims[timer] || row.Restores[timer]
+	acted := false
+	used := make([]bool, len(text.Columns))
+	for _, one := range rows {
+		if text.Acts(one, timer) {
+			acted = true
+			for column, cell := range cellsOf(one, timer) {
+				used[column] = used[column] || cell != ""
+			}
+		}
 	}
 	if !acted {
 		return
 	}
-	columns := text.Columns
-	if !explicit {
-		columns = text.Columns[:text.ClaimRestore]
-	}
 	named := []any{"timer" + timer.String(), "row"}
-	for _, column := range columns {
-		named = append(named, column)
+	var columns []int
+	for column, name := range text.Columns {
+		if used[column] || !slices.Contains(whereUsed, name) {
+			named = append(named, name)
+			columns = append(columns, column)
+		}
 	}
 	table(out, named...)
 	for line, one := range rows {
-		if !text.Acts(one, timer) {
-			continue
-		}
-		cells := make([]any, 1+len(columns))
-		cells[0] = line
-		for at := 1; at < len(cells); at++ {
-			cells[at] = ""
-		}
-		if cell := text.ClaimRestoreOf(one, timer); cell != text.None {
-			cells[1+text.ClaimRestore] = cell
-		}
-		effect, on := one.Operations[timer]
-		if !on {
-			row(out, cells...)
-			continue
-		}
-		var change ymxs.Change
-		switch e := effect.(type) {
-		case ymxs.Start:
-			cells[1] = e.Source
-			if e.Target != nil {
-				cells[2] = ymxs.TargetNumber(e.Target)
+		if text.Acts(one, timer) {
+			cells := cellsOf(one, timer)
+			said := []any{line}
+			for _, column := range columns {
+				said = append(said, cells[column])
 			}
-			cells[7] = flagOf(e.Deferred)
-			change = e.Change
-		case ymxs.Change:
-			change = e
-		case ymxs.Stop:
-			cells[11] = flagOf(true)
-			row(out, cells...)
-			continue
+			row(out, said...)
 		}
-		if change.Prescaler != nil {
-			cells[3] = ymxs.Divides(*change.Prescaler)
-		}
-		if change.Count != nil {
-			cells[4] = *change.Count
-		}
-		cells[5] = flagOf(change.TimerReset)
-		cells[6] = flagOf(change.PlaceReset)
-		cells[8] = mappingCell(change.Mapping)
-		if change.Cut != nil {
-			cells[9], cells[10] = change.Cut.First, change.Cut.Last
-		}
-		row(out, cells...)
 	}
+}
+
+// cellsOf returns the cells of one row on a timer, in the order of
+// text.Columns. A cell is empty where JSON has -1 (csv.md 6.3).
+func cellsOf(row ymxs.Row, timer ymxs.Timer) []any {
+	cells := make([]any, len(text.Columns))
+	for at := range cells {
+		cells[at] = ""
+	}
+	if cell := text.ClaimRestoreOf(row, timer); cell != text.None {
+		cells[text.ClaimRestore] = cell
+	}
+	var change ymxs.Change
+	switch e := row.Operations[timer].(type) {
+	case ymxs.Start:
+		cells[0] = e.Source
+		if e.Target != nil {
+			cells[1] = ymxs.TargetNumber(e.Target)
+		}
+		cells[6] = flagOf(e.Deferred)
+		change = e.Change
+	case ymxs.Change:
+		change = e
+	case ymxs.Stop:
+		cells[12] = flagOf(true)
+		return cells
+	default:
+		return cells
+	}
+	if change.Prescaler != nil {
+		cells[2] = ymxs.Divides(*change.Prescaler)
+	}
+	if change.Count != nil {
+		cells[3] = *change.Count
+	}
+	cells[4] = flagOf(change.TimerReset)
+	cells[5] = flagOf(change.PlaceReset)
+	cells[7] = mappingCell(change.Mapping)
+	if change.Cut != nil {
+		cells[8], cells[9] = change.Cut.First, change.Cut.Last
+	}
+	if change.Note != nil {
+		cells[10] = *change.Note
+	}
+	if change.Detune != nil {
+		cells[11] = *change.Detune
+	}
+	return cells
 }
 
 // mappingCell returns the cell of a mapping: rN:k for each register it lists,
@@ -424,6 +471,8 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	var repeating []bool
 	var values [][][]int
 	var transformations []ymxs.Transformation
+	scales := map[string]*ymxs.Scale{}
+	var detunes []ymxs.Detune
 	// A count below 1 is an error of the structure, and is found later
 	// (SPEC.md 1.11).
 	registers := make([]map[ymxs.Register]int, max(count, 0))
@@ -522,6 +571,38 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 				}
 				last.Entries = append(last.Entries, entry)
 			}
+		case "scale", "detune", "step":
+			// and before version 16 so is a block of one of these names
+			if version < text.Pitches {
+				return ymxs.Tune{}, foreign(number, one.name)
+			}
+			if one.name == "scale" {
+				if err := scalesOf(one, scales, number); err != nil {
+					return ymxs.Tune{}, err
+				}
+				continue
+			}
+			if one.name == "detune" {
+				if len(one.rows) != 1 {
+					return ymxs.Tune{}, fmt.Errorf("tune %d opens a detune with %d rows, and"+
+						" one row opens it", number, len(one.rows))
+				}
+				detunes = append(detunes, ymxs.Detune{Name: one.of(one.rows[0], "name"),
+					Entries: []int{}})
+				continue
+			}
+			if len(detunes) == 0 {
+				return ymxs.Tune{}, fmt.Errorf("tune %d opens steps before any detune",
+					number)
+			}
+			last := &detunes[len(detunes)-1]
+			for _, line := range one.rows {
+				step, err := whole(one.of(line, "step"), "step")
+				if err != nil {
+					return ymxs.Tune{}, err
+				}
+				last.Entries = append(last.Entries, step)
+			}
 		case "registers":
 			for _, voice := range ymxs.Voices {
 				if version < text.Sync && slices.Contains(one.columns, SyncName(voice)) {
@@ -612,9 +693,9 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 		if err != nil {
 			return ymxs.Tune{}, err
 		}
-		// csv.md 3.10: only version 14 has claim and restore, and only later
-		// ones claimRestore
-		if err := text.ClaimError(one.columns, timer, version); err != nil {
+		// csv.md 3.10: only version 14 has claim and restore, only later ones
+		// claimRestore, and only version 16 note and detune
+		if err := text.ColumnError(one.columns, timer, version); err != nil {
 			return ymxs.Tune{}, err
 		}
 		for _, line := range one.rows {
@@ -674,7 +755,33 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	}
 	return ymxs.Tune{Title: title, Author: author, Composer: composer, Writer: writer,
 		Comments: comments, Rate: rate, Sources: sources, Transformations: transformations,
+		ToneScale: scales[tone], BuzzerScale: scales[buzzer], Detunes: detunes,
 		Table: table}, nil
+}
+
+// scalesOf adds the scales of a block to those of the tune. The target cell of
+// a line is tone or buzzer, and a tune has one scale for each (csv.md 3.13).
+func scalesOf(one *block, scales map[string]*ymxs.Scale, tune int) error {
+	for _, line := range one.rows {
+		target := one.of(line, "target")
+		if target != tone && target != buzzer {
+			return fmt.Errorf("target is \"%s\", and this form requires tone or buzzer",
+				target)
+		}
+		if scales[target] != nil {
+			return fmt.Errorf("tune %d sets the %s scale twice", tune, target)
+		}
+		period, err := whole(one.of(line, "period"), "period")
+		if err != nil {
+			return err
+		}
+		octave, err := whole(one.of(line, "octave"), "octave")
+		if err != nil {
+			return err
+		}
+		scales[target] = &ymxs.Scale{Period: period, Octave: octave}
+	}
+	return nil
 }
 
 // SyncName returns the name of the column with the syncs of a voice, syncA to
@@ -847,7 +954,7 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 		if err != nil {
 			return nil, err
 		}
-		if run, err = text.TargetOf(number, text.Version); err != nil {
+		if run, err = text.TargetOf(number, version); err != nil {
 			return nil, err
 		}
 	}
@@ -859,12 +966,9 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 		}
 		change.Prescaler = &by
 	}
-	if counted := acts.of(one, "count"); counted != "" {
-		count, err := whole(counted, "count")
-		if err != nil {
-			return nil, err
-		}
-		change.Count = &count
+	var err error
+	if change.Count, err = optional(acts, one, "count"); err != nil {
+		return nil, err
 	}
 	flags := make([]bool, 3)
 	for i, named := range []string{"timerReset", "placeReset", "deferred"} {
@@ -899,6 +1003,12 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 		}
 		cut.Last = to
 	}
+	if change.Note, err = optional(acts, one, "note"); err != nil {
+		return nil, err
+	}
+	if change.Detune, err = optional(acts, one, "detune"); err != nil {
+		return nil, err
+	}
 	stop, err := setOf(acts, one, "stop", at, timer)
 	if err != nil {
 		return nil, err
@@ -907,7 +1017,8 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 		return nil, err
 	}
 	sets := []bool{said != "", run != nil, change.Prescaler != nil, change.Count != nil,
-		flags[0], flags[1], flags[2], mapped != "", first != "", last != ""}
+		flags[0], flags[1], flags[2], mapped != "", first != "", last != "",
+		change.Note != nil, change.Detune != nil}
 	if err := text.RowError(at, timer, sets, stop); err != nil {
 		return nil, err
 	}
@@ -1090,6 +1201,17 @@ func number(said, what string) (int, error) {
 	return whole(said, what)
 }
 
+// optional returns the whole number in the column named, or nil for an empty
+// cell.
+func optional(acts *block, one []string, named string) (*int, error) {
+	cell := acts.of(one, named)
+	if cell == "" {
+		return nil, nil
+	}
+	at, err := whole(cell, named)
+	return &at, err
+}
+
 // flag returns whether a flag is set, up to version 12: 1 sets it, and any
 // other whole number is clear (csv.md 3.10).
 func flag(said string) (bool, error) {
@@ -1174,11 +1296,12 @@ func unfilled(said string) string {
 }
 
 // rowOfEmptyCells reports whether a line of only commas and white space is a
-// row. It is the first row of a source or a transformation, since every cell
-// of such a row can be empty (csv.md 2.1). Elsewhere the line is skipped.
+// row. It is the first row of a source, a transformation or a detune, since
+// every cell of such a row can be empty (csv.md 2.1). Elsewhere the line is
+// skipped.
 func rowOfEmptyCells(here *block, line string) bool {
 	return here != nil && len(here.rows) == 0 && strings.Contains(line, ",") &&
-		(here.name == "source" || here.name == "transformation")
+		slices.Contains([]string{"source", "transformation", "detune"}, here.name)
 }
 
 // unnamed returns the error of a block that ends after its name.

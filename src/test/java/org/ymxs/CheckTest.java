@@ -1906,9 +1906,9 @@ final class CheckTest {
             assertEquals(Tunes.registers(new SetVoice(voice, false)), Tunes.registers(sync));
             assertEquals(3, Tunes.columns(sync), "a voice target reads three values a row");
         }
-        assertEquals("no target 31: a tune reaches 0 to 30", String.valueOf(assertThrows(
-                IllegalArgumentException.class, () -> Tunes.target(31)).getMessage()));
-        assertEquals("no target -1: a tune reaches 0 to 30", String.valueOf(assertThrows(
+        assertEquals("no target 35: a tune reaches 0 to 34", String.valueOf(assertThrows(
+                IllegalArgumentException.class, () -> Tunes.target(35)).getMessage()));
+        assertEquals("no target -1: a tune reaches 0 to 34", String.valueOf(assertThrows(
                 IllegalArgumentException.class, () -> Tunes.target(-1)).getMessage()));
     }
 

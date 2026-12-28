@@ -384,13 +384,13 @@ final class ParityTest {
         String sourceRepeat = "\"name\": \"square 13\", \"repeat\": 0,";
         String start = "0,1,8,50,60,1,1,";
         String retune = "1,,,50,61,,,";
-        for (String each : List.of(tuneRepeat, sourceRepeat, "\"version\": " + Json.VERSION + ",",
+        for (String each : List.of(tuneRepeat, sourceRepeat, "\"version\": " + Json.ONE_COLUMN + ",",
                 "\"rows\": 4,", "\"rate\": 50,")) {
             assertTrue(json.contains(each), "the example has " + each);
         }
         assertTrue(csv.contains(start) && csv.contains(retune), "the example starts and retunes");
         for (Wrong wrong : List.of(
-                new Wrong("ymxs-check", json.replace("\"version\": " + Json.VERSION + ",",
+                new Wrong("ymxs-check", json.replace("\"version\": " + Json.ONE_COLUMN + ",",
                         "\"version\": 4294967300,"), "version is 4294967300" + whole),
                 new Wrong("ymxs-check", json.replace("\"rows\": 4,",
                         "\"rows\": 4294967300,"), "rows is 4294967300" + whole),
@@ -489,9 +489,9 @@ final class ParityTest {
         }
     }
 
-    /** The highest target is 24 in version 4, 27 in version 10 and 30 in the
-     *  current version. A higher one is an error of the form (json.md 8.1,
-     *  csv.md 5.1). */
+    /** The highest target is 24 in version 4, 27 in version 10 and 30 in
+     *  version 15. A higher one is an error of the form (json.md 8.1, csv.md
+     *  5.1). */
     @Test
     void aTargetOutside0To24IsOneLineInBothTrees() throws Exception {
         String four = "target 30, and version 4 reaches 0 to 24";
@@ -511,7 +511,7 @@ final class ParityTest {
         String thirteen = new String(both("ymxs-json-to-csv", kit.getBytes()),
                 StandardCharsets.UTF_8);
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", thirteen.replace("\n1,0,25,4,",
-                "\n1,0,31,4,"), "no target 31: a tune reaches 0 to 30"));
+                "\n1,0,31,4,"), "target 31, and version 15 reaches 0 to 30"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", tables(thirteen, 12).replace(
                 "\n1,0,25,", "\n1,0,30,"), "target 30, and version 12 reaches 0 to 27"));
     }
@@ -609,10 +609,10 @@ final class ParityTest {
         String r9 = "\"r9\": [15,-1,12,-3]";
         String last = "\"last\": [-1,0,-1,0,-2]";
         String target = "\"target\": [13,-4,21]";
-        for (String each : List.of(entries, r9, last, target, "\"version\": " + Json.VERSION)) {
+        for (String each : List.of(entries, r9, last, target, "\"version\": " + Json.ONE_COLUMN)) {
             assertTrue(json.contains(each), "the tune has " + each);
         }
-        assertTrue(csv.contains("ymxs," + Json.VERSION + ",1")
+        assertTrue(csv.contains("ymxs," + Json.ONE_COLUMN + ",1")
                 && csv.contains("1,0,18,4,200,1,1,,r2:0 r3:0 r9:1,0,0,\n"),
                 "the tables start copy from frame on setVoiceB as source 0");
         wrongInBothTrees(new Wrong("ymxs-check", json
@@ -656,7 +656,7 @@ final class ParityTest {
         wrongInBothTrees(new Wrong("ymxs-check", shaped(json, 9),
                 "syncs, and version 9 has no syncs"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json",
-                csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,9,1"),
+                csv.replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,9,1"),
                 "syncA, and version 9 has no syncs"));
         wrongInBothTrees(new Wrong("ymxs-check", json.replace(a,
                 "\"a\": [1,0,0,0,0,1,1,2],"), "syncs a at row 7 is 2, and a sync is 0 or 1"));
@@ -686,7 +686,7 @@ final class ParityTest {
         wrongInBothTrees(new Wrong("ymxs-check", shaped(json, 11),
                 "syncSteps, and version 11 has no sync lengths"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json",
-                csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,11,1"),
+                csv.replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,11,1"),
                 "syncStepsA, and version 11 has no sync lengths"));
         wrongInBothTrees(new Wrong("ymxs-check", json.replace(a,
                 "\"a\": [-1,2,8,1,3,1,-1,17],"),
@@ -720,10 +720,10 @@ final class ParityTest {
         assertTrue(json.contains(claim) && json.contains(within), json);
         assertTrue(csv.contains(",last,stop,claimRestore\n") && csv.contains(one), csv);
         wrongInBothTrees(new Wrong("ymxs-check", json.replace("\"version\": "
-                + Json.VERSION, "\"version\": 13"), "timerC claimRestore, and version 13 has no"
+                + Json.ONE_COLUMN, "\"version\": 13"), "timerC claimRestore, and version 13 has no"
                 + " claims"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json",
-                csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,13,1"),
+                csv.replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,13,1"),
                 "timerC claimRestore, and version 13 has no claims"));
         wrongInBothTrees(new Wrong("ymxs-check", json.replace(claim,
                 "\"claimRestore\": [-1,1,-1,2,-1,0]"),
@@ -748,11 +748,11 @@ final class ParityTest {
     private static void aFileOfVersion14ReadsTheSameInBothTrees(String json, String csv)
             throws Exception {
         String columns = "\"claim\": [-1,1,-3,1],\n        \"restore\": [-3,1,-2]";
-        String fourteen = json.replace("\"version\": " + Json.VERSION, "\"version\": 14")
+        String fourteen = json.replace("\"version\": " + Json.ONE_COLUMN, "\"version\": 14")
                 .replace("\"claimRestore\": [-1,1,-1,2,-1,1]", columns)
                 .replace("\"claimRestore\": [-2,3,-3]",
                         "\"claim\": [-2,1,-3],\n        \"restore\": [-2,1,-3]");
-        String tables = csv.replace("ymxs," + Json.VERSION + ",1", "ymxs,14,1")
+        String tables = csv.replace("ymxs," + Json.ONE_COLUMN + ",1", "ymxs,14,1")
                 .replace("stop,claimRestore\n", "stop,claim,restore\n")
                 .replace("1,1,8,64,100,1,1,,,,,,1\n", "1,1,8,64,100,1,1,,,,,,1,\n")
                 .replace("3,,,,,,,,,,,1,2\n", "3,,,,,,,,,,,1,,1\n")
@@ -769,7 +769,7 @@ final class ParityTest {
         wrongInBothTrees(new Wrong("ymxs-check", fourteen.replace("\"version\": 14",
                 "\"version\": 15").replace("\"claim\": [-1,1,-3,1],\n", ""),
                 "timerC restore, and version 15 has claimRestore"));
-        wrongInBothTrees(new Wrong("ymxs-check", json.replace("\"version\": " + Json.VERSION,
+        wrongInBothTrees(new Wrong("ymxs-check", json.replace("\"version\": " + Json.ONE_COLUMN,
                 "\"version\": 14"),
                 "timerC claimRestore, and version 14 has claim and restore"));
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", tables.replace("ymxs,14,1",
@@ -777,7 +777,7 @@ final class ParityTest {
         wrongInBothTrees(new Wrong("ymxs-csv-to-json", tables.replace("ymxs,14,1",
                 "ymxs,15,1").replace("stop,claim,restore\n", "stop,other,restore\n"),
                 "timerC restore, and version 15 has claimRestore"));
-        wrongInBothTrees(new Wrong("ymxs-csv-to-json", csv.replace("ymxs," + Json.VERSION
+        wrongInBothTrees(new Wrong("ymxs-csv-to-json", csv.replace("ymxs," + Json.ONE_COLUMN
                 + ",1", "ymxs,14,1"),
                 "timerC claimRestore, and version 14 has claim and restore"));
     }
@@ -917,8 +917,9 @@ final class ParityTest {
         String unused = "transformation 2, other, is used by no row, and a transformation a"
                 + " tune does not map through is dropped where this form is read";
         for (Wrong wrong : List.of(
-                new Wrong("ymxs-check", json.replace("\"version\":7", "\"version\":16"),
-                        "version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15"),
+                new Wrong("ymxs-check", json.replace("\"version\":7", "\"version\":17"),
+                        "version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
+                                + " or 16"),
                 new Wrong("ymxs-check", json.replace(transformations, ""),
                         "transformations is null" + array),
                 new Wrong("ymxs-check", json.replace(transformations,
@@ -1573,8 +1574,9 @@ final class ParityTest {
                         "tune 1: row 0: Timer A: a source on setR8 whose row 0 is 16, and a key"
                                 + " is 0 to 15"),
                 new Wrong("ymxs-csv-to-json",
-                        csv.replace("ymxs," + SHAPES + ",1", "ymxs,16,1"),
-                        "version 16, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15"),
+                        csv.replace("ymxs," + SHAPES + ",1", "ymxs,17,1"),
+                        "version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
+                                + " or 16"),
                 new Wrong("ymxs-csv-to-json", csv.replace(opens, opens + "other\n"),
                         "tune 1 opens a transformation with 2 rows, and one row opens it"),
                 new Wrong("ymxs-csv-to-json", csv.replace(opens, ""),
@@ -1936,8 +1938,8 @@ final class ParityTest {
                     }
                 }
                 said = String.join(",", row);
-            } else if (said.startsWith("ymxs," + Json.VERSION + ",")) {
-                said = "ymxs," + version + said.substring(("ymxs," + Json.VERSION).length());
+            } else if (said.startsWith("ymxs," + Json.ONE_COLUMN + ",")) {
+                said = "ymxs," + version + said.substring(("ymxs," + Json.ONE_COLUMN).length());
             }
             out.append(said).append('\n');
         }
@@ -2378,6 +2380,216 @@ final class ParityTest {
         for (String one : List.of(semicolons, semicolons.replaceFirst("\n", ";;;;\r\n"))) {
             wrongInBothTrees(new Wrong("ymxs-csv-to-json", one,
                     "the separator is \";\", and this reads \",\""));
+        }
+    }
+
+    /** A tune of eight rows with both scales, three detunes and an effect on
+     *  each pitch target. It is TextTest.SIXTEEN. */
+    private static final String SIXTEEN = """
+            {"format":"ymxs","version":16,"tunes":[{"title":"pitches","composer":"",
+            "writer":"t","rate":50,"rows":8,"repeat":0,
+            "sources":[{"name":"triangle","repeat":0,"values":[0,1,2,1]},
+            {"name":"buzzer","repeat":0,"values":[[0,8],[1,8],[2,8]]}],
+            "transformations":[],
+            "toneScale":{"period":268369920,"octave":512},
+            "buzzerScale":{"period":2147483647,"octave":16384},
+            "detunes":[{"name":"flat","entries":[0,0,0]},
+            {"name":"down, up","entries":[-12,0,12]},
+            {"name":"","entries":[-16383,-1,0]}],
+            "registers":{"r7":[56,-7]},
+            "timerA":{"source":[1,-7],"target":[31,-7],"prescaler":[4,-7],
+            "count":[100,-2,90,-4],"timerReset":[1,-7],"placeReset":[1,-3,1,-3],
+            "first":[-5,1,-2],"last":[-5,3,-2],"note":[700,-2,712,-1,16383,-2],
+            "detune":[1,-3,2,3,-2],"stop":[-7,1]},
+            "timerB":{"source":[-1,1,-2,1,1,1,-1],"target":[-1,32,-6],
+            "prescaler":[-1,10,-6],"count":[-1,0,-6],"placeReset":[-2,1,-5],
+            "note":[-1,0,-2,24,-3],"detune":[-1,1,-3,2,-2]},
+            "timerC":{"source":[-2,1,-5],"target":[-2,33,-5],
+            "prescaler":[-2,200,-5],"count":[255,-7],"timerReset":[-4,1,-3],
+            "placeReset":[-4,1,-3],"first":[-4,1,-3],"last":[-4,3,-3],
+            "note":[900,-3,901,-3],"detune":[-2,2,-5]},
+            "timerD":{"source":[2,-7],"target":[34,-7],"prescaler":[50,-7],
+            "count":[60,-2,61,-4],"timerReset":[1,-7],"placeReset":[1,-7],
+            "note":[5000,-2,5100,-4],"detune":[2,-7],"stop":[-7,1]}}]}""";
+
+    /**
+     * Scales, detunes and pitch targets, in version 16 (json.md 3.9, 3.10,
+     * csv.md 3.13 to 3.15). The tune goes through both forms and is the same
+     * text again. Merged with a tune without pitches, it makes the multi one
+     * of version 16 (json.md 2.1).
+     */
+    @Test
+    void aPitchReadsTheSameInBothTrees() throws Exception {
+        byte[] tune = SIXTEEN.getBytes(StandardCharsets.UTF_8);
+        byte[] json = both("ymxs-merge", tune);
+        assertEquals(SIXTEEN.replaceAll("\\s+", ""),
+                new String(json, StandardCharsets.UTF_8).replaceAll("\\s+", ""));
+        assertArrayEquals(tune, both("ymxs-check", tune), "the check writes its input");
+        byte[] csv = both("ymxs-json-to-csv", json);
+        assertArrayEquals(json, both("ymxs-csv-to-json", csv), "the tables read back");
+        for (String each : List.of("ymxs,16,1\n", "tone,268369920,512\nbuzzer,2147483647,",
+                "### detune\nname\n\"\"\n\n### step\nlevel,step\n0,-16383\n1,-1\n2,0\n",
+                "0,2,34,50,60,1,1,,,,,5000,2,\n")) {
+            assertTrue(new String(csv, StandardCharsets.UTF_8).contains(each), each);
+        }
+        String example = new String(file("doc/tunes/example.json"), StandardCharsets.UTF_8);
+        String merged = new String(both("ymxs-merge", (example + SIXTEEN).getBytes(
+                StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        assertTrue(example.contains("\"version\": 15,") && merged.contains("\"version\": 16,"),
+                merged);
+        assertEquals(example, new String(both("ymxs-merge", example.replace(
+                "\"version\": 15,", "\"version\": 16,").getBytes(StandardCharsets.UTF_8)),
+                StandardCharsets.UTF_8), "a file of version 16 without pitches");
+    }
+
+    /** Each error of the form of version 16, in JSON and in CSV, and the
+     *  same keys, columns, blocks and targets in version 15 (json.md 2.4,
+     *  8.1, csv.md 3.10, 5.1). */
+    @Test
+    void eachErrorOfTheFormOfAPitchIsOneLineInBothTrees() throws Exception {
+        String csv = new String(both("ymxs-json-to-csv",
+                SIXTEEN.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        String tone = "{\"period\":268369920,\"octave\":512}";
+        String notes = "\"note\":[5000,-2,5100,-4]";
+        String end = "\"detune\":[2,-7],\"stop\":[-7,1]";
+        String pair = ", and this form requires a period and an octave";
+        String whole = ", and this form requires a whole number";
+        String array = ", and this form requires an array";
+        String field = ", and a stop sets no field";
+        String absent = "\" table, which this form does not have";
+        String tones = "tone,268369920,512\n";
+        String buzzers = "buzzer,2147483647,16384\n";
+        String flat = "### detune\nname\nflat\n";
+        String row = ",5000,2,\n";
+        String stop = "7,,,,,,,,,,,,,1\n";
+        String fifteen = "\"version\":15";
+        List<Wrong> wrong = new ArrayList<>();
+        for (String[] one : new String[][] {
+            {tone, "null", "toneScale is null" + pair},
+            {"{\"period\":2147483647,\"octave\":16384}", "[1, 2]",
+                "buzzerScale is an array" + pair},
+            {tone, "{\"octave\":512}", "period is null" + whole},
+            {"\"octave\":512", "\"octave\":1.50", "octave is 1.50" + whole},
+            {"\"detunes\":[", "\"detunes\":{\"a\": 1},\"x\":[",
+                "detunes is {\"a\":1}" + array},
+            {"{\"name\":\"flat\",\"entries\":[0,0,0]}", "7", "entries is null" + array},
+            {"\"flat\"", "null", "name is null, and this form requires a text"},
+            {"[-12,0,12]", "[-12,0,\"x\"]", "down, up at entry 2 is \"x\"" + whole},
+            {notes, "\"note\":5000", "Timer D's note is 5000, and this form requires a column"},
+            {notes, "\"note\":[5000,-6]", "Timer D's note is 7 values long, and the tune has 8"
+                + " rows"},
+            {end, "\"detune\":[2,-6,null],\"stop\":[-7,1]",
+                "Timer D's detune at row 7 is null" + whole},
+            {notes, "\"note\":[5000,-6,1]", "row 7 stops Timer D and sets note" + field},
+            {end, "\"detune\":[2,-6,1],\"stop\":[-7,1]",
+                "row 7 stops Timer D and sets detune" + field},
+            {"[31,-7]", "[35,-7]", "no target 35: a tune reaches 0 to 34"},
+            {"\"version\":16", fifteen, "timerA note, and version 15 has no notes"},
+        }) {
+            assertTrue(SIXTEEN.contains(one[0]), "the tune has " + one[0]);
+            wrong.add(new Wrong("ymxs-check", SIXTEEN.replace(one[0], one[1]), one[2]));
+        }
+        // a reader skips the keys x and y (json.md 2.2)
+        String without = SIXTEEN.replace("\"version\":16", fifteen)
+                .replace("\"note\"", "\"x\"");
+        wrong.add(new Wrong("ymxs-check", without, "timerA detune, and version 15 has no"
+                + " detunes"));
+        wrong.add(new Wrong("ymxs-check", without.replace("\"detune\"", "\"y\""),
+                "target 31, and version 15 reaches 0 to 30"));
+        for (String[] one : new String[][] {
+            {tones, "noise,1,512\n", "target is \"noise\", and this form requires tone or"
+                + " buzzer"},
+            {buzzers, "tone,1,512\n", "tune 1 sets the tone scale twice"},
+            {tones, "tone,,512\n", "period is \"\"" + whole},
+            {tones, "tone,1,1 2\n", "octave is \"1 2\"" + whole},
+            {flat, "### detune\nname\n", "tune 1 opens a detune with 0 rows, and one row opens it"},
+            {flat, "", "tune 1 opens steps before any detune"},
+            {"0,-12\n", "0,x\n", "step is \"x\"" + whole},
+            {row, ",5.0,2,\n", "note is \"5.0\"" + whole},
+            {row, ",5000,\u0662,\n", "detune is \"\u0662\"" + whole},
+            {stop, "7,,,,,,,,,,,1,,1\n", "row 7 stops Timer A and sets note" + field},
+            {"0,1,31,4,", "0,1,-1,4,", "no target -1: a tune reaches 0 to 34"},
+            {"ymxs,16,1", "ymxs,15,1", "tune 1 opens a \"### scale" + absent},
+        }) {
+            assertTrue(csv.contains(one[0]), "the tables have " + one[0]);
+            wrong.add(new Wrong("ymxs-csv-to-json", csv.replace(one[0], one[1]), one[2]));
+        }
+        String scale = "### scale\ntarget,period,octave\n" + tones + buzzers + "\n";
+        String tables = csv.replace("ymxs,16,1", "ymxs,15,1").replace(scale, "");
+        wrong.add(new Wrong("ymxs-csv-to-json", tables, "tune 1 opens a \"### detune"
+                + absent));
+        wrong.add(new Wrong("ymxs-csv-to-json", tables.replaceAll("### detune\n.*\n.*\n\n",
+                ""), "tune 1 opens a \"### step" + absent));
+        for (Wrong each : wrong) {
+            wrongInBothTrees(each);
+        }
+        for (String[] one : new String[][] {
+            {"note,detune,stop\n", "timerA note, and version 15 has no notes"},
+            {"x,detune,stop\n", "timerA detune, and version 15 has no detunes"},
+            {"x,y,stop\n", "target 31, and version 15 reaches 0 to 30"},
+        }) {
+            wrongInBothTrees(new Wrong("ymxs-csv-to-json", tables.replaceAll(
+                    "### (detune|step)\n(.+\n)+\n", "").replace("note,detune,stop\n", one[0]),
+                    one[1]));
+        }
+        byte[] skipped = ("{\"format\":\"ymxs\"," + fifteen + ",\"tunes\":[{\"title\":\"\","
+                + "\"composer\":\"\",\"writer\":\"t\",\"rate\":50,\"rows\":1,\"sources\":[],"
+                + "\"transformations\":[],\"toneScale\":7,\"buzzerScale\":null,"
+                + "\"detunes\":{}}]}").getBytes(StandardCharsets.UTF_8);
+        assertTrue(new String(both("ymxs-merge", skipped), StandardCharsets.UTF_8)
+                .contains("\"version\": 15,"), "version 15 skips the three keys");
+    }
+
+    /**
+     * Each error of a scale, a detune, and a start or a change on a pitch
+     * target (SPEC.md 1.11). The errors of a start are on Timer D, the only
+     * one with its source. In the last two cases a change is wrong for a start
+     * before it, once in the first pass and once in the loop alone.
+     */
+    @Test
+    void eachErrorOfTheStructureOfAPitchIsOneLineInBothTrees() throws Exception {
+        String at0 = "row 0: Timer D: ";
+        String on = at0 + "a source on pitchBuzzer whose row 1 is ";
+        String rows = "[[0,8],[1,8],[2,8]]";
+        String notes = "\"note\":[5000,-2,5100,-4]";
+        String detune = "\"detune\":[2,-7]";
+        String timer = "{\"source\":[2,-7],";
+        String outside = " of the scale, and a scale has entries 0 to 16383";
+        for (String[] one : new String[][] {
+            {"268369920", "268402688", "tone scale: a period of 268402688 for entry 0: a tone"
+                + " scale has 1 to 268402687, which is 65536 times the period"},
+            {"2147483647", "0", "buzzer scale: a period of 0 for entry 0: a buzzer scale has 1"
+                + " to 2147483647, which is 65536 times the period"},
+            {"\"octave\":512", "\"octave\":500", "tone scale: an octave of 500 entries: it has"
+                + " 128, 256, 512, 1024, 2048, 4096, 8192 or 16384"},
+            {"[0,0,0]", "[]", "detune 1, flat: the detune has 0 entries, and a detune has 1 to"
+                + " 16"},
+            {notes, "\"note\":[-3,5100,-4]", at0 + "a start of no note, and this timer keeps"
+                + " none"},
+            {detune, "\"detune\":[-8]", at0 + "a start of no detune, and this timer keeps"
+                + " none"},
+            {"\"buzzerScale\":{\"period\":2147483647,\"octave\":16384},", "",
+                at0 + "a start on pitchBuzzer, and the tune has no buzzer scale"},
+            {timer, "{\"source\":[0,-7],", at0 + "copy from frame on pitchBuzzer, which reads"
+                + " levels and not the values of a frame"},
+            {notes, "\"note\":[5000,-2,16384,-4]", "row 3: Timer D: a note of 16384: a note is"
+                + " an entry of a scale, 0 to 16383"},
+            {detune, "\"detune\":[4,-7]", at0 + "a detune of 4, and the tune has 3"},
+            {rows, "[[0,8],[-1,8],[2,8]]", at0 + "row 1 is -1, and a register is 0 upward"},
+            {rows, "[[0,8],[16,8],[2,8]]", on + "16, and a level is 0 to 15"},
+            {rows, "[[0,8],[1,16],[2,8]]", on + "16, and the target is 0 to 15"},
+            {rows, "[[0,8],[3,8],[2,8]]", on + "3, and the detune has levels 0 to 2"},
+            {"[-12,0,12]", "[-12,0,12000]", at0 + "level 2 of the source is entry 17000"
+                + outside + "\ntune 1: row 3: Timer D: start of row 0: level 2 of the source is"
+                + " entry 17100" + outside},
+            {"[-16383,-1,0]", "[-16383,-1]", "row 5: Timer A: start of row 0: a source on"
+                + " pitchToneA whose row 2 is 2, and the detune has levels 0 to 1"},
+            {"\"note\":[900,-3,901,-3]", "\"note\":[5,-1,900,-1,901,-3]", "row 0, after the wrap:"
+                + " Timer C: start of row 2: level 0 of the source is entry -7" + outside},
+        }) {
+            assertTrue(SIXTEEN.contains(one[0]), "the tune has " + one[0]);
+            wrongInBothTrees(new Wrong("ymxs-check", SIXTEEN.replace(one[0], one[1]),
+                    "tune 1: " + one[2]));
         }
     }
 

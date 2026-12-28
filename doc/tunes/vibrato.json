@@ -1,0 +1,43 @@
+{
+  "format": "ymxs",
+  "version": 16,
+  "tunes": [
+    {
+      "title": "Four notes with a vibrato",
+      "composer": "",
+      "writer": "by hand",
+      "rate": 50,
+      "rows": 64,
+      "repeat": 0,
+      "sources": [
+        {"name": "sine", "repeat": 0, "values": [7,8,10,11,12,13,13,14,14,14,13,13,12,11,10,8,7,6,4,3,
+            2,1,1,0,0,0,1,1,2,3,4,6]}
+      ],
+      "transformations": [],
+      "toneScale": {
+        "period": 250478592,
+        "octave": 512
+      },
+      "detunes": [
+        {"name": "narrow", "entries": [-14,-12,-10,-8,-6,-4,-2,0,2,4,6,8,10,12,14]},
+        {"name": "wide", "entries": [-28,-24,-20,-16,-12,-8,-4,0,4,8,12,16,20,24,28]}
+      ],
+      "registers": {
+        "r7": [62,-63],
+        "r8": [12,-63]
+      },
+      "timerA": {
+        "source": [1,-63],
+        "target": [31,-63],
+        "prescaler": [200,-63],
+        "count": [64,-63],
+        "timerReset": [1,-63],
+        "placeReset": [1,-63],
+        "first": [0,-63],
+        "last": [31,-63],
+        "note": [1536,-15,1707,-15,1835,-15,2048,-15],
+        "detune": [1,-55,2,-7]
+      }
+    }
+  ]
+}

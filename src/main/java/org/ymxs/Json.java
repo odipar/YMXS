@@ -14,14 +14,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Detune;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
+import org.ymxs.YMXS.Scale;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
@@ -50,22 +53,29 @@ import org.jspecify.annotations.Nullable;
  * uses it. Within it only the columns that a row sets are written.
  * {@code mapping} is an object with a column for each register.
  *
- * <p>Sources and transformations have numbers from 1, in the order of the
- * file. Source 0 is copy from frame, and transformation 0 the identity. Names
- * are for the reports of the tools.
+ * <p>Sources, transformations and detunes have numbers from 1, in the order of
+ * the file. Source 0 is copy from frame, and transformation 0 the identity.
+ * Names are for the reports of the tools.
  */
 public final class Json {
 
     /** The value of the {@code format} key. */
     public static final String FORMAT = "ymxs";
 
-    /** The version that is written. */
-    public static final int VERSION = 15;
+    /** The newest version that can be read. {@link #version} is the one that
+     *  is written. */
+    public static final int VERSION = 16;
+
+    /** From this version a tune can have scales and detunes, a timer can have
+     *  the columns {@code note} and {@code detune}, and there are the targets
+     *  {@code pitchToneA} to {@code pitchToneC} and {@code pitchBuzzer}, 31
+     *  to 34. Each constant from here to {@link #SEVERAL} is the version in
+     *  which something changed. Reading a file of another version is
+     *  described in 2.4. */
+    public static final int PITCHES = 16;
 
     /** From this version a timer has one column {@code claimRestore} (6.1).
-     *  Each constant from here to {@link #SEVERAL} is the version in which
-     *  something changed. Reading a file of another version is described in
-     *  2.4. */
+     *  A multi without pitches is written in it (2.1). */
     public static final int ONE_COLUMN = 15;
 
     /** The only version with the columns {@code claim} and {@code restore}.
@@ -131,11 +141,18 @@ public final class Json {
 
     // ---------------------------------------------------------------- out
 
+    /** The version that {@code multi} is written in (2.1): 16 where a tune
+     *  has a scale, a detune, a note or a pitch target, and otherwise 15. The
+     *  CSV writer uses it too. */
+    public static int version(Multi multi) {
+        return multi.tunes().stream().anyMatch(Tunes::pitches) ? PITCHES : ONE_COLUMN;
+    }
+
     /** {@code multi} as a JSON tree. */
     public static JsonNode of(Multi multi) {
         ObjectNode out = MAKE.objectNode();
         out.put("format", FORMAT);
-        out.put("version", VERSION);
+        out.put("version", version(multi));
         ArrayNode tunes = out.putArray("tunes");
         for (Tune tune : multi.tunes()) {
             tunes.add(of(tune));
@@ -190,11 +207,15 @@ public final class Json {
         // in the order of their numbers (3.4, SPEC.md 1.9)
         ArrayNode mapped = out.putArray("transformations");
         for (Transformation transformation : tune.transformations()) {
-            ObjectNode one = mapped.addObject();
-            one.put("name", transformation.name());
-            ArrayNode entries = one.putArray("entries");
-            for (int entry : transformation.entries()) {
-                entries.add(entry);
+            entries(mapped, transformation.name(), transformation.entries());
+        }
+        // 3.9, 3.10: these are left out where the tune does not have them
+        scale(out, "toneScale", tune.toneScale());
+        scale(out, "buzzerScale", tune.buzzerScale());
+        if (!tune.detunes().isEmpty()) {
+            ArrayNode detunes = out.putArray("detunes");
+            for (Detune detune : tune.detunes()) {
+                entries(detunes, detune.name(), detune.entries());
             }
         }
         List<Row> rows = Tunes.rows(tune);
@@ -218,6 +239,26 @@ public final class Json {
             timer(out, timer, rows);
         }
         return out;
+    }
+
+    /** Writes a transformation or a detune: a name and a list of entries (3.7,
+     *  3.10). */
+    private static void entries(ArrayNode out, String name, List<Integer> entries) {
+        ObjectNode one = out.addObject();
+        one.put("name", name);
+        ArrayNode written = one.putArray("entries");
+        for (int entry : entries) {
+            written.add(entry);
+        }
+    }
+
+    /** Writes a scale, unless the tune does not have it (3.9). */
+    private static void scale(ObjectNode out, String key, Optional<Scale> scale) {
+        scale.ifPresent(one -> {
+            ObjectNode written = out.putObject(key);
+            written.put("period", one.period());
+            written.put("octave", one.octave());
+        });
     }
 
     /** Writes the syncs of one voice: 1 for a row that syncs it, and
@@ -336,8 +377,8 @@ public final class Json {
     /** The columns of a timer object, in the order in which they are written
      *  and read (6.1). */
     static final List<String> COLUMNS = List.of("source", "target", "prescaler", "count",
-            "timerReset", "placeReset", "deferred", "mapping", "first", "last", "stop",
-            "claimRestore");
+            "timerReset", "placeReset", "deferred", "mapping", "first", "last", "note",
+            "detune", "stop", "claimRestore");
 
     /** The index of {@code claimRestore} in {@link #COLUMNS}. */
     static final int CLAIM_RESTORE = COLUMNS.indexOf("claimRestore");
@@ -416,7 +457,7 @@ public final class Json {
             }
             case Change one -> change = one;
             case Stop ignored -> {
-                out.set(10, flag(true));
+                out.set(12, flag(true));
                 return out;
             }
         }
@@ -428,6 +469,8 @@ public final class Json {
             out.set(8, cut.first());
             out.set(9, cut.last());
         });
+        change.note().ifPresent(note -> out.set(10, note));
+        change.detune().ifPresent(detune -> out.set(11, detune));
         return out;
     }
 
@@ -444,10 +487,26 @@ public final class Json {
         return cell == 0 ? NONE : cell;
     }
 
-    /** The error of a claim or restore column that this version of the file
-     *  cannot have, or null (2.4). {@code has} tells whether the timer has a
-     *  column. The CSV reader uses it too. */
-    static @Nullable String claimError(Predicate<String> has, Timer timer, int version) {
+    /** The error of a timer column that this version of the file cannot have,
+     *  or null (2.4): one for claims and restores, and then {@code note} or
+     *  {@code detune}. {@code has} tells whether the timer has a column. The
+     *  CSV reader uses it too. */
+    static @Nullable String columnError(Predicate<String> has, Timer timer, int version) {
+        String claim = claimError(has, timer, version);
+        if (claim != null || version >= PITCHES) {
+            return claim;
+        }
+        for (String column : List.of("note", "detune")) {
+            if (has.test(column)) {
+                return "timer" + timer.name() + " " + column + ", and version " + version
+                        + " has no " + column + "s";
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable String claimError(Predicate<String> has, Timer timer,
+                                               int version) {
         for (String column : List.of("claim", "restore")) {
             if (version != CLAIMS && has.test(column)) {
                 return "timer" + timer.name() + " " + column + ", and version " + version
@@ -534,19 +593,40 @@ public final class Json {
     }
 
     /**
-     * Reads one transformation, in the order of 7.1 step 6. This checks only
-     * that the entries are whole numbers. Their number and size are checked
-     * later, with the tune.
+     * Reads the transformations or the detunes, each in the order of 7.1 step
+     * 6. This checks only that the entries are whole numbers. Their number and
+     * size are checked later, with the tune.
      */
-    private static Transformation transformation(JsonNode one) {
-        JsonNode written = array(one, "entries");
-        String name = text(one, "name");
-        String reported = Check.named(name);
-        List<Integer> entries = new ArrayList<>();
-        for (int key = 0; key < written.size(); key++) {
-            entries.add(whole(written.get(key), reported, "entry", key));
+    private static <T> List<T> lists(JsonNode tree, String key,
+                                     BiFunction<String, List<Integer>, T> make) {
+        List<T> out = new ArrayList<>();
+        for (JsonNode one : array(tree, key)) {
+            JsonNode written = array(one, "entries");
+            String name = text(one, "name");
+            String reported = Check.named(name);
+            List<Integer> entries = new ArrayList<>();
+            for (int entry = 0; entry < written.size(); entry++) {
+                entries.add(whole(written.get(entry), reported, "entry", entry));
+            }
+            out.add(make.apply(name, entries));
         }
-        return new Transformation(name, entries);
+        return out;
+    }
+
+    /** Reads the scale {@code key}, or an empty value where the tune does not
+     *  have it (3.9). The size of its two numbers is checked later, with the
+     *  tune. */
+    private static Optional<Scale> scale(JsonNode tree, String key) {
+        JsonNode scale = tree.get(key);
+        if (scale == null) {
+            return Optional.empty();
+        }
+        if (!scale.isObject()) {
+            throw new IllegalArgumentException(key + " is " + kind(scale)
+                    + ", and this form requires a period and an octave");
+        }
+        int period = number(scale, "period");
+        return Optional.of(new Scale(period, number(scale, "octave")));
     }
 
     /** Reads one tune in a tree of {@code version}. An older file is
@@ -563,12 +643,15 @@ public final class Json {
         for (JsonNode one : array(tree, "sources")) {
             sources.add(source(one, version));
         }
-        List<Transformation> transformations = new ArrayList<>();
-        if (version >= MAPPED) {
-            for (JsonNode one : array(tree, "transformations")) {
-                transformations.add(transformation(one));
-            }
-        }
+        List<Transformation> transformations = version < MAPPED ? List.of()
+                : lists(tree, "transformations", Transformation::new);
+        // 2.4: a file before version 16 has no scales and no detunes, and such
+        // a key is skipped there
+        boolean pitches = version >= PITCHES;
+        Optional<Scale> toneScale = pitches ? scale(tree, "toneScale") : Optional.empty();
+        Optional<Scale> buzzerScale = pitches ? scale(tree, "buzzerScale") : Optional.empty();
+        List<Detune> detunes = pitches && tree.has("detunes")
+                ? lists(tree, "detunes", Detune::new) : List.of();
         List<Map<Register, Integer>> registers = new ArrayList<>();
         for (int at = 0; at < count; at++) {
             registers.add(new EnumMap<>(Register.class));
@@ -644,9 +727,9 @@ public final class Json {
                         + kind(columns) + ", and this form requires a column a part of an"
                         + " effect");
             }
-            // 2.4: only version 14 has claim and restore, and only later ones
-            // claimRestore
-            String wrong = claimError(columns::has, timer, version);
+            // 2.4: only version 14 has claim and restore, only later ones
+            // claimRestore, and only version 16 note and detune
+            String wrong = columnError(columns::has, timer, version);
             if (wrong != null) {
                 throw new IllegalArgumentException(wrong);
             }
@@ -686,7 +769,8 @@ public final class Json {
                     steps.get(at), claims.get(at), restores.get(at)));
         }
         return new Tune(title, composer, writer, rate, sources, transformations,
-                new Table<>(built, repeat), author, comments);
+                new Table<>(built, repeat), author, comments, toneScale, buzzerScale,
+                detunes);
     }
 
     /** Reads the whole number at a place in a column or a list. Any other
@@ -882,6 +966,10 @@ public final class Json {
             throw new IllegalArgumentException("target " + number + ", and version "
                     + version + " reaches 0 to 27");
         }
+        if (version < PITCHES && number > 30) {
+            throw new IllegalArgumentException("target " + number + ", and version "
+                    + version + " reaches 0 to 30");
+        }
         return Tunes.target(number);
     }
 
@@ -978,7 +1066,7 @@ public final class Json {
         Timer timer = columns.timer;
         int source = columns.cell("source", at);
         int target = columns.cell("target", at);
-        @Nullable Target targets = target == NONE ? null : target(target, VERSION);
+        @Nullable Target targets = target == NONE ? null : target(target, version);
         int divides = columns.cell("prescaler", at);
         Optional<Prescaler> prescaler = divides == NONE ? Optional.empty()
                 : Optional.of(Chip.prescaler(divides));
@@ -989,6 +1077,8 @@ public final class Json {
         Map<Register, Integer> mapping = columns.parts(at);
         int first = columns.cell("first", at);
         int last = columns.cell("last", at);
+        int note = columns.cell("note", at);
+        int detune = columns.cell("detune", at);
         int stop = columns.flag("stop", at);
         if (version < ONE_COLUMN) {
             if (columns.flag("claim", at) != NONE) {
@@ -1013,7 +1103,8 @@ public final class Json {
         }
         List<Boolean> sets = List.of(source != NONE, target != NONE, divides != NONE,
                 count != NONE, timerReset != NONE, placeReset != NONE, deferred != NONE,
-                !mapping.isEmpty(), first != NONE, last != NONE);
+                !mapping.isEmpty(), first != NONE, last != NONE, note != NONE,
+                detune != NONE);
         if (stop != NONE) {
             int other = sets.indexOf(true);
             if (other >= 0) {
@@ -1037,14 +1128,18 @@ public final class Json {
         if (!sets.contains(true)) {
             return null;
         }
-        Change change = new Change(prescaler,
-                count == NONE ? OptionalInt.empty() : OptionalInt.of(count), mapping,
+        Change change = new Change(prescaler, value(count), mapping,
                 first == NONE ? Optional.empty() : Optional.of(new Cut(first, last)),
-                timerReset != NONE, placeReset != NONE);
+                value(note), value(detune), timerReset != NONE, placeReset != NONE);
         if (source == NONE) {
             return change;
         }
         return new Start(source, Optional.ofNullable(targets), deferred != NONE, change);
+    }
+
+    /** The value of a cell, which is empty for {@link #NONE}. */
+    private static OptionalInt value(int cell) {
+        return cell == NONE ? OptionalInt.empty() : OptionalInt.of(cell);
     }
 
     /** The message for a cut with only a first row, or with only a last one

@@ -26,6 +26,9 @@ type Multi struct {
 // The author made the tune and the composer wrote its music. The comments are
 // lines of text, with a line feed between them. Each of the three can be
 // empty.
+//
+// The two scales and the detunes are for the pitch targets. Most tunes have
+// none, and a scale is then nil (SPEC.md 3.10).
 type Tune struct {
 	Title           string
 	Author          string
@@ -35,6 +38,9 @@ type Tune struct {
 	Rate            int
 	Sources         []Source
 	Transformations []Transformation
+	ToneScale       *Scale
+	BuzzerScale     *Scale
+	Detunes         []Detune
 	Table           Table[Row]
 }
 
@@ -97,9 +103,9 @@ type Operation interface {
 }
 
 // Start starts a source of the tune by its number, or copy from frame for
-// number 0. A timer remembers its target, prescaler, count and mapping, so a
-// start can leave them nil and use the values the timer keeps. A start
-// without a cut plays the whole source (SPEC.md 1.7).
+// number 0. A timer remembers its target, prescaler, count, mapping, note and
+// detune, so a start can leave them nil and use the values the timer keeps. A
+// start without a cut plays the whole source (SPEC.md 1.7).
 //
 // A Deferred start waits while an effect runs on the timer, until that effect
 // reaches the last row of its cut. It keeps the values of its row, also where
@@ -111,20 +117,25 @@ type Start struct {
 	Change   Change
 }
 
-// Change changes the prescaler, the count, parts of the mapping or the cut.
-// The new values are for the running effect, and the timer keeps them for a
-// later start. A field that is nil stays as it is, and so does a register
-// that is not in Mapping.
+// Change changes the prescaler, the count, parts of the mapping, the cut, the
+// note or the detune. The new values are for the running effect, and the timer
+// keeps them for a later start. A field that is nil stays as it is, and so
+// does a register that is not in Mapping.
 //
 // Mapping has the number of a transformation for each register, 0 for the
-// identity. The two resets are those of a start (SPEC.md 3.4). To bend a
-// note, change the count. To start the source again at the same rate, set
-// only PlaceReset.
+// identity. Note is an entry of a scale and Detune the number of a detune of
+// the tune, both for a pitch target (SPEC.md 3.10). The two resets are those
+// of a start (3.4).
+//
+// To bend a note, change the count, or on a pitch target the note. To start
+// the source again at the same rate, set only PlaceReset.
 type Change struct {
 	Prescaler  *Prescaler
 	Count      *int
 	Mapping    map[Register]int
 	Cut        *Cut
+	Note       *int
+	Detune     *int
 	TimerReset bool
 	PlaceReset bool
 }
@@ -149,7 +160,8 @@ func (Stop) operation()   {}
 
 // Target is the registers that a tick writes, one, two or three. The source
 // has one value for each, and each value goes through the mapping of its
-// register (SPEC.md 3.1.1).
+// register (SPEC.md 3.1.1). A pitch target reads a level in place of a
+// period, and uses no mapping (3.10).
 type Target interface {
 	target()
 }
@@ -189,12 +201,27 @@ type SetVoice struct {
 // the shape restarts the envelope.
 type SetBuzzer struct{}
 
+// PitchTone writes the tone period of a voice, which a tick reads in the tone
+// scale. A row of the source has a level, 0 to 15. The entry of the scale is
+// the note of the timer plus the entry of its detune for that level (SPEC.md
+// 3.10).
+type PitchTone struct {
+	Voice Voice
+}
+
+// PitchBuzzer writes the envelope period, which a tick reads in the buzzer
+// scale, and the envelope shape. A row of the source has a level and the shape
+// (SPEC.md 3.10).
+type PitchBuzzer struct{}
+
 func (SetRegister) target() {}
 func (SetTone) target()     {}
 func (SetNoise) target()    {}
 func (SetEnvelope) target() {}
 func (SetVoice) target()    {}
 func (SetBuzzer) target()   {}
+func (PitchTone) target()   {}
+func (PitchBuzzer) target() {}
 
 // Source has the values an effect writes, one row a tick. A row has one, two
 // or three values, one for each register of the target, and every row of a
@@ -210,6 +237,24 @@ type Source struct {
 // tune can play a sample at another volume without a second copy of it
 // (SPEC.md 3.6).
 type Transformation struct {
+	Name    string
+	Entries []int
+}
+
+// Scale is a table of periods in equal steps of pitch, for the pitch targets
+// (SPEC.md 3.10). Period is the period of entry 0 times 65,536. An entry has a
+// higher pitch than the one before it, and the one Octave entries further has
+// half its period. That number is 128 times a power of two, up to 16,384. A
+// scale has entries 0 to 16,383.
+type Scale struct {
+	Period int
+	Octave int
+}
+
+// Detune has the distance of each level of a pitch source from the note, in
+// entries of the scale: Entries[k] is for level k. It has 1 to 16 entries. A
+// positive one is a higher pitch than the note (SPEC.md 3.10).
+type Detune struct {
 	Name    string
 	Entries []int
 }

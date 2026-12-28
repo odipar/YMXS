@@ -7,7 +7,7 @@ in each frame of a tune. It has [tunes](tunes) as JSON and the
 
 | Coverage | Files | Timers | Transformation lengths |
 |---|---:|---:|---|
-| Kit | 18 | 4 | 16, 256 |
+| Kit | 19 | 4 | 16, 256 |
 
 **2. What is in a record?** The data of the tune once, and then the
 registers and timer operations of each frame (SPEC.md 7). The ticks are

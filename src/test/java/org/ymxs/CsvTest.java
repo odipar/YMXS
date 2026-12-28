@@ -11,9 +11,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.ymxs.YMXS.Change;
+import org.ymxs.YMXS.Detune;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
@@ -1338,4 +1342,275 @@ final class CsvTest {
                 .startsWith("a value with a line feed or a carriage return"));
     }
 
+    // -------------------- scales, detunes and pitch targets, version 16
+
+    /** The tables of {@link TextTest#pitches}. */
+    private static final String SIXTEEN = """
+            ### multi
+            format,version,tunes
+            ymxs,16,1
+
+            ### tune
+            title,composer,writer,rate,rows,repeat
+            pitches,,t,50,8,0
+
+            ### source
+            name,repeat
+            triangle,0
+
+            ### value
+            row,value
+            0,0
+            1,1
+            2,2
+            3,1
+
+            ### source
+            name,repeat
+            buzzer,0
+
+            ### value
+            row,value1,value2
+            0,0,8
+            1,1,8
+            2,2,8
+
+            ### scale
+            target,period,octave
+            tone,268369920,512
+            buzzer,2147483647,16384
+
+            ### detune
+            name
+            flat
+
+            ### step
+            level,step
+            0,0
+            1,0
+            2,0
+
+            ### detune
+            name
+            "down, up"
+
+            ### step
+            level,step
+            0,-12
+            1,0
+            2,12
+
+            ### detune
+            name
+            ""
+
+            ### step
+            level,step
+            0,-16383
+            1,-1
+            2,0
+
+            ### registers
+            row,r0,r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11,r12,r13
+            0,,,,,,,,56,,,,,,
+
+            ### timerA
+            row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,note,detune,stop
+            0,1,31,4,100,1,1,,,,,700,1,
+            3,,,,90,,,,,,,712,,
+            4,,,,,,1,,,,,,2,
+            5,,,,,,,,,1,3,16383,3,
+            7,,,,,,,,,,,,,1
+
+            ### timerB
+            row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,note,detune,stop
+            1,1,32,10,0,,,,,,,0,1,
+            2,,,,,,1,,,,,,,
+            4,1,,,,,,,,,,24,,
+            5,1,,,,,,,,,,,2,
+            6,1,,,,,,,,,,,,
+
+            ### timerC
+            row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,note,detune,stop
+            0,,,,255,,,,,,,900,,
+            2,1,33,200,,,,,,,,,2,
+            4,,,,,1,1,,,1,3,901,,
+
+            ### timerD
+            row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,note,detune,stop
+            0,2,34,50,60,1,1,,,,,5000,2,
+            3,,,,61,,,,,,,5100,,
+            7,,,,,,,,,,,,,1
+            """;
+
+    /** The scales of a tune are in one block after the transformations. A
+     *  detune is a {@code detune} block and a {@code step} block after it.
+     *  {@code note} and {@code detune} are columns of a timer, between
+     *  {@code last} and {@code stop} (csv.md 3.1, 3.9, 3.13 to 3.15). */
+    @Test
+    void scalesDetunesAndPitchTargetsCrossTheTables() {
+        Multi multi = Tunes.multi(TextTest.pitches());
+        assertEquals(SIXTEEN, Csv.write(multi));
+        assertEquals(multi, Csv.read(SIXTEEN), "the tables read back");
+        String json = Text.write(multi);
+        assertEquals(json, Text.write(Csv.read(Csv.write(Text.read(json)))),
+                "JSON to CSV and back is the same text");
+        assertEquals(multi, Csv.read(saved(SIXTEEN)), "a spreadsheet has saved the file");
+    }
+
+    /** A timer has the column {@code note} where a row sets a note, and the
+     *  column {@code detune} where a row sets a detune. Each is alone in the
+     *  block of the other timer here, and {@code claimRestore} is after
+     *  {@code stop} (csv.md 3.9, 6.2). */
+    @Test
+    void aNoteOrADetuneIsAColumnWhereARowSetsIt() {
+        Tune tune = TextTest.pitches();
+        Row row = tune.table().rows().get(1);
+        Tune one = new Tune("", "", "", 50, tune.sources(), List.of(), Tunes.repeating(List.of(
+                new Row(Map.of(), Map.of(
+                        Timer.A, Tunes.starting(1, Tunes.target(31), Prescaler.BY_4, 0, true,
+                                true, false, Map.of(), new Cut(0, 1)),
+                        Timer.B, new Change(Optional.empty(), OptionalInt.of(9), Map.of(),
+                                Optional.empty(), OptionalInt.of(5), OptionalInt.empty(), false,
+                                false),
+                        Timer.C, new Change(Optional.empty(), OptionalInt.of(9), Map.of(),
+                                Optional.empty(), OptionalInt.empty(), OptionalInt.of(1), false,
+                                false)),
+                        row.syncs(), row.syncSteps(), Set.of(Timer.B), Set.of())), 0), "", "",
+                tune.toneScale(), Optional.empty(), tune.detunes());
+        String csv = Csv.write(Tunes.multi(one));
+        String columns = "row,source,target,prescaler,count,timerReset,placeReset,deferred,"
+                + "mapping,first,last,";
+        assertTrue(csv.contains("### scale\ntarget,period,octave\ntone,268369920,512\n\n"),
+                csv);
+        assertTrue(csv.contains("### timerA\n" + columns + "stop\n0,1,31,4,0,1,1,,,0,1,\n"),
+                csv);
+        assertTrue(csv.contains("### timerB\n" + columns + "note,stop,claimRestore\n"
+                + "0,,,,9,,,,,,,5,,1\n"), csv);
+        assertTrue(csv.contains("### timerC\n" + columns + "detune,stop\n0,,,,9,,,,,,,1,\n"),
+                csv);
+    }
+
+    /** The blocks of a tune are in any order, as long as a {@code step} is
+     *  after its {@code detune}. A second {@code step} block continues the same
+     *  detune, and a second {@code scale} block has the other scale. The
+     *  {@code level} cell is for people (csv.md 1.8, 3.2, 3.13 to 3.15). */
+    @Test
+    void theBlocksOfScalesAndDetunesAreInAnyOrder() {
+        String blocks = SIXTEEN.substring(SIXTEEN.indexOf("### scale"),
+                SIXTEEN.indexOf("### registers"));
+        String other = blocks.replace("tone,268369920,512\nbuzzer,2147483647,16384\n",
+                        "buzzer,2147483647,16384\n\n### scale\noctave,period,x,target\n"
+                                + "512,268369920,7,tone\n")
+                .replace("0,-12\n1,0\n2,12\n", "7,-12\n\n### step\nstep\n0\n+12\n");
+        assertEquals(Csv.read(SIXTEEN), Csv.read(SIXTEEN.replace(blocks, "") + "\n" + other));
+        assertEquals(Csv.read(SIXTEEN), Csv.read(SIXTEEN.replace("### scale\n",
+                "### scale\ntarget,period,octave\n\n### scale\n")), "a block without rows");
+        assertEquals("tune 1 opens steps before any detune", wrong(SIXTEEN.replace(
+                "### detune\nname\nflat\n\n", "")));
+    }
+
+    /** A multi without pitches is of version 15 (json.md 2.1). A file before
+     *  version 16 has none, and the blocks {@code scale}, {@code detune} and
+     *  {@code step} are unknown there. A column {@code note} or
+     *  {@code detune} is an error of the form, after the columns for claims,
+     *  and so is a target above 30 (csv.md 3.10, 5.1). */
+    @Test
+    void aFileBeforeVersion16HasNoPitches() {
+        String plain = Csv.write(Csv.read(THIRTEEN));
+        assertTrue(plain.startsWith("### multi\nformat,version,tunes\nymxs,15,1\n"), plain);
+        assertEquals(plain, Csv.write(Csv.read(plain.replace("ymxs,15,1", "ymxs,16,1"))));
+        String scale = SIXTEEN.substring(SIXTEEN.indexOf("### scale"),
+                SIXTEEN.indexOf("### detune"));
+        for (int version : List.of(3, 6, 7, 12, 13, 14, 15)) {
+            String text = SIXTEEN.replace("ymxs,16,1", "ymxs," + version + ",1");
+            String absent = ", which this form does not have";
+            assertEquals("tune 1 opens a \"### scale\" table" + absent, wrong(text));
+            assertEquals("tune 1 opens a \"### detune\" table" + absent,
+                    wrong(text.replace(scale, "")));
+            assertEquals("tune 1 opens a \"### step\" table" + absent, wrong(text.replace(
+                    scale, "").replace("### detune\nname\nflat\n\n", "")));
+        }
+        String stop = "last,stop\n";
+        for (int version : List.of(13, 14, 15)) {
+            String text = THIRTEEN.replace("ymxs,13,1", "ymxs," + version + ",1");
+            assertEquals("timerA note, and version " + version + " has no notes",
+                    wrong(text.replace(stop, "last,detune,note\n")));
+            assertEquals("timerA detune, and version " + version + " has no detunes",
+                    wrong(text.replace(stop, "last,detune\n")));
+            for (int target : List.of(31, 34, 35)) {
+                assertEquals("target " + target + ", and version " + version
+                        + " reaches 0 to 30", wrong(text.replace("0,1,8,50",
+                                "0,1," + target + ",50")));
+            }
+        }
+        assertEquals("timerA claim, and version 13 has no claims", wrong(THIRTEEN.replace(
+                stop, "last,note,claim\n")));
+        assertEquals("no target 35: a tune reaches 0 to 34", wrong(SIXTEEN.replace(
+                "0,1,31,4", "0,1,35,4")));
+        assertEquals("no target -1: a tune reaches 0 to 34", wrong(SIXTEEN.replace(
+                "0,1,31,4", "0,1,-1,4")));
+    }
+
+    /** Each error of the form in a scale, a detune, or a cell of a note or a
+     *  detune. A line of a scale is read in the order target, period, octave
+     *  (csv.md 4.1, 5.1, 5.2). */
+    @Test
+    void eachErrorOfAScaleOrADetuneIsItsLine() {
+        String either = ", and this form requires tone or buzzer";
+        String whole = ", and this form requires a whole number";
+        String tone = "tone,268369920,512\n";
+        String buzzer = "buzzer,2147483647,16384\n";
+        assertEquals("target is \"noise\"" + either, wrong(SIXTEEN.replace(tone,
+                "noise,x,512\n")), "the target, then the period");
+        assertEquals("target is \" tone\"" + either, wrong(SIXTEEN.replace(tone, " " + tone)));
+        assertEquals("target is \"\"" + either, wrong(SIXTEEN.replace(
+                "target,period,octave", "voice,period,octave")));
+        assertEquals("tune 1 sets the tone scale twice", wrong(SIXTEEN.replace(buzzer,
+                "tone,x,512\n")));
+        assertEquals("tune 1 sets the buzzer scale twice", wrong(SIXTEEN.replace(
+                "### detune\nname\nflat\n", "### scale\ntarget,period,octave\n" + buzzer
+                        + "\n### detune\nname\nflat\n")), "the block after it has it again");
+        assertEquals("period is \"x\"" + whole, wrong(SIXTEEN.replace(tone, "tone,x,y\n")),
+                "the period, then the octave");
+        assertEquals("octave is \"1.5\"" + whole, wrong(SIXTEEN.replace(tone,
+                "tone,268369920,1.5\n")));
+        assertEquals("octave is \"\"" + whole, wrong(SIXTEEN.replace(tone,
+                "tone,268369920\n")));
+        assertEquals("tune 1 opens a detune with 0 rows, and one row opens it",
+                wrong(SIXTEEN.replace("name\nflat\n", "name\n")));
+        assertEquals("tune 1 opens a detune with 2 rows, and one row opens it",
+                wrong(SIXTEEN.replace("name\nflat\n", "name\nflat\nsharp\n")));
+        assertEquals("step is \"\"" + whole, wrong(SIXTEEN.replace("1,-1\n2,0\n",
+                "1,\n2,0\n")));
+        assertEquals("step is \"-\"" + whole, wrong(SIXTEEN.replace("1,-1\n2,0\n",
+                "1,-\n2,0\n")));
+        assertEquals("note is \"C4\"" + whole, wrong(SIXTEEN.replace(",5000,2,\n",
+                ",C4,x,\n")), "the note, then the detune");
+        assertEquals("detune is \"x\"" + whole, wrong(SIXTEEN.replace(",5000,2,\n",
+                ",5000,x,2\n")), "the detune, then the stop");
+        for (String column : List.of("note", "detune")) {
+            assertEquals("row 7 stops Timer D and sets " + column
+                    + ", and a stop sets no field", wrong(SIXTEEN.replaceFirst(
+                            "7(,{13}1\n)$", column.equals("note") ? "7,,,,,,,,,,,0,,1\n"
+                                    : "7,,,,,,,,,,,,1,1\n")));
+        }
+    }
+
+    /** A detune of the empty name is a row with one empty cell, which is
+     *  written as {@code ""} (csv.md 2.1, 2.5). A name with a line feed in it
+     *  cannot be written (csv.md 5.4). */
+    @Test
+    void aDetuneNameIsWrittenAsATransformationNameIs() {
+        Tune tune = TextTest.pitches();
+        assertTrue(SIXTEEN.contains("### detune\nname\n\"\"\n\n### step\n"));
+        Tune two = new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
+                tune.sources(), tune.transformations(), tune.table(), "", "",
+                tune.toneScale(), tune.buzzerScale(), List.of(tune.detunes().get(0),
+                        new Detune("two\nlines", List.of(0, 0, 0)), tune.detunes().get(2)));
+        assertEquals("a value with a line feed or a carriage return in it, which this form"
+                + " cannot write: two\\nlines", String.valueOf(assertThrows(
+                        IllegalArgumentException.class, () -> Csv.write(Tunes.multi(two)))
+                        .getMessage()));
+    }
 }

@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,11 +14,13 @@ import java.util.OptionalInt;
 import java.util.Set;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Detune;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
+import org.ymxs.YMXS.Scale;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Stop;
@@ -49,8 +52,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The place of a block decides what it belongs to. The blocks after a
  * {@code tune} block are part of that tune, a value block has the rows of the
- * source before it, and an entry block the entries of the transformation
- * before it.
+ * source before it, an entry block the entries of the transformation before
+ * it, and a step block those of the detune before it.
  *
  * <p>An empty cell leaves its register or field as it is. A mapping is
  * written as pairs {@code rN:k}, transformation k for register N, with spaces
@@ -60,6 +63,11 @@ public final class Csv {
 
     /** The beginning of a line with the name of a block. */
     public static final String TABLE = "### ";
+
+    /** The {@code target} cell of a tone scale, and of a buzzer scale
+     *  (3.13). */
+    private static final String TONE = "tone";
+    private static final String BUZZER = "buzzer";
 
     private Csv() {
     }
@@ -131,6 +139,25 @@ public final class Csv {
             List<Integer> entries = transformation.entries();
             for (int key = 0; key < entries.size(); key++) {
                 row(out, key, entries.get(key));
+            }
+        }
+
+        // 3.13 to 3.15: one block has the scales of the tune, and a detune is
+        // two blocks, as a transformation is
+        if (tune.toneScale().isPresent() || tune.buzzerScale().isPresent()) {
+            table(out, "scale", "target", "period", "octave");
+            tune.toneScale().ifPresent(scale -> row(out, TONE, scale.period(),
+                    scale.octave()));
+            tune.buzzerScale().ifPresent(scale -> row(out, BUZZER, scale.period(),
+                    scale.octave()));
+        }
+        for (Detune detune : tune.detunes()) {
+            table(out, "detune", "name");
+            row(out, detune.name());
+            table(out, "step", "level", "step");
+            List<Integer> entries = detune.entries();
+            for (int level = 0; level < entries.size(); level++) {
+                row(out, level, entries.get(level));
             }
         }
 
@@ -430,6 +457,9 @@ public final class Csv {
         List<List<List<Integer>>> values = new ArrayList<>();
         List<String> mapped = new ArrayList<>();
         List<List<Integer>> entries = new ArrayList<>();
+        Map<String, Scale> scales = new HashMap<>();
+        List<String> detuned = new ArrayList<>();
+        List<List<Integer>> levels = new ArrayList<>();
         List<Map<Register, Integer>> registers = empty(count, Register.class);
         List<Map<Timer, Operation>> operations = empty(count, Timer.class);
         List<Map<Timer, Shape>> shapes = empty(count, Timer.class);
@@ -514,6 +544,51 @@ public final class Csv {
                         last.add(number(block.of(line, "entry"), "entry"));
                     }
                 }
+                // and before version 16 so is a block of one of these names
+                case "scale" -> {
+                    if (version < Json.PITCHES) {
+                        throw absent(number, block);
+                    }
+                    for (List<String> line : block.rows()) {
+                        String target = block.of(line, "target");
+                        if (!target.equals(TONE) && !target.equals(BUZZER)) {
+                            throw new IllegalArgumentException("target is \"" + target
+                                    + "\", and this form requires tone or buzzer");
+                        }
+                        if (scales.containsKey(target)) {
+                            throw new IllegalArgumentException("tune " + number + " sets the "
+                                    + target + " scale twice");
+                        }
+                        int period = number(block.of(line, "period"), "period");
+                        scales.put(target, new Scale(period,
+                                number(block.of(line, "octave"), "octave")));
+                    }
+                }
+                case "detune" -> {
+                    if (version < Json.PITCHES) {
+                        throw absent(number, block);
+                    }
+                    if (block.rows().size() != 1) {
+                        throw new IllegalArgumentException("tune " + number + " opens a"
+                                + " detune with " + block.rows().size() + " rows, and"
+                                + " one row opens it");
+                    }
+                    detuned.add(block.of(block.rows().get(0), "name"));
+                    levels.add(new ArrayList<>());
+                }
+                case "step" -> {
+                    if (version < Json.PITCHES) {
+                        throw absent(number, block);
+                    }
+                    if (levels.isEmpty()) {
+                        throw new IllegalArgumentException("tune " + number + " opens steps"
+                                + " before any detune");
+                    }
+                    List<Integer> last = levels.get(levels.size() - 1);
+                    for (List<String> line : block.rows()) {
+                        last.add(number(block.of(line, "step"), "step"));
+                    }
+                }
                 case "registers" -> {
                     for (Voice voice : Voice.values()) {
                         if (version < Json.SYNC && block.columns().contains(name(voice))) {
@@ -589,6 +664,10 @@ public final class Csv {
         for (int at = 0; at < mapped.size(); at++) {
             transformations.add(new Transformation(mapped.get(at), entries.get(at)));
         }
+        List<Detune> detunes = new ArrayList<>();
+        for (int at = 0; at < detuned.size(); at++) {
+            detunes.add(new Detune(detuned.get(at), levels.get(at)));
+        }
         for (Block block : acts) {
             Timer timer = timer(block.name(), number);
             // 3.10: only version 14 has claim and restore, only later ones
@@ -632,7 +711,9 @@ public final class Csv {
                     lengths.get(at), claims.get(at), restores.get(at)));
         }
         return new Tune(title, composer, writer, rate, sources, transformations,
-                new Table<>(rows, repeat), author, comments);
+                new Table<>(rows, repeat), author, comments,
+                Optional.ofNullable(scales.get(TONE)),
+                Optional.ofNullable(scales.get(BUZZER)), detunes);
     }
 
     /** The error of a block with an unknown name in tune {@code number} (4.1
@@ -1081,11 +1162,11 @@ public final class Csv {
     }
 
     /** Whether a line of only commas and white space is a row. It is the
-     *  first row of a source or a transformation, since every cell of such a
-     *  row can be empty (2.1). Elsewhere the line is skipped. */
+     *  first row of a source, a transformation or a detune, since every cell
+     *  of such a row can be empty (2.1). Elsewhere the line is skipped. */
     private static boolean rowOfEmptyCells(@Nullable Block here, String line) {
         return here != null && here.rows().isEmpty() && line.indexOf(',') >= 0
-                && (here.name().equals("source") || here.name().equals("transformation"));
+                && List.of("source", "transformation", "detune").contains(here.name());
     }
 
     /** The error of a block that ends after its name. */

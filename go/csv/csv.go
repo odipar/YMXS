@@ -7,7 +7,8 @@
 //
 // The place of a block decides what it belongs to. The blocks after a tune
 // block are part of that tune, a value block has the rows of the source
-// before it, and an entry block the entries of the transformation before it.
+// before it, an entry block the entries of the transformation before it, and a
+// step block those of the detune before it.
 //
 // An empty cell leaves its register or field as it is. A mapping is written
 // as pairs rN:k, transformation k for register N, with spaces between them.
@@ -28,6 +29,12 @@ import (
 
 // Table is the beginning of a line with the name of a block.
 const Table = "### "
+
+// The target cell of a tone scale, and of a buzzer scale (csv.md 3.13).
+const (
+	tone   = "tone"
+	buzzer = "buzzer"
+)
 
 // --------------------------------------------------------------- out
 
@@ -107,6 +114,26 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 		table(out, "entry", "key", "entry")
 		for key, entry := range transformation.Entries {
 			row(out, key, entry)
+		}
+	}
+
+	// one block has the scales of the tune, and a detune is two blocks, as a
+	// transformation is (csv.md 3.13 to 3.15)
+	if tune.ToneScale != nil || tune.BuzzerScale != nil {
+		table(out, "scale", "target", "period", "octave")
+		if scale := tune.ToneScale; scale != nil {
+			row(out, tone, scale.Period, scale.Octave)
+		}
+		if scale := tune.BuzzerScale; scale != nil {
+			row(out, buzzer, scale.Period, scale.Octave)
+		}
+	}
+	for _, detune := range tune.Detunes {
+		table(out, "detune", "name")
+		row(out, detune.Name)
+		table(out, "step", "level", "step")
+		for level, entry := range detune.Entries {
+			row(out, level, entry)
 		}
 	}
 
@@ -444,6 +471,8 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	var repeating []bool
 	var values [][][]int
 	var transformations []ymxs.Transformation
+	scales := map[string]*ymxs.Scale{}
+	var detunes []ymxs.Detune
 	// A count below 1 is an error of the structure, and is found later
 	// (SPEC.md 1.11).
 	registers := make([]map[ymxs.Register]int, max(count, 0))
@@ -541,6 +570,38 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 					return ymxs.Tune{}, err
 				}
 				last.Entries = append(last.Entries, entry)
+			}
+		case "scale", "detune", "step":
+			// and before version 16 so is a block of one of these names
+			if version < text.Pitches {
+				return ymxs.Tune{}, foreign(number, one.name)
+			}
+			if one.name == "scale" {
+				if err := scalesOf(one, scales, number); err != nil {
+					return ymxs.Tune{}, err
+				}
+				continue
+			}
+			if one.name == "detune" {
+				if len(one.rows) != 1 {
+					return ymxs.Tune{}, fmt.Errorf("tune %d opens a detune with %d rows, and"+
+						" one row opens it", number, len(one.rows))
+				}
+				detunes = append(detunes, ymxs.Detune{Name: one.of(one.rows[0], "name"),
+					Entries: []int{}})
+				continue
+			}
+			if len(detunes) == 0 {
+				return ymxs.Tune{}, fmt.Errorf("tune %d opens steps before any detune",
+					number)
+			}
+			last := &detunes[len(detunes)-1]
+			for _, line := range one.rows {
+				step, err := whole(one.of(line, "step"), "step")
+				if err != nil {
+					return ymxs.Tune{}, err
+				}
+				last.Entries = append(last.Entries, step)
 			}
 		case "registers":
 			for _, voice := range ymxs.Voices {
@@ -694,7 +755,33 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 	}
 	return ymxs.Tune{Title: title, Author: author, Composer: composer, Writer: writer,
 		Comments: comments, Rate: rate, Sources: sources, Transformations: transformations,
+		ToneScale: scales[tone], BuzzerScale: scales[buzzer], Detunes: detunes,
 		Table: table}, nil
+}
+
+// scalesOf adds the scales of a block to those of the tune. The target cell of
+// a line is tone or buzzer, and a tune has one scale for each (csv.md 3.13).
+func scalesOf(one *block, scales map[string]*ymxs.Scale, tune int) error {
+	for _, line := range one.rows {
+		target := one.of(line, "target")
+		if target != tone && target != buzzer {
+			return fmt.Errorf("target is \"%s\", and this form requires tone or buzzer",
+				target)
+		}
+		if scales[target] != nil {
+			return fmt.Errorf("tune %d sets the %s scale twice", tune, target)
+		}
+		period, err := whole(one.of(line, "period"), "period")
+		if err != nil {
+			return err
+		}
+		octave, err := whole(one.of(line, "octave"), "octave")
+		if err != nil {
+			return err
+		}
+		scales[target] = &ymxs.Scale{Period: period, Octave: octave}
+	}
+	return nil
 }
 
 // SyncName returns the name of the column with the syncs of a voice, syncA to
@@ -1209,11 +1296,12 @@ func unfilled(said string) string {
 }
 
 // rowOfEmptyCells reports whether a line of only commas and white space is a
-// row. It is the first row of a source or a transformation, since every cell
-// of such a row can be empty (csv.md 2.1). Elsewhere the line is skipped.
+// row. It is the first row of a source, a transformation or a detune, since
+// every cell of such a row can be empty (csv.md 2.1). Elsewhere the line is
+// skipped.
 func rowOfEmptyCells(here *block, line string) bool {
 	return here != nil && len(here.rows) == 0 && strings.Contains(line, ",") &&
-		(here.name == "source" || here.name == "transformation")
+		slices.Contains([]string{"source", "transformation", "detune"}, here.name)
 }
 
 // unnamed returns the error of a block that ends after its name.

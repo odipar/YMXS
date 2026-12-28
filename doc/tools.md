@@ -579,7 +579,7 @@ Coverage includes json.md 8.1 and csv.md 5.1.
 | `note` is a number, `note` is one cell short, `detune` ends in `null` | Error of the column |
 | `note` or `detune` in the row of a stop | `a stop sets no field` |
 | Target 35 | `no target 35: a tune reaches 0 to 34` |
-| Version 15, then without `note`, then without `detune` too | `version 15 has no notes`, `version 15 has no detunes`, and the error for target 31 |
+| Version 15, then without `note`, then without `detune` too | Error of `note`, of `detune` and of target 31 |
 | Other tune of version 15, `toneScale` = `7`, `buzzerScale` = `null`, `detunes` = `{}` | Skipped. Exit 0 (json.md 2.4). |
 
 | CSV case | Result |

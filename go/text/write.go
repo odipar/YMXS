@@ -4,7 +4,7 @@
 // one for each field. A column has a value for each row, or None where the
 // row leaves the field alone. In the file a run of n such cells is the one
 // number -n (json.md 1.9). The mapping of a timer is an object with a column
-// for each register.
+// for each register, one for the level part and one for the shape part.
 //
 // Sources, transformations and detunes have numbers from 1, in the order of the
 // file. Source 0 is copy from frame, and transformation 0 the identity.
@@ -26,13 +26,19 @@ const Format = "ymxs"
 
 // Version is the newest version that can be read. VersionOf returns the one
 // that is written.
-const Version = 16
+const Version = 17
+
+// PitchParts is the version from which a mapping can have the columns level
+// and shape (json.md 6.7). Each constant from here to Several is the version
+// in which something changed. Reading a file of another version is described
+// in json.md 2.4.
+const PitchParts = 17
 
 // Pitches is the version from which a tune can have scales and detunes, a
 // timer can have the columns note and detune, and there are the targets
-// pitchToneA to pitchToneC and pitchBuzzer, 31 to 34. Each constant from here
-// to Several is the version in which something changed. Reading a file of
-// another version is described in json.md 2.4.
+// pitchToneA to pitchToneC and pitchBuzzer, 31 to 34. A multi with one of
+// these is written in it, unless it has a level part or a shape part (json.md
+// 2.1).
 const Pitches = 16
 
 // OneColumn is the version from which a timer has one column claimRestore
@@ -133,10 +139,14 @@ const Wrap = 20
 
 const indent = "  "
 
-// VersionOf returns the version that the multi is written in (json.md 2.1): 16
-// where a tune has a scale, a detune, a note or a pitch target, and otherwise
-// 15. The CSV writer uses it too.
+// VersionOf returns the version that the multi is written in (json.md 2.1): 17
+// where a tune has a level part or a shape part, 16 where one has a scale, a
+// detune, a note or a pitch target, and otherwise 15. The CSV writer uses it
+// too.
 func VersionOf(multi ymxs.Multi) int {
+	if slices.ContainsFunc(multi.Tunes, ymxs.MapsPitches) {
+		return PitchParts
+	}
 	if slices.ContainsFunc(multi.Tunes, ymxs.Pitches) {
 		return Pitches
 	}
@@ -273,9 +283,16 @@ var mapping = slices.Index(Columns, "mapping")
 // ClaimRestore is the index of "claimRestore" in Columns.
 var ClaimRestore = slices.Index(Columns, "claimRestore")
 
+// The names of the level part and the shape part in mapping (json.md 6.7). The
+// CSV form uses them too.
+const (
+	LevelName = "level"
+	ShapeName = "shape"
+)
+
 // timer writes the object of one timer. Only the columns that some row sets
-// are written (json.md 6.3), and mapping only has the registers that some row
-// sets (json.md 6.7).
+// are written (json.md 6.3), and mapping only has the parts that some row sets
+// (json.md 6.7).
 func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 	columns := make([][]int, len(Columns))
 	for column := range columns {
@@ -290,12 +307,7 @@ func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 			set[column] = set[column] || one != None
 		}
 	}
-	var parts []ymxs.Register
-	for _, register := range ymxs.Registers {
-		if _, any := partColumn(rows, timer, register); any {
-			parts = append(parts, register)
-		}
-	}
+	parts := partColumns(rows, timer)
 	w.object(depth, func(o *entries) {
 		for column, named := range Columns {
 			if column == mapping {
@@ -304,10 +316,9 @@ func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 				}
 				o.field(named, func() {
 					w.broken(depth+1, func(m *entries) {
-						for _, register := range parts {
-							values, _ := partColumn(rows, timer, register)
-							m.field(Name(register), func() {
-								w.values(depth+2, runs(values))
+						for _, part := range parts {
+							m.field(part.name, func() {
+								w.values(depth+2, runs(part.cells))
 							})
 						}
 					})
@@ -321,25 +332,62 @@ func (w *writer) timer(rows []ymxs.Row, timer ymxs.Timer, depth int) {
 	})
 }
 
-// partColumn returns the part of the register that each row sets, or None,
-// and whether some row sets one.
-func partColumn(rows []ymxs.Row, timer ymxs.Timer, register ymxs.Register) ([]int, bool) {
-	column := make([]int, len(rows))
-	any := false
-	for at, row := range rows {
-		column[at] = None
-		effect, on := row.Operations[timer]
-		if !on {
-			continue
-		}
-		for _, part := range ymxs.MappingOf(effect) {
-			if part.Register == register {
-				column[at] = part.Value
-				any = true
+// partColumn is the name of a column of mapping and its cells, one for each
+// row.
+type partColumn struct {
+	name  string
+	cells []int
+}
+
+// partColumns returns the columns of mapping that some row sets: the part of
+// each register, the level part and the shape part (json.md 6.7). A cell is
+// None where the row leaves the part as it is.
+func partColumns(rows []ymxs.Row, timer ymxs.Timer) []partColumn {
+	var out []partColumn
+	add := func(name string, of func(ymxs.Change) (int, bool)) {
+		cells := make([]int, len(rows))
+		any := false
+		for at, row := range rows {
+			part, set := of(changeOf(row.Operations[timer]))
+			if !set {
+				part = None
 			}
+			cells[at] = part
+			any = any || set
+		}
+		if any {
+			out = append(out, partColumn{name: name, cells: cells})
 		}
 	}
-	return column, any
+	for _, register := range ymxs.Registers {
+		add(Name(register), func(change ymxs.Change) (int, bool) {
+			part, set := change.Mapping[register]
+			return part, set
+		})
+	}
+	add(LevelName, func(change ymxs.Change) (int, bool) { return partOf(change.LevelPart) })
+	add(ShapeName, func(change ymxs.Change) (int, bool) { return partOf(change.ShapePart) })
+	return out
+}
+
+// partOf returns a level part or a shape part, and whether the row sets it.
+func partOf(part *int) (int, bool) {
+	if part == nil {
+		return None, false
+	}
+	return *part, true
+}
+
+// changeOf returns the change of an operation. It has no fields for a stop,
+// and for nil.
+func changeOf(effect ymxs.Operation) ymxs.Change {
+	switch e := effect.(type) {
+	case ymxs.Start:
+		return e.Change
+	case ymxs.Change:
+		return e
+	}
+	return ymxs.Change{}
 }
 
 // cellsOf returns the cells of one operation, in the order of Columns

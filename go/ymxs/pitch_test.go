@@ -103,3 +103,58 @@ func TestPitchFields(t *testing.T) {
 		t.Error("only a tune with a pitch target, a scale, a detune or a note has pitches")
 	}
 }
+
+// TestPitchParts follows the level part and the shape part of a timer through a
+// start, three changes and a stop, and leaves out the ones that it has already.
+// Both are the identity before a row sets them.
+func TestPitchParts(t *testing.T) {
+	number := func(value int) *int { return &value }
+	fast := By4
+	start := Start{Source: 1, Target: PitchBuzzer{}, Change: Change{Prescaler: &fast,
+		Count: number(100), Note: number(700), Detune: number(1), LevelPart: number(0),
+		ShapePart: number(2), PlaceReset: true}}
+	var rows []Row
+	for _, one := range []Operation{start, Change{LevelPart: number(1)},
+		Change{LevelPart: number(1), ShapePart: number(2)}, Change{LevelPart: number(0)},
+		Stop{}} {
+		rows = append(rows, Row{Operations: map[Timer]Operation{TimerA: one}})
+	}
+	tune := Tune{Rate: 50, Sources: []Source{{Name: "buzzer", Table: Repeating(
+		[][]int{{0, 1}}, 0)}}, Transformations: []Transformation{
+		{Name: "down", Entries: []int{2, 1, 0}}, {Name: "other", Entries: []int{8, 10}}},
+		BuzzerScale: &Scale{Period: 15654912, Octave: 512},
+		Detunes:     []Detune{{Name: "up", Entries: []int{0, 20, 40}}},
+		Table:       Repeating(rows, 0)}
+	var levels, shapes []int
+	for _, kept := range KeptAfter(rows) {
+		levels = append(levels, LevelOf(tune, kept[TimerA], []int{0, 1}))
+		shapes = append(shapes, ShapeOf(tune, kept[TimerA], []int{0, 1}))
+	}
+	if !reflect.DeepEqual(levels, []int{0, 2, 2, 0, 0}) {
+		t.Errorf("level 0 is %v through the parts 0, 1, 1, 0 and 0", levels)
+	}
+	if !reflect.DeepEqual(shapes, []int{10, 10, 10, 10, 10}) {
+		t.Errorf("shape 1 is %v through part 2", shapes)
+	}
+	if shape := ShapeOf(tune, KeptNone, []int{0, 1}); shape != 1 {
+		t.Errorf("shape 1 is %d before a row sets a part", shape)
+	}
+	lean := Lean(tune).Table.Rows
+	if one := lean[0].Operations[TimerA].(Start).Change; one.LevelPart != nil ||
+		PartOf(one.ShapePart) != 2 {
+		t.Errorf("row 0 has %v", one)
+	}
+	for _, at := range []int{1, 3} {
+		if !reflect.DeepEqual(lean[at].Operations, rows[at].Operations) {
+			t.Errorf("row %d has %v", at, lean[at].Operations)
+		}
+	}
+	if one, ok := lean[2].Operations[TimerA]; ok {
+		t.Errorf("row 2 sets two parts that the timer has already: %v", one)
+	}
+	zero, note := Tune{Table: Once(rows[3:4])}, Tune{Table: Once([]Row{{
+		Operations: map[Timer]Operation{TimerA: Change{Note: number(710)}}}})}
+	if !MapsPitches(tune) || !MapsPitches(zero) || !Pitches(zero) || MapsPitches(note) {
+		t.Error("only a tune with a level part or a shape part, also of 0, maps pitches")
+	}
+}

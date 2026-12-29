@@ -85,11 +85,13 @@ final class ReleaseTest {
     }
 
     /** The versions that the tools of a release write, as a document lists
-     *  them. From version 16 on there are two, since a multi without pitches
-     *  is version 15 (json.md 2.1). */
+     *  them. A multi without pitches is version 15, also from version 16 on,
+     *  and one without a level part and a shape part is version 16 at most
+     *  (json.md 2.1). */
     private static String written(int version) {
         return version < Json.PITCHES ? Integer.toString(version)
-                : Json.ONE_COLUMN + " or " + version;
+                : version < Json.PITCH_PARTS ? Json.ONE_COLUMN + " or " + version
+                : Json.ONE_COLUMN + ", " + Json.PITCHES + " or " + version;
     }
 
     @Test

@@ -379,9 +379,9 @@ final class CsvTest {
         assertEquals("a text of ymxr, and this reads ymxs",
                 assertThrows(IllegalArgumentException.class, () -> Csv.read(
                         "### multi\nformat,version,tunes\nymxr,15,1\n")).getMessage());
-        assertEquals("version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
-                + " or 16", assertThrows(IllegalArgumentException.class, () -> Csv.read(
-                        "### multi\nformat,version,tunes\nymxs,17,1\n")).getMessage());
+        assertEquals("version 18, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,"
+                + " 16 or 17", assertThrows(IllegalArgumentException.class, () -> Csv.read(
+                        "### multi\nformat,version,tunes\nymxs,18,1\n")).getMessage());
     }
 
     /** Three errors: a file with the name and the columns on one line, as an
@@ -1613,5 +1613,156 @@ final class CsvTest {
                 + " cannot write: two\\nlines", String.valueOf(assertThrows(
                         IllegalArgumentException.class, () -> Csv.write(Tunes.multi(two)))
                         .getMessage()));
+    }
+
+    // -------------------- the level part and the shape part, version 17
+
+    /** The tables of {@link TextTest#parts}. */
+    private static final String SEVENTEEN = """
+            ### multi
+            format,version,tunes
+            ymxs,17,1
+
+            ### tune
+            title,composer,writer,rate,rows,repeat
+            parts,,t,50,6,0
+
+            ### source
+            name,repeat
+            triangle,0
+
+            ### value
+            row,value
+            0,0
+            1,1
+            2,2
+            3,1
+
+            ### source
+            name,repeat
+            buzzer,0
+
+            ### value
+            row,value1,value2
+            0,0,0
+            1,1,1
+            2,2,0
+
+            ### transformation
+            name
+            half
+
+            ### entry
+            key,entry
+            0,0
+            1,0
+            2,1
+
+            ### transformation
+            name
+            shapes
+
+            ### entry
+            key,entry
+            0,8
+            1,10
+
+            ### scale
+            target,period,octave
+            tone,268369920,512
+            buzzer,2147483647,16384
+
+            ### detune
+            name
+            two
+
+            ### step
+            level,step
+            0,0
+            1,12
+
+            ### detune
+            name
+            three
+
+            ### step
+            level,step
+            0,-1
+            1,0
+            2,1
+
+            ### registers
+            row,r0,r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11,r12,r13
+            0,,,,,,,,56,,,,,,
+
+            ### timerA
+            row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,note,detune,stop
+            0,1,31,50,60,1,1,,level:1,,,700,1,
+            1,,,,,,,,r8:2 level:1 shape:2,,,,,
+            2,,,,,,,,level:0,,,,2,
+            4,,,,,,,,shape:0,,,,,
+            5,,,,,,,,,,,,,1
+
+            ### timerD
+            row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,note,detune,stop
+            0,2,34,50,61,1,1,,shape:2,,,5000,2,
+            1,,,,,,,,level:1,,,,,
+            5,,,,,,,,,,,,,1
+            """;
+
+    /** The pairs {@code level:k} and {@code shape:k} come after those of the
+     *  registers. A line with only one of the two is a change. A reader
+     *  allows the pairs in any order (csv.md 3.10, 6.3). */
+    @Test
+    void theLevelPartAndTheShapePartCrossTheTables() {
+        Multi multi = Tunes.multi(TextTest.parts());
+        assertEquals(SEVENTEEN, Csv.write(multi));
+        assertEquals(multi, Csv.read(SEVENTEEN), "the tables read back");
+        String json = Text.write(multi);
+        assertEquals(json, Text.write(Csv.read(Csv.write(Text.read(json)))),
+                "JSON to CSV and back is the same text");
+        assertEquals(multi, Csv.read(saved(SEVENTEEN)), "a spreadsheet has saved the file");
+        assertEquals(multi, Csv.read(SEVENTEEN.replace("r8:2 level:1 shape:2",
+                " shape:+2  level:1\tr8:2 ")), "the pairs in another order");
+        String plain = Csv.write(Tunes.multi(TextTest.pitches()));
+        assertEquals(plain, Csv.write(Csv.read(plain.replace("ymxs,16,1", "ymxs,17,1"))),
+                "a file of version 17 without the two parts");
+    }
+
+    /** Before version 17 a pair is {@code rN:k}, and {@code level:k} and
+     *  {@code shape:k} are errors (csv.md 3.10, 5.1). */
+    @Test
+    void aFileBeforeVersion17HasNoLevelPartAndNoShapePart() {
+        for (int version = 13; version <= 16; version++) {
+            for (String cell : List.of("level:0", "shape:0", "r8:0 level:0")) {
+                assertEquals("mapping is \"" + cell + "\", and this form requires pairs rN:k",
+                        wrong(THIRTEEN.replace("ymxs,13,1", "ymxs," + version + ",1").replace(
+                                "1,,,,61,,,,,,,", "1,,,,61,,,," + cell + ",,,")));
+            }
+        }
+    }
+
+    /** Each error of the form in a cell with one of the two parts (csv.md
+     *  3.10, 5.1). A transformation that the tune does not have is an error of
+     *  the structure (5.3). */
+    @Test
+    void eachErrorOfALevelPartOrAShapePartIsItsLine() {
+        String mapped = "r8:2 level:1 shape:2";
+        for (String cell : List.of(" ", "level", "level:", "level:x", "Level:1", "levels:1",
+                "shape", "shape:1.5", "r8:2 shape", "r14:1", "note:1", ":1", "level:1:2")) {
+            assertEquals("mapping is \"" + cell + "\", and this form requires pairs rN:k,"
+                    + " level:k or shape:k", wrong(SEVENTEEN.replace(mapped, "\"" + cell
+                            + "\"")), cell);
+        }
+        for (String name : List.of("r8", "level", "shape")) {
+            String cell = mapped + " " + name + ":0";
+            assertEquals("mapping is \"" + cell + "\", and it sets " + name + " twice",
+                    wrong(SEVENTEEN.replace(mapped, cell)));
+        }
+        assertEquals("row 5 stops Timer A and sets mapping, and a stop sets no field",
+                wrong(SEVENTEEN.replace("5,,,,,,,,,,,,,1\n\n", "5,,,,,,,,shape:0,,,,,1\n\n")));
+        assertEquals("tune 1: row 1: Timer A: a mapping through transformation 3, and the tune"
+                + " has 2\ntune 1: row 1: Timer A: a mapping through transformation -1, and the"
+                + " tune has 2", wrong(SEVENTEEN.replace(mapped, "level:3 shape:-1")));
     }
 }

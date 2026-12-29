@@ -24,12 +24,14 @@ import org.ymxs.YMXS.SetTone;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Target;
 import org.ymxs.YMXS.Timer;
+import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
 /** Tunes with random registers, syncs and effects, for comparing the two
- *  trees. About half of them have scales, detunes and pitch targets. They have
- *  no errors, and many break the rules of SPEC.md 6. */
+ *  trees. About half of them have scales, detunes, pitch targets, level parts
+ *  and shape parts. They have no errors, and many break the rules of SPEC.md
+ *  6. */
 public final class Generated {
 
     private static final List<Source> SOURCES = List.of(
@@ -51,6 +53,15 @@ public final class Generated {
     private static final List<Source> SHAPES = List.of(new Source("shapes",
             Tunes.repeating(List.of(List.of(0, 8), List.of(2, 10)), 1)),
             new Source("one shape", Tunes.once(List.of(List.of(1, 9)))));
+
+    /** The transformations for a level part and for a shape part. They map the
+     *  levels to 0 to 2, since each detune has these, and the shapes to 0 to
+     *  15. */
+    private static final List<Transformation> LEVEL_PARTS = List.of(
+            new Transformation("down", List.of(2, 1, 0)),
+            new Transformation("still", List.of(1, 1, 1, 1)));
+    private static final List<Transformation> SHAPE_PARTS = List.of(new Transformation(
+            "other shapes", List.of(0, 1, 2, 3, 4, 5, 6, 7, 14, 15, 0)));
 
     /** The names of the detunes in a tune with pitch targets. */
     private static final List<String> DETUNES = List.of("a", "b", "c");
@@ -128,8 +139,9 @@ public final class Generated {
         Prescaler prescaler = random.nextBoolean() ? Prescaler.BY_4 : Prescaler.BY_200;
         int count = 100 + random.nextInt(100);
         if (kind == 3) {
-            return pitched(random, Tunes.retune(prescaler, count, false, random.nextBoolean()),
-                    pitches && random.nextBoolean(), pitches && random.nextBoolean());
+            Change change = Tunes.retune(prescaler, count, false, random.nextBoolean());
+            return pitches ? pitched(random, change, random.nextBoolean(), random.nextBoolean())
+                    : change;
         }
         if (pitches && random.nextBoolean()) {
             Target target = one(random, PITCHES);
@@ -146,15 +158,26 @@ public final class Generated {
                 true), kind == 5, Map.of());
     }
 
-    /** The change with a note, a detune or both. A note is 100 to 16,099, so
-     *  with each entry of a detune it is in the scale. */
+    /** The change with a note, a detune or both, and at random a level part and
+     *  a shape part. A note is 100 to 16,099, so with each entry of a detune it
+     *  is in the scale. */
     private static Change pitched(Random random, Change change, boolean note,
             boolean detune) {
         return new Change(change.prescaler(), change.count(), change.mapping(), change.cut(),
                 note ? OptionalInt.of(100 + random.nextInt(16_000)) : OptionalInt.empty(),
                 detune ? OptionalInt.of(1 + random.nextInt(DETUNES.size()))
                         : OptionalInt.empty(),
-                change.timerReset(), change.placeReset());
+                part(random, LEVEL_PARTS), part(random, SHAPE_PARTS), change.timerReset(),
+                change.placeReset());
+    }
+
+    /** A part that a change sets, or no part. */
+    private static OptionalInt part(Random random, List<Transformation> of) {
+        return switch (random.nextInt(4)) {
+            case 0, 1 -> OptionalInt.empty();
+            case 2 -> OptionalInt.of(Tunes.IDENTITY);
+            default -> OptionalInt.of(Lists.transformation(one(random, of)));
+        };
     }
 
     private static <T> T one(Random random, List<T> of) {

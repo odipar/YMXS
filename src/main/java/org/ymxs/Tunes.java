@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
@@ -378,22 +379,69 @@ public final class Tunes {
     }
 
     /** Whether the tune has a scale, a detune, a start on a pitch target, or
-     *  a note or detune that a row sets. A file of such a tune has version 16
+     *  a note, a detune, a level part or a shape part that a row sets. A file
+     *  of such a tune has version 16, or version 17 with one of the two parts
      *  (json.md 2.1, csv.md 3.1). */
     public static boolean pitches(Tune tune) {
         return tune.toneScale().isPresent() || tune.buzzerScale().isPresent()
                 || !tune.detunes().isEmpty()
-                || rows(tune).stream().flatMap(row -> row.operations().values().stream())
-                        .anyMatch(Tunes::pitches);
+                || everyOperation(tune).anyMatch(Tunes::pitches);
     }
 
     private static boolean pitches(Operation operation) {
         return switch (operation) {
             case Start start -> start.target().isPresent() && isPitch(start.target().get())
                     || pitches(start.change());
-            case Change change -> change.note().isPresent() || change.detune().isPresent();
+            case Change change -> change.note().isPresent() || change.detune().isPresent()
+                    || mapsPitches(change);
             case Stop ignored -> false;
         };
+    }
+
+    /** Whether a row of the tune sets the level part or the shape part of a
+     *  mapping, also to 0. A file of such a tune has version 17 (json.md 2.1,
+     *  csv.md 3.1). */
+    public static boolean mapsPitches(Tune tune) {
+        return everyOperation(tune).anyMatch(Tunes::mapsPitches);
+    }
+
+    private static boolean mapsPitches(Operation operation) {
+        return switch (operation) {
+            case Start start -> mapsPitches(start.change());
+            case Change change -> change.levelPart().isPresent()
+                    || change.shapePart().isPresent();
+            case Stop ignored -> false;
+        };
+    }
+
+    private static Stream<Operation> everyOperation(Tune tune) {
+        return rows(tune).stream().flatMap(row -> row.operations().values().stream());
+    }
+
+    /** The level of {@code row} of a pitch source through the level part that
+     *  the timer keeps. A tick reads the entry of the detune for it (SPEC.md
+     *  3.10.4).
+     *
+     *  @throws IndexOutOfBoundsException where the tune has no such
+     *      transformation, or one that is too short for the level */
+    public static int level(Tune tune, Kept kept, List<Integer> row) {
+        return through(tune, kept.levelPart(), row.get(0));
+    }
+
+    /** The shape of {@code row} of a source on {@link PitchBuzzer} through the
+     *  shape part that the timer keeps. A tick writes it to R13 (SPEC.md
+     *  3.10.4).
+     *
+     *  @throws IndexOutOfBoundsException where the tune has no such
+     *      transformation, or one that is too short for the shape */
+    public static int shape(Tune tune, Kept kept, List<Integer> row) {
+        return through(tune, kept.shapePart(), row.get(1));
+    }
+
+    private static int through(Tune tune, OptionalInt part, int value) {
+        int number = part.orElse(IDENTITY);
+        return number == IDENTITY ? value
+                : written(tune.transformations().get(number - 1), value);
     }
 
     /**
@@ -501,19 +549,30 @@ public final class Tunes {
 
     /**
      * The values that a timer keeps between operations: a target, a
-     * prescaler, a count, the part for each register, a note and a detune
-     * (SPEC.md 1.7). A start or a change sets the ones it has in its frame,
-     * also where the start is deferred or the timer is idle. A stop and the
-     * repeat of the tune leave them as they are.
+     * prescaler, a count, the part for each register, a note, a detune, the
+     * level part and the shape part (SPEC.md 1.7). A start or a change sets
+     * the ones it has in its frame, also where the start is deferred or the
+     * timer is idle. A stop and the repeat of the tune leave them as they are.
+     *
+     * <p>An empty level part or shape part is the identity.
      */
     public record Kept(Optional<Target> target, Optional<Prescaler> prescaler,
                        OptionalInt count, Map<Register, Integer> parts,
-                       OptionalInt note, OptionalInt detune) {
+                       OptionalInt note, OptionalInt detune,
+                       OptionalInt levelPart, OptionalInt shapePart) {
 
         /** The values of a timer before the first frame: the identity for
-         *  every register, and the rest empty. */
+         *  every part, and the rest empty. */
         public static final Kept NONE = new Kept(Optional.empty(), Optional.empty(),
                 OptionalInt.empty(), identity(), OptionalInt.empty(), OptionalInt.empty());
+
+        /** Values with the identity for the level part and the shape part. */
+        public Kept(Optional<Target> target, Optional<Prescaler> prescaler,
+                    OptionalInt count, Map<Register, Integer> parts,
+                    OptionalInt note, OptionalInt detune) {
+            this(target, prescaler, count, parts, note, detune, OptionalInt.of(IDENTITY),
+                    OptionalInt.of(IDENTITY));
+        }
 
         private static Map<Register, Integer> identity() {
             Map<Register, Integer> out = new EnumMap<>(Register.class);
@@ -539,8 +598,8 @@ public final class Tunes {
         public Kept after(Operation operation) {
             return switch (operation) {
                 case Start start -> new Kept(start.target().isPresent() ? start.target()
-                        : target, prescaler, count, parts, note, detune)
-                        .after(start.change());
+                        : target, prescaler, count, parts, note, detune, levelPart,
+                        shapePart).after(start.change());
                 case Change change -> {
                     Map<Register, Integer> now = parts;
                     if (!change.mapping().isEmpty()) {
@@ -553,7 +612,9 @@ public final class Tunes {
                             change.prescaler().isPresent() ? change.prescaler() : prescaler,
                             change.count().isPresent() ? change.count() : count, now,
                             change.note().isPresent() ? change.note() : note,
-                            change.detune().isPresent() ? change.detune() : detune);
+                            change.detune().isPresent() ? change.detune() : detune,
+                            change.levelPart().isPresent() ? change.levelPart() : levelPart,
+                            change.shapePart().isPresent() ? change.shapePart() : shapePart);
                 }
                 case Stop ignored -> this;
             };
@@ -690,14 +751,16 @@ public final class Tunes {
                 }
                 yield new Start(start.source(), target, start.deferred(),
                         new Change(change.prescaler(), change.count(), change.mapping(), cut,
-                                change.note(), change.detune(),
-                                change.timerReset(), change.placeReset()));
+                                change.note(), change.detune(), change.levelPart(),
+                                change.shapePart(), change.timerReset(),
+                                change.placeReset()));
             }
             case Change change -> {
                 Change lean = lean(change, once, twice, atRepeat);
                 yield lean.prescaler().isEmpty() && lean.count().isEmpty()
                         && lean.mapping().isEmpty() && lean.cut().isEmpty()
                         && lean.note().isEmpty() && lean.detune().isEmpty()
+                        && !mapsPitches(lean)
                         && !lean.timerReset() && !lean.placeReset() ? null : lean;
             }
             case Stop stop -> stop;
@@ -722,6 +785,8 @@ public final class Tunes {
         return new Change(prescaler, count, Collections.unmodifiableMap(mapping), change.cut(),
                 other(change.note(), once.note(), twice.note()),
                 other(change.detune(), once.detune(), twice.detune()),
+                other(change.levelPart(), once.levelPart(), twice.levelPart()),
+                other(change.shapePart(), once.shapePart(), twice.shapePart()),
                 change.timerReset(), change.placeReset());
     }
 

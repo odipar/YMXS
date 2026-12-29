@@ -917,9 +917,9 @@ final class ParityTest {
         String unused = "transformation 2, other, is used by no row, and a transformation a"
                 + " tune does not map through is dropped where this form is read";
         for (Wrong wrong : List.of(
-                new Wrong("ymxs-check", json.replace("\"version\":7", "\"version\":17"),
-                        "version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
-                                + " or 16"),
+                new Wrong("ymxs-check", json.replace("\"version\":7", "\"version\":18"),
+                        "version 18, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,"
+                                + " 16 or 17"),
                 new Wrong("ymxs-check", json.replace(transformations, ""),
                         "transformations is null" + array),
                 new Wrong("ymxs-check", json.replace(transformations,
@@ -1574,9 +1574,9 @@ final class ParityTest {
                         "tune 1: row 0: Timer A: a source on setR8 whose row 0 is 16, and a key"
                                 + " is 0 to 15"),
                 new Wrong("ymxs-csv-to-json",
-                        csv.replace("ymxs," + SHAPES + ",1", "ymxs,17,1"),
-                        "version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
-                                + " or 16"),
+                        csv.replace("ymxs," + SHAPES + ",1", "ymxs,18,1"),
+                        "version 18, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,"
+                                + " 16 or 17"),
                 new Wrong("ymxs-csv-to-json", csv.replace(opens, opens + "other\n"),
                         "tune 1 opens a transformation with 2 rows, and one row opens it"),
                 new Wrong("ymxs-csv-to-json", csv.replace(opens, ""),
@@ -2590,6 +2590,167 @@ final class ParityTest {
             assertTrue(SIXTEEN.contains(one[0]), "the tune has " + one[0]);
             wrongInBothTrees(new Wrong("ymxs-check", SIXTEEN.replace(one[0], one[1]),
                     "tune 1: " + one[2]));
+        }
+    }
+
+    /** A tune of six rows with a level part and a shape part on Timers A and
+     *  D. It is TextTest.SEVENTEEN. */
+    private static final String SEVENTEEN = """
+            {"format":"ymxs","version":17,"tunes":[{"title":"parts","composer":"",
+            "writer":"t","rate":50,"rows":6,"repeat":0,
+            "sources":[{"name":"triangle","repeat":0,"values":[0,1,2,1]},
+            {"name":"buzzer","repeat":0,"values":[[0,0],[1,1],[2,0]]}],
+            "transformations":[{"name":"half","entries":[0,0,1]},
+            {"name":"shapes","entries":[8,10]}],
+            "toneScale":{"period":268369920,"octave":512},
+            "buzzerScale":{"period":2147483647,"octave":16384},
+            "detunes":[{"name":"two","entries":[0,12]},
+            {"name":"three","entries":[-1,0,1]}],
+            "registers":{"r7":[56,-5]},
+            "timerA":{"source":[1,-5],"target":[31,-5],"prescaler":[50,-5],
+            "count":[60,-5],"timerReset":[1,-5],"placeReset":[1,-5],
+            "mapping":{"r8":[-1,2,-4],"level":[1,1,0,-3],"shape":[-1,2,-2,0,-1]},
+            "note":[700,-5],"detune":[1,-1,2,-3],"stop":[-5,1]},
+            "timerD":{"source":[2,-5],"target":[34,-5],"prescaler":[50,-5],
+            "count":[61,-5],"timerReset":[1,-5],"placeReset":[1,-5],
+            "mapping":{"level":[-1,1,-4],"shape":[2,-5]},
+            "note":[5000,-5],"detune":[2,-5],"stop":[-5,1]}}]}""";
+
+    /**
+     * A level part and a shape part, in version 17 (json.md 6.7, csv.md
+     * 3.10). The tune and pitch-mapping.json of the kit go through both forms
+     * and are the same text again. Merged with tunes of versions 15 and 16,
+     * the tune makes the multi one of version 17. A file of version 17
+     * without the two parts is written in version 15 or 16 (json.md 2.1), and
+     * version 16 of JSON skips the two columns (2.4).
+     */
+    @Test
+    void aLevelPartAndAShapePartReadTheSameInBothTrees() throws Exception {
+        byte[] tune = SEVENTEEN.getBytes(StandardCharsets.UTF_8);
+        byte[] json = both("ymxs-merge", tune);
+        assertEquals(SEVENTEEN.replaceAll("\\s+", ""),
+                new String(json, StandardCharsets.UTF_8).replaceAll("\\s+", ""));
+        assertArrayEquals(tune, both("ymxs-check", tune), "the check writes its input");
+        byte[] csv = both("ymxs-json-to-csv", json);
+        assertArrayEquals(json, both("ymxs-csv-to-json", csv), "the tables read back");
+        for (String each : List.of("ymxs,17,1\n", "0,1,31,50,60,1,1,,level:1,,,700,1,\n",
+                "1,,,,,,,,r8:2 level:1 shape:2,,,,,\n", "4,,,,,,,,shape:0,,,,,\n")) {
+            assertTrue(new String(csv, StandardCharsets.UTF_8).contains(each), each);
+        }
+        byte[] kit = file("doc/conformance/tunes/pitch-mapping.json");
+        assertArrayEquals(kit, both("ymxs-csv-to-json", both("ymxs-json-to-csv", kit)));
+        both("ymxs-check", kit);
+        String example = new String(file("doc/tunes/example.json"), StandardCharsets.UTF_8);
+        assertTrue(new String(both("ymxs-merge", (example + SIXTEEN + SEVENTEEN).getBytes(
+                StandardCharsets.UTF_8)), StandardCharsets.UTF_8).contains("\"version\": 17,"));
+        byte[] sixteen = both("ymxs-merge", SIXTEEN.getBytes(StandardCharsets.UTF_8));
+        String skipped = "\"timerA\":{\"mapping\":{\"level\":7,\"shape\":[1]},";
+        for (String one : List.of(SIXTEEN.replace("\"version\":16", "\"version\":17"),
+                SIXTEEN.replace("\"timerA\":{", skipped))) {
+            assertArrayEquals(sixteen, both("ymxs-merge", one.getBytes(StandardCharsets.UTF_8)),
+                    one);
+        }
+    }
+
+    /** Each error of the form of a level part or a shape part, in JSON and in
+     *  CSV (json.md 8.1, csv.md 5.1). The last case is version 16 of CSV,
+     *  which has neither pair. */
+    @Test
+    void eachErrorOfTheFormOfALevelPartIsOneLineInBothTrees() throws Exception {
+        String csv = new String(both("ymxs-json-to-csv",
+                SEVENTEEN.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        String level = "\"level\":[1,1,0,-3]";
+        String shape = "\"shape\":[-1,2,-2,0,-1]";
+        String named = "Timer A's mapping ";
+        String stop = "row 5 stops Timer A and sets mapping, and a stop sets no field";
+        List<Wrong> wrong = new ArrayList<>();
+        for (String[] one : new String[][] {
+            {level, "\"level\":1", named + "level is 1, and this form requires a column"},
+            {shape, "\"shape\":[2,-4]", named + "shape is 5 values long, and the tune has 6"
+                + " rows"},
+            {level, "\"level\":[1,-4,null]", named + "level at row 5 is null, and this form"
+                + " requires a whole number"},
+            {shape, "\"shape\":[-1,2,-2,0,0]", stop},
+        }) {
+            assertTrue(SEVENTEEN.contains(one[0]), "the tune has " + one[0]);
+            wrong.add(new Wrong("ymxs-check", SEVENTEEN.replace(one[0], one[1]), one[2]));
+        }
+        String pairs = "\", and this form requires pairs rN:k, level:k or shape:k";
+        String mapped = "r8:2 level:1 shape:2";
+        for (String[] one : new String[][] {
+            {mapped, "levels:1", "mapping is \"levels:1" + pairs},
+            {mapped, "shape:x", "mapping is \"shape:x" + pairs},
+            {mapped, mapped + " level:1", "mapping is \"" + mapped + " level:1\", and it sets"
+                + " level twice"},
+            {"5,,,,,,,,,,,,,1\n\n", "5,,,,,,,,level:0,,,,,1\n\n", stop},
+            {"ymxs,17,1", "ymxs,16,1", "mapping is \"level:1\", and this form requires pairs"
+                + " rN:k"},
+        }) {
+            assertTrue(csv.contains(one[0]), "the tables have " + one[0]);
+            wrong.add(new Wrong("ymxs-csv-to-json", csv.replace(one[0], one[1]), one[2]));
+        }
+        for (Wrong each : wrong) {
+            wrongInBothTrees(each);
+        }
+    }
+
+    /**
+     * Each error of a level part and of a shape part at a start, and at a
+     * change of the part while the effect runs (SPEC.md 1.11). Row 1 of the
+     * tune sets the level part of row 0 again, so two of the errors have a
+     * second line. In the last case an idle timer keeps the part, and only the
+     * start after the wrap is wrong. Each case is a list of texts and their
+     * replacements, and then the lines.
+     */
+    @Test
+    void eachErrorOfALevelPartOrAShapePartIsOneLineInBothTrees() throws Exception {
+        String level = "\"level\":[1,1,0,-3]";
+        String half = "\"entries\":[0,0,1]";
+        String shapes = "\"entries\":[8,10]";
+        String buzzer = "[[0,0],[1,1],[2,0]]";
+        String shape = "\"shape\":[2,-5]";
+        String a = "row 0: Timer A: ";
+        String d = "row 0: Timer D: ";
+        String key = "a source on pitchToneA whose row 2 is 2, and a key is 0 to 1";
+        String of = "a source on pitchToneA whose row 2 is 2, and the detune has levels 0 to 1";
+        String maps = "value 0 of row %d maps to %d on pitchToneA, and the detune has levels 0"
+                + " to ";
+        String again = "row 1: Timer A: start of row 0: ";
+        String below = "level 2 of the source is entry -1 of the scale, and a scale has entries 0"
+                + " to 16383";
+        String wrap = "row 0, after the wrap: Timer A: ";
+        for (String[] one : new String[][] {
+            {level, "\"level\":[0,1,0,-3]", a + of},
+            {level, "\"level\":[2,1,0,-3]", a + key, a + maps.formatted(0, 8) + 1,
+                a + maps.formatted(1, 10) + 1, a + maps.formatted(3, 10) + 1},
+            {half, "\"entries\":[0,0,2]", a + maps.formatted(2, 2) + 1,
+                again + maps.formatted(2, 2) + 1},
+            {"\"entries\":[0,12]", "\"entries\":[0,-701]", a + below, again + below},
+            {buzzer, "[[0,0],[1,3],[2,0]]", d + "a source on pitchBuzzer whose row 1 is 3, and"
+                + " a key is 0 to 1"},
+            {shapes, "\"entries\":[8,16]", d + "value 1 of row 1 maps to 16 on pitchBuzzer,"
+                + " and the target is 0 to 15"},
+            {level, "\"level\":[3,1,0,-3]", a + "a mapping through transformation 3, and the"
+                + " tune has 2"},
+            {"\"detune\":[1,-1,2,-3]", "\"detune\":[1,-5]", "row 2: Timer A: start of row 0: "
+                + of},
+            {buzzer, "[[0,0],[1,3],[2,0]]", shape, "\"shape\":[-1,2,-4]",
+                "row 1: Timer D: start of row 0: a source on pitchBuzzer whose row 1 is 3, and"
+                + " a key is 0 to 1"},
+            {level, "\"level\":[-4,2,-1]", "\"detune\":[1,-1,2,-3]", "\"detune\":[2,-5]",
+                "\"note\":[700,-5],\"detune\":[2,-5],\"stop\":[-5,1]",
+                "\"note\":[700,-5],\"detune\":[2,-5],\"stop\":[-3,1,-2]",
+                wrap + key, wrap + maps.formatted(0, 8) + 2, wrap + maps.formatted(1, 10) + 2,
+                wrap + maps.formatted(3, 10) + 2},
+        }) {
+            String json = SEVENTEEN;
+            int at = 0;
+            for (; !one[at].startsWith("row "); at += 2) {
+                assertTrue(json.contains(one[at]), "the tune has " + one[at]);
+                json = json.replace(one[at], one[at + 1]);
+            }
+            wrongInBothTrees(new Wrong("ymxs-check", json, "tune 1: " + String.join("\ntune 1: ",
+                    List.of(one).subList(at, one.length))));
         }
     }
 

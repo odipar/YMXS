@@ -323,17 +323,80 @@ final class RecordTest {
                 "a tune with one scale alone");
     }
 
+    /**
+     * The mapping of a change has the level part and the shape part that it
+     * sets, after the parts of registers. That of a start is a list of the
+     * parts that its target uses: the level part on a tone, and then the shape
+     * part on the buzzer. It is 0 where each of them is 0. The start in row 1
+     * has the level part of row 3 after the wrap (SPEC.md 7.4).
+     */
+    @Test
+    void aStartOnAPitchTargetRecordsItsLevelPartAndItsShapePart() {
+        Tune tune = new Tune("", "", "", 50, List.of(Tunes.repeating("levels", List.of(0, 1), 0),
+                new YMXS.Source("shapes", Tunes.repeating(List.of(List.of(1, 1)), 0))),
+                List.of(new YMXS.Transformation("swapped", List.of(1, 0)),
+                        new YMXS.Transformation("shapes", List.of(8, 10))),
+                Tunes.repeating(List.of(
+                        on(new Change(Optional.of(YMXS.Prescaler.BY_4), OptionalInt.of(100),
+                                Map.of(Register.R9, 1), Optional.empty(), OptionalInt.of(700),
+                                OptionalInt.of(1), OptionalInt.of(1), OptionalInt.of(2), false,
+                                false)),
+                        on(start(1, new YMXS.PitchTone(Voice.A), Tunes.remap(Map.of()))),
+                        on(start(2, new YMXS.PitchBuzzer(), Tunes.remap(Map.of()))),
+                        on(through(OptionalInt.of(0), OptionalInt.empty())),
+                        on(start(2, new YMXS.PitchBuzzer(), Tunes.remap(Map.of()))),
+                        on(through(OptionalInt.empty(), OptionalInt.of(0))),
+                        on(start(2, new YMXS.PitchBuzzer(), Tunes.remap(Map.of()))),
+                        on(start(1, Tunes.setting(Register.R9), through(OptionalInt.of(1),
+                                OptionalInt.of(2)))),
+                        on(through(OptionalInt.of(0), OptionalInt.empty()))), 1), "", "",
+                Optional.of(new YMXS.Scale(250_478_592, 512)),
+                Optional.of(new YMXS.Scale(15_654_912, 1_024)),
+                List.of(new YMXS.Detune("flat", List.of(0, 0))));
+        assertEquals(List.of(), Check.of(tune));
+        String frame = "{\"result\":0,\"w\":{},\"e\":{\"A\":{";
+        String change = frame + "\"change\":{\"timerReset\":false,\"placeReset\":false,"
+                + "\"mapping\":";
+        String begins = ",\"prescaler\":4,\"count\":100,\"timerReset\":true,"
+                + "\"placeReset\":true,\"deferred\":false,\"mapping\":";
+        String tone = frame + "\"start\":{\"target\":\"pitchToneA\",\"source\":1" + begins;
+        String buzzer = frame + "\"start\":{\"target\":\"pitchBuzzer\",\"source\":2" + begins;
+        String pitch = ",\"note\":700,\"detune\":1,\"first\":0,\"last\":";
+        assertEquals(List.of(
+                frame + "\"change\":{\"prescaler\":4,\"count\":100,\"timerReset\":false,"
+                        + "\"placeReset\":false,\"mapping\":{\"9\":1,\"level\":1,\"shape\":2},"
+                        + "\"note\":700,\"detune\":1}}}}",
+                tone + "[1]" + pitch + "1}}}}",
+                buzzer + "[1,2]" + pitch + "0}}}}",
+                change + "{\"level\":0}}}}}",
+                buzzer + "[0,2]" + pitch + "0}}}}",
+                change + "{\"shape\":0}}}}}",
+                buzzer + "0" + pitch + "0}}}}",
+                frame + "\"start\":{\"target\":\"setR9\",\"source\":1" + begins
+                        + "[1],\"first\":0,\"last\":1}}}}",
+                change + "{\"level\":0}}}}}",
+                tone + "0" + pitch + "1}}}}",
+                buzzer + "[0,2]" + pitch + "0}}}}"),
+                Record.record(tune, 12).subList(1, 12));
+    }
+
     private static Change pitch(OptionalInt note, OptionalInt detune) {
         return new Change(Optional.empty(), OptionalInt.empty(), Map.of(), Optional.empty(),
                 note, detune, false, false);
     }
 
-    /** A start with both resets, and with the note and the detune of
-     *  {@code change}. */
+    /** A change of the level part, the shape part or both. */
+    private static Change through(OptionalInt level, OptionalInt shape) {
+        return new Change(Optional.empty(), OptionalInt.empty(), Map.of(), Optional.empty(),
+                OptionalInt.empty(), OptionalInt.empty(), level, shape, false, false);
+    }
+
+    /** A start with both resets, and with the note, the detune, the level part
+     *  and the shape part of {@code change}. */
     private static YMXS.Start start(int source, YMXS.Target target, Change change) {
         return new YMXS.Start(source, Optional.of(target), false, new Change(Optional.empty(),
                 OptionalInt.empty(), Map.of(), Optional.empty(), change.note(), change.detune(),
-                true, true));
+                change.levelPart(), change.shapePart(), true, true));
     }
 
     private static YMXS.Row on(YMXS.Operation operation) {

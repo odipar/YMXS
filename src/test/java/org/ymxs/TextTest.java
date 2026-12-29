@@ -174,9 +174,9 @@ final class TextTest {
         assertEquals("a tree of ymxr, and this reads ymxs",
                 assertThrows(IllegalArgumentException.class, () -> Text.read(
                         "{\"format\":\"ymxr\",\"version\":15,\"tunes\":[]}")).getMessage());
-        assertEquals("version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
-                + " or 16", assertThrows(IllegalArgumentException.class, () -> Text.read(
-                        "{\"format\":\"ymxs\",\"version\":17,\"tunes\":[]}")).getMessage());
+        assertEquals("version 18, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,"
+                + " 16 or 17", assertThrows(IllegalArgumentException.class, () -> Text.read(
+                        "{\"format\":\"ymxs\",\"version\":18,\"tunes\":[]}")).getMessage());
     }
 
     /** The rows of a source are arrays where they have two or three values,
@@ -239,11 +239,11 @@ final class TextTest {
         String on = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(target)).getMessage());
         assertTrue(on.contains("target 14, and version 3 reaches 0 to 13"), on);
-        String later = three.replace("\"version\":3", "\"version\":17");
+        String later = three.replace("\"version\":3", "\"version\":18");
         String other = String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Text.read(later)).getMessage());
-        assertEquals("version 17, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15"
-                + " or 16", other);
+        assertEquals("version 18, and this reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,"
+                + " 16 or 17", other);
     }
 
     /** {@code deferred} came with version 5. In a file of version 4 the
@@ -1966,5 +1966,163 @@ final class TextTest {
                 "[5000,-2,5100,-4],\"detune\":[2,-7],\"stop\":[-7,1]",
                 "[1.5,-7],\"detune\":[1.5,-7],\"stop\":[2,-7]")), "the note, the detune and"
                 + " then the stop");
+    }
+
+    // -------------------- the level part and the shape part, version 17
+
+    /** A tune of six rows with an effect on {@code pitchToneA} and one on
+     *  {@code pitchBuzzer}. The rows set a level part, a shape part, both with
+     *  the part of R8, and a part of 0. */
+    private static final String SEVENTEEN = """
+            {"format":"ymxs","version":17,"tunes":[{"title":"parts","composer":"",
+            "writer":"t","rate":50,"rows":6,"repeat":0,
+            "sources":[{"name":"triangle","repeat":0,"values":[0,1,2,1]},
+            {"name":"buzzer","repeat":0,"values":[[0,0],[1,1],[2,0]]}],
+            "transformations":[{"name":"half","entries":[0,0,1]},
+            {"name":"shapes","entries":[8,10]}],
+            "toneScale":{"period":268369920,"octave":512},
+            "buzzerScale":{"period":2147483647,"octave":16384},
+            "detunes":[{"name":"two","entries":[0,12]},
+            {"name":"three","entries":[-1,0,1]}],
+            "registers":{"r7":[56,-5]},
+            "timerA":{"source":[1,-5],"target":[31,-5],"prescaler":[50,-5],
+            "count":[60,-5],"timerReset":[1,-5],"placeReset":[1,-5],
+            "mapping":{"r8":[-1,2,-4],"level":[1,1,0,-3],"shape":[-1,2,-2,0,-1]},
+            "note":[700,-5],"detune":[1,-1,2,-3],"stop":[-5,1]},
+            "timerD":{"source":[2,-5],"target":[34,-5],"prescaler":[50,-5],
+            "count":[61,-5],"timerReset":[1,-5],"placeReset":[1,-5],
+            "mapping":{"level":[-1,1,-4],"shape":[2,-5]},
+            "note":[5000,-5],"detune":[2,-5],"stop":[-5,1]}}]}""";
+
+    private static final Change UNCHANGED = change(null, -1, null, -1, -1, false, false);
+
+    /** The tune of {@link #SEVENTEEN}. */
+    static Tune parts() {
+        Source triangle = Tunes.repeating("triangle", List.of(0, 1, 2, 1), 0);
+        Source buzzer = new Source("buzzer", Tunes.repeating(List.of(List.of(0, 0),
+                List.of(1, 1), List.of(2, 0)), 0));
+        Tune pitches = pitches();
+        return new Tune("parts", "", "t", 50, List.of(triangle, buzzer),
+                List.of(new Transformation("half", List.of(0, 0, 1)),
+                        new Transformation("shapes", List.of(8, 10))),
+                Tunes.repeating(List.of(
+                        acting(Map.of(Register.R7, 56), Map.of(
+                                Timer.A, starts(1, 31, through(change(Prescaler.BY_50, 60,
+                                        null, 700, 1, true, true), Map.of(), 1, -1)),
+                                Timer.D, starts(2, 34, through(change(Prescaler.BY_50, 61,
+                                        null, 5000, 2, true, true), Map.of(), -1, 2)))),
+                        acting(Map.of(), Map.of(
+                                Timer.A, through(UNCHANGED, Map.of(Register.R8, 2), 1, 2),
+                                Timer.D, through(UNCHANGED, Map.of(), 1, -1))),
+                        acting(Map.of(), Map.of(Timer.A, through(change(null, -1, null, -1, 2,
+                                false, false), Map.of(), 0, -1))),
+                        Tunes.EMPTY,
+                        acting(Map.of(), Map.of(Timer.A, through(UNCHANGED, Map.of(), -1, 0))),
+                        acting(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.D, Tunes.STOP))),
+                        0), "", "", pitches.toneScale(), pitches.buzzerScale(),
+                List.of(new Detune("two", List.of(0, 12)),
+                        new Detune("three", List.of(-1, 0, 1))));
+    }
+
+    /** The change with this mapping, level part and shape part. A -1 leaves a
+     *  part out. */
+    private static Change through(Change change, Map<Register, Integer> mapping, int level,
+                                  int shape) {
+        return new Change(change.prescaler(), change.count(), mapping, change.cut(),
+                change.note(), change.detune(), value(level), value(shape),
+                change.timerReset(), change.placeReset());
+    }
+
+    /** The columns {@code level} and {@code shape} of {@code mapping} come
+     *  after those of the registers. A row that sets only one of the two is a
+     *  change (json.md 6.2, 6.7). */
+    @Test
+    void theLevelPartAndTheShapePartCrossTheForm() {
+        assertEquals(Tunes.multi(parts()), Text.read(SEVENTEEN));
+        String text = Text.write(Tunes.multi(parts()));
+        assertEquals(SEVENTEEN.replaceAll("\\s+", ""), text.replaceAll("\\s+", ""));
+        assertEquals(text, Text.write(Text.read(text)));
+        assertTrue(text.contains("""
+                        "mapping": {
+                          "r8": [-1,2,-4],
+                          "level": [1,1,0,-3],
+                          "shape": [-1,2,-2,0,-1]
+                        },
+                """), text);
+    }
+
+    /** A multi is of version 17 where a row sets a level part or a shape part,
+     *  also to 0, and otherwise of version 15 or 16 (json.md 2.1). A file of
+     *  version 17 without these reads as the same file of that version. */
+    @Test
+    void onlyAMultiWithALevelPartOrAShapePartIsOfVersion17() {
+        assertEquals(Text.write(Text.read(FIFTEEN)), Text.write(Text.read(FIFTEEN.replace(
+                "\"version\":15", "\"version\":17"))));
+        assertEquals(Text.write(Text.read(SIXTEEN)), Text.write(Text.read(SIXTEEN.replace(
+                "\"version\":16", "\"version\":17"))));
+        Tune mapped = Lists.withRows(claims(), List.of(acting(Map.of(), Map.of(Timer.D,
+                Tunes.remap(Map.of(Register.R8, 0))))));
+        assertEquals(Json.ONE_COLUMN, Json.version(Tunes.multi(mapped)));
+        assertEquals(Json.PITCHES, Json.version(new Multi(List.of(mapped, pitches()))));
+        Change level = through(UNCHANGED, Map.of(), 0, -1);
+        Change shape = through(UNCHANGED, Map.of(), -1, 0);
+        for (Operation one : List.of(level, shape, starts(1, 8, level), starts(1, 34, shape))) {
+            Multi multi = new Multi(List.of(pitches(), Lists.withRows(claims(), List.of(
+                    acting(Map.of(), Map.of(Timer.D, one)))), mapped));
+            assertEquals(Json.PITCH_PARTS, Json.version(multi), one.toString());
+            assertTrue(Text.write(multi).contains("\"version\": 17,"), one.toString());
+        }
+    }
+
+    /** Before version 17 {@code level} and {@code shape} are unknown columns
+     *  of {@code mapping}. A reader skips them there, as each unknown key
+     *  (json.md 2.2, 2.4). */
+    @Test
+    void aFileBeforeVersion17HasNoLevelPartAndNoShapePart() {
+        String mapping = "\"mapping\":{\"r8\":[0,-2]},\"stop\"";
+        String parts = "\"mapping\":{\"level\":7,\"r8\":[0,-2],\"shape\":{}},\"stop\"";
+        for (int version = 13; version <= 17; version++) {
+            String text = THIRTEEN.replace("\"version\":13", "\"version\":" + version);
+            String with = text.replace("\"stop\"", parts);
+            if (version < 17) {
+                assertEquals(Text.read(text.replace("\"stop\"", mapping)), Text.read(with));
+            } else {
+                assertEquals("Timer A's mapping level is 7, and this form requires a column",
+                        wrong(with));
+            }
+        }
+    }
+
+    /** Each error of the form in a column {@code level} or {@code shape}. In
+     *  a row they are read after the registers, and in this order (json.md 6.7,
+     *  7.1, 8.1). A transformation that the tune does not have is an error of
+     *  the structure (8.3). */
+    @Test
+    void eachErrorOfALevelPartOrAShapePartIsItsLine() {
+        String whole = ", and this form requires a whole number";
+        for (String column : List.of("level", "shape")) {
+            String key = "\"" + column + "\":";
+            String cells = key + (column.equals("level") ? "[1,1,0,-3]" : "[-1,2,-2,0,-1]");
+            String named = "Timer A's mapping " + column;
+            assertEquals(named + " is 1, and this form requires a column",
+                    wrong(SEVENTEEN.replace(cells, key + "1")));
+            assertEquals(named + " is 5 values long, and the tune has 6 rows",
+                    wrong(SEVENTEEN.replace(cells, key + "[2,-4]")));
+            assertEquals(named + " at row 5 is \"x\"" + whole,
+                    wrong(SEVENTEEN.replace(cells, key + "[2,-4,\"x\"]")));
+            assertEquals("row 5 stops Timer A and sets mapping, and a stop sets no field",
+                    wrong(SEVENTEEN.replace(cells, key + "[2,-4,0]")));
+            assertEquals("tune 1: row 3: Timer A: a mapping through transformation 3, and the"
+                    + " tune has 2", wrong(SEVENTEEN.replace(cells, key + "[1,-1,0,3,0,-1]")));
+        }
+        String parts = "\"r8\":[-1,2,-4],\"level\":[1,1,0,-3],\"shape\":[-1,2,-2,0,-1]";
+        String row = "Timer A's mapping %s at row 1 is 1.5" + whole;
+        assertEquals(row.formatted("r8"), wrong(SEVENTEEN.replace(parts,
+                "\"shape\":[-1,1.5,-4],\"level\":[-1,1.5,-4],\"r8\":[-1,1.5,-4]")));
+        assertEquals(row.formatted("level"), wrong(SEVENTEEN.replace(parts,
+                "\"shape\":[-1,1.5,-4],\"level\":[-1,1.5,-4]")));
+        assertEquals(row.formatted("shape"), wrong(SEVENTEEN.replace(parts,
+                "\"shape\":[-1,1.5,-4]").replace("\"note\":[700,-5]", "\"note\":[-1,1.5,-4]")),
+                "the mapping, then the note");
     }
 }

@@ -241,8 +241,8 @@ func TestAHeadingThisDoesNotReadIsNamed(t *testing.T) {
 func TestATextOfAnotherFormatOrVersionIsTurnedAway(t *testing.T) {
 	for said, want := range map[string]string{
 		"### multi\nformat,version,tunes\nymxr,15,1\n": "a text of ymxr, and this reads ymxs",
-		"### multi\nformat,version,tunes\nymxs,17,1\n": "version 17, and this " +
-			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16",
+		"### multi\nformat,version,tunes\nymxs,18,1\n": "version 18, and this " +
+			"reads 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17",
 	} {
 		if _, err := csv.Read(said); err == nil || err.Error() != want {
 			t.Errorf("%q reports %v, and csv.md 5.1 has %q", said, err, want)

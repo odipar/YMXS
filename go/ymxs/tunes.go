@@ -398,27 +398,83 @@ func ScaleOf(tune Tune, target Target) *Scale {
 }
 
 // Pitches reports whether the tune has a scale, a detune, a start on a pitch
-// target, or a note or detune that a row sets. A file of such a tune has
-// version 16 (json.md 2.1, csv.md 3.1).
+// target, or a note, a detune, a level part or a shape part that a row sets. A
+// file of such a tune has version 16, or version 17 with one of the two parts
+// (json.md 2.1, csv.md 3.1).
 func Pitches(tune Tune) bool {
-	if tune.ToneScale != nil || tune.BuzzerScale != nil || len(tune.Detunes) != 0 {
-		return true
-	}
+	return tune.ToneScale != nil || tune.BuzzerScale != nil || len(tune.Detunes) != 0 ||
+		anyOperation(tune, func(target Target, change Change) bool {
+			return IsPitch(target) || change.Note != nil || change.Detune != nil ||
+				setsPitchPart(change)
+		})
+}
+
+// MapsPitches reports whether a row of the tune sets the level part or the
+// shape part of a mapping, also to 0. A file of such a tune has version 17
+// (json.md 2.1, csv.md 3.1).
+func MapsPitches(tune Tune) bool {
+	return anyOperation(tune, func(_ Target, change Change) bool {
+		return setsPitchPart(change)
+	})
+}
+
+// setsPitchPart reports whether the change sets the level part or the shape
+// part.
+func setsPitchPart(change Change) bool {
+	return change.LevelPart != nil || change.ShapePart != nil
+}
+
+// anyOperation reports whether is returns true for a start or a change of the
+// tune. The target is that of a start, or nil.
+func anyOperation(tune Tune, is func(target Target, change Change) bool) bool {
 	for _, row := range tune.Table.Rows {
 		for _, one := range row.Operations {
-			change, _ := one.(Change)
-			if start, ok := one.(Start); ok {
-				change = start.Change
-				if IsPitch(start.Target) {
+			switch o := one.(type) {
+			case Start:
+				if is(o.Target, o.Change) {
 					return true
 				}
-			}
-			if change.Note != nil || change.Detune != nil {
-				return true
+			case Change:
+				if is(nil, o) {
+					return true
+				}
 			}
 		}
 	}
 	return false
+}
+
+// PartOf returns the number of a level part or a shape part: Identity where it
+// is nil.
+func PartOf(part *int) int {
+	if part == nil {
+		return Identity
+	}
+	return *part
+}
+
+// LevelOf returns the level of a row of a pitch source through the level part
+// that the timer keeps. A tick reads the entry of the detune for it (SPEC.md
+// 3.10.4). It panics where the tune has no such transformation, or one that is
+// too short for the level.
+func LevelOf(tune Tune, kept Kept, row []int) int {
+	return through(tune, kept.LevelPart, row[0])
+}
+
+// ShapeOf returns the shape of a row of a source on PitchBuzzer through the
+// shape part that the timer keeps. A tick writes it to R13 (SPEC.md 3.10.4). It
+// panics where the tune has no such transformation, or one that is too short
+// for the shape.
+func ShapeOf(tune Tune, kept Kept, row []int) int {
+	return through(tune, kept.ShapePart, row[1])
+}
+
+func through(tune Tune, part *int, value int) int {
+	number := PartOf(part)
+	if number == Identity {
+		return value
+	}
+	return tune.Transformations[number-1].Entries[value]
 }
 
 // ratio is 2 to the power 23, times 1 - 2^(-1/128), rounded: the part of a
@@ -573,9 +629,10 @@ func MappingOf(effect Operation) []RegisterValue {
 }
 
 // Kept is the values that a timer keeps between operations: a target, a
-// prescaler, a count, the part for each register, a note and a detune (SPEC.md
-// 1.7). A nil field has no value yet, and a register that is not in Parts has
-// the identity.
+// prescaler, a count, the part for each register, a note, a detune, the level
+// part and the shape part (SPEC.md 1.7). A nil field has no value yet. A
+// register that is not in Parts has the identity, and so has a nil LevelPart or
+// ShapePart (see PartOf).
 //
 // A start or a change sets the ones it has in its frame, also where the start
 // is deferred or the timer is idle. A stop and the repeat of the tune leave
@@ -587,10 +644,12 @@ type Kept struct {
 	Parts     map[Register]int
 	Note      *int
 	Detune    *int
+	LevelPart *int
+	ShapePart *int
 }
 
 // KeptNone is the values of a timer before the first frame: the identity for
-// every register, and the rest nil.
+// every part, and the rest without a value.
 var KeptNone = Kept{}
 
 // Part returns the number of the transformation for the register.
@@ -637,6 +696,12 @@ func (k Kept) After(operation Operation) Kept {
 	}
 	if change.Detune != nil {
 		k.Detune = change.Detune
+	}
+	if change.LevelPart != nil {
+		k.LevelPart = change.LevelPart
+	}
+	if change.ShapePart != nil {
+		k.ShapePart = change.ShapePart
 	}
 	if len(change.Mapping) != 0 {
 		parts := make(map[Register]int, len(k.Parts)+len(change.Mapping))
@@ -812,7 +877,7 @@ func leanOperation(tune Tune, operation Operation, once, twice Kept,
 		change := leanChange(o, once, twice, atRepeat)
 		if change.Prescaler == nil && change.Count == nil && len(change.Mapping) == 0 &&
 			change.Cut == nil && change.Note == nil && change.Detune == nil &&
-			!change.TimerReset && !change.PlaceReset {
+			!setsPitchPart(change) && !change.TimerReset && !change.PlaceReset {
 			return nil, false
 		}
 		return change, true
@@ -837,6 +902,12 @@ func leanChange(change Change, once, twice Kept, atRepeat bool) Change {
 	if keeps(change.Detune, once.Detune, twice.Detune) {
 		change.Detune = nil
 	}
+	if keepsPart(change.LevelPart, once.LevelPart, twice.LevelPart) {
+		change.LevelPart = nil
+	}
+	if keepsPart(change.ShapePart, once.ShapePart, twice.ShapePart) {
+		change.ShapePart = nil
+	}
 	if len(change.Mapping) != 0 {
 		mapping := map[Register]int{}
 		for register, part := range change.Mapping {
@@ -852,6 +923,12 @@ func leanChange(change Change, once, twice Kept, atRepeat bool) Change {
 // keeps reports whether the timer has this value in both passes already.
 func keeps(value, once, twice *int) bool {
 	return value != nil && once != nil && twice != nil && *value == *once && *value == *twice
+}
+
+// keepsPart is keeps for a level part or a shape part, which is the identity
+// before a row sets it.
+func keepsPart(part, once, twice *int) bool {
+	return part != nil && *part == PartOf(once) && *part == PartOf(twice)
 }
 
 // ---------------------------------------------------------- a mapping

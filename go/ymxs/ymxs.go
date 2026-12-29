@@ -124,8 +124,9 @@ type Start struct {
 //
 // Mapping has the number of a transformation for each register, 0 for the
 // identity. Note is an entry of a scale and Detune the number of a detune of
-// the tune, both for a pitch target (SPEC.md 3.10). The two resets are those
-// of a start (3.4).
+// the tune, both for a pitch target (SPEC.md 3.10). A mapping has two more
+// parts for a pitch target: LevelPart for the level of a row and ShapePart for
+// its shape (3.10.4). The two resets are those of a start (3.4).
 //
 // To bend a note, change the count, or on a pitch target the note. To start
 // the source again at the same rate, set only PlaceReset.
@@ -136,6 +137,8 @@ type Change struct {
 	Cut        *Cut
 	Note       *int
 	Detune     *int
+	LevelPart  *int
+	ShapePart  *int
 	TimerReset bool
 	PlaceReset bool
 }
@@ -161,7 +164,7 @@ func (Stop) operation()   {}
 // Target is the registers that a tick writes, one, two or three. The source
 // has one value for each, and each value goes through the mapping of its
 // register (SPEC.md 3.1.1). A pitch target reads a level in place of a
-// period, and uses no mapping (3.10).
+// period, and its mapping is the level part and the shape part (3.10.4).
 type Target interface {
 	target()
 }
@@ -202,16 +205,16 @@ type SetVoice struct {
 type SetBuzzer struct{}
 
 // PitchTone writes the tone period of a voice, which a tick reads in the tone
-// scale. A row of the source has a level, 0 to 15. The entry of the scale is
-// the note of the timer plus the entry of its detune for that level (SPEC.md
-// 3.10).
+// scale. A row of the source has a level, 0 to 15, which goes through the level
+// part. The entry of the scale is the note of the timer plus the entry of its
+// detune for that level (SPEC.md 3.10).
 type PitchTone struct {
 	Voice Voice
 }
 
 // PitchBuzzer writes the envelope period, which a tick reads in the buzzer
-// scale, and the envelope shape. A row of the source has a level and the shape
-// (SPEC.md 3.10).
+// scale, and the envelope shape. A row of the source has a level and the
+// shape, which goes through the shape part (SPEC.md 3.10).
 type PitchBuzzer struct{}
 
 func (SetRegister) target() {}
@@ -235,7 +238,8 @@ type Source struct {
 // Transformation is a lookup table for source values: value k is written as
 // Entries[k]. It has 1 to MostEntries entries of 0 to MostEntry. With one a
 // tune can play a sample at another volume without a second copy of it
-// (SPEC.md 3.6).
+// (SPEC.md 3.6). On a pitch target it maps a level to another level, or a
+// shape to another shape (3.10.4).
 type Transformation struct {
 	Name    string
 	Entries []int

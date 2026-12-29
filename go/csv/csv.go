@@ -12,6 +12,7 @@
 //
 // An empty cell leaves its register or field as it is. A mapping is written
 // as pairs rN:k, transformation k for register N, with spaces between them.
+// After these level:k is the level part and shape:k the shape part.
 package csv
 
 import (
@@ -277,7 +278,7 @@ func cellsOf(row ymxs.Row, timer ymxs.Timer) []any {
 	}
 	cells[4] = flagOf(change.TimerReset)
 	cells[5] = flagOf(change.PlaceReset)
-	cells[7] = mappingCell(change.Mapping)
+	cells[7] = mappingCell(change)
 	if change.Cut != nil {
 		cells[8], cells[9] = change.Cut.First, change.Cut.Last
 	}
@@ -290,12 +291,19 @@ func cellsOf(row ymxs.Row, timer ymxs.Timer) []any {
 	return cells
 }
 
-// mappingCell returns the cell of a mapping: rN:k for each register it lists,
-// with a space between them (csv.md 3.10).
-func mappingCell(mapping map[ymxs.Register]int) string {
+// mappingCell returns the cell of the mapping of a change: rN:k for each
+// register it lists, then the level part and the shape part, with a space
+// between them (csv.md 3.10).
+func mappingCell(change ymxs.Change) string {
 	var pairs []string
-	for _, one := range ymxs.Ordered(mapping) {
+	for _, one := range ymxs.Ordered(change.Mapping) {
 		pairs = append(pairs, text.Name(one.Register)+":"+strconv.Itoa(one.Value))
+	}
+	if part := change.LevelPart; part != nil {
+		pairs = append(pairs, text.LevelName+":"+strconv.Itoa(*part))
+	}
+	if part := change.ShapePart; part != nil {
+		pairs = append(pairs, text.ShapeName+":"+strconv.Itoa(*part))
 	}
 	return strings.Join(pairs, " ")
 }
@@ -694,7 +702,7 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 			return ymxs.Tune{}, err
 		}
 		// csv.md 3.10: only version 14 has claim and restore, only later ones
-		// claimRestore, and only version 16 note and detune
+		// claimRestore, and only versions from 16 note and detune
 		if err := text.ColumnError(one.columns, timer, version); err != nil {
 			return ymxs.Tune{}, err
 		}
@@ -981,11 +989,9 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 	change.TimerReset, change.PlaceReset = flags[0], flags[1]
 	mapped := acts.of(one, "mapping")
 	if mapped != "" {
-		mapping, err := pairs(mapped)
-		if err != nil {
+		if err := pairs(mapped, version, &change); err != nil {
 			return nil, err
 		}
-		change.Mapping = mapping
 	}
 	first, last := acts.of(one, "first"), acts.of(one, "last")
 	var cut ymxs.Cut
@@ -1037,34 +1043,50 @@ func operationOf(acts *block, one []string, at int, timer ymxs.Timer, version in
 	return ymxs.Start{Source: source, Target: run, Deferred: flags[2], Change: change}, nil
 }
 
-// pairs returns the mapping in a cell, from version 13: pairs rN:k with white
-// space between them, N from 0 to 13 (csv.md 3.10). Another text, or a
-// register with two pairs, is an error (csv.md 5.1). A transformation that
-// the tune does not have is found later, with the tune.
-func pairs(cell string) (map[ymxs.Register]int, error) {
-	out := map[ymxs.Register]int{}
+// pairs sets the parts of the change to those in a cell, from version 13:
+// pairs rN:k with white space between them, N from 0 to 13, and from version
+// 17 level:k and shape:k too (csv.md 3.10). Another text, or a name with two
+// pairs, is an error (csv.md 5.1). A transformation that the tune does not have
+// is found later, with the tune.
+func pairs(cell string, version int, change *ymxs.Change) error {
 	split := strings.Fields(cell)
 	wrong := fmt.Errorf("mapping is \"%s\", and this form requires pairs rN:k", cell)
+	if version >= text.PitchParts {
+		wrong = fmt.Errorf("mapping is \"%s\", and this form requires pairs rN:k, level:k or"+
+			" shape:k", cell)
+	}
 	if len(split) == 0 {
-		return nil, wrong
+		return wrong
 	}
 	for _, pair := range split {
 		named, number, found := strings.Cut(pair, ":")
 		register, known := registerOf(named)
-		if !found || !known {
-			return nil, wrong
+		level := version >= text.PitchParts && named == text.LevelName
+		shape := version >= text.PitchParts && named == text.ShapeName
+		if !found || !known && !level && !shape {
+			return wrong
 		}
-		part, err := strconv.ParseInt(number, 10, 32)
+		parsed, err := strconv.ParseInt(number, 10, 32)
 		if err != nil {
-			return nil, wrong
+			return wrong
 		}
-		if _, twice := out[register]; twice {
-			return nil, fmt.Errorf("mapping is \"%s\", and it sets %s twice", cell,
-				text.Name(register))
+		part := int(parsed)
+		_, twice := change.Mapping[register]
+		switch {
+		case known && !twice:
+			if change.Mapping == nil {
+				change.Mapping = map[ymxs.Register]int{}
+			}
+			change.Mapping[register] = part
+		case level && change.LevelPart == nil:
+			change.LevelPart = &part
+		case shape && change.ShapePart == nil:
+			change.ShapePart = &part
+		default:
+			return fmt.Errorf("mapping is \"%s\", and it sets %s twice", cell, named)
 		}
-		out[register] = int(part)
 	}
-	return out, nil
+	return nil
 }
 
 // registerOf returns the register with this name, r0 to r13, or false for

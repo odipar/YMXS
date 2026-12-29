@@ -55,6 +55,7 @@ rule of SPEC.md 6. Record it as any other.
 | `kept.json` | 1 | 17 | - |
 | `claims.json` | 1 | 11 | - |
 | `pitch.json` | 1 | 16 | - |
+| `pitch-mapping.json` | 1 | 16 | - |
 
 **4. Comparison.** Your output is compared with a reference, byte for
 byte. One different byte fails the case. The running time does not count.

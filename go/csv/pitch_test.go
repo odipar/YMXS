@@ -332,3 +332,179 @@ func TestADetuneNameIsWrittenAsATransformationNameIs(t *testing.T) {
 		t.Errorf("a detune of a name of two lines is written with %v", err)
 	}
 }
+
+// --------------- the level part and the shape part, version 17
+
+// seventeen is a tune of six rows with an effect on pitchToneA and one on
+// pitchBuzzer. The rows set a level part, a shape part, both with the part of
+// R8, and a part of 0. The Java CsvTest has the same tables.
+const seventeen = `### multi
+format,version,tunes
+ymxs,17,1
+
+### tune
+title,composer,writer,rate,rows,repeat
+parts,,t,50,6,0
+
+### source
+name,repeat
+triangle,0
+
+### value
+row,value
+0,0
+1,1
+2,2
+3,1
+
+### source
+name,repeat
+buzzer,0
+
+### value
+row,value1,value2
+0,0,0
+1,1,1
+2,2,0
+
+### transformation
+name
+half
+
+### entry
+key,entry
+0,0
+1,0
+2,1
+
+### transformation
+name
+shapes
+
+### entry
+key,entry
+0,8
+1,10
+
+### scale
+target,period,octave
+tone,268369920,512
+buzzer,2147483647,16384
+
+### detune
+name
+two
+
+### step
+level,step
+0,0
+1,12
+
+### detune
+name
+three
+
+### step
+level,step
+0,-1
+1,0
+2,1
+
+### registers
+row,r0,r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11,r12,r13
+0,,,,,,,,56,,,,,,
+
+### timerA
+row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,note,detune,stop
+0,1,31,50,60,1,1,,level:1,,,700,1,
+1,,,,,,,,r8:2 level:1 shape:2,,,,,
+2,,,,,,,,level:0,,,,2,
+4,,,,,,,,shape:0,,,,,
+5,,,,,,,,,,,,,1
+
+### timerD
+row,source,target,prescaler,count,timerReset,placeReset,deferred,mapping,first,last,note,detune,stop
+0,2,34,50,61,1,1,,shape:2,,,5000,2,
+1,,,,,,,,level:1,,,,,
+5,,,,,,,,,,,,,1
+`
+
+// The pairs level:k and shape:k come after those of the registers. A line with
+// only one of the two is a change. A reader allows the pairs in any order
+// (csv.md 3.10, 6.3).
+func TestTheLevelPartAndTheShapePartCrossTheTables(t *testing.T) {
+	multi := readBack(t, seventeen)
+	if said := writes(t, multi); said != seventeen {
+		t.Errorf("the tables are written as\n%s", said)
+	}
+	rows := multi.Tunes[0].Table.Rows
+	of := func(number int) *int { return &number }
+	for _, one := range []struct {
+		row   int
+		timer ymxs.Timer
+		want  ymxs.Change
+	}{
+		{1, ymxs.TimerA, ymxs.Change{Mapping: map[ymxs.Register]int{ymxs.R8: 2},
+			LevelPart: of(1), ShapePart: of(2)}},
+		{1, ymxs.TimerD, ymxs.Change{LevelPart: of(1)}},
+		{2, ymxs.TimerA, ymxs.Change{LevelPart: of(0), Detune: of(2)}},
+		{4, ymxs.TimerA, ymxs.Change{ShapePart: of(0)}},
+	} {
+		if said := rows[one.row].Operations[one.timer]; !reflect.DeepEqual(said, one.want) {
+			t.Errorf("row %d reads Timer %s as %#v", one.row, one.timer, said)
+		}
+	}
+	json := text.Write(multi)
+	read, err := text.Read(json)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(read, multi) || writes(t, read) != seventeen {
+		t.Errorf("the tune crosses to JSON as\n%s", json)
+	}
+	for named, said := range map[string]string{"a spreadsheet has saved the file": saved(seventeen),
+		"the pairs are in another order": with(t, seventeen, "r8:2 level:1 shape:2",
+			" shape:+2  level:1\tr8:2 ")} {
+		if !reflect.DeepEqual(readBack(t, said), multi) {
+			t.Errorf("%s, and it is another tune", named)
+		}
+	}
+	if said := writes(t, readBack(t, with(t, sixteen, "ymxs,16,1", "ymxs,17,1"))); said != sixteen {
+		t.Errorf("a file of version 17 without the two parts is written as\n%s", said)
+	}
+}
+
+// Before version 17 a pair is rN:k, and level:k and shape:k are errors (csv.md
+// 3.10, 5.1).
+func TestAFileBeforeVersion17HasNoLevelPartAndNoShapePart(t *testing.T) {
+	for version := 13; version <= 16; version++ {
+		for _, cell := range []string{"level:0", "shape:0", "r8:0 level:0"} {
+			wrong(t, with(t, thirteen, "ymxs,13,1", fmt.Sprintf("ymxs,%d,1", version),
+				"1,,,,61,,,,,,,", "1,,,,61,,,,"+cell+",,,"),
+				`mapping is "`+cell+`", and this form requires pairs rN:k`)
+		}
+	}
+}
+
+// Each error of the form in a cell with one of the two parts (csv.md 3.10,
+// 5.1). A transformation that the tune does not have is an error of the
+// structure (csv.md 5.3). The lines are those of the Java CsvTest.
+func TestEachErrorOfALevelPartOrAShapePartIsItsLine(t *testing.T) {
+	const mapped = "r8:2 level:1 shape:2"
+	for _, cell := range []string{" ", "level", "level:", "level:x", "Level:1", "levels:1",
+		"shape", "shape:1.5", "r8:2 shape", "r14:1", "note:1", ":1", "level:1:2"} {
+		wrong(t, with(t, seventeen, mapped, `"`+cell+`"`), `mapping is "`+cell+
+			`", and this form requires pairs rN:k, level:k or shape:k`)
+	}
+	for _, name := range []string{"r8", "level", "shape"} {
+		cell := mapped + " " + name + ":0"
+		wrong(t, with(t, seventeen, mapped, cell), `mapping is "`+cell+`", and it sets `+name+
+			" twice")
+	}
+	wrong(t, with(t, seventeen, "5,,,,,,,,,,,,,1\n\n", "5,,,,,,,,shape:0,,,,,1\n\n"),
+		"row 5 stops Timer A and sets mapping, and a stop sets no field")
+	const most = ", and the tune has 2"
+	wrong(t, with(t, seventeen, mapped, "level:3 shape:-1"),
+		"tune 1: row 1: Timer A: a mapping through transformation 3"+most+
+			"\ntune 1: row 1: Timer A: a mapping through transformation -1"+most)
+}

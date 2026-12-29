@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.Unheard.Place;
 import org.ymxs.YMXS.Change;
@@ -82,8 +84,8 @@ public final class Check {
     }
 
     /** Counts the work of a check, for a test of its cost: the rows read to
-     *  find starts, the starts read, and the source rows read for the
-     *  mapping, the note or the detune of a change. */
+     *  find starts, the starts read, and the source rows read for a part, the
+     *  note or the detune of a change. */
     static final class Work {
         int rows;
         int starts;
@@ -205,10 +207,10 @@ public final class Check {
 
     /**
      * The errors of one pass of the loop. An operation is checked where its
-     * timer has other values than in the first pass. A change of the mapping,
-     * the note or the detune is always checked, because a start on its timer
-     * can have other values. {@code waiting} is the values before each row
-     * from the repeat row on.
+     * timer has other values than in the first pass. A change of a part, the
+     * note or the detune is always checked, because a start on its timer can
+     * have other values. {@code waiting} is the values before each row from
+     * the repeat row on.
      */
     private static List<String> pass(Changes starts, int repeat, List<Map<Timer, Kept>> first,
                                      List<Map<Timer, Waiting>> before,
@@ -395,9 +397,9 @@ public final class Check {
      *  1.12, per timer. {@code kept} is the values that the timer keeps
      *  after the row. A start is checked with these, since it may have left
      *  some of them out. The rate of a change is checked with {@code waits}
-     *  too, its mapping and its cut against every start on the timer, in
-     *  {@code starts}, and its note and its detune against the effects that
-     *  the timer can run. */
+     *  too, the parts of registers and its cut against every start on the
+     *  timer, in {@code starts}, and its note, its detune, its level part and
+     *  its shape part against the effects that the timer can run. */
     private static List<String> of(Changes starts, Timer timer, Operation effect,
                                    Kept kept, Waiting waits, Work work) {
         Tune tune = starts.tune;
@@ -461,9 +463,11 @@ public final class Check {
         };
     }
 
-    /** Whether the change sets the note or the detune. */
+    /** Whether the change sets the note, the detune, the level part or the
+     *  shape part. */
     private static boolean setsPitch(Change change) {
-        return change.note().isPresent() || change.detune().isPresent();
+        return change.note().isPresent() || change.detune().isPresent()
+                || change.levelPart().isPresent() || change.shapePart().isPresent();
     }
 
     /** The errors of a start on a pitch target: a note, a detune or a scale
@@ -525,12 +529,15 @@ public final class Check {
     }
 
     /** An error for each number in the mapping of a change that no
-     *  transformation of the tune has, in register order (SPEC.md 1.11,
-     *  1.12). */
+     *  transformation of the tune has: the parts of the registers in order,
+     *  the level part and the shape part (SPEC.md 1.11, 1.12). */
     private static List<String> numbered(Change change, Tune tune) {
         List<String> said = new ArrayList<>();
         int most = tune.transformations().size();
-        for (int part : Tunes.ordered(change.mapping()).values()) {
+        List<Integer> parts = new ArrayList<>(Tunes.ordered(change.mapping()).values());
+        change.levelPart().ifPresent(parts::add);
+        change.shapePart().ifPresent(parts::add);
+        for (int part : parts) {
             if (part < 0 || part > most) {
                 said.add("a mapping through transformation " + part + ", and the tune has "
                         + most);
@@ -818,8 +825,8 @@ public final class Check {
      * <li>The cut.
      * </ul>
      *
-     * <p>{@code target} and {@code kept} are the target, the mapping, the note
-     * and the detune that the timer keeps after the row.
+     * <p>{@code target} is the target that the timer keeps after the row, and
+     * {@code kept} has the parts, the note and the detune.
      */
     private static List<String> runs(Tune tune, Start start, Target target, Kept kept) {
         Source source = Tunes.source(tune, start.source());
@@ -834,7 +841,7 @@ public final class Check {
             said.addAll(below(source));
         }
         if (fits && Tunes.isPitch(target)) {
-            said.addAll(pitched(tune, start.source(), target, kept));
+            said.addAll(pitched(tune, Pitch.of(start.source(), target, kept)));
         } else if (fits) {
             List<Integer> mosts = Tunes.mosts(target);
             List<Integer> parts = kept.parts(target);
@@ -864,42 +871,54 @@ public final class Check {
         return said;
     }
 
-    /** The errors of the values of source {@code number} that a start plays on
-     *  a pitch target: the levels and the shapes above 15, the levels without
-     *  an entry in the detune, and the entries outside the scale (SPEC.md
-     *  1.12, source checks). */
-    private static List<String> pitched(Tune tune, int number, Target target, Kept kept) {
+    /** The errors of the values of the source of {@code effect}, a start on a
+     *  pitch target: the levels and the shapes above 15 or above the last key
+     *  of their part, the levels without an entry in the detune, the mapped
+     *  shapes above 15, and the entries outside the scale (SPEC.md 1.12,
+     *  source checks). */
+    private static List<String> pitched(Tune tune, Pitch effect) {
         List<String> said = new ArrayList<>();
+        Target target = effect.target();
         List<Integer> mosts = Tunes.mosts(target);
-        List<Read> rows = reads(tune, number, target);
+        List<Read> rows = reads(tune, effect.source(), target);
         for (Read row : rows) {
             for (int value = 0; value < mosts.size(); value++) {
                 Integer read = row.values().get(value);
+                Transformation transformation = through(tune, effect.part(value));
                 if (read != null && read > mosts.get(value)) {
                     said.add("a source on " + Tunes.name(target) + " whose row " + row.at()
-                            + " is " + read + (value == 0 ? ", and a level is 0 to "
+                            + " is " + read + (value == LEVEL ? ", and a level is 0 to "
                             : ", and the target is 0 to ") + mosts.get(value));
+                } else if (read != null && transformation != null && sized(transformation)
+                        && read > lastKey(transformation)) {
+                    said.add(key(target, false, row.at(), value, read, transformation));
                 }
             }
         }
-        List<Integer> levels = levels(rows);
-        said.addAll(beyond(tune, number, target, levels, kept.detune()));
-        said.addAll(outside(tune, levels, kept.note(), kept.detune()));
+        for (int value = 0; value < mosts.size(); value++) {
+            said.addAll(beyond(tune, effect, value, different(rows, value), false));
+        }
+        said.addAll(outside(tune, effect, different(rows, LEVEL)));
         return said;
     }
 
-    /** The different levels in the rows of a source for a pitch target, in the
-     *  order of the first row with each. A value outside 0 to 15 has an error,
-     *  and is left out. */
-    private static List<Integer> levels(List<Read> rows) {
-        Set<Integer> levels = new LinkedHashSet<>();
+    /** The index of the level in a row of a pitch source, and that of the
+     *  shape (SPEC.md 3.10.1). */
+    private static final int LEVEL = 0;
+    private static final int SHAPE = 1;
+
+    /** The different levels in the rows of a pitch source, or the different
+     *  shapes, in the order of the first row with each. A value outside 0 to
+     *  15 has an error, and is left out. */
+    private static List<Integer> different(List<Read> rows, int value) {
+        Set<Integer> out = new LinkedHashSet<>();
         for (Read row : rows) {
-            Integer level = row.values().get(0);
-            if (level != null && level >= 0 && level < Tunes.MOST_LEVELS) {
-                levels.add(level);
+            Integer read = row.values().get(value);
+            if (read != null && read >= 0 && read < Tunes.MOST_LEVELS) {
+                out.add(read);
             }
         }
-        return List.copyOf(levels);
+        return List.copyOf(out);
     }
 
     /** The detune with this number. It is null where the timer has none, for
@@ -914,40 +933,89 @@ public final class Check {
         return sized(detune) ? detune : null;
     }
 
-    /** An error for each row of source {@code number} with a level that the
-     *  detune does not have, in row order. {@code levels} is those of the
-     *  source. */
-    private static List<String> beyond(Tune tune, int number, Target target,
-                                       List<Integer> levels, OptionalInt detune) {
-        Detune with = detuned(tune, detune);
-        if (with == null || levels.stream().allMatch(one -> one < with.entries().size())) {
+    /** The level or the shape that {@code read} maps to through {@code part}.
+     *  It is empty where another line has the error: for a part that the tune
+     *  does not have, and for a transformation with a wrong number of entries,
+     *  without this key, or with an entry outside a byte. */
+    private static OptionalInt mapsTo(Tune tune, int part, int read) {
+        if (part == Tunes.IDENTITY) {
+            return OptionalInt.of(read);
+        }
+        Transformation transformation = through(tune, part);
+        if (transformation == null || !sized(transformation)
+                || read > lastKey(transformation)) {
+            return OptionalInt.empty();
+        }
+        int written = Tunes.written(transformation, read);
+        return written < 0 || written > MOST_ENTRY ? OptionalInt.empty()
+                : OptionalInt.of(written);
+    }
+
+    /** An error for each row of the source of {@code effect} with a level that
+     *  the detune does not have after the level part, or with a shape above 15
+     *  after the shape part, in row order. {@code value} is {@link #LEVEL} or
+     *  {@link #SHAPE}, and {@code different} those of the source. With
+     *  {@code keys} there is also an error for each one above the last key of
+     *  the part. */
+    private static List<String> beyond(Tune tune, Pitch effect, int value,
+                                       List<Integer> different, boolean keys) {
+        if (different.stream().allMatch(read ->
+                beyond(tune, effect, value, 0, read, keys) == null)) {
             return List.of();
         }
-        int last = with.entries().size() - 1;
         List<String> said = new ArrayList<>();
-        for (Read row : reads(tune, number, target)) {
-            Integer level = row.values().get(0);
-            if (level != null && level > last && level < Tunes.MOST_LEVELS) {
-                said.add("a source on " + Tunes.name(target) + " whose row " + row.at()
-                        + " is " + level + ", and the detune has levels 0 to " + last);
+        for (Read row : reads(tune, effect.source(), effect.target())) {
+            Integer read = row.values().get(value);
+            String wrong = read == null || read < 0 || read >= Tunes.MOST_LEVELS ? null
+                    : beyond(tune, effect, value, row.at(), read, keys);
+            if (wrong != null) {
+                said.add(wrong);
             }
         }
         return said;
     }
 
-    /** An error for each level whose entry is outside the scale, with this
-     *  note and this detune (SPEC.md 3.10.3). A level that the detune does not
-     *  have is skipped, and so is each level where the note is wrong. */
-    private static List<String> outside(Tune tune, List<Integer> levels, OptionalInt note,
-                                        OptionalInt detune) {
-        Detune with = detuned(tune, detune);
-        if (with == null || note.isEmpty() || !entry(note.getAsInt())) {
+    /** The error of the level or the shape {@code read} in row {@code at}, or
+     *  null. */
+    private static @Nullable String beyond(Tune tune, Pitch effect, int value, int at,
+                                           int read, boolean keys) {
+        int part = effect.part(value);
+        Transformation transformation = through(tune, part);
+        if (keys && transformation != null && sized(transformation)
+                && read > lastKey(transformation)) {
+            return key(effect.target(), false, at, value, read, transformation);
+        }
+        OptionalInt mapped = mapsTo(tune, part, read);
+        Detune detune = detuned(tune, effect.detune());
+        int most = value == SHAPE ? Chip.most(Register.R13)
+                : detune == null ? MOST_ENTRY : detune.entries().size() - 1;
+        if (mapped.isEmpty() || mapped.getAsInt() <= most) {
+            return null;
+        }
+        String name = Tunes.name(effect.target());
+        String found = part == Tunes.IDENTITY
+                ? "a source on " + name + " whose row " + at + " is " + read
+                : "value " + value + " of row " + at + " maps to " + mapped.getAsInt() + " on "
+                        + name;
+        return found + (value == LEVEL ? ", and the detune has levels 0 to "
+                : ", and the target is 0 to ") + most;
+    }
+
+    /** An error for each level of the source whose entry is outside the scale,
+     *  with the level part, the detune and the note of {@code effect} (SPEC.md
+     *  3.10.3, 3.10.4). A level that the detune does not have is skipped, and
+     *  so is each level where the note is wrong. */
+    private static List<String> outside(Tune tune, Pitch effect, List<Integer> levels) {
+        Detune detune = detuned(tune, effect.detune());
+        if (detune == null || effect.note().isEmpty() || !entry(effect.note().getAsInt())) {
             return List.of();
         }
         List<String> said = new ArrayList<>();
         for (int level : levels) {
-            if (level < with.entries().size()) {
-                long entry = (long) note.getAsInt() + with.entries().get(level);
+            OptionalInt mapped = mapsTo(tune, effect.levelPart(), level);
+            if (mapped.isPresent() && mapped.getAsInt() < detune.entries().size()) {
+                long entry = (long) effect.note().getAsInt()
+                        + detune.entries().get(mapped.getAsInt());
                 if (!entry(entry)) {
                     said.add("level " + level + " of the source is entry " + entry
                             + " of the scale, and a scale has entries 0 to "
@@ -1020,22 +1088,42 @@ public final class Check {
     }
 
     /** An effect on a pitch target: the source and the target of its start,
-     *  and the note and the detune that it has. */
-    private record Pitch(int source, Target target, OptionalInt note, OptionalInt detune) {
+     *  and the note, the detune, the level part and the shape part that it
+     *  has. A tone has no shape, and its shape part is always the
+     *  identity. */
+    private record Pitch(int source, Target target, OptionalInt note, OptionalInt detune,
+                         int levelPart, int shapePart) {
+
+        /** The effect of a start of {@code source} on {@code target}.
+         *  {@code kept} is the values that its timer keeps after the row. */
+        static Pitch of(int source, Target target, Kept kept) {
+            return new Pitch(source, target, kept.note(), kept.detune(),
+                    kept.levelPart().orElse(Tunes.IDENTITY), target instanceof PitchBuzzer
+                            ? kept.shapePart().orElse(Tunes.IDENTITY) : Tunes.IDENTITY);
+        }
 
         /** This effect after {@code change}. A field that the change leaves
          *  out stays as it is. */
         Pitch after(Change change) {
             return new Pitch(source, target,
                     change.note().isPresent() ? change.note() : note,
-                    change.detune().isPresent() ? change.detune() : detune);
+                    change.detune().isPresent() ? change.detune() : detune,
+                    change.levelPart().orElse(levelPart), target instanceof PitchBuzzer
+                            ? change.shapePart().orElse(shapePart) : shapePart);
+        }
+
+        /** The part for a value of a source row, {@link #LEVEL} or
+         *  {@link #SHAPE}. */
+        int part(int value) {
+            return value == LEVEL ? levelPart : shapePart;
         }
     }
 
     /**
      * The effects on a pitch target that each timer can run, for the check of
-     * a change of the note or the detune (SPEC.md 3.10.7). The check passes
-     * each operation on with {@link #follow}, in the order of the rows.
+     * a change of the note, the detune, the level part or the shape part
+     * (SPEC.md 3.10.7). The check passes each operation on with
+     * {@link #follow}, in the order of the rows.
      *
      * <p>A deferred start begins at a row that the check does not know. The
      * effect before it counts on, and the start counts with each change after
@@ -1058,8 +1146,9 @@ public final class Check {
         // the timers with a start since their last stop or restore, each with
         // its effects on a pitch target
         private final Map<Timer, Effects> timers = new EnumMap<>(Timer.class);
-        // the levels of each source on each target, for the check of a change
-        private final Map<List<Object>, List<Integer>> levels = new HashMap<>();
+        // the different levels of each source on each target, and then the
+        // different shapes, for the check of a change
+        private final Map<List<Object>, List<List<Integer>>> values = new HashMap<>();
 
         Pitches(Tune tune) {
             this.tune = tune;
@@ -1085,8 +1174,8 @@ public final class Check {
             switch (operation) {
                 case Start start -> {
                     Map<Pitch, Integer> begins = kept.target().filter(Tunes::isPitch)
-                            .map(target -> Map.of(new Pitch(start.source(), target,
-                                    kept.note(), kept.detune()), at)).orElse(Map.of());
+                            .map(target -> Map.of(Pitch.of(start.source(), target, kept),
+                                    at)).orElse(Map.of());
                     Effects on = timers.get(timer);
                     if (start.deferred() && on != null) {
                         on.pending.forEach(on.running::putIfAbsent);
@@ -1120,10 +1209,11 @@ public final class Check {
 
         /**
          * The errors of {@code change} on {@code timer}, which was followed
-         * already. A new detune is checked against the levels of each source
-         * and target. Then each note and detune is checked for an entry
-         * outside the scale. An error begins with {@code start of row S: }
-         * (SPEC.md 1.12).
+         * already. A new detune or level part is checked against the levels
+         * of the source, and a new shape part against its shapes. With a new
+         * note, detune or level part the entries are checked too. Each check
+         * visits the effects that differ in a value that it reads. An error
+         * begins with {@code start of row S: } (SPEC.md 1.12).
          */
         List<String> of(Timer timer, Change change, Work work) {
             Effects on = timers.get(timer);
@@ -1131,47 +1221,73 @@ public final class Check {
                 return List.of();
             }
             List<String> said = new ArrayList<>();
-            if (change.detune().isPresent()) {
-                Set<List<Object>> read = new HashSet<>();
-                on.running.forEach((one, row) -> {
-                    if (read.add(List.of(one.source(), one.target()))) {
-                        report(said, row, beyond(tune, one.source(), one.target(),
-                                levels(one, work), one.detune()));
-                    }
-                });
+            boolean level = change.levelPart().isPresent();
+            if (level || change.detune().isPresent()) {
+                report(said, on, one -> new Pitch(one.source(), one.target(),
+                        OptionalInt.empty(), one.detune(), one.levelPart(), Tunes.IDENTITY),
+                        one -> beyond(tune, one, LEVEL, values(one, LEVEL, work), level));
             }
-            on.running.forEach((one, row) -> report(said, row,
-                    outside(tune, levels(one, work), one.note(), one.detune())));
+            if (change.shapePart().isPresent()) {
+                report(said, on, one -> new Pitch(one.source(), one.target(),
+                        OptionalInt.empty(), OptionalInt.empty(), Tunes.IDENTITY,
+                        one.shapePart()),
+                        one -> beyond(tune, one, SHAPE, values(one, SHAPE, work), true));
+            }
+            if (level || change.detune().isPresent() || change.note().isPresent()) {
+                report(said, on, one -> new Pitch(one.source(), one.target(), one.note(),
+                        one.detune(), one.levelPart(), Tunes.IDENTITY),
+                        one -> outside(tune, one, values(one, LEVEL, work)));
+            }
             return said;
         }
 
-        /** The levels to check for an effect. There are none where its start
-         *  has an error in its source number, or in the number of values of
-         *  its source. The rows of a source are read once for each target. */
-        private List<Integer> levels(Pitch one, Work work) {
-            return levels.computeIfAbsent(List.of(one.source(), one.target()), key -> {
-                Source source = Tunes.selects(tune, one.source())
-                        ? Tunes.source(tune, one.source()) : null;
-                if (source == null || !widths(source, one.target()).isEmpty()) {
-                    return List.of();
+        /** Adds the errors of the effects that can run, each with the row of
+         *  its start. {@code of} is an effect with only the values that the
+         *  check reads, and the first effect with the same ones is checked. */
+        private static void report(List<String> said, Effects on, UnaryOperator<Pitch> of,
+                Function<Pitch, List<String>> check) {
+            Set<Pitch> read = new HashSet<>();
+            on.running.forEach((effect, row) -> {
+                Pitch one = of.apply(effect);
+                if (read.add(one)) {
+                    for (String line : check.apply(one)) {
+                        said.add("start of row " + row + ": " + line);
+                    }
                 }
-                List<Read> rows = reads(tune, one.source(), one.target());
-                work.sources += rows.size();
-                return Check.levels(rows);
             });
         }
 
-        private static void report(List<String> said, int row, List<String> lines) {
-            for (String line : lines) {
-                said.add("start of row " + row + ": " + line);
+        /** The different levels or shapes to check for an effect. A tone has
+         *  no shapes. The rows of a source are read once for each target. */
+        private List<Integer> values(Pitch one, int value, Work work) {
+            List<List<Integer>> found = values.computeIfAbsent(
+                    List.of(one.source(), one.target()), key -> read(one, work));
+            return value < found.size() ? found.get(value) : List.of();
+        }
+
+        /** The different levels in the source of an effect, and then the
+         *  different shapes. There are none where its start has an error in
+         *  its source number, or in the number of values of its source. */
+        private List<List<Integer>> read(Pitch one, Work work) {
+            Source source = Tunes.selects(tune, one.source())
+                    ? Tunes.source(tune, one.source()) : null;
+            if (source == null || !widths(source, one.target()).isEmpty()) {
+                return List.of();
             }
+            List<Read> rows = reads(tune, one.source(), one.target());
+            work.sources += rows.size();
+            List<List<Integer>> out = new ArrayList<>();
+            for (int value = 0; value < Tunes.columns(one.target()); value++) {
+                out.add(different(rows, value));
+            }
+            return out;
         }
     }
 
     /** The starts on each timer, for the check of a change. They are read
      *  only for a timer that has a change with a mapping or a cut, at the
-     *  first one. {@code pitches} is for a change of the note or the
-     *  detune. */
+     *  first one. {@code pitches} is for a change of the note, the detune, the
+     *  level part or the shape part. */
     private static final class Changes {
 
         final Tune tune;
@@ -1296,7 +1412,8 @@ public final class Check {
          * <p>Starts with the same source, target and parts are checked once,
          * for the first of them. A start is skipped where its source does not
          * have the number of values that its target writes, and on a pitch
-         * target, which uses no mapping (SPEC.md 3.10.4).
+         * target, which leaves out the parts of its registers (SPEC.md
+         * 3.10.4).
          */
         private List<String> read(Map<Register, Integer> mapping, Work work) {
             List<String> said = new ArrayList<>();

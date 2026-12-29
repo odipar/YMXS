@@ -115,12 +115,13 @@ final class PitchCheckTest {
         return change(OptionalInt.of(note), OptionalInt.of(detune));
     }
 
-    /** A start at 819 ticks a second with both resets, and with the note and
-     *  the detune of {@code change}. */
+    /** A start at 819 ticks a second with both resets, and with the note, the
+     *  detune, the level part and the shape part of {@code change}. */
     private static Start start(int source, Target target, Change change) {
         return new Start(source, Optional.of(target), false, new Change(
                 Optional.of(Prescaler.BY_50), OptionalInt.of(60), Map.of(), Optional.empty(),
-                change.note(), change.detune(), true, true));
+                change.note(), change.detune(), change.levelPart(), change.shapePart(), true,
+                true));
     }
 
     private static Start start(int source, int note, int detune) {
@@ -364,10 +365,11 @@ final class PitchCheckTest {
                 "detune 2, none: the detune has 0 entries, and a detune has 1 to 16");
     }
 
-    /** A pitch target uses no mapping (SPEC.md 3.10.4), so its levels are no
-     *  keys. The number of a part is checked as for any target. */
+    /** A pitch target leaves out the parts of its registers (SPEC.md 3.10.4),
+     *  so its levels are not keys of them. The number of a part is checked as
+     *  for any target. */
     @Test
-    void theLevelsAreNotReadThroughAMapping() {
+    void theLevelsAreNotReadThroughThePartsOfTheRegisters() {
         Change through = Tunes.remap(Map.of(Register.R0, 1, Register.R1, 1));
         Start start = start(STAIRS, 100, DOWN);
         Change change = start.change();
@@ -501,6 +503,274 @@ final class PitchCheckTest {
         return new Start(start.source(), start.target(), true, start.change());
     }
 
+    // --------------------------------------- the level part and the shape part
+
+    /** The transformations of the tunes with these parts, and their numbers.
+     *  The first one maps the six levels of the stairs to 0, 1 and 2. */
+    private static final int SMALL = 1;
+    private static final int TWO = 2;
+    private static final int HIGH = 3;
+    private static final int OTHER = 4;
+    private static final int LARGE = 5;
+    private static final List<Transformation> PARTS = List.of(
+            new Transformation("small", List.of(0, 1, 2, 2, 1, 0)),
+            new Transformation("two", List.of(1, 0)),
+            new Transformation("high", List.of(0, 3, 1, 7, 2, 2)),
+            new Transformation("other shapes", List.of(0, 1, 2, 3, 4, 5, 6, 7, 12, 9, 14)),
+            new Transformation("large", List.of(0, 1, 2, 3, 4, 5, 6, 7, 16, 9, 200)));
+
+    /** {@link #plays} with these transformations. */
+    private static Tune mapped(Operation... operations) {
+        return with(PARTS, plays(operations));
+    }
+
+    private static Tune with(List<Transformation> transformations, Tune tune) {
+        return new Tune("", "", "", 50, tune.sources(), transformations, tune.table(), "", "",
+                TONES, BUZZES, DETUNES);
+    }
+
+    private static Change level(int part) {
+        return through(change(OptionalInt.empty(), OptionalInt.empty()), OptionalInt.of(part),
+                OptionalInt.empty());
+    }
+
+    private static Change shape(int part) {
+        return through(change(OptionalInt.empty(), OptionalInt.empty()), OptionalInt.empty(),
+                OptionalInt.of(part));
+    }
+
+    /** The change with this level part and this shape part. */
+    private static Change through(Change change, int level, int shape) {
+        return through(change, OptionalInt.of(level), OptionalInt.of(shape));
+    }
+
+    private static Change through(Change change, OptionalInt level, OptionalInt shape) {
+        return new Change(change.prescaler(), change.count(), change.mapping(), change.cut(),
+                change.note(), change.detune(), level, shape, change.timerReset(),
+                change.placeReset());
+    }
+
+    /** A source with more levels than the detune plays through a level part,
+     *  and the shape part maps the shapes. A tone leaves out the shape part,
+     *  and every other target leaves out both (SPEC.md 3.10.4). */
+    @Test
+    void aSourcePlaysThroughTheLevelPartAndTheShapePart() {
+        reports("six levels and a detune of three", mapped(
+                start(STAIRS, TONE, through(both(3_000, WIDE), SMALL, 0)), note(3_010),
+                detune(FLAT), start(SHAPES, BUZZER, through(both(100, WIDE), TWO, OTHER)),
+                shape(0), level(0)));
+        reports("a part that the target leaves out", mapped(
+                start(TRIANGLE, TONE, through(both(100, WIDE), 0, TWO)), shape(LARGE),
+                start(STAIRS, Tunes.setting(Register.R8), through(note(1), TWO, TWO)),
+                level(HIGH), shape(LARGE)));
+        reports("a level part of 0", mapped(start(STAIRS, TONE, through(both(100, WIDE), 0, 0))),
+                "row 0: Timer A: a source on pitchToneA whose row 0 is 5, and the detune has"
+                        + " levels 0 to 2",
+                "row 0: Timer A: a source on pitchToneA whose row 1 is 4, and the detune has"
+                        + " levels 0 to 2",
+                "row 0: Timer A: a source on pitchToneA whose row 2 is 3, and the detune has"
+                        + " levels 0 to 2");
+    }
+
+    /**
+     * The order of the errors with both parts (SPEC.md 1.12, source checks):
+     * levels and shapes above 15 or above the last key, levels that the detune
+     * does not have, shapes above 15 after the shape part, and entries outside
+     * the scale. A level that maps to one with a wrong entry is reported with
+     * its number in the source.
+     */
+    @Test
+    void theLevelsAndTheShapesOfASourceAreKeysOfTheParts() {
+        String at = "row 0: Timer A: ";
+        String tone = at + "a source on pitchToneA whose row ";
+        List<Source> wrong = List.of(
+                Tunes.repeating("wrong", List.of(16, 5, -1, 2, 5, 1, 2), 0),
+                pairs(List.of(16, 17), List.of(-1, 15), List.of(1, 16), List.of(3, 10),
+                        List.of(2, 8), List.of(1, 11)));
+        reports("levels above the last key", with(PARTS, tune(wrong, Tunes.repeating(List.of(
+                on(start(1, TONE, through(both(16_370, WIDE), TWO, 0)))), 0))),
+                at + "row 2 is -1, and a register is 0 upward",
+                tone + "0 is 16, and a level is 0 to 15",
+                tone + "1 is 5, and a key is 0 to 1",
+                tone + "3 is 2, and a key is 0 to 1",
+                tone + "4 is 5, and a key is 0 to 1",
+                tone + "6 is 2, and a key is 0 to 1");
+        reports("levels that the detune does not have", with(PARTS, tune(wrong,
+                Tunes.repeating(List.of(on(start(1, TONE, through(both(16_370, WIDE), HIGH,
+                        0)))), 0))),
+                at + "row 2 is -1, and a register is 0 upward",
+                tone + "0 is 16, and a level is 0 to 15",
+                at + "value 0 of row 5 maps to 3 on pitchToneA, and the detune has levels 0 to"
+                        + " 2",
+                at + "level 5 of the source is entry 16410" + SCALE,
+                at + "level 2 of the source is entry 16390" + SCALE);
+        String buzzer = at + "a source on pitchBuzzer whose row ";
+        reports("levels and shapes", with(PARTS, tune(wrong, Tunes.repeating(List.of(
+                on(start(2, BUZZER, through(both(100, LOW), TWO, LARGE)))), 0))),
+                at + "row 1 is -1, and a register is 0 upward",
+                buzzer + "0 is 16, and a level is 0 to 15",
+                buzzer + "0 is 17, and the target is 0 to 15",
+                buzzer + "1 is 15, and a key is 0 to 10",
+                buzzer + "2 is 16, and the target is 0 to 15",
+                buzzer + "3 is 3, and a key is 0 to 1",
+                buzzer + "4 is 2, and a key is 0 to 1",
+                buzzer + "5 is 11, and a key is 0 to 10",
+                at + "value 1 of row 3 maps to 200 on pitchBuzzer, and the target is 0 to 15",
+                at + "value 1 of row 4 maps to 16 on pitchBuzzer, and the target is 0 to 15",
+                at + "level 1 of the source is entry -150" + SCALE);
+    }
+
+    /** The number of each part is checked in the row that sets it, those of
+     *  the registers first. A part with an error is not used for the levels
+     *  and the shapes, and neither is a key with a wrong entry. */
+    @Test
+    void aPartWithAnErrorIsReportedOnce() {
+        String most = ", and the tune has 5";
+        Change all = new Change(Optional.empty(), OptionalInt.empty(), Map.of(Register.R0, -1),
+                Optional.empty(), OptionalInt.empty(), OptionalInt.empty(), OptionalInt.of(-2),
+                OptionalInt.of(8), false, false);
+        reports("the number of a part", mapped(
+                start(STAIRS, TONE, through(both(100, WIDE), 6, 7)), all,
+                start(STAIRS, TONE, both(100, WIDE)), start(SHAPES, BUZZER, both(100, WIDE))),
+                "row 0: Timer A: a mapping through transformation 6" + most,
+                "row 0: Timer A: a mapping through transformation 7" + most,
+                "row 1: Timer A: a mapping through transformation -1" + most,
+                "row 1: Timer A: a mapping through transformation -2" + most,
+                "row 1: Timer A: a mapping through transformation 8" + most);
+        reports("a transformation with an error", with(List.of(
+                new Transformation("none", List.of()),
+                new Transformation("bytes", List.of(0, 300, -1))), plays(
+                start(TRIANGLE, TONE, through(both(0, LOW), 1, 0)), note(300), level(2),
+                start(SHAPES, BUZZER, through(both(300, LOW), 0, 1)), shape(0), shape(1))),
+                "transformation 1, none: the transformation has 0 entries, and a"
+                        + " transformation has 1 to 256",
+                "transformation 2, bytes: entry 1 is 300, and an entry is 0 to 255",
+                "transformation 2, bytes: entry 2 is -1, and an entry is 0 to 255");
+        reports("a key with a wrong entry", with(List.of(
+                new Transformation("bytes", List.of(0, 300, -1))), plays(
+                start(TRIANGLE, TONE, through(both(0, LOW), 1, 0)))),
+                "transformation 1, bytes: entry 1 is 300, and an entry is 0 to 255",
+                "transformation 1, bytes: entry 2 is -1, and an entry is 0 to 255",
+                "row 0: Timer A: level 0 of the source is entry -250" + SCALE);
+    }
+
+    /** A change of the level part or the shape part is checked with the effect
+     *  that runs, and so is a new note or detune with the parts of the effect
+     *  (SPEC.md 1.12, per timer, step 7). Each of the two parts is a field of
+     *  a change. */
+    @Test
+    void aChangeOfAPartIsCheckedAgainstTheEffectThatRuns() {
+        String at = "Timer A: start of row 0: ";
+        String tone = at + "a source on pitchToneA whose row ";
+        reports("the level part", mapped(start(STAIRS, TONE, both(100, DOWN)), level(TWO),
+                level(HIGH), note(2), detune(WIDE), level(SMALL), level(0), shape(TWO)),
+                "row 1: " + tone + "0 is 5, and a key is 0 to 1",
+                "row 1: " + tone + "1 is 4, and a key is 0 to 1",
+                "row 1: " + tone + "2 is 3, and a key is 0 to 1",
+                "row 1: " + tone + "3 is 2, and a key is 0 to 1",
+                "row 2: " + at + "value 0 of row 2 maps to 7 on pitchToneA, and the detune has"
+                        + " levels 0 to 5",
+                "row 3: " + at + "level 1 of the source is entry -1" + SCALE,
+                "row 4: " + at + "value 0 of row 2 maps to 7 on pitchToneA, and the detune has"
+                        + " levels 0 to 2",
+                "row 4: " + at + "value 0 of row 4 maps to 3 on pitchToneA, and the detune has"
+                        + " levels 0 to 2",
+                "row 6: " + tone + "0 is 5, and the detune has levels 0 to 2",
+                "row 6: " + tone + "1 is 4, and the detune has levels 0 to 2",
+                "row 6: " + tone + "2 is 3, and the detune has levels 0 to 2");
+        String buzzer = at + "a source on pitchBuzzer whose row ";
+        String large = at + "value 1 of row 0 maps to 16 on pitchBuzzer, and the target is 0 to"
+                + " 15";
+        String larger = at + "value 1 of row 1 maps to 200 on pitchBuzzer, and the target is 0"
+                + " to 15";
+        reports("the shape part", mapped(start(SHAPES, BUZZER, both(100, WIDE)), shape(TWO),
+                shape(LARGE), shape(OTHER), note(110), through(both(16_380, WIDE), TWO, LARGE),
+                note(200)),
+                "row 1: " + buzzer + "0 is 8, and a key is 0 to 1",
+                "row 1: " + buzzer + "1 is 10, and a key is 0 to 1",
+                "row 2: " + large, "row 2: " + larger,
+                "row 5: " + large, "row 5: " + larger,
+                "row 5: " + at + "level 0 of the source is entry 16400" + SCALE);
+        Change all = new Change(Optional.empty(), OptionalInt.empty(), Map.of(Register.R0, 9),
+                Optional.of(new Cut(0, 6)), OptionalInt.empty(), OptionalInt.empty(),
+                OptionalInt.of(TWO), OptionalInt.empty(), false, false);
+        reports("after the mapping, and before the cut", mapped(
+                start(TRIANGLE, TONE, both(100, WIDE)), all),
+                "row 1: Timer A: a mapping through transformation 9, and the tune has 5",
+                "row 1: " + tone + "2 is 2, and a key is 0 to 1",
+                "row 1: " + at + "the source has 4 rows and the cut ends at row 6");
+        reports("an effect that has ended, and an idle timer", mapped(level(TWO), shape(LARGE),
+                start(STAIRS, TONE, through(both(100, DOWN), 0, 0)), Tunes.STOP, level(TWO),
+                start(STAIRS, Tunes.setting(Register.R8), note(1)), level(HIGH)));
+    }
+
+    /** The effects that a deferred start leaves in doubt can have different
+     *  parts (SPEC.md 3.5, 3.10.7). A shape part does not make two effects of
+     *  one on a tone. */
+    @Test
+    void aChangeOfAPartIsCheckedAgainstTheDeferredStartsToo() {
+        String second = "Timer A: start of row 1: ";
+        String tone = second + "a source on pitchToneA whose row ";
+        reports("another part and another detune", mapped(start(STAIRS, TONE, both(100, DOWN)),
+                deferring(start(STAIRS, TONE, through(both(100, WIDE), SMALL, 0))), level(0),
+                note(3)),
+                "row 2: " + tone + "0 is 5, and the detune has levels 0 to 2",
+                "row 2: " + tone + "1 is 4, and the detune has levels 0 to 2",
+                "row 2: " + tone + "2 is 3, and the detune has levels 0 to 2",
+                "row 3: Timer A: start of row 0: level 5 of the source is entry -2" + SCALE,
+                "row 3: Timer A: start of row 0: level 4 of the source is entry -1" + SCALE);
+        reports("the part of its row, with a later note", mapped(
+                start(TRIANGLE, TONE, both(100, DOWN)),
+                deferring(start(TRIANGLE, TONE, through(both(100, DOWN), SMALL, 0))),
+                level(OTHER), note(1)),
+                "row 3: Timer A: start of row 0: level 2 of the source is entry -1" + SCALE,
+                "row 3: " + second + "level 2 of the source is entry -1" + SCALE);
+        reports("another shape part", mapped(start(SHAPES, BUZZER, both(100, WIDE)),
+                deferring(start(SHAPES, BUZZER, through(both(100, WIDE), 0, OTHER))),
+                shape(LARGE), note(16_370)),
+                "row 2: Timer A: start of row 0: value 1 of row 0 maps to 16 on pitchBuzzer,"
+                        + " and the target is 0 to 15",
+                "row 2: Timer A: start of row 0: value 1 of row 1 maps to 200 on pitchBuzzer,"
+                        + " and the target is 0 to 15",
+                "row 3: Timer A: start of row 0: level 1 of the source is entry 16390" + SCALE);
+        reports("the shape part of a tone", mapped(start(TRIANGLE, TONE, both(100, WIDE)),
+                deferring(start(TRIANGLE, TONE, through(both(100, WIDE), 0, OTHER))),
+                shape(LARGE), note(16_370)),
+                "row 3: Timer A: start of row 0: level 1 of the source is entry 16390" + SCALE,
+                "row 3: Timer A: start of row 0: level 2 of the source is entry 16410" + SCALE);
+    }
+
+    /** A timer keeps both parts across the wrap, and so does an effect that
+     *  goes on (SPEC.md 1.7, 1.12). */
+    @Test
+    void thePartsAreKeptAcrossTheWrap() {
+        String wrap = "row 1, after the wrap: Timer A: ";
+        String tone = "a source on pitchToneA whose row ";
+        reports("a start with the level part of the last row", with(PARTS, tune(
+                Tunes.repeating(List.of(on(level(SMALL)), on(start(STAIRS, 100, WIDE)),
+                        on(Tunes.STOP), on(level(0))), 1))),
+                wrap + tone + "0 is 5, and the detune has levels 0 to 2",
+                wrap + tone + "1 is 4, and the detune has levels 0 to 2",
+                wrap + tone + "2 is 3, and the detune has levels 0 to 2");
+        reports("a start with the shape part of the last row", with(PARTS, tune(
+                Tunes.repeating(List.of(on(shape(OTHER)), on(start(SHAPES, BUZZER,
+                        both(100, WIDE))), on(Tunes.STOP), on(shape(TWO))), 1))),
+                wrap + "a source on pitchBuzzer whose row 0 is 8, and a key is 0 to 1",
+                wrap + "a source on pitchBuzzer whose row 1 is 10, and a key is 0 to 1");
+        reports("an effect that goes on", with(PARTS, tune(Tunes.repeating(List.of(
+                on(start(TRIANGLE, 100, WIDE)), on(level(0)),
+                on(start(STAIRS, TONE, through(both(100, WIDE), SMALL, 0)))), 1))),
+                wrap + "start of row 2: " + tone + "0 is 5, and the detune has levels 0 to 2",
+                wrap + "start of row 2: " + tone + "1 is 4, and the detune has levels 0 to 2",
+                wrap + "start of row 2: " + tone + "2 is 3, and the detune has levels 0 to 2");
+        reports("the part of a deferred start that waits across the wrap", with(PARTS, tune(
+                Tunes.repeating(List.of(on(start(TRIANGLE, 100, FLAT)), on(note(16_350)),
+                        on(note(100)), on(level(SMALL)), on(deferring(start(STAIRS, TONE,
+                                through(both(100, WIDE), SMALL, 0))))), 1))),
+                wrap + "start of row 4: level 3 of the source is entry 16390" + SCALE,
+                wrap + "start of row 4: level 2 of the source is entry 16390" + SCALE);
+    }
+
     // --------------------------------------------------------------- the loop
 
     /** An effect goes on across the wrap, and a timer keeps its note and
@@ -556,7 +826,8 @@ final class PitchCheckTest {
 
     // --------------------------------------------------------------- the cost
 
-    /** A change of the note in each row reads the rows of its source once. */
+    /** A change of the note or of a part in each row reads the rows of its
+     *  source once. */
     @Test
     void aNoteInEachRowReadsItsSourceOnce() {
         List<Integer> levels = new ArrayList<>();
@@ -567,10 +838,11 @@ final class PitchCheckTest {
         for (int at = 0; at < 16_384; at++) {
             int note = 5 + at * 7 % 16_379;
             rows.add(on(at % 4_096 == 0 ? start(at / 4_096 % 2 + 1, note, DOWN)
-                    : at % 3 == 0 ? both(note, DOWN) : note(note)));
+                    : at % 3 == 0 ? both(note, DOWN)
+                    : at % 5 == 0 ? through(note(note), at % 2, at % 4) : note(note)));
         }
-        Tune tune = tune(List.of(Tunes.repeating("one", levels, 0),
-                Tunes.repeating("two", levels, 0)), Tunes.repeating(rows, 1));
+        Tune tune = with(PARTS, tune(List.of(Tunes.repeating("one", levels, 0),
+                Tunes.repeating("two", levels, 0)), Tunes.repeating(rows, 1)));
         Check.Work work = new Check.Work();
         assertEquals(List.of(), Check.of(tune, work));
         assertEquals(List.of(0, 0, 2 * 4_096), List.of(work.rows, work.starts, work.sources),

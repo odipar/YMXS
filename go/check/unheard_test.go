@@ -343,7 +343,8 @@ func TestEachHeardRowHasTheSamePeriod(t *testing.T) {
 
 // generated returns a tune of 2 to 30 rows with random registers, syncs and
 // effects, also on a pitch target. Its sources all repeat, so that an effect
-// runs up to a row that stops it.
+// runs up to a row that stops it. Transformation 1 is for a level part, and 2
+// for a shape part.
 func generated(random *rand.Rand) ymxs.Tune {
 	values := map[ymxs.Register][]int{ymxs.R7: {56, 57, 58, 7, 63, 0}, ymxs.R8: {0, 0, 9},
 		ymxs.R9: {0, 0, 9}, ymxs.R10: {0, 0, 9}}
@@ -389,6 +390,8 @@ func generated(random *rand.Rand) ymxs.Tune {
 	made.BuzzerScale = &ymxs.Scale{Period: 15654912, Octave: 512}
 	made.Detunes = []ymxs.Detune{{Name: "a", Entries: []int{0, 0, 0}},
 		{Name: "b", Entries: []int{-50, 0, 50}}}
+	made.Transformations = []ymxs.Transformation{{Name: "down", Entries: []int{2, 1, 0}},
+		{Name: "other shapes", Entries: []int{0, 1, 2, 3, 4, 5, 6, 7, 14, 12, 0}}}
 	switch random.Intn(3) {
 	case 0:
 		made.Table = ymxs.Once(made.Table.Rows)
@@ -398,16 +401,19 @@ func generated(random *rand.Rand) ymxs.Tune {
 	return made
 }
 
-// randomPitch returns a start on a pitch target. The levels are 0 to 2. A note
-// is 100 to 16,099, so with each entry of a detune it is in the scale.
+// randomPitch returns a start on a pitch target, at random with a level part and
+// a shape part. The levels are 0 to 2. A note is 100 to 16,099, so with each
+// entry of a detune it is in the scale.
 func randomPitch(random *rand.Rand, target ymxs.Target) ymxs.Start {
 	plays := ymxs.RepeatingSource("levels", []int{0, 1, 2, 1}, 0)
 	if _, ok := target.(ymxs.PitchBuzzer); ok {
 		plays = ymxs.Source{Name: "shapes", Table: ymxs.Repeating([][]int{{0, 8}, {2, 10}}, 0)}
 	}
 	note, detune := 100+random.Intn(16000), 1+random.Intn(2)
+	level, shape := random.Intn(2), 2*random.Intn(2)
 	out := struck(target, plays, ymxs.By4, 100)
 	out.Change.Note, out.Change.Detune = &note, &detune
+	out.Change.LevelPart, out.Change.ShapePart = &level, &shape
 	return out
 }
 

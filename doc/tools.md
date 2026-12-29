@@ -223,7 +223,7 @@ the number of warnings (6.5).
 
 **6.4** The totals are `N tunes, R rows, S sources`, for all tunes
 together. S counts the sources in the lists, and so includes the unused
-sources of versions 13 to 16.
+sources of versions 13 to 17.
 
 **6.5** The last line is `W warnings`, or `every rule of SPEC.md 6 is
 satisfied` where there are none.
@@ -498,7 +498,8 @@ Check with `ymxs-check`. A round trip uses `ymxs-json-to-csv` then
 | `deferred` in either form | Version 4 skips it. Versions 10 and 12 require it on starts. Omission fails in 12 (json.md 6.8). |
 | `cut.json`, extra `Stop` before final cut change | Only the second `Stop` warns under rule 3. The timer remains idle after `Change` (SPEC.md 4.3, 6.5). |
 | Tune of version 16 with both scales, three detunes and the four pitch targets | Check and round trip. Merged after `example.json` it makes a multi of version 16. `example.json` marked as version 16 is written in version 15 (json.md 2.1). |
-| 400 generated tunes, some with pitch targets, `hydrophobic.ymxs` and `two-tunes.json` in one multi, with `-unheard` | Checking, merging and importing write one filtered multi, and the export writes its CSV (3.9). A second filter leaves out 0 values. |
+| Tune of version 17 with a level part and a shape part on two timers, kit `pitch-mapping.json` | Check and round trip. Merged after `example.json` and the tune of version 16 it makes a multi of version 17. The tune of version 16 marked as version 17 is written in version 16. Version 16 of JSON skips the columns `level` and `shape` of `mapping` (json.md 2.1, 2.4). |
+| 400 generated tunes, some with pitch targets, level parts and shape parts, `hydrophobic.ymxs` and `two-tunes.json` in one multi, with `-unheard` | Checking, merging and importing write one filtered multi, and the export writes its CSV (3.9). A second filter leaves out 0 values. |
 
 ### Invalid input
 
@@ -592,6 +593,25 @@ Coverage includes json.md 8.1, csv.md 5.1 and SPEC.md 1.11.
 | Target -1 | `no target -1: a tune reaches 0 to 34` |
 | Version 15, then without `scale`, then without `detune` too | The first unknown block |
 | Version 15 without the three blocks, then without `note`, then without `detune` too | As in JSON |
+
+### Level parts and shape parts
+
+The cases are changes of the tune of version 17 above. Coverage includes
+json.md 8.1, csv.md 5.1 and SPEC.md 1.11.
+
+| JSON case | Result |
+|---|---|
+| `level` = 1, `shape` one cell short, `level` ends in `null` | Error of the column |
+| `shape` = 0 in the row of a stop | `a stop sets no field` |
+| At a start: a level or a shape that is no key of its part, a level that maps to one that the detune does not have, a shape that maps to 16, an entry outside the scale, a part 3 of 2 | Each error of SPEC.md 1.11. A row that sets the same level part again has the line of the detune or of the scale once more, prefix `start of row 0: `. |
+| A change of the level part to 0, a change of the shape part | Error for the start before the change (SPEC.md 3.10.7) |
+| A level part that an idle timer keeps | Error of the start in the loop alone, prefix `row 0, after the wrap: ` |
+
+| CSV case | Result |
+|---|---|
+| `mapping` = `levels:1`, `shape:x` or a second `level:1` | Error of the cell |
+| `level:0` in the row of a stop | `a stop sets no field` |
+| Version 16 | `level:1` is an error of the cell |
 
 **Both forms**
 

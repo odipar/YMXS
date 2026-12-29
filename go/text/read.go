@@ -356,7 +356,7 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 				" column a part of an effect", timer, other(written))
 		}
 		// json.md 2.4: only version 14 has claim and restore, only later ones
-		// claimRestore, and only version 16 note and detune
+		// claimRestore, and only versions from 16 note and detune
 		if err := ColumnError(object.names, timer, version); err != nil {
 			return ymxs.Tune{}, err
 		}
@@ -838,7 +838,7 @@ func (r reading) operationOf(columns *timerColumns, at int, claims,
 		}
 	}
 	change.TimerReset, change.PlaceReset = flags[0], flags[1]
-	if change.Mapping, err = columns.partsAt(at); err != nil {
+	if err = columns.partsAt(at, r.version, &change); err != nil {
 		return nil, false, err
 	}
 	first, err := columns.cell("first", at)
@@ -865,8 +865,8 @@ func (r reading) operationOf(columns *timerColumns, at int, claims,
 		return nil, false, err
 	}
 	sets := []bool{source != None, target != None, divides != None, count != None,
-		flags[0], flags[1], flags[2], len(change.Mapping) != 0, first != None,
-		last != None, note != None, detune != None}
+		flags[0], flags[1], flags[2], len(change.Mapping) != 0 || change.LevelPart != nil ||
+			change.ShapePart != nil, first != None, last != None, note != None, detune != None}
 	if err := RowError(at, timer, sets, stop); err != nil {
 		return nil, false, err
 	}
@@ -892,19 +892,19 @@ func (r reading) operationOf(columns *timerColumns, at int, claims,
 		nil
 }
 
-// partsAt returns the mapping that the row sets: the number of a
-// transformation for each register it lists (json.md 6.7). A key other than
-// r0 to r13 is skipped.
-func (c *timerColumns) partsAt(at int) (map[ymxs.Register]int, error) {
+// partsAt sets the parts of the change to those of the row: the number of a
+// transformation for each register it lists, and from version 17 the level part
+// and the shape part (json.md 6.7). Any other key of mapping is skipped.
+func (c *timerColumns) partsAt(at, version int, change *ymxs.Change) error {
 	if c.mapping == nil {
 		written, set := c.object.get("mapping")
 		if !set {
-			return nil, nil
+			return nil
 		}
 		named := c.named + " mapping"
 		object, ok := written.(*members)
 		if !ok {
-			return nil, fmt.Errorf("%s is %s, and this form requires a column a register", named,
+			return fmt.Errorf("%s is %s, and this form requires a column a register", named,
 				other(written))
 		}
 		c.mapping = columnsOf(object, c.timer, named, c.rows, c.runs)
@@ -914,20 +914,36 @@ func (c *timerColumns) partsAt(at int) (map[ymxs.Register]int, error) {
 			}
 		}
 	}
-	var out map[ymxs.Register]int
 	for _, register := range c.registers {
 		part, err := c.mapping.cell(Name(register), at)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if part != None {
-			if out == nil {
-				out = map[ymxs.Register]int{}
+			if change.Mapping == nil {
+				change.Mapping = map[ymxs.Register]int{}
 			}
-			out[register] = part
+			change.Mapping[register] = part
 		}
 	}
-	return out, nil
+	if version < PitchParts {
+		return nil
+	}
+	level, err := c.mapping.cell(LevelName, at)
+	if err != nil {
+		return err
+	}
+	shape, err := c.mapping.cell(ShapeName, at)
+	if err != nil {
+		return err
+	}
+	if level != None {
+		change.LevelPart = &level
+	}
+	if shape != None {
+		change.ShapePart = &shape
+	}
+	return nil
 }
 
 // RowError returns the error of a row as a whole, or nil (json.md 6.4, csv.md

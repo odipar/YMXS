@@ -66,7 +66,7 @@ without a message. They reject the `comments` block in CSV.
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 have the comparisons, measurements and test counts of earlier releases.
 
-### 0.19.5, 2026-12-28
+### 0.19.5, 2026-12-29
 
 [v0.19.5](https://github.com/odipar/YMXS/releases/tag/v0.19.5) · 432 tests passed, 0 skipped
 

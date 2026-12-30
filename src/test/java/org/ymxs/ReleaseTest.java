@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.ymxs.tool.Help;
 
 /**
  * Compares the release in the documents with the version in {@code pom.xml}.
@@ -55,6 +56,11 @@ final class ReleaseTest {
      */
     private static String released() throws IOException {
         return version().endsWith(SNAPSHOT) ? newest() : version();
+    }
+
+    @Test
+    void theVersionOfTheToolsIsThatOfTheBuild() throws IOException {
+        assertEquals(released(), Help.version(), "go/help/version.txt");
     }
 
     @Test

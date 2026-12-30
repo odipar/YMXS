@@ -285,10 +285,14 @@ final class ParityTest {
                 "ymxs-json-to-csv", "ymxs-merge")) {
             for (List<String> flags : List.of(List.of("-help"), List.of("-h"),
                     List.of("-zz", "--help"))) {
-                assertArrayEquals(Files.readAllBytes(Path.of("go/help", tool + ".txt")),
+                assertArrayEquals(Help.text(tool),
                         both(tool, new byte[0], flags.toArray(String[]::new)));
                 assertEquals(0, ran(built(), tool, new byte[0],
                         flags.toArray(String[]::new)).exit());
+            }
+            for (String flag : List.of("-version", "--version")) {
+                assertEquals(tool + " " + Help.version() + "\n", new String(
+                        both(tool, new byte[0], flag), StandardCharsets.UTF_8));
             }
             both(tool, new byte[0], "-helpful");
             Ran wrong = ran(built(), tool, new byte[0], "-helpful");

@@ -100,9 +100,8 @@ public final class Generated {
             }
             detunes.add(new Detune(name, entries));
         }
-        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(), tune.table(), tune.author(),
-                tune.comments(), Optional.of(scale(random, 268_402_687)),
+        return new Tune(tune.metadata(), tune.rate(), tune.sources(),
+                tune.transformations(), tune.table(), Optional.of(scale(random, 268_402_687)),
                 Optional.of(scale(random, Integer.MAX_VALUE)), detunes);
     }
 

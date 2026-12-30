@@ -9,6 +9,7 @@ import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
@@ -137,7 +138,7 @@ final class Lists {
             rows.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps(),
                     row.claims(), row.restores()));
         }
-        return new Tune(title, composer, writer, rate, sources, transformations,
+        return new Tune(new Metadata(title, composer, writer), rate, sources, transformations,
                 new Table<>(rows, table.repeat()));
     }
 

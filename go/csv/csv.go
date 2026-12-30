@@ -65,21 +65,22 @@ type unwritable string
 
 // written writes the blocks of one tune.
 func written(out *strings.Builder, tune ymxs.Tune) {
-	if tune.Author == "" {
+	metadata := tune.Metadata
+	if metadata.Author == "" {
 		table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat")
-		row(out, tune.Title, tune.Composer, tune.Writer, tune.Rate, len(tune.Table.Rows),
+		row(out, metadata.Title, metadata.Composer, metadata.Writer, tune.Rate, len(tune.Table.Rows),
 			repeatOf(tune.Table.Repeat))
 	} else {
 		table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat",
 			"author")
-		row(out, tune.Title, tune.Composer, tune.Writer, tune.Rate, len(tune.Table.Rows),
-			repeatOf(tune.Table.Repeat), tune.Author)
+		row(out, metadata.Title, metadata.Composer, metadata.Writer, tune.Rate, len(tune.Table.Rows),
+			repeatOf(tune.Table.Repeat), metadata.Author)
 	}
-	if tune.Comments != "" {
+	if metadata.Comments != "" {
 		// the number keeps an empty line, and one that begins with ###, a row
 		// after a spreadsheet has saved the file (csv.md 2.1, 3.4)
 		table(out, "comments", "row", "line")
-		for at, line := range strings.Split(tune.Comments, "\n") {
+		for at, line := range strings.Split(metadata.Comments, "\n") {
 			row(out, at, line)
 		}
 	}
@@ -752,19 +753,15 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 		}
 		table = ymxs.Repeating(rows, repeat)
 	}
-	title, composer, writer := told.of(one, "title"), told.of(one, "composer"),
-		told.of(one, "writer")
-	author, comments := told.of(one, "author"), strings.Join(lines, "\n")
+	metadata := ymxs.Metadata{Title: told.of(one, "title"), Composer: told.of(one, "composer"),
+		Writer: told.of(one, "writer"), Author: told.of(one, "author"),
+		Comments: strings.Join(lines, "\n")}
 	if version < text.Change {
-		tune, err := text.Version12(title, composer, writer, rate, table, shapes, sources,
-			transformations)
-		tune.Author, tune.Comments = author, comments
-		return tune, err
+		return text.Version12(metadata, rate, table, shapes, sources, transformations)
 	}
-	return ymxs.Tune{Title: title, Author: author, Composer: composer, Writer: writer,
-		Comments: comments, Rate: rate, Sources: sources, Transformations: transformations,
-		ToneScale: scales[tone], BuzzerScale: scales[buzzer], Detunes: detunes,
-		Table: table}, nil
+	return ymxs.Tune{Metadata: metadata, Rate: rate, Sources: sources,
+		Transformations: transformations, ToneScale: scales[tone], BuzzerScale: scales[buzzer],
+		Detunes: detunes, Table: table}, nil
 }
 
 // scalesOf adds the scales of a block to those of the tune. The target cell of

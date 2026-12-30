@@ -23,18 +23,10 @@ type Multi struct {
 // mapping one of the transformations (SPEC.md 1.3, 1.9). The player reads one
 // row of the table a frame, Rate frames a second.
 //
-// The author made the tune and the composer wrote its music. The comments are
-// lines of text, with a line feed between them. Each of the three can be
-// empty.
-//
 // The two scales and the detunes are for the pitch targets. Most tunes have
 // none, and a scale is then nil (SPEC.md 3.10).
 type Tune struct {
-	Title           string
-	Author          string
-	Composer        string
-	Writer          string
-	Comments        string
+	Metadata        Metadata
 	Rate            int
 	Sources         []Source
 	Transformations []Transformation
@@ -42,6 +34,19 @@ type Tune struct {
 	BuzzerScale     *Scale
 	Detunes         []Detune
 	Table           Table[Row]
+}
+
+// Metadata is the text of a tune for display.
+//
+// The composer wrote the music, the author made the tune, and the writer is
+// the program or person that produced it. The comments are lines of text, with
+// a line feed between them. Each of the five can be empty (SPEC.md 1.3).
+type Metadata struct {
+	Title    string
+	Composer string
+	Writer   string
+	Author   string
+	Comments string
 }
 
 // Table is rows, and the row to repeat to after the last one, unless the

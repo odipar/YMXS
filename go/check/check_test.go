@@ -105,7 +105,8 @@ func repeating(rows []ymxs.Row, rate, at int) ymxs.Tune {
 		row.Operations = operations
 		out[i] = row
 	}
-	return ymxs.Tune{Title: "built", Writer: "check_test", Rate: rate, Sources: sources,
+	return ymxs.Tune{Metadata: ymxs.Metadata{Title: "built", Writer: "check_test"}, Rate: rate,
+		Sources:         sources,
 		Transformations: transformations, Table: ymxs.Repeating(out, at)}
 }
 

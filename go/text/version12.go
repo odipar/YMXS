@@ -69,7 +69,7 @@ func (Remapping) shape() {}
 // It returns an error where a mapping does not have a part for each value of
 // its target, or where no row uses a source or transformation of the file
 // (json.md 8.1, csv.md 5.1).
-func Version12(title, composer, writer string, rate int, table ymxs.Table[ymxs.Row],
+func Version12(metadata ymxs.Metadata, rate int, table ymxs.Table[ymxs.Row],
 	shapes []map[ymxs.Timer]Shape, sources []ymxs.Source,
 	transformations []ymxs.Transformation) (ymxs.Tune, error) {
 	targets := targetsOf(shapes)
@@ -154,7 +154,7 @@ func Version12(title, composer, writer string, rate int, table ymxs.Table[ymxs.R
 	if repeats {
 		out = ymxs.Repeating(rows, repeat)
 	}
-	return ymxs.Tune{Title: title, Composer: composer, Writer: writer, Rate: rate,
+	return ymxs.Tune{Metadata: metadata, Rate: rate,
 		Sources: started, Transformations: used, Table: out}, nil
 }
 

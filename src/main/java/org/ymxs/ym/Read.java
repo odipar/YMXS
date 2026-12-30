@@ -11,6 +11,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.Chip;
 import org.ymxs.Tunes;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
@@ -158,9 +159,9 @@ public final class Read {
         }
         // An operation leaves out the fields that its timer keeps (SPEC.md
         // 1.7).
-        Tune tune = Tunes.lean(new Tune(song.name(), song.author(), writer, song.playerHz(),
-                List.copyOf(read.started), List.of(), new Table<>(rows, repeat), "",
-                song.comment()));
+        Tune tune = Tunes.lean(new Tune(new Metadata(song.name(), song.author(), writer, "",
+                song.comment()), song.playerHz(),
+                List.copyOf(read.started), List.of(), new Table<>(rows, repeat)));
         return new Reading(tune, new Said(read.unsupported, read.missing, read.preempted,
                 read.cutAtRepeat));
     }

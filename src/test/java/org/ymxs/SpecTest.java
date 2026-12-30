@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Scale;
 import org.ymxs.YMXS.Start;
@@ -323,8 +324,8 @@ final class SpecTest {
 
     /** The errors of a tune with this tone scale. */
     private static List<String> scaled(Scale scale) {
-        return Check.of(new Tune("", "", "", 50, List.of(), List.of(),
-                Tunes.once(List.of(Tunes.EMPTY)), "", "", Optional.of(scale),
+        return Check.of(new Tune(new Metadata("", "", ""), 50, List.of(), List.of(),
+                Tunes.once(List.of(Tunes.EMPTY)), Optional.of(scale),
                 Optional.empty(), List.of()));
     }
 

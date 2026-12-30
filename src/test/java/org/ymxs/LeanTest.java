@@ -13,6 +13,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
@@ -48,7 +49,7 @@ final class LeanTest {
     }
 
     private static Tune tune(int repeat, Row... rows) {
-        return new Tune("a tune", "", "a test", 50, List.of(SQUARE, FOUR), List.of(),
+        return new Tune(new Metadata("a tune", "", "a test"), 50, List.of(SQUARE, FOUR), List.of(),
                 new Table<>(List.of(rows), OptionalInt.of(repeat)));
     }
 
@@ -130,7 +131,8 @@ final class LeanTest {
     void aChangeAfterADeferredStartStays() {
         Change count = Tunes.retune(Prescaler.BY_4, 50, false, false);
         Change mapping = Tunes.remap(Map.of(Register.R8, 1));
-        Tune lean = Tunes.lean(new Tune("a tune", "", "a test", 50, List.of(SQUARE, FOUR),
+        Tune lean = Tunes.lean(new Tune(new Metadata("a tune", "", "a test"), 50,
+                List.of(SQUARE, FOUR),
                 List.of(new YMXS.Transformation("half", List.of(0, 0, 1, 1, 2, 2, 3, 3, 4, 4,
                         5, 5, 6, 6, 7, 7))),
                 new Table<>(List.of(

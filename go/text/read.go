@@ -389,24 +389,20 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 			Syncs: syncs[row], SyncSteps: steps[row], Claims: claims[row],
 			Restores: restores[row]}
 	}
-	title, err := text(at, "title")
-	if err != nil {
+	var metadata ymxs.Metadata
+	if metadata.Title, err = text(at, "title"); err != nil {
 		return ymxs.Tune{}, err
 	}
-	composer, err := text(at, "composer")
-	if err != nil {
+	if metadata.Composer, err = text(at, "composer"); err != nil {
 		return ymxs.Tune{}, err
 	}
-	writer, err := text(at, "writer")
-	if err != nil {
+	if metadata.Writer, err = text(at, "writer"); err != nil {
 		return ymxs.Tune{}, err
 	}
-	author, err := optionalText(at, "author")
-	if err != nil {
+	if metadata.Author, err = optionalText(at, "author"); err != nil {
 		return ymxs.Tune{}, err
 	}
-	comments, err := optionalText(at, "comments")
-	if err != nil {
+	if metadata.Comments, err = optionalText(at, "comments"); err != nil {
 		return ymxs.Tune{}, err
 	}
 	rate, err := number(at, "rate")
@@ -422,14 +418,11 @@ func tuneOf(tree any, version int) (ymxs.Tune, error) {
 		table = ymxs.Repeating(built, repeat)
 	}
 	if version < Change {
-		tune, err := Version12(title, composer, writer, rate, table, shapes, sources,
-			transformations)
-		tune.Author, tune.Comments = author, comments
-		return tune, err
+		return Version12(metadata, rate, table, shapes, sources, transformations)
 	}
-	return ymxs.Tune{Title: title, Author: author, Composer: composer, Writer: writer,
-		Comments: comments, Rate: rate, Sources: sources, Transformations: transformations,
-		ToneScale: toneScale, BuzzerScale: buzzerScale, Detunes: detunes, Table: table}, nil
+	return ymxs.Tune{Metadata: metadata, Rate: rate, Sources: sources,
+		Transformations: transformations, ToneScale: toneScale, BuzzerScale: buzzerScale,
+		Detunes: detunes, Table: table}, nil
 }
 
 func sourcesOf(at *members, version int) ([]ymxs.Source, error) {

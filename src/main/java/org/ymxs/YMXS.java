@@ -28,31 +28,33 @@ public interface YMXS {
      *  one of the transformations (SPEC.md 1.3, 1.9). The player reads one
      *  row of the table a frame, {@code rate} frames a second.
      *
-     *  <p>The author made the tune and the composer wrote its music. The
-     *  comments are lines of text, with a line feed between them. Each of the
-     *  three can be empty.
-     *
      *  <p>The two scales and the detunes are for the pitch targets, and most
      *  tunes have none (SPEC.md 3.10). */
-    record Tune(String title, String composer, String writer, int rate,
-                List<Source> sources, List<Transformation> transformations,
-                Table<Row> table, String author, String comments,
+    record Tune(Metadata metadata, int rate, List<Source> sources,
+                List<Transformation> transformations, Table<Row> table,
                 Optional<Scale> toneScale, Optional<Scale> buzzerScale,
                 List<Detune> detunes) {
 
         /** A tune without scales and detunes. */
-        public Tune(String title, String composer, String writer, int rate,
-                    List<Source> sources, List<Transformation> transformations,
-                    Table<Row> table, String author, String comments) {
-            this(title, composer, writer, rate, sources, transformations, table,
-                    author, comments, Optional.empty(), Optional.empty(), List.of());
+        public Tune(Metadata metadata, int rate, List<Source> sources,
+                    List<Transformation> transformations, Table<Row> table) {
+            this(metadata, rate, sources, transformations, table,
+                    Optional.empty(), Optional.empty(), List.of());
         }
+    }
 
-        /** A tune with an empty author and empty comments. */
-        public Tune(String title, String composer, String writer, int rate,
-                    List<Source> sources, List<Transformation> transformations,
-                    Table<Row> table) {
-            this(title, composer, writer, rate, sources, transformations, table, "", "");
+    /** The text of a tune for display.
+     *
+     *  <p>The composer wrote the music, the author made the tune, and the
+     *  writer is the program or person that produced it. The comments are
+     *  lines of text, with a line feed between them. Each of the five can be
+     *  empty (SPEC.md 1.3). */
+    record Metadata(String title, String composer, String writer,
+                    String author, String comments) {
+
+        /** Metadata with an empty author and empty comments. */
+        public Metadata(String title, String composer, String writer) {
+            this(title, composer, writer, "", "");
         }
     }
 

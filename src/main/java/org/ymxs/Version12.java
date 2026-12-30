@@ -9,6 +9,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
@@ -73,8 +74,8 @@ final class Version12 {
      *     for each value of its target, or where no row uses a source or
      *     transformation of the file (json.md 8.1, csv.md 5.1)
      */
-    static Tune tune(String title, String composer, String writer, int rate,
-                     List<Map<Register, Integer>> registers, List<Map<Timer, Shape>> shapes,
+    static Tune tune(Metadata metadata, int rate, List<Map<Register, Integer>> registers,
+                     List<Map<Timer, Shape>> shapes,
                      List<Set<Voice>> syncs, List<Map<Voice, Integer>> steps,
                      OptionalInt repeat, List<Source> sources,
                      List<Transformation> transformations) {
@@ -147,7 +148,7 @@ final class Version12 {
             }
             rows.add(new Row(registers.get(at), operations, syncs.get(at), lengths.get(at), Set.of(), Set.of()));
         }
-        return new Tune(title, composer, writer, rate, started, used,
+        return new Tune(metadata, rate, started, used,
                 new Table<>(rows, repeat));
     }
 

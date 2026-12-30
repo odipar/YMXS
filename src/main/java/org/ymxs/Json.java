@@ -20,6 +20,7 @@ import java.util.function.Predicate;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Detune;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
@@ -185,14 +186,15 @@ public final class Json {
     /** One tune as a JSON tree. */
     public static ObjectNode of(Tune tune) {
         ObjectNode out = MAKE.objectNode();
-        out.put("title", tune.title());
-        if (!tune.author().isEmpty()) {
-            out.put("author", tune.author());
+        Metadata metadata = tune.metadata();
+        out.put("title", metadata.title());
+        if (!metadata.author().isEmpty()) {
+            out.put("author", metadata.author());
         }
-        out.put("composer", tune.composer());
-        out.put("writer", tune.writer());
-        if (!tune.comments().isEmpty()) {
-            out.put("comments", tune.comments());
+        out.put("composer", metadata.composer());
+        out.put("writer", metadata.writer());
+        if (!metadata.comments().isEmpty()) {
+            out.put("comments", metadata.comments());
         }
         out.put("rate", tune.rate());
         out.put("rows", Tunes.size(tune.table()));
@@ -781,25 +783,22 @@ public final class Json {
                 }
             }
         }
-        String title = text(tree, "title");
-        String composer = text(tree, "composer");
-        String writer = text(tree, "writer");
-        String author = tree.has("author") ? text(tree, "author") : "";
-        String comments = tree.has("comments") ? text(tree, "comments") : "";
+        Metadata metadata = new Metadata(text(tree, "title"), text(tree, "composer"),
+                text(tree, "writer"), tree.has("author") ? text(tree, "author") : "",
+                tree.has("comments") ? text(tree, "comments") : "");
         int rate = number(tree, "rate");
         OptionalInt repeat = repeat(tree);
         if (version < CHANGE) {
-            return Tunes.credited(Version12.tune(title, composer, writer, rate, registers,
-                    shapes, syncs, steps, repeat, sources, transformations), author, comments);
+            return Version12.tune(metadata, rate, registers, shapes, syncs, steps, repeat,
+                    sources, transformations);
         }
         List<Row> built = new ArrayList<>();
         for (int at = 0; at < count; at++) {
             built.add(new Row(registers.get(at), operations.get(at), syncs.get(at),
                     steps.get(at), claims.get(at), restores.get(at)));
         }
-        return new Tune(title, composer, writer, rate, sources, transformations,
-                new Table<>(built, repeat), author, comments, toneScale, buzzerScale,
-                detunes);
+        return new Tune(metadata, rate, sources, transformations,
+                new Table<>(built, repeat), toneScale, buzzerScale, detunes);
     }
 
     /** Reads the whole number at a place in a column or a list. Any other

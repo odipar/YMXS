@@ -18,6 +18,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Detune;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.PitchBuzzer;
 import org.ymxs.YMXS.PitchTone;
@@ -94,9 +95,9 @@ final class PitchTest {
                         Optional.empty(), OptionalInt.of(700), OptionalInt.of(2), false, true)));
         Row change = row(new Change(Optional.empty(), OptionalInt.empty(), Map.of(),
                 Optional.empty(), OptionalInt.of(710), OptionalInt.of(2), false, false));
-        Tune tune = new Tune("", "", "", 50,
+        Tune tune = new Tune(new Metadata("", "", ""), 50,
                 List.of(Tunes.repeating("triangle", List.of(0, 1, 2, 1), 0)), List.of(),
-                Tunes.repeating(List.of(start, change, change, row(Tunes.STOP)), 0), "", "",
+                Tunes.repeating(List.of(start, change, change, row(Tunes.STOP)), 0),
                 Optional.of(new Scale(250_478_592, 512)), Optional.empty(),
                 List.of(new Detune("flat", List.of(0, 0, 0)),
                         new Detune("up", List.of(0, 20, 40))));
@@ -127,11 +128,11 @@ final class PitchTest {
         List<Row> rows = List.of(start, row(parts(OptionalInt.of(1), OptionalInt.empty())),
                 row(parts(OptionalInt.of(1), OptionalInt.of(2))),
                 row(parts(OptionalInt.of(0), OptionalInt.empty())), row(Tunes.STOP));
-        Tune tune = new Tune("", "", "", 50,
+        Tune tune = new Tune(new Metadata("", "", ""), 50,
                 List.of(new Source("buzzer", Tunes.repeating(List.of(List.of(0, 1)), 0))),
                 List.of(new Transformation("down", List.of(2, 1, 0)),
                         new Transformation("other", List.of(8, 10))),
-                Tunes.repeating(rows, 0), "", "", Optional.empty(),
+                Tunes.repeating(rows, 0), Optional.empty(),
                 Optional.of(new Scale(15_654_912, 512)),
                 List.of(new Detune("up", List.of(0, 20, 40))));
         List<Integer> levels = new ArrayList<>();
@@ -169,7 +170,8 @@ final class PitchTest {
     }
 
     private static Tune plain(Row row) {
-        return new Tune("", "", "", 50, List.of(), List.of(), Tunes.once(List.of(row)));
+        return new Tune(new Metadata("", "", ""), 50, List.of(), List.of(),
+                Tunes.once(List.of(row)));
     }
 
     private static Row row(Operation operation) {

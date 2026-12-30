@@ -175,14 +175,15 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 	sources := tune.Sources
 	transformations := tune.Transformations
 	w.object(depth, func(o *entries) {
-		o.text("title", tune.Title)
-		if tune.Author != "" {
-			o.text("author", tune.Author)
+		metadata := tune.Metadata
+		o.text("title", metadata.Title)
+		if metadata.Author != "" {
+			o.text("author", metadata.Author)
 		}
-		o.text("composer", tune.Composer)
-		o.text("writer", tune.Writer)
-		if tune.Comments != "" {
-			o.text("comments", tune.Comments)
+		o.text("composer", metadata.Composer)
+		o.text("writer", metadata.Writer)
+		if metadata.Comments != "" {
+			o.text("comments", metadata.Comments)
 		}
 		o.number("rate", tune.Rate)
 		o.number("rows", len(rows))

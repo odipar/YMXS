@@ -118,7 +118,7 @@ func fade() ymxs.Tune {
 		on(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: 2})),
 		on(ymxs.Stop{}),
 	}
-	return ymxs.Tune{Title: "a fade", Writer: "by hand", Rate: 50,
+	return ymxs.Tune{Metadata: ymxs.Metadata{Title: "a fade", Writer: "by hand"}, Rate: 50,
 		Sources:         []ymxs.Source{note},
 		Transformations: []ymxs.Transformation{volume(5), volume(10)},
 		Table:           ymxs.Repeating(rows, 0)}
@@ -817,7 +817,7 @@ func cuts() ymxs.Multi {
 		on(ymxs.Recut(ymxs.Cut{First: 2, Last: 5})),
 		on(ymxs.Stop{}),
 	}
-	return ymxs.NewMulti(ymxs.Tune{Title: "cut", Writer: "a test", Rate: 50,
+	return ymxs.NewMulti(ymxs.Tune{Metadata: ymxs.Metadata{Title: "cut", Writer: "a test"}, Rate: 50,
 		Sources: []ymxs.Source{wave}, Table: ymxs.Once(rows)})
 }
 
@@ -1365,7 +1365,7 @@ func TestARunIsOneElementOfALine(t *testing.T) {
 			rows[at] = ymxs.NewRow(map[ymxs.Register]int{ymxs.R0: at})
 		}
 	}
-	said := text.Write(ymxs.NewMulti(ymxs.Tune{Writer: "t", Rate: 50,
+	said := text.Write(ymxs.NewMulti(ymxs.Tune{Metadata: ymxs.Metadata{Writer: "t"}, Rate: 50,
 		Table: ymxs.Repeating(rows, 0)}))
 	column := "\"r0\": [0,-2,3,-2,6,-2,9,-2,12,-2,15,-2,18,-2,21,-2,24,-2,27,-2,\n" +
 		"          30,-2]"
@@ -1629,7 +1629,8 @@ func syncVoice() ymxs.Tune {
 		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}},
 			SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 1}},
 	}
-	return ymxs.Tune{Title: "sync voice", Writer: "TextTest", Rate: 50,
+	return ymxs.Tune{Metadata: ymxs.Metadata{Title: "sync voice", Writer: "TextTest"},
+		Rate:    50,
 		Sources: []ymxs.Source{notes}, Table: ymxs.Repeating(rows, 0)}
 }
 
@@ -1838,16 +1839,17 @@ func TestAnAuthorAndCommentsAreOptionalTexts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tune := multi.Tunes[0]; tune.Author != "Steen" || tune.Comments != "one\ntwo" {
-		t.Errorf("version 7 reads the author %q and the comments %q", tune.Author,
-			tune.Comments)
+	if tune := multi.Tunes[0]; tune.Metadata.Author != "Steen" ||
+		tune.Metadata.Comments != "one\ntwo" {
+		t.Errorf("version 7 reads the author %q and the comments %q", tune.Metadata.Author,
+			tune.Metadata.Comments)
 	}
 	plain, err := text.Read(exampleSeven)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tune := plain.Tunes[0]; tune.Author != "" || tune.Comments != "" {
-		t.Errorf("a file without them reads %q and %q", tune.Author, tune.Comments)
+	if tune := plain.Tunes[0]; tune.Metadata.Author != "" || tune.Metadata.Comments != "" {
+		t.Errorf("a file without them reads %q and %q", tune.Metadata.Author, tune.Metadata.Comments)
 	}
 	for key, line := range map[string]string{
 		`"author":3,"composer":""`:      "author is 3, and this form requires a text",

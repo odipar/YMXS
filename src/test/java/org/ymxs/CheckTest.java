@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.IntUnaryOperator;
 import org.junit.jupiter.api.Test;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.SetTone;
 import org.ymxs.YMXS.SetVoice;
 import org.ymxs.YMXS.Source;
@@ -769,7 +770,7 @@ final class CheckTest {
                     Tunes.remap(Map.of(Register.R8, Tunes.IDENTITY))), Set.of(), Map.of(), Set.of(), Set.of())
                     : Tunes.EMPTY);
         }
-        return new Tune("", "", "", 50, sources, List.of(), Tunes.repeating(rows, 0));
+        return new Tune(new Metadata("", "", ""), 50, sources, List.of(), Tunes.repeating(rows, 0));
     }
 
     /** The check reads the starts on a timer only where the timer has a
@@ -927,7 +928,7 @@ final class CheckTest {
         Source high = Tunes.repeating("high", List.of(40, 2), 0);
         Source keys = Tunes.repeating("keys", List.of(16), 0);
         Change rate = Tunes.retune(Prescaler.BY_200, 192, true, true);
-        Tune tune = new Tune("", "", "", 0, List.of(chord, loud, under, high, keys),
+        Tune tune = new Tune(new Metadata("", "", ""), 0, List.of(chord, loud, under, high, keys),
                 List.of(same, broken, sixteen), Tunes.repeating(List.of(
                 new Row(Map.of(Register.R8, 99), Map.of(
                         Timer.A, Tunes.starting(1, new YMXS.SetVoice(Voice.A, false),
@@ -997,7 +998,7 @@ final class CheckTest {
     /** A tune with these lists and rows at 50 Hz, which repeats to row 0. */
     private static Tune listed(List<Source> sources, List<Transformation> transformations,
                                Row... rows) {
-        return new Tune("", "", "", 50, sources, transformations,
+        return new Tune(new Metadata("", "", ""), 50, sources, transformations,
                 Tunes.repeating(List.of(rows), 0));
     }
 
@@ -1155,8 +1156,8 @@ final class CheckTest {
     @Test
     void aFadeKeepsEveryConditionAndEveryRule() {
         for (Tune tune : List.of(Fade.tune(), Fade.wide())) {
-            assertEquals(List.of(), Check.of(tune), tune.title());
-            assertEquals(List.of(), Check.writing(tune), tune.title());
+            assertEquals(List.of(), Check.of(tune), tune.metadata().title());
+            assertEquals(List.of(), Check.writing(tune), tune.metadata().title());
         }
     }
 

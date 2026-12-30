@@ -1329,17 +1329,22 @@ between them and 4.4 (8.5).
 `setR13`, `setBuzzer` and `pitchBuzzer`. The envelope runs on between two
 writes of R13, so the time between them is the length of a ramp.
 
-- **Start.** The player writes R11, R12 and R13 of the row with the timing
-  of a tick at the start of the period, those that the row sets. The first
-  tick follows one period later. The register writes of the frame leave
-  these three out (4.4). Under copy from frame they have new frame values
-  too (3.8.1).
-- **Stop.** The ticks go on until the other timers of the row have their
-  operations. If one of these restarts the envelope in the same row, the
-  timer can stop before or after that.
+If a row sets R13 and changes the timer that writes it, the player writes
+R11, R12 and R13 of the row at that change, those that the row sets. The
+register writes of the frame leave these three out (4.4). Under copy from
+frame they have new frame values too (3.8.1).
 
-Note: if the timer stopped first, the last ramp would run on until the
-register writes of the frame, past its end.
+- **Start.** R13 is written directly after the timer starts. The first
+  tick follows one period later.
+- **End.** The effect ends at a `Stop`, or at a `Start` on a target
+  without R13. The three are written directly after the last tick.
+
+A row can stop such an effect and start another one on R13. The ticks of
+the first go on until that start. If the row has only the stop, they go on
+until the other timers of the row have their operations.
+
+Note: if the three were written with the other registers of the frame, the
+last ramp would run on until then, past its end.
 
 **4.4 The registers.** The frame syncs come first (3.9.3). The registers
 that the row sets follow, in these groups. The order within a group is
@@ -1351,7 +1356,7 @@ free.
 4. R7, preserving bits 7 and 6 (2.4).
 5. R13, restarting the envelope even for a repeated value (2.5).
 
-If a start restarted the envelope (4.3.1), R11, R12 and R13 are left out.
+If R13 is already written (4.3.1), R11, R12 and R13 are left out.
 
 Every register that the row sets has a new frame value (3.8.1). A register
 under copy from frame is left for the ticks to write (3.8.3). Any other

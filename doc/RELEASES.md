@@ -16,9 +16,26 @@ files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.19.7` | `go/v0.19.7` | 15, 16 or 17 | 3 to 17 |
+| YMXS | `v1.0.0` | `go/v1.0.0` | 15, 16 or 17 | 3 to 17 |
 
 See [release notes and the archive](#published).
+
+## Version 1.0
+
+Five projects have the number 1.0.0 together. RhYMe writes a tune as
+YMXS, and YMXR plays it on an Atari ST:
+
+| Project | Release | What it contains |
+|---|---|---|
+| [MAAT](https://github.com/odipar/MAAT) | [`go/v1.0.0`](https://github.com/odipar/MAAT/releases/tag/go/v1.0.0) | The packer, and its decoders for the 68000 |
+| [DTX](https://github.com/odipar/DTX) | [`v1.0.0`](https://github.com/odipar/DTX/releases/tag/v1.0.0) | The tables, and their readers for the 68000 |
+| [YMXS](https://github.com/odipar/YMXS) | [`v1.0.0`](https://github.com/odipar/YMXS/releases/tag/v1.0.0) | The tune as text, and the rules of its playback |
+| [YMXR](https://github.com/odipar/YMXR) | [`v1.0.0`](https://github.com/odipar/YMXR/releases/tag/v1.0.0) | The encoder, and the 68000 player |
+| [YMX](https://github.com/odipar/YMX) | [`v1.0.0`](https://github.com/odipar/YMX/releases/tag/v1.0.0) | The overview of the projects |
+
+The format is complete in 1.0.0. Every later release 1.x reads the
+structure versions 3 to 17. A new feature needs a new structure version,
+and a tune without it keeps the older number.
 
 ## File compatibility
 
@@ -65,6 +82,26 @@ without a message. They reject the `comments` block in CSV.
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 have the comparisons, measurements and test counts of earlier releases.
+
+### 1.0.0, 2026-12-30
+
+[v1.0.0](https://github.com/odipar/YMXS/releases/tag/v1.0.0) · 433 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 1.0.0 | 17 |
+
+The tools write the same files as those of 0.19.7. The number is that of
+the [five projects](#version-10).
+
+**The envelope at a start and a stop.** A row can set R13 and also start
+or stop a timer that writes R13. [SPEC.md](SPEC.md) 4.3.1 defines the
+order of the writes of such a row: the volumes without the envelope,
+R11, R12 and R13 at the change of the timer, and then the volumes with
+the envelope. YMXR plays it so since 0.49.0.
+
+**A message.** For a wrong flag, the message of each tool now lists
+`-version` too.
 
 ### 0.19.7, 2026-12-30
 

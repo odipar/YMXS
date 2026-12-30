@@ -83,7 +83,7 @@ the other four have `-unheard` (3.9).
 before it reads its input. `ym-to-ymxs` reports one of the lines in 9.2,
 and each other tool reports this line.
 
-    <tool>: <tool> reads its input on standard input and writes it on standard output. Its flags are -unheard, -silent and -help.
+    <tool>: <tool> reads its input on standard input and writes it on standard output. Its flags are -unheard, -silent, -help and -version.
 
 **3.3 `-silent`** leaves out the progress lines. Warnings and errors are
 still reported.
@@ -113,7 +113,7 @@ of the file is replaced by the release, so the link is to this document in
 that release.
 
 With `-version` or `--version` it writes its name and the release in
-`go/help/version.txt`, such as `ymxs-check 0.19.7`, in the same way. With
+`go/help/version.txt`, such as `ymxs-check 1.0.0`, in the same way. With
 both flags it writes the help.
 
 **3.9 `-unheard`** leaves out the periods that rows set while the tone or
@@ -341,7 +341,7 @@ second repeat flag Y after X, equal or not, and for an unknown flag X.
 
     ym-to-ymxs: X is not a row number
     ym-to-ymxs: X and Y are two repeat options, and one is the most
-    ym-to-ymxs: ym-to-ymxs reads a dump on standard input and writes JSON on standard output. Its flags are -rROW, -r, -silent and -help, and "X" is none of them.
+    ym-to-ymxs: ym-to-ymxs reads a dump on standard input and writes JSON on standard output. Its flags are -rROW, -r, -silent, -help and -version, and "X" is none of them.
 
 **9.3** The first row is 0 (SPEC.md 1.4). In a dump of F frames the last
 is F - 1, and a higher ROW is an invalid argument: the tool exits with 2,

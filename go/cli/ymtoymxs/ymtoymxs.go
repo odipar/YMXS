@@ -44,7 +44,8 @@ func Main() {
 			repeat, repeats = int(at), true
 		default:
 			t.Usage("ym-to-ymxs reads a dump on standard input and writes JSON on" +
-				" standard output. Its flags are -rROW, -r, -silent and -help, and \"" +
+				" standard output. Its flags are -rROW, -r, -silent, -help" +
+				" and -version, and \"" +
 				arg + "\" is none of them.")
 		}
 		if chosen != "" {

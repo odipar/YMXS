@@ -75,7 +75,7 @@ public final class Tool {
         if (flags.length == 0 && !args.isEmpty()) {
             tool.wrong(FAILED, named + " reads its input on standard input and writes it on"
                     + " standard output. Its flags are " + UNHEARD + ", " + SILENT
-                    + " and -help.");
+                    + ", -help and -version.");
         }
         return tool;
     }

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/odipar/ymxs/go/text"
+	"github.com/odipar/ymxs/go/internal/text"
 	"github.com/odipar/ymxs/go/ymxs"
 )
 

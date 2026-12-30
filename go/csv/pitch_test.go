@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/odipar/ymxs/go/csv"
-	"github.com/odipar/ymxs/go/text"
+	"github.com/odipar/ymxs/go/internal/text"
 	"github.com/odipar/ymxs/go/ymxs"
 )
 

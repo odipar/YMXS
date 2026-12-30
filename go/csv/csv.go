@@ -24,7 +24,7 @@ import (
 	"unicode"
 
 	"github.com/odipar/ymxs/go/check"
-	"github.com/odipar/ymxs/go/text"
+	"github.com/odipar/ymxs/go/internal/text"
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
@@ -162,10 +162,10 @@ func written(out *strings.Builder, tune ymxs.Tune) {
 		named = append(named, text.Name(register))
 	}
 	for _, voice := range synced {
-		named = append(named, SyncName(voice))
+		named = append(named, syncName(voice))
 	}
 	for _, voice := range stepped {
-		named = append(named, StepsName(voice))
+		named = append(named, stepsName(voice))
 	}
 	table(out, named...)
 	for line, one := range rows {
@@ -614,17 +614,17 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 			}
 		case "registers":
 			for _, voice := range ymxs.Voices {
-				if version < text.Sync && slices.Contains(one.columns, SyncName(voice)) {
+				if version < text.Sync && slices.Contains(one.columns, syncName(voice)) {
 					return ymxs.Tune{}, fmt.Errorf("%s, and version %d has no syncs",
-						SyncName(voice), version)
+						syncName(voice), version)
 				}
-				if version < text.Steps && slices.Contains(one.columns, StepsName(voice)) {
+				if version < text.Steps && slices.Contains(one.columns, stepsName(voice)) {
 					return ymxs.Tune{}, fmt.Errorf("%s, and version %d has no sync lengths",
-						StepsName(voice), version)
+						stepsName(voice), version)
 				}
-				if version != text.Even && slices.Contains(one.columns, EvenName(voice)) {
+				if version != text.Even && slices.Contains(one.columns, evenName(voice)) {
 					return ymxs.Tune{}, fmt.Errorf("%s, and version %d has no even syncs",
-						EvenName(voice), version)
+						evenName(voice), version)
 				}
 			}
 			for _, line := range one.rows {
@@ -645,18 +645,18 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 					registers[at][register] = value
 				}
 				for _, voice := range ymxs.Voices {
-					said := one.of(line, SyncName(voice))
+					said := one.of(line, syncName(voice))
 					if said == "1" {
 						syncs[at][voice] = true
 					} else if said != "" {
 						return ymxs.Tune{}, fmt.Errorf("%s at row %d is %s, and a sync is 1"+
-							" or empty", SyncName(voice), at, said)
+							" or empty", syncName(voice), at, said)
 					}
 					// csv.md 3.8: a number is the length the row sets; in
 					// version 12 every row has the length of each voice, and
 					// 1 is the default
-					if said := one.of(line, StepsName(voice)); said != "" {
-						length, err := whole(said, StepsName(voice))
+					if said := one.of(line, stepsName(voice)); said != "" {
+						length, err := whole(said, stepsName(voice))
 						if err != nil {
 							return ymxs.Tune{}, err
 						}
@@ -668,12 +668,12 @@ func tuneOf(told *block, mine []*block, number int, version int) (ymxs.Tune, err
 					}
 					// csv.md 3.10: an even sync, in version 11, is a sync
 					// length of 2
-					even := one.of(line, EvenName(voice))
+					even := one.of(line, evenName(voice))
 					if even == "1" {
 						lengths[at][voice] = 2
 					} else if even != "" {
 						return ymxs.Tune{}, fmt.Errorf("%s at row %d is %s, and an even sync"+
-							" is 1 or empty", EvenName(voice), at, even)
+							" is 1 or empty", evenName(voice), at, even)
 					}
 				}
 			}
@@ -789,21 +789,21 @@ func scalesOf(one *block, scales map[string]*ymxs.Scale, tune int) error {
 	return nil
 }
 
-// SyncName returns the name of the column with the syncs of a voice, syncA to
+// syncName returns the name of the column with the syncs of a voice, syncA to
 // syncC (csv.md 3.7).
-func SyncName(voice ymxs.Voice) string {
+func syncName(voice ymxs.Voice) string {
 	return "sync" + voice.String()
 }
 
-// StepsName returns the name of the column with the sync lengths of a voice,
+// stepsName returns the name of the column with the sync lengths of a voice,
 // syncStepsA to syncStepsC (csv.md 3.7).
-func StepsName(voice ymxs.Voice) string {
+func stepsName(voice ymxs.Voice) string {
 	return "syncSteps" + voice.String()
 }
 
-// EvenName returns the name of the column with the even syncs of a voice in
+// evenName returns the name of the column with the even syncs of a voice in
 // version 11, evenSyncA to evenSyncC (csv.md 3.10).
-func EvenName(voice ymxs.Voice) string {
+func evenName(voice ymxs.Voice) string {
 	return "evenSync" + voice.String()
 }
 

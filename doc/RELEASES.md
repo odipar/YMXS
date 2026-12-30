@@ -16,7 +16,7 @@ files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.19.5` | `go/v0.19.5` | 15, 16 or 17 | 3 to 17 |
+| YMXS | `v0.19.6` | `go/v0.19.6` | 15, 16 or 17 | 3 to 17 |
 
 See [release notes and the archive](#published).
 
@@ -65,6 +65,26 @@ without a message. They reject the `comments` block in CSV.
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 have the comparisons, measurements and test counts of earlier releases.
+
+### 0.19.6, 2026-12-30
+
+[v0.19.6](https://github.com/odipar/YMXS/releases/tag/v0.19.6) · 432 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 0.19.6 | 17 |
+
+The tools write the same files as those of 0.19.5. The change is in the
+library, and a program that uses it needs an edit.
+
+**Metadata.** The title, composer, writer, author and comments of a tune
+are one record, `Metadata`, which is the first field of `Tune` (SPEC.md
+1.1). They were five fields of `Tune`.
+
+- In Java, construct a `Tune` with a `Metadata`, and read
+  `tune.metadata().title()` in place of `tune.title()`.
+- In Go, `ymxs.Tune` has the field `Metadata`, and the title is
+  `tune.Metadata.Title`.
 
 ### 0.19.5, 2026-12-29
 

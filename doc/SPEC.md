@@ -600,7 +600,8 @@ host. Each write of R7, by a frame (4.4) or a tick (3.1.1), sets bits 5 to
 **2.5 Envelope shape.** Each write of R13 restarts the envelope, also with
 the same shape. A row that sets R13 therefore always writes it, except
 where copy from frame leaves the write to the ticks (3.8.3). Each tick of
-`setR13` writes it too, with the mapped value (3.1.1, 3.6.4).
+`setR13` writes it too, with the mapped value (3.1.1, 3.6.4). A row that
+starts the timer of such an effect writes it with that start (4.3.1).
 
 ---
 
@@ -1281,7 +1282,8 @@ or `Change` updates the kept values at its frame (1.7).
 
 **Stop.** The timer stops, its source is disconnected and any pending
 start is dropped. The place stays as it is (3.4.2). The timer is then idle
-until a `Start`.
+until a `Start`. If the target has R13, the timer stops after the
+operations of the other timers in that frame (4.3.1).
 
 **A deferred start on a running timer.** The start becomes the pending
 start, in place of any other. It is saved with its source, its cut, its
@@ -1304,6 +1306,8 @@ those kept after the row of the `Start` (1.7).
    (3.1.1, 3.9.5).
 6. At a frame, on a pitch target, write the period of the source row
    before the place (3.10.5).
+7. At a frame whose row sets R13, if step 3 started a full period on a
+   target with R13, restart the envelope (4.3.1).
 
 **Change.** A pending start stays pending (3.5.5). On an idle timer a
 change updates the kept values only. On a running timer it has these
@@ -1316,10 +1320,26 @@ steps.
    running effect: that of its `Start`, or of the last `Change` since
    the effect began.
 4. Apply steps 4 and 5 of `Start` in order. If `placeReset` is set,
-   apply step 6 too.
+   apply step 6 too. Then apply step 7.
 
 This version leaves open whether a tick can come between these steps, or
 between them and 4.4 (8.5).
+
+**4.3.1 The envelope at a start and a stop.** The targets with R13 are
+`setR13`, `setBuzzer` and `pitchBuzzer`. The envelope runs on between two
+writes of R13, so the time between them is the length of a ramp.
+
+- **Start.** The player writes R11, R12 and R13 of the row with the timing
+  of a tick at the start of the period, those that the row sets. The first
+  tick follows one period later. The register writes of the frame leave
+  these three out (4.4). Under copy from frame they have new frame values
+  too (3.8.1).
+- **Stop.** The ticks go on until the other timers of the row have their
+  operations. If one of these restarts the envelope in the same row, the
+  timer can stop before or after that.
+
+Note: if the timer stopped first, the last ramp would run on until the
+register writes of the frame, past its end.
 
 **4.4 The registers.** The frame syncs come first (3.9.3). The registers
 that the row sets follow, in these groups. The order within a group is
@@ -1330,6 +1350,8 @@ free.
 3. R8, R9 and R10.
 4. R7, preserving bits 7 and 6 (2.4).
 5. R13, restarting the envelope even for a repeated value (2.5).
+
+If a start restarted the envelope (4.3.1), R11, R12 and R13 are left out.
 
 Every register that the row sets has a new frame value (3.8.1). A register
 under copy from frame is left for the ticks to write (3.8.3). Any other

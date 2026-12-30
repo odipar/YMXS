@@ -16,7 +16,7 @@ files.
 
 | Published | Release tag | Go tag | Write | Read |
 |---|---|---|---|---|
-| YMXS | `v0.19.6` | `go/v0.19.6` | 15, 16 or 17 | 3 to 17 |
+| YMXS | `v0.19.7` | `go/v0.19.7` | 15, 16 or 17 | 3 to 17 |
 
 See [release notes and the archive](#published).
 
@@ -65,6 +65,25 @@ without a message. They reject the `comments` block in CSV.
 
 [Full notes through 0.14.1](https://github.com/odipar/YMXS/blob/5606d29fe0cd1d87030dc1d23027ab3461c7dd89/doc/RELEASES.md)
 have the comparisons, measurements and test counts of earlier releases.
+
+### 0.19.7, 2026-12-30
+
+[v0.19.7](https://github.com/odipar/YMXS/releases/tag/v0.19.7) · 433 tests passed, 0 skipped
+
+| Release | Structure |
+|---|---|
+| 0.19.7 | 17 |
+
+The tools write the same files as those of 0.19.6.
+
+**Release and help.** Every tool prints its release with `-version` or
+`--version`. The link at the end of its help is to
+[tools.md](tools.md) of that release instead of the main branch.
+
+**Fewer public Go names.** The packages have 195 public names instead of
+258. Package `text` has four functions: `Decoded`, `Read`, `ReadAll` and
+`Write`. `MustTune`, `Reaches`, `TuneAt` and `CutOf` are removed. A Go
+program that uses a removed name needs a change.
 
 ### 0.19.6, 2026-12-30
 

@@ -18,6 +18,7 @@ import java.util.OptionalInt;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Multi;
@@ -70,9 +71,9 @@ final class TextTest {
         assertThrows(IllegalArgumentException.class, () -> Text.read("\uFEFF\uFEFF" + said));
         assertEquals("this is not JSON: EOF", assertThrows(IllegalArgumentException.class,
                 () -> Text.read("\uFEFF")).getMessage());
-        String title = read.tunes().get(0).title();
+        String title = read.tunes().get(0).metadata().title();
         assertEquals("\uFEFF" + title, Text.read(said.replace('"' + title + '"',
-                "\"\uFEFF" + title + '"')).tunes().get(0).title());
+                "\"\uFEFF" + title + '"')).tunes().get(0).metadata().title());
     }
 
     @Test
@@ -1421,7 +1422,8 @@ final class TextTest {
      *  repeat row also sets one that differs from the last row, which is the
      *  1 of voice C. */
     static Tune twelveSteps() {
-        return new Tune("t", "", "TextTest", 50, List.of(), List.of(), Tunes.repeating(List.of(
+        return new Tune(new Metadata("t", "", "TextTest"), 50, List.of(), List.of(),
+                Tunes.repeating(List.of(
                 new Row(Map.of(Register.R7, 56), Map.of(), Set.of(), Map.of(Voice.A, 2), Set.of(), Set.of()),
                 new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 2, Voice.C, 1), Set.of(), Set.of()),
                 Tunes.EMPTY,
@@ -1691,10 +1693,11 @@ final class TextTest {
         Tune tune = Text.read(SEVEN.replace("\"composer\":\"\"",
                 "\"author\":\"Steen\",\"composer\":\"\",\"comments\":\"one\\ntwo\""))
                 .tunes().get(0);
-        assertEquals("Steen", tune.author(), "version 7 reads the author");
-        assertEquals("one\ntwo", tune.comments(), "version 7 reads the comments");
+        assertEquals("Steen", tune.metadata().author(), "version 7 reads the author");
+        assertEquals("one\ntwo", tune.metadata().comments(), "version 7 reads the comments");
         Tune plain = Text.read(SEVEN).tunes().get(0);
-        assertEquals("", plain.author() + plain.comments(), "a file without them");
+        assertEquals("", plain.metadata().author() + plain.metadata().comments(),
+                "a file without them");
         assertEquals("author is 3, and this form requires a text", wrong(SEVEN.replace(
                 "\"composer\":\"\"", "\"author\":3,\"composer\":\"\"")));
         assertEquals("comments is null, and this form requires a text", wrong(SEVEN.replace(
@@ -1739,7 +1742,7 @@ final class TextTest {
         Source triangle = Tunes.repeating("triangle", List.of(0, 1, 2, 1), 0);
         Source buzzer = new Source("buzzer", Tunes.repeating(List.of(List.of(0, 8),
                 List.of(1, 8), List.of(2, 8)), 0));
-        return new Tune("pitches", "", "t", 50, List.of(triangle, buzzer), List.of(),
+        return new Tune(new Metadata("pitches", "", "t"), 50, List.of(triangle, buzzer), List.of(),
                 Tunes.repeating(List.of(
                         acting(Map.of(Register.R7, 56), Map.of(
                                 Timer.A, starts(1, 31, change(Prescaler.BY_4, 100, null, 700,
@@ -1768,7 +1771,7 @@ final class TextTest {
                         acting(Map.of(), Map.of(Timer.B, starts(1, -1, change(null, -1, null,
                                 -1, -1, false, false)))),
                         acting(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.D, Tunes.STOP))),
-                        0), "", "",
+                        0),
                 Optional.of(new Scale(268_369_920, 512)),
                 Optional.of(new Scale(2_147_483_647, 16_384)),
                 List.of(new Detune("flat", List.of(0, 0, 0)),
@@ -1876,9 +1879,8 @@ final class TextTest {
 
     private static Tune scaled(Tune tune, Optional<Scale> toneScale,
                                Optional<Scale> buzzerScale, List<Detune> detunes) {
-        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(), tune.table(), tune.author(),
-                tune.comments(), toneScale, buzzerScale, detunes);
+        return new Tune(tune.metadata(), tune.rate(), tune.sources(),
+                tune.transformations(), tune.table(), toneScale, buzzerScale, detunes);
     }
 
     /** A file before version 16 has no pitches. The keys of the scales and
@@ -2002,7 +2004,7 @@ final class TextTest {
         Source buzzer = new Source("buzzer", Tunes.repeating(List.of(List.of(0, 0),
                 List.of(1, 1), List.of(2, 0)), 0));
         Tune pitches = pitches();
-        return new Tune("parts", "", "t", 50, List.of(triangle, buzzer),
+        return new Tune(new Metadata("parts", "", "t"), 50, List.of(triangle, buzzer),
                 List.of(new Transformation("half", List.of(0, 0, 1)),
                         new Transformation("shapes", List.of(8, 10))),
                 Tunes.repeating(List.of(
@@ -2019,7 +2021,7 @@ final class TextTest {
                         Tunes.EMPTY,
                         acting(Map.of(), Map.of(Timer.A, through(UNCHANGED, Map.of(), -1, 0))),
                         acting(Map.of(), Map.of(Timer.A, Tunes.STOP, Timer.D, Tunes.STOP))),
-                        0), "", "", pitches.toneScale(), pitches.buzzerScale(),
+                        0), pitches.toneScale(), pitches.buzzerScale(),
                 List.of(new Detune("two", List.of(0, 12)),
                         new Detune("three", List.of(-1, 0, 1))));
     }

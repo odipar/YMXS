@@ -46,9 +46,9 @@ final class ReadTest {
     @Test
     void theHeaderReachesTheTune() {
         Tune tune = read(new Dumps(2, 0, List.of()));
-        assertEquals("a tune", tune.title());
-        assertEquals("a composer", tune.composer());
-        assertEquals("a test", tune.writer());
+        assertEquals("a tune", tune.metadata().title());
+        assertEquals("a composer", tune.metadata().composer());
+        assertEquals("a test", tune.metadata().writer());
         assertEquals(50, tune.rate());
         assertEquals(2, Tunes.size(tune.table()));
         assertEquals(OptionalInt.of(0), tune.table().repeat());
@@ -284,8 +284,8 @@ final class ReadTest {
         Dumps dumped = new Dumps(2, 0, List.of(new byte[] {(byte) 0x40}))
                 .named("  a tune ", " a composer  ").slot1(0, 2, 1, 1, 100);
         Tune tune = read(dumped);
-        assertEquals("  a tune ", tune.title());
-        assertEquals(" a composer  ", tune.composer());
+        assertEquals("  a tune ", tune.metadata().title());
+        assertEquals(" a composer  ", tune.metadata().composer());
         assertEquals("recording 0", tune.sources().get(0).name());
     }
 

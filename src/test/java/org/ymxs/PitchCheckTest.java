@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Detune;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.PitchBuzzer;
 import org.ymxs.YMXS.PitchTone;
@@ -79,7 +80,7 @@ final class PitchCheckTest {
     }
 
     private static Tune tune(List<Source> sources, Table<Row> table) {
-        return new Tune("", "", "", 50, sources, List.of(), table, "", "", TONES, BUZZES,
+        return new Tune(new Metadata("", "", ""), 50, sources, List.of(), table, TONES, BUZZES,
                 DETUNES);
     }
 
@@ -169,8 +170,9 @@ final class PitchCheckTest {
     }
 
     private static Tune scales(Scale tone, Scale buzzer) {
-        return new Tune("", "", "", 50, List.of(), List.of(), Tunes.once(List.of(Tunes.EMPTY)),
-                "", "", Optional.of(tone), Optional.of(buzzer), List.of());
+        return new Tune(new Metadata("", "", ""), 50, List.of(), List.of(),
+                Tunes.once(List.of(Tunes.EMPTY)), Optional.of(tone), Optional.of(buzzer),
+                List.of());
     }
 
     /** The scales come after the table of the tune, and the detunes after the
@@ -178,9 +180,9 @@ final class PitchCheckTest {
      *  16 entries, with any number in each. */
     @Test
     void theScalesAndTheDetunesComeBeforeTheRows() {
-        Tune tune = new Tune("", "", "", 0, List.of(),
+        Tune tune = new Tune(new Metadata("", "", ""), 0, List.of(),
                 List.of(new Transformation("short", List.of())),
-                Tunes.repeating(List.of(Tunes.row(Map.of(Register.R1, 16))), 1), "", "",
+                Tunes.repeating(List.of(Tunes.row(Map.of(Register.R1, 16))), 1),
                 Optional.of(new Scale(0, 128)), Optional.of(new Scale(0, 128)),
                 List.of(new Detune("lo\nng", Collections.nCopies(17, 0)),
                         new Detune("one", List.of(Integer.MIN_VALUE)),
@@ -216,7 +218,7 @@ final class PitchCheckTest {
                 Timer.B, new Start(9, Optional.of(BUZZER), false, keeps),
                 Timer.C, start(TRIANGLE, Tunes.setting(Register.R8), keeps)),
                 Set.of(), Map.of(), Set.of(), Set.of());
-        reports("no fields", new Tune("", "", "", 50, SOURCES, List.of(),
+        reports("no fields", new Tune(new Metadata("", "", ""), 50, SOURCES, List.of(),
                 Tunes.repeating(List.of(row), 0)),
                 "row 0: Timer A: a start of no prescaler, and this timer keeps none",
                 "row 0: Timer A: a start of no count, and this timer keeps none",
@@ -335,8 +337,9 @@ final class PitchCheckTest {
                 "row 1: Timer A: a source of 2 values a row on pitchToneA, which reads 1",
                 "row 1: Timer A: row 1 is -1, and a register is 0 upward",
                 "row 2: Timer A: the source has no rows: a clock reads one");
-        reports("the largest entry of a detune", new Tune("", "", "", 50, SOURCES, List.of(),
-                Tunes.repeating(List.of(on(start(TRIANGLE, 16_383, 1))), 0), "", "", TONES,
+        reports("the largest entry of a detune", new Tune(new Metadata("", "", ""), 50,
+                SOURCES, List.of(),
+                Tunes.repeating(List.of(on(start(TRIANGLE, 16_383, 1))), 0), TONES,
                 BUZZES, List.of(new Detune("far", List.of(-16_383, Integer.MAX_VALUE,
                         Integer.MIN_VALUE)))),
                 at + "level 1 of the source is entry 2147500030" + SCALE,
@@ -357,8 +360,8 @@ final class PitchCheckTest {
         reports("a detune", plays(start(STAIRS, 0, 5), note(1), detune(-1)),
                 at + "a detune of 5, and the tune has 4",
                 "row 2: Timer A: a detune of -1, and the tune has 4");
-        reports("a detune of 17 entries", new Tune("", "", "", 50, SOURCES, List.of(),
-                Tunes.repeating(List.of(on(start(STAIRS, 0, 1)), on(detune(2))), 0), "", "",
+        reports("a detune of 17 entries", new Tune(new Metadata("", "", ""), 50, SOURCES, List.of(),
+                Tunes.repeating(List.of(on(start(STAIRS, 0, 1)), on(detune(2))), 0),
                 TONES, BUZZES, List.of(new Detune("long", Collections.nCopies(17, -1)),
                         new Detune("none", List.of()))),
                 "detune 1, long: the detune has 17 entries, and a detune has 1 to 16",
@@ -376,10 +379,10 @@ final class PitchCheckTest {
         Start mapped = new Start(STAIRS, start.target(), false, new Change(change.prescaler(),
                 change.count(), Map.of(Register.R0, 1), Optional.empty(), change.note(),
                 change.detune(), true, true));
-        Tune tune = new Tune("", "", "", 50, SOURCES,
+        Tune tune = new Tune(new Metadata("", "", ""), 50, SOURCES,
                 List.of(new Transformation("two", List.of(0, 99))),
                 Tunes.repeating(List.of(on(mapped), on(through),
-                        on(Tunes.remap(Map.of(Register.R1, 2)))), 0), "", "", TONES, BUZZES,
+                        on(Tunes.remap(Map.of(Register.R1, 2)))), 0), TONES, BUZZES,
                 DETUNES);
         reports("a mapping", tune,
                 "row 2: Timer A: a mapping through transformation 2, and the tune has 1");
@@ -525,7 +528,7 @@ final class PitchCheckTest {
     }
 
     private static Tune with(List<Transformation> transformations, Tune tune) {
-        return new Tune("", "", "", 50, tune.sources(), transformations, tune.table(), "", "",
+        return new Tune(new Metadata("", "", ""), 50, tune.sources(), transformations, tune.table(),
                 TONES, BUZZES, DETUNES);
     }
 

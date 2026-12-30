@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Detune;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Source;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
@@ -62,9 +63,9 @@ final class CsvTest {
         assertEquals("a row before any table opens: \uFEFF### multi", assertThrows(
                 IllegalArgumentException.class, () -> Csv.read("\uFEFF\uFEFF" + said))
                 .getMessage());
-        String title = read.tunes().get(0).title();
+        String title = read.tunes().get(0).metadata().title();
         assertEquals("\uFEFF" + title, Csv.read(said.replace(title, "\uFEFF" + title))
-                .tunes().get(0).title());
+                .tunes().get(0).metadata().title());
     }
 
     /** The file as a spreadsheet saves it: with a byte order mark, with
@@ -357,7 +358,7 @@ final class CsvTest {
         Tune tune = Lists.tune("a, \"quoted\", title", "", "", 50, Tunes.repeating(List.of(Tunes.EMPTY), 0));
         String csv = Csv.write(Tunes.multi(tune));
         assertTrue(csv.contains("\"a, \"\"quoted\"\", title\""), csv);
-        assertEquals(tune.title(), Csv.read(csv).tunes().get(0).title());
+        assertEquals(tune.metadata().title(), Csv.read(csv).tunes().get(0).metadata().title());
     }
 
     /** A cell cannot have a line feed or a carriage return. The error is one
@@ -512,7 +513,7 @@ final class CsvTest {
                 200,0
                 """;
         Tune tune = Csv.read(csv).tunes().get(0);
-        assertEquals("a title", tune.title());
+        assertEquals("a title", tune.metadata().title());
         assertEquals(50, tune.rate());
         assertEquals(200, Tunes.rows(tune).get(0).registers().get(Register.R0));
     }
@@ -1300,9 +1301,9 @@ final class CsvTest {
     private static Multi credited(String comments) throws IOException {
         Tune tune = Text.read(Files.readString(Path.of("doc/tunes/example.json")))
                 .tunes().get(0);
-        return new Multi(List.of(new Tune(tune.title(), tune.composer(), tune.writer(),
-                tune.rate(), tune.sources(), tune.transformations(), tune.table(), "Steen",
-                comments)));
+        return new Multi(List.of(new Tune(new Metadata(tune.metadata().title(),
+                tune.metadata().composer(), tune.metadata().writer(), "Steen", comments),
+                tune.rate(), tune.sources(), tune.transformations(), tune.table())));
     }
 
     /** The author is in a column after {@code repeat}, and the comments are
@@ -1467,7 +1468,8 @@ final class CsvTest {
     void aNoteOrADetuneIsAColumnWhereARowSetsIt() {
         Tune tune = TextTest.pitches();
         Row row = tune.table().rows().get(1);
-        Tune one = new Tune("", "", "", 50, tune.sources(), List.of(), Tunes.repeating(List.of(
+        Tune one = new Tune(new Metadata("", "", ""), 50, tune.sources(), List.of(),
+                Tunes.repeating(List.of(
                 new Row(Map.of(), Map.of(
                         Timer.A, Tunes.starting(1, Tunes.target(31), Prescaler.BY_4, 0, true,
                                 true, false, Map.of(), new Cut(0, 1)),
@@ -1477,7 +1479,7 @@ final class CsvTest {
                         Timer.C, new Change(Optional.empty(), OptionalInt.of(9), Map.of(),
                                 Optional.empty(), OptionalInt.empty(), OptionalInt.of(1), false,
                                 false)),
-                        row.syncs(), row.syncSteps(), Set.of(Timer.B), Set.of())), 0), "", "",
+                        row.syncs(), row.syncSteps(), Set.of(Timer.B), Set.of())), 0),
                 tune.toneScale(), Optional.empty(), tune.detunes());
         String csv = Csv.write(Tunes.multi(one));
         String columns = "row,source,target,prescaler,count,timerReset,placeReset,deferred,"
@@ -1605,8 +1607,8 @@ final class CsvTest {
     void aDetuneNameIsWrittenAsATransformationNameIs() {
         Tune tune = TextTest.pitches();
         assertTrue(SIXTEEN.contains("### detune\nname\n\"\"\n\n### step\n"));
-        Tune two = new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(), tune.table(), "", "",
+        Tune two = new Tune(tune.metadata(), tune.rate(),
+                tune.sources(), tune.transformations(), tune.table(),
                 tune.toneScale(), tune.buzzerScale(), List.of(tune.detunes().get(0),
                         new Detune("two\nlines", List.of(0, 0, 0)), tune.detunes().get(2)));
         assertEquals("a value with a line feed or a carriage return in it, which this form"

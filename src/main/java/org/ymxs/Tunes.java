@@ -719,16 +719,8 @@ public final class Tunes {
 
     /** The tune with other rows, and the same repeat row. */
     static Tune with(Tune tune, List<Row> rows) {
-        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(),
-                new Table<>(rows, tune.table().repeat()), tune.author(), tune.comments(),
-                tune.toneScale(), tune.buzzerScale(), tune.detunes());
-    }
-
-    /** The tune with another author and other comments (SPEC.md 1.3). */
-    static Tune credited(Tune tune, String author, String comments) {
-        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(), tune.table(), author, comments,
+        return new Tune(tune.metadata(), tune.rate(), tune.sources(), tune.transformations(),
+                new Table<>(rows, tune.table().repeat()),
                 tune.toneScale(), tune.buzzerScale(), tune.detunes());
     }
 

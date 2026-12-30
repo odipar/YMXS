@@ -339,7 +339,7 @@ func TestATextWithALineFeedIsAnErrorOfTheWriting(t *testing.T) {
 	for _, one := range []struct{ title, reported string }{
 		{"a\nb", `a\nb`}, {"a\rb", `a\rb`}, {"a\r\nb", `a\r\nb`},
 	} {
-		multi.Tunes[0].Title = one.title
+		multi.Tunes[0].Metadata.Title = one.title
 		written, err := csv.Write(multi)
 		line := "a value with a line feed or a carriage return in it, which this form " +
 			"cannot write: " + one.reported
@@ -425,7 +425,8 @@ func fade() ymxs.Multi {
 		effect(ymxs.Remap(map[ymxs.Register]int{ymxs.R8: ymxs.Identity})),
 		effect(ymxs.Stop{}),
 	}
-	return ymxs.NewMulti(ymxs.Tune{Title: "a fade", Writer: "by hand", Rate: 50,
+	return ymxs.NewMulti(ymxs.Tune{Metadata: ymxs.Metadata{Title: "a fade", Writer: "by hand"},
+		Rate:    50,
 		Sources: []ymxs.Source{note}, Transformations: []ymxs.Transformation{volume(15),
 			volume(5)}, Table: ymxs.Repeating(rows, 0)})
 }
@@ -733,7 +734,7 @@ func cuts() ymxs.Multi {
 			ymxs.Cut{First: 2, Last: 5})}},
 		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}}},
 	}
-	return ymxs.NewMulti(ymxs.Tune{Title: "cut", Writer: "a test", Rate: 50,
+	return ymxs.NewMulti(ymxs.Tune{Metadata: ymxs.Metadata{Title: "cut", Writer: "a test"}, Rate: 50,
 		Sources: []ymxs.Source{wave}, Table: ymxs.Once(rows)})
 }
 
@@ -1313,7 +1314,8 @@ func syncVoice() ymxs.Multi {
 		{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: ymxs.Stop{}},
 			SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 1}},
 	}
-	return ymxs.NewMulti(ymxs.Tune{Title: "sync voice", Writer: "TextTest", Rate: 50,
+	return ymxs.NewMulti(ymxs.Tune{Metadata: ymxs.Metadata{Title: "sync voice", Writer: "TextTest"},
+		Rate:    50,
 		Sources: []ymxs.Source{notes}, Table: ymxs.Repeating(rows, 0)})
 }
 
@@ -1574,8 +1576,8 @@ func credited(t *testing.T) ymxs.Multi {
 	if err != nil {
 		t.Fatal(err)
 	}
-	multi.Tunes[0].Author = "Steen"
-	multi.Tunes[0].Comments = "one\n\n  two, three\n"
+	multi.Tunes[0].Metadata.Author = "Steen"
+	multi.Tunes[0].Metadata.Comments = "one\n\n  two, three\n"
 	return multi
 }
 
@@ -1616,7 +1618,7 @@ func TestAnAuthorIsAColumnAndCommentsARowALine(t *testing.T) {
 // empty line and a line that begins with ### (csv.md 3.4).
 func TestASpreadsheetKeepsEachLineOfTheComments(t *testing.T) {
 	multi := credited(t)
-	multi.Tunes[0].Comments = "one\n\n### two\n"
+	multi.Tunes[0].Metadata.Comments = "one\n\n### two\n"
 	said, err := csv.Write(multi)
 	if err != nil {
 		t.Fatal(err)
@@ -1630,7 +1632,7 @@ func TestASpreadsheetKeepsEachLineOfTheComments(t *testing.T) {
 // 5.4). A reader would drop it at the end of a line.
 func TestACarriageReturnInTheCommentsIsAnError(t *testing.T) {
 	multi := credited(t)
-	multi.Tunes[0].Comments = "one\r\ntwo"
+	multi.Tunes[0].Metadata.Comments = "one\r\ntwo"
 	if _, err := csv.Write(multi); err == nil || !strings.Contains(err.Error(),
 		"a value with a line feed or a carriage return in it") {
 		t.Errorf("comments with a carriage return write with %v", err)

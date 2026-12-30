@@ -106,23 +106,23 @@ public interface YMXS {
 
     record Multi(List<Tune> tunes) { }
 
-    record Tune(String title, String composer, String writer, int rate,
-                List<Source> sources, List<Transformation> transformations,
-                Table<Row> table, String author, String comments,
+    record Tune(Metadata metadata, int rate, List<Source> sources,
+                List<Transformation> transformations, Table<Row> table,
                 Optional<Scale> toneScale, Optional<Scale> buzzerScale,
                 List<Detune> detunes) {
 
-        public Tune(String title, String composer, String writer, int rate,
-                    List<Source> sources, List<Transformation> transformations,
-                    Table<Row> table, String author, String comments) {
-            this(title, composer, writer, rate, sources, transformations, table,
-                    author, comments, Optional.empty(), Optional.empty(), List.of());
+        public Tune(Metadata metadata, int rate, List<Source> sources,
+                    List<Transformation> transformations, Table<Row> table) {
+            this(metadata, rate, sources, transformations, table,
+                    Optional.empty(), Optional.empty(), List.of());
         }
+    }
 
-        public Tune(String title, String composer, String writer, int rate,
-                    List<Source> sources, List<Transformation> transformations,
-                    Table<Row> table) {
-            this(title, composer, writer, rate, sources, transformations, table, "", "");
+    record Metadata(String title, String composer, String writer,
+                    String author, String comments) {
+
+        public Metadata(String title, String composer, String writer) {
+            this(title, composer, writer, "", "");
         }
     }
 
@@ -210,11 +210,11 @@ its number, from 1. An error in one tune is an error of the whole multi
 
 **1.3 A tune** has these parts.
 
-- The title, composer, writer and author are text for display. The
-  composer wrote the music, the author made the tune, and the writer is
-  the program or person that produced the tune, for example `ym-to-ymxs`.
-  This field is not the role Writer. The author is empty where the tune
-  has none.
+- The metadata is five texts for display: the title, composer, writer,
+  author and comments. The composer wrote the music, the author made the
+  tune, and the writer is the program or person that produced the tune, for
+  example `ym-to-ymxs`. This field is not the role Writer. The author is
+  empty where the tune has none.
 - The comments are lines of text about the tune, separated by line feeds
   (U+000A). They may be empty too.
 - The rate is the number of host calls per second, from 1 to

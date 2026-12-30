@@ -27,7 +27,7 @@ func leanRow(operation ymxs.Operation) ymxs.Row {
 }
 
 func leanTune(repeat int, rows ...ymxs.Row) ymxs.Tune {
-	return ymxs.Tune{Title: "a tune", Writer: "a test", Rate: 50,
+	return ymxs.Tune{Metadata: ymxs.Metadata{Title: "a tune", Writer: "a test"}, Rate: 50,
 		Sources: []ymxs.Source{leanSquare, leanFour}, Table: ymxs.Repeating(rows, repeat)}
 }
 

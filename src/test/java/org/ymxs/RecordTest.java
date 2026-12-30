@@ -14,6 +14,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Change;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
@@ -269,7 +270,8 @@ final class RecordTest {
     @Test
     void aStartOnAPitchTargetRecordsItsNoteAndItsDetune() {
         Change note = pitch(OptionalInt.of(900), OptionalInt.empty());
-        Tune tune = new Tune("", "", "", 50, List.of(Tunes.repeating("levels", List.of(0, 1), 0),
+        Tune tune = new Tune(new Metadata("", "", ""), 50,
+                List.of(Tunes.repeating("levels", List.of(0, 1), 0),
                 new YMXS.Source("shapes", Tunes.repeating(List.of(List.of(1, 8)), 0))),
                 List.of(new YMXS.Transformation("none", List.of(0))),
                 Tunes.repeating(List.of(
@@ -282,7 +284,7 @@ final class RecordTest {
                                 OptionalInt.of(1)))),
                         on(note), on(pitch(OptionalInt.empty(), OptionalInt.of(2))),
                         on(start(1, Tunes.setting(Register.R1), pitch(OptionalInt.empty(),
-                                OptionalInt.empty())))), 1), "", "",
+                                OptionalInt.empty())))), 1),
                 Optional.of(new YMXS.Scale(250_478_592, 512)),
                 Optional.of(new YMXS.Scale(15_654_912, 1_024)),
                 List.of(new YMXS.Detune("flat", List.of(0, 0)),
@@ -314,8 +316,8 @@ final class RecordTest {
                 "{\"result\":0,\"w\":{},\"e\":{\"A\":{\"start\":{\"target\":\"pitchToneA"
                         + begins + "\"note\":900,\"detune\":2,\"first\":0,\"last\":1}}}}"),
                 Record.record(tune, 8));
-        Tune tone = new Tune("", "", "", 50, tune.sources(), List.of(),
-                Tunes.once(List.of(Tunes.EMPTY)), "", "", tune.toneScale(), Optional.empty(),
+        Tune tone = new Tune(new Metadata("", "", ""), 50, tune.sources(), List.of(),
+                Tunes.once(List.of(Tunes.EMPTY)), tune.toneScale(), Optional.empty(),
                 List.of());
         assertEquals("{\"rate\":50,\"timers\":[],\"sources\":[{\"rows\":[0,1],\"repeat\":0},"
                 + "{\"rows\":[1,8],\"repeat\":0}],\"transformations\":[],\"toneScale\":"
@@ -332,7 +334,8 @@ final class RecordTest {
      */
     @Test
     void aStartOnAPitchTargetRecordsItsLevelPartAndItsShapePart() {
-        Tune tune = new Tune("", "", "", 50, List.of(Tunes.repeating("levels", List.of(0, 1), 0),
+        Tune tune = new Tune(new Metadata("", "", ""), 50,
+                List.of(Tunes.repeating("levels", List.of(0, 1), 0),
                 new YMXS.Source("shapes", Tunes.repeating(List.of(List.of(1, 1)), 0))),
                 List.of(new YMXS.Transformation("swapped", List.of(1, 0)),
                         new YMXS.Transformation("shapes", List.of(8, 10))),
@@ -349,7 +352,7 @@ final class RecordTest {
                         on(start(2, new YMXS.PitchBuzzer(), Tunes.remap(Map.of()))),
                         on(start(1, Tunes.setting(Register.R9), through(OptionalInt.of(1),
                                 OptionalInt.of(2)))),
-                        on(through(OptionalInt.of(0), OptionalInt.empty()))), 1), "", "",
+                        on(through(OptionalInt.of(0), OptionalInt.empty()))), 1),
                 Optional.of(new YMXS.Scale(250_478_592, 512)),
                 Optional.of(new YMXS.Scale(15_654_912, 1_024)),
                 List.of(new YMXS.Detune("flat", List.of(0, 0))));

@@ -15,6 +15,7 @@ import java.util.Set;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Detune;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Prescaler;
@@ -88,21 +89,22 @@ public final class Csv {
 
     /** Writes the blocks of one tune. */
     private static void tune(StringBuilder out, Tune tune) {
-        if (tune.author().isEmpty()) {
+        Metadata metadata = tune.metadata();
+        if (metadata.author().isEmpty()) {
             table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat");
-            row(out, tune.title(), tune.composer(), tune.writer(), tune.rate(),
+            row(out, metadata.title(), metadata.composer(), metadata.writer(), tune.rate(),
                     Tunes.size(tune.table()), repeat(tune.table()));
         } else {
             table(out, "tune", "title", "composer", "writer", "rate", "rows", "repeat",
                     "author");
-            row(out, tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                    Tunes.size(tune.table()), repeat(tune.table()), tune.author());
+            row(out, metadata.title(), metadata.composer(), metadata.writer(), tune.rate(),
+                    Tunes.size(tune.table()), repeat(tune.table()), metadata.author());
         }
-        if (!tune.comments().isEmpty()) {
+        if (!metadata.comments().isEmpty()) {
             // the number keeps an empty line, and one that begins with ###, a
             // row after a spreadsheet has saved the file (2.1, 3.4)
             table(out, "comments", "row", "line");
-            String[] lines = tune.comments().split("\n", -1);
+            String[] lines = metadata.comments().split("\n", -1);
             for (int line = 0; line < lines.length; line++) {
                 row(out, line, lines[line]);
             }
@@ -697,26 +699,21 @@ public final class Csv {
                 }
             }
         }
-        String title = told.of(one, "title");
-        String composer = told.of(one, "composer");
-        String writer = told.of(one, "writer");
-        String author = told.of(one, "author");
-        String comments = String.join("\n", lines);
+        Metadata metadata = new Metadata(told.of(one, "title"), told.of(one, "composer"),
+                told.of(one, "writer"), told.of(one, "author"), String.join("\n", lines));
         int rate = number(told.of(one, "rate"), "rate");
         OptionalInt repeat = maybe(told.of(one, "repeat"));
         if (version < Json.CHANGE) {
-            return Tunes.credited(Version12.tune(title, composer, writer, rate, registers,
-                    shapes, syncs, lengths, repeat, sources, transformations), author,
-                    comments);
+            return Version12.tune(metadata, rate, registers, shapes, syncs, lengths, repeat,
+                    sources, transformations);
         }
         List<Row> rows = new ArrayList<>();
         for (int at = 0; at < count; at++) {
             rows.add(new Row(registers.get(at), operations.get(at), syncs.get(at),
                     lengths.get(at), claims.get(at), restores.get(at)));
         }
-        return new Tune(title, composer, writer, rate, sources, transformations,
-                new Table<>(rows, repeat), author, comments,
-                Optional.ofNullable(scales.get(TONE)),
+        return new Tune(metadata, rate, sources, transformations,
+                new Table<>(rows, repeat), Optional.ofNullable(scales.get(TONE)),
                 Optional.ofNullable(scales.get(BUZZER)), detunes);
     }
 

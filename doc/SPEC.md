@@ -1343,8 +1343,15 @@ A row can stop such an effect and start another one on R13. The ticks of
 the first go on until that start. If the row has only the stop, they go on
 until the other timers of the row have their operations.
 
+A voice that leaves the envelope in the same row leaves it before R13 is
+written: the player writes R8, R9 and R10 first, each if the row sets it
+without the envelope. The register writes of the frame repeat them (4.4).
+A register that was already under copy from frame is left for the ticks to
+write (3.8.3).
+
 Note: if the three were written with the other registers of the frame, the
-last ramp would run on until then, past its end.
+last ramp would run on until then, past its end. If the volumes came after
+R13, a voice that leaves the envelope would play the start of the new ramp.
 
 **4.4 The registers.** The frame syncs come first (3.9.3). The registers
 that the row sets follow, in these groups. The order within a group is

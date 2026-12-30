@@ -113,7 +113,7 @@ of the file is replaced by the release, so the link is to this document in
 that release.
 
 With `-version` or `--version` it writes its name and the release in
-`go/help/version.txt`, such as `ymxs-check 0.19.6`, in the same way. With
+`go/help/version.txt`, such as `ymxs-check 0.19.7`, in the same way. With
 both flags it writes the help.
 
 **3.9 `-unheard`** leaves out the periods that rows set while the tone or

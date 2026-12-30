@@ -91,9 +91,9 @@ func (m *members) get(key string) (any, bool) {
 	return value, set
 }
 
-// Deepest is the most arrays and objects that a value can be in, itself
+// deepest is the most arrays and objects that a value can be in, itself
 // included (json.md 1.3).
-const Deepest = 1000
+const deepest = 1000
 
 // parse reads the next JSON value: an object as members, an array as []any,
 // and a number as json.Number, which keeps it as it is written. It returns
@@ -113,8 +113,8 @@ func value(decoder *json.Decoder, token json.Token, depth int) (any, error) {
 	if !ok {
 		return token, nil
 	}
-	if depth > Deepest {
-		return nil, fmt.Errorf("a nesting depth above %d", Deepest)
+	if depth > deepest {
+		return nil, fmt.Errorf("a nesting depth above %d", deepest)
 	}
 	switch delim {
 	case '{':
@@ -761,10 +761,10 @@ func ColumnError(columns []string, timer ymxs.Timer, version int) error {
 
 func claimError(columns []string, timer ymxs.Timer, version int) error {
 	for _, column := range []string{"claim", "restore"} {
-		if version == Claims || !slices.Contains(columns, column) {
+		if version == claims || !slices.Contains(columns, column) {
 			continue
 		}
-		if version < Claims {
+		if version < claims {
 			return fmt.Errorf("timer%s %s, and version %d has no %ss", timer, column,
 				version, column)
 		}
@@ -774,7 +774,7 @@ func claimError(columns []string, timer ymxs.Timer, version int) error {
 	if version >= OneColumn || !slices.Contains(columns, "claimRestore") {
 		return nil
 	}
-	if version < Claims {
+	if version < claims {
 		return fmt.Errorf("timer%s claimRestore, and version %d has no claims", timer,
 			version)
 	}
@@ -1134,8 +1134,8 @@ func voices(at *members, key string, rows, version int, has bool, noun string, r
 			key, other(written))
 	}
 	for _, voice := range ymxs.Voices {
-		named := key + " " + SyncName(voice)
-		column, set := sets.get(SyncName(voice))
+		named := key + " " + syncName(voice)
+		column, set := sets.get(syncName(voice))
 		if !set {
 			continue
 		}
@@ -1161,7 +1161,7 @@ func voices(at *members, key string, rows, version int, has bool, noun string, r
 func binary(key string, voice ymxs.Voice, row, value int, one string) (bool, error) {
 	if value != 0 && value != 1 {
 		return false, fmt.Errorf("%s %s at row %d is %d, and %s is 0 or 1", key,
-			SyncName(voice), row, value, one)
+			syncName(voice), row, value, one)
 	}
 	return value == 1, nil
 }

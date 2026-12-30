@@ -10,7 +10,7 @@
 // file. Source 0 is copy from frame, and transformation 0 the identity.
 //
 // json.md 9 defines the layout: each field of an outer object is on a
-// separate line, and a long column has Wrap values on a line.
+// separate line, and a long column has wrap values on a line.
 package text
 
 import (
@@ -45,9 +45,9 @@ const Pitches = 16
 // (json.md 6.1). A multi without pitches is written in it (json.md 2.1).
 const OneColumn = 15
 
-// Claims is the only version with the columns claim and restore. Earlier
+// claims is the only version with the columns claim and restore. Earlier
 // versions cannot claim a timer (json.md 6.1).
-const Claims = 14
+const claims = 14
 
 // Change is the version from which an operation is a start, a change or a
 // stop, with a column for each field. An earlier file has a shape column and
@@ -134,8 +134,8 @@ const arrays = 4
 // a tune, and the columns of a tune.
 const objects = 4
 
-// Wrap is the number of values on a line of a column.
-const Wrap = 20
+// wrap is the number of values on a line of a column.
+const wrap = 20
 
 const indent = "  "
 
@@ -242,7 +242,7 @@ func (w *writer) tune(tune ymxs.Tune, depth int) {
 							column = runs(column)
 						}
 						if any {
-							sets.field(SyncName(voice), func() {
+							sets.field(syncName(voice), func() {
 								w.values(depth+2, column)
 							})
 						}
@@ -500,8 +500,8 @@ func registerColumn(rows []ymxs.Row, register ymxs.Register) ([]int, bool) {
 	return column, any
 }
 
-// SyncName returns the key of a voice: a, b or c (json.md 5.4).
-func SyncName(voice ymxs.Voice) string {
+// syncName returns the key of a voice: a, b or c (json.md 5.4).
+func syncName(voice ymxs.Voice) string {
 	return strings.ToLower(voice.String())
 }
 
@@ -633,7 +633,7 @@ func (w *writer) array(depth, values int, write func(int)) {
 // of more as an array (json.md 4.2).
 func (w *writer) rows(depth int, rows [][]int) {
 	w.array(depth, len(rows), func(at int) {
-		if depth > arrays && at > 0 && at%Wrap == 0 {
+		if depth > arrays && at > 0 && at%wrap == 0 {
 			w.newline(depth)
 		}
 		if len(rows[at]) == 1 {
@@ -646,10 +646,10 @@ func (w *writer) rows(depth int, rows [][]int) {
 	})
 }
 
-// values writes a column, with Wrap values on a line.
+// values writes a column, with wrap values on a line.
 func (w *writer) values(depth int, column []int) {
 	w.array(depth, len(column), func(at int) {
-		if depth > arrays && at > 0 && at%Wrap == 0 {
+		if depth > arrays && at > 0 && at%wrap == 0 {
 			w.newline(depth)
 		}
 		w.b.WriteString(strconv.Itoa(column[at]))

@@ -152,6 +152,8 @@ final class WasmTest {
             Ran help = both(tool, new byte[0], "-help");
             assertEquals(0, help.exit());
             assertArrayEquals(Help.text(tool), help.out());
+            assertEquals(tool + " " + Help.version() + "\n", new String(
+                    both(tool, new byte[0], "-version").out(), StandardCharsets.UTF_8));
         }
         // 1,001 levels are an error (json.md 1.3), and 20,000 once ended the
         // module with a RangeError

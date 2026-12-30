@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/odipar/ymxs/go/check"
-	"github.com/odipar/ymxs/go/text"
+	"github.com/odipar/ymxs/go/internal/text"
 )
 
 // made is a YM5! or YM6! dump that is built here, so that a test shows what

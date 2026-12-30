@@ -13,6 +13,7 @@ flags:
             is silent (SPEC.md 6, rule 5)
   -silent   do not print the progress lines
   -help     print this text, as do -h and --help
+  -version  print the release
 
 doc/tools.md 6 defines the tool:
-https://github.com/odipar/YMXS/blob/main/doc/tools.md
+https://github.com/odipar/YMXS/blob/vVERSION/doc/tools.md

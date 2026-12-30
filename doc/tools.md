@@ -75,9 +75,9 @@ ends the program with the exit code (3.6).
 
 ## 3. An invocation
 
-**3.1 Arguments.** Every tool has the flags `-help` (3.8) and `-silent`
-(3.3). `ym-to-ymxs` also has `-r` and `-rROW` (9.2), and the other four
-have `-unheard` (3.9).
+**3.1 Arguments.** Every tool has the flags `-help` and `-version` (3.8)
+and `-silent` (3.3). `ym-to-ymxs` also has `-r` and `-rROW` (9.2), and
+the other four have `-unheard` (3.9).
 
 **3.2 Invalid arguments.** For any other argument a tool exits with 2
 before it reads its input. `ym-to-ymxs` reports one of the lines in 9.2,
@@ -108,7 +108,13 @@ its output and which after it.
 
 **3.8 `-help`.** With `-help`, `-h` or `--help` among its arguments, a
 tool writes `go/help/<tool>.txt` to standard output and exits with 0. It
-ignores its other arguments and its input.
+ignores its other arguments and its input. The word `VERSION` in the link
+of the file is replaced by the release, so the link is to this document in
+that release.
+
+With `-version` or `--version` it writes its name and the release in
+`go/help/version.txt`, such as `ymxs-check 0.19.6`, in the same way. With
+both flags it writes the help.
 
 **3.9 `-unheard`** leaves out the periods that rows set while the tone or
 the noise is silent (SPEC.md 6.2, rule 5). The first row after a silence

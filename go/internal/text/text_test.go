@@ -12,13 +12,13 @@ import (
 	"testing"
 
 	"github.com/odipar/ymxs/go/check"
-	"github.com/odipar/ymxs/go/text"
+	"github.com/odipar/ymxs/go/internal/text"
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
 func read(t *testing.T, named string) string {
 	t.Helper()
-	said, err := os.ReadFile("../../doc/tunes/" + named + ".json")
+	said, err := os.ReadFile("../../../doc/tunes/" + named + ".json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func read(t *testing.T, named string) string {
 
 // Every tune in doc/tunes is written as the same text that it was read from.
 func TestTheTextATuneWasWrittenAsReadsBackToThatText(t *testing.T) {
-	files, err := filepath.Glob("../../doc/tunes/*.json")
+	files, err := filepath.Glob("../../../doc/tunes/*.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestTheTextATuneWasWrittenAsReadsBackToThatText(t *testing.T) {
 // example returns the example of json.md 10, as it is in the document.
 func example(t *testing.T) string {
 	t.Helper()
-	said, err := os.ReadFile("../../doc/json.md")
+	said, err := os.ReadFile("../../../doc/json.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1418,7 +1418,7 @@ func before(said, named string) string {
 // before version 10 (json.md 2.4, 5.4, 6.6). The tune of the conformance kit,
 // in version 10, is written in the current version.
 func TestASyncCrossesTheForm(t *testing.T) {
-	said, err := os.ReadFile("../../doc/conformance/tunes/sync.json")
+	said, err := os.ReadFile("../../../doc/conformance/tunes/sync.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1453,7 +1453,7 @@ func TestASyncCrossesTheForm(t *testing.T) {
 // version 12, is written in the current version, with only the lengths that
 // change.
 func TestASyncLengthCrossesTheForm(t *testing.T) {
-	said, err := os.ReadFile("../../doc/conformance/tunes/sync-steps.json")
+	said, err := os.ReadFile("../../../doc/conformance/tunes/sync-steps.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1573,7 +1573,7 @@ func TestASyncLengthOfVersionTwelveReadsAsTheLengthsTheRowsSet(t *testing.T) {
 // is an error of the form (json.md 2.4, 5.5). The tune of the conformance kit
 // is written in the current version, with the sync lengths.
 func TestAnEvenSyncOfVersionElevenReadsAsTwoSteps(t *testing.T) {
-	said, err := os.ReadFile("../../doc/conformance/tunes/even-syncs.json")
+	said, err := os.ReadFile("../../../doc/conformance/tunes/even-syncs.json")
 	if err != nil {
 		t.Fatal(err)
 	}

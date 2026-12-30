@@ -193,15 +193,6 @@ func NewMulti(tune Tune) Multi {
 	return Multi{Tunes: []Tune{tune}}
 }
 
-// TuneAt returns the tune with this number, from 1 on, or an error where the
-// multi has no such tune.
-func TuneAt(multi Multi, number int) (Tune, error) {
-	if number < 1 || number > len(multi.Tunes) {
-		return Tune{}, fmt.Errorf("no tune %d: the multi has %d", number, len(multi.Tunes))
-	}
-	return multi.Tunes[number-1], nil
-}
-
 // ------------------------------------------------------------ a target
 
 // Setting returns the target that writes the register.
@@ -231,15 +222,15 @@ func TargetRegisters(target Target) []Register {
 	panic(fmt.Sprintf("no target %T", target))
 }
 
-// LastTarget is the highest target number of this version. The numbers up to
+// lastTarget is the highest target number of this version. The numbers up to
 // 127 are free for later versions (SPEC.md 3.1.2).
-const LastTarget = 34
+const lastTarget = 34
 
 // TargetAt returns the target with this number, or an error where this
 // version has no such target.
 func TargetAt(number int) (Target, error) {
 	if number >= 0 && number <= 13 {
-		register, err := RegisterAt(number)
+		register, err := registerAt(number)
 		if err != nil {
 			return nil, err
 		}
@@ -265,10 +256,10 @@ func TargetAt(number int) (Target, error) {
 	case 34:
 		return PitchBuzzer{}, nil
 	}
-	return nil, fmt.Errorf("no target %d: a tune reaches 0 to %d", number, LastTarget)
+	return nil, fmt.Errorf("no target %d: a tune reaches 0 to %d", number, lastTarget)
 }
 
-// TargetNumber returns the number of a target, 0 to LastTarget.
+// TargetNumber returns the number of a target, 0 to 34.
 func TargetNumber(target Target) int {
 	switch t := target.(type) {
 	case SetRegister:
@@ -587,23 +578,6 @@ func sourceEqual(a, b Source) (bool, int) {
 }
 
 // ----------------------------------------------------------- an effect
-
-// CutOf returns the cut of a start or a change, or false where it has none. A
-// start without a cut plays the whole source (see StartCut), and a change
-// without one leaves the cut as it is.
-func CutOf(effect Operation) (Cut, bool) {
-	var cut *Cut
-	switch e := effect.(type) {
-	case Start:
-		cut = e.Change.Cut
-	case Change:
-		cut = e.Cut
-	}
-	if cut == nil {
-		return Cut{}, false
-	}
-	return *cut, true
-}
 
 // StartCut returns the cut a start plays: the one it has, or every row of its
 // source where it has none. For copy from frame that is row 0 (SPEC.md 1.7,

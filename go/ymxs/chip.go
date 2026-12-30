@@ -58,33 +58,6 @@ func Most(register Register) int {
 	panic(fmt.Sprintf("no register %d", int(register)))
 }
 
-// Reaches returns the range of the register, as text for a message.
-func Reaches(register Register) string {
-	switch register {
-	case R0, R1:
-		return "voice A's tone period"
-	case R2, R3:
-		return "voice B's tone period"
-	case R4, R5:
-		return "voice C's tone period"
-	case R6:
-		return "the noise period"
-	case R7:
-		return "mixing"
-	case R8:
-		return "voice A's volume"
-	case R9:
-		return "voice B's volume"
-	case R10:
-		return "voice C's volume"
-	case R11, R12:
-		return "the envelope period"
-	case R13:
-		return "the envelope shape"
-	}
-	panic(fmt.Sprintf("no register %d", int(register)))
-}
-
 // Fine returns the register with the low bits of a tone period: R0, R2 or R4.
 func Fine(voice Voice) Register {
 	return Register(2 * int(voice))
@@ -106,9 +79,9 @@ func Number(register Register) int {
 	return int(register)
 }
 
-// RegisterAt returns the register with number at, or an error where a tune
+// registerAt returns the register with number at, or an error where a tune
 // has no such register.
-func RegisterAt(at int) (Register, error) {
+func registerAt(at int) (Register, error) {
 	if at < 0 || at >= len(Registers) {
 		return 0, fmt.Errorf("no register %d: a tune reaches R0 to R13", at)
 	}

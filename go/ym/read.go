@@ -159,13 +159,13 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 	for i := range wrote {
 		wrote[i] = -1
 	}
-	running := [2]Slot{Empty, Empty}
+	running := [2]effectSlot{emptySlot, emptySlot}
 	var runs [2]*ymxs.Source
 	prescalerNow := [2]ymxs.Prescaler{ymxs.By4, ymxs.By4}
 	countNow := [2]int{0, 0}
 	drumEnd := [2]int{-1, -1}
 	stopAtRepeat := [2]bool{false, false}
-	lastKind := [2]int{None, None}
+	lastKind := [2]int{noneKind, noneKind}
 	var lastTarget [2]ymxs.Register
 	lastRan := [2]bool{false, false}
 	for f := 0; f < frames; f++ {
@@ -174,63 +174,63 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 			for i := range wrote {
 				wrote[i] = -1
 			}
-			lastKind = [2]int{None, None}
+			lastKind = [2]int{noneKind, noneKind}
 			lastRan = [2]bool{false, false}
 			for i := 0; i < 2; i++ {
 				stopAtRepeat[i] = running[i].On()
 			}
 		}
 		reg := r.registers(f)
-		slot := Slots(r.song, f)
+		slot := slotsOf(r.song, f)
 		var source [2]*ymxs.Source
 		// Recordings first: one keeps a square wave off its voice. A sinus
 		// is dropped here too, so that its slot is off below.
 		for i := 0; i < 2; i++ {
-			if slot[i].On() && (slot[i].Kind == Recording || slot[i].Kind == Sinus) {
+			if slot[i].On() && (slot[i].Kind == recordingKind || slot[i].Kind == sinusKind) {
 				source[i] = r.source(slot[i])
 				if source[i] == nil {
-					slot[i] = Empty
+					slot[i] = emptySlot
 				}
 			}
 		}
 		for i := 0; i < 2; i++ {
-			if !slot[i].On() || slot[i].Kind == Recording {
+			if !slot[i].On() || slot[i].Kind == recordingKind {
 				continue
 			}
 			other := 1 - i
-			drumStarts := slot[other].On() && slot[other].Kind == Recording &&
+			drumStarts := slot[other].On() && slot[other].Kind == recordingKind &&
 				slot[other].Voice == slot[i].Voice
 			replaced := slot[other].On() && !drumStarts
-			drumRuns := running[other].Kind == Recording &&
+			drumRuns := running[other].Kind == recordingKind &&
 				running[other].Voice == slot[i].Voice && f < drumEnd[other] &&
 				!keyframe && !replaced
-			if slot[i].Kind == Square && (drumRuns || drumStarts) {
-				slot[i] = Empty
+			if slot[i].Kind == squareKind && (drumRuns || drumStarts) {
+				slot[i] = emptySlot
 				r.preempted++
 				continue
 			}
 			source[i] = r.source(slot[i])
 			if source[i] == nil {
-				slot[i] = Empty
+				slot[i] = emptySlot
 			}
 		}
 		// Of two effects on one register the second plays.
 		if slot[0].On() && slot[1].On() && slot[0].Target == slot[1].Target {
-			slot[0] = Empty
+			slot[0] = emptySlot
 			drumEnd[0] = min(drumEnd[0], f)
 		}
 		// A recording that starts ends that of the other slot on its voice.
 		for i := 0; i < 2; i++ {
 			other := 1 - i
-			if slot[i].Kind == Recording && !slot[other].On() &&
-				running[other].Kind == Recording && running[other].Voice == slot[i].Voice {
+			if slot[i].Kind == recordingKind && !slot[other].On() &&
+				running[other].Kind == recordingKind && running[other].Voice == slot[i].Voice {
 				drumEnd[other] = min(drumEnd[other], f)
 			}
 		}
 		here := map[ymxs.Timer]ymxs.Operation{}
 		owned := 0
 		for i := 0; i < 2; i++ {
-			drum := running[i].Kind == Recording
+			drum := running[i].Kind == recordingKind
 			if !slot[i].On() {
 				if keyframe && drum && f < drumEnd[i] {
 					r.cutAtRepeat++
@@ -240,12 +240,12 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 					// start
 				} else if running[i].On() || keyframe {
 					here[timerOf[i]] = ymxs.Stop{}
-					running[i] = Empty
+					running[i] = emptySlot
 					runs[i] = nil
 				}
 			} else {
 				sounds := source[i]
-				starting := keyframe || slot[i].Kind == Recording ||
+				starting := keyframe || slot[i].Kind == recordingKind ||
 					running[i].Kind != slot[i].Kind ||
 					running[i].Target != slot[i].Target ||
 					runs[i] == nil || !ymxs.SourceEqual(*runs[i], *sounds)
@@ -258,9 +258,9 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 					// register goes on at the same source row, so that the
 					// wave has no jump.
 					stopped := keyframe || !running[i].On() ||
-						running[i].Kind == Recording && f >= drumEnd[i]
-					unmoved := !keyframe && slot[i].Kind == Square &&
-						lastKind[i] == Square && lastRan[i] &&
+						running[i].Kind == recordingKind && f >= drumEnd[i]
+					unmoved := !keyframe && slot[i].Kind == squareKind &&
+						lastKind[i] == squareKind && lastRan[i] &&
 						lastTarget[i] == slot[i].Target
 					// A start sets every field, and has the identity for
 					// every register (ym.md 7.4 step 4).
@@ -283,7 +283,7 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 					lastKind[i] = slot[i].Kind
 					lastTarget[i] = slot[i].Target
 					lastRan[i] = true
-					if slot[i].Kind == Recording {
+					if slot[i].Kind == recordingKind {
 						drumEnd[i] = f + ymxs.Frames(ymxs.SourceSize(*sounds),
 							slot[i].Prescaler, slot[i].Count, r.song.PlayerHz)
 					}
@@ -295,10 +295,10 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 				prescalerNow[i] = slot[i].Prescaler
 				countNow[i] = slot[i].Count
 			}
-			if running[i].Kind == Square || running[i].Kind == Recording {
+			if running[i].Kind == squareKind || running[i].Kind == recordingKind {
 				owned |= 1 << ymxs.Number(running[i].Target)
 			}
-			if running[i].Kind == Recording {
+			if running[i].Kind == recordingKind {
 				reg[7] |= 0x09 << running[i].Voice
 			}
 		}
@@ -324,7 +324,7 @@ func (r *reader) run() ([]map[ymxs.Register]int, []map[ymxs.Timer]ymxs.Operation
 	if r.repeat < frames {
 		for i := 0; i < 2; i++ {
 			_, stops := operations[r.repeat][timerOf[i]].(ymxs.Stop)
-			if stops && running[i].Kind == Recording && drumEnd[i] > frames {
+			if stops && running[i].Kind == recordingKind && drumEnd[i] > frames {
 				r.cutAtRepeat++
 			}
 			if stops && !stopAtRepeat[i] && !running[i].On() {
@@ -374,16 +374,16 @@ func (r *reader) registers(frame int) [14]int {
 
 // source returns the source of a slot, or nil for a slot that is dropped. A
 // new source is added to the list.
-func (r *reader) source(slot Slot) *ymxs.Source {
+func (r *reader) source(slot effectSlot) *ymxs.Source {
 	data := slot.Data & 15
-	if slot.Kind == Recording {
+	if slot.Kind == recordingKind {
 		data = slot.Data & 31
 	}
-	if slot.Kind == Sinus {
+	if slot.Kind == sinusKind {
 		r.unsupported++
 		return nil
 	}
-	if slot.Kind == Recording && data >= len(r.samples) {
+	if slot.Kind == recordingKind && data >= len(r.samples) {
 		r.missing++
 		return nil
 	}
@@ -398,12 +398,12 @@ func (r *reader) source(slot Slot) *ymxs.Source {
 
 func (r *reader) build(kind, data int) ymxs.Source {
 	switch kind {
-	case Square:
+	case squareKind:
 		// The level comes first. The row that starts the wave leaves the
 		// volume as it is, so for one period the voice has its old level, and
 		// then the first tick writes this one.
 		return ymxs.RepeatingSource("square "+strconv.Itoa(data), []int{data, 0}, 0)
-	case Buzzer:
+	case buzzerKind:
 		return ymxs.RepeatingSource("buzzer "+strconv.Itoa(data), []int{data}, 0)
 	default:
 		rows := make([]int, 0, len(r.samples[data])+1)

@@ -1557,15 +1557,6 @@ func MustMulti(multi ymxs.Multi) (ymxs.Multi, error) {
 	return multi, nil
 }
 
-// MustTune returns the tune where it has no errors, and otherwise an error
-// with all of them.
-func MustTune(tune ymxs.Tune) (ymxs.Tune, error) {
-	if said := Tune(tune); len(said) > 0 {
-		return tune, errors.New(strings.Join(said, "\n"))
-	}
-	return tune, nil
-}
-
 // ------------------------------------------------------- SPEC.md 6
 
 // effect is an effect that a start puts on a timer. The target, mapping, rate
